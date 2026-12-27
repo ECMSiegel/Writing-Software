@@ -10,7 +10,6 @@ export const goals = defineSetting<Goals>({
   label: "Writing goals",
   tab: "goals",
   group: "Goals",
-  keywords: ["word goal", "daily", "deadline"],
   control: { kind: "custom", render: () => null },
   project: { get: (p) => p.goals, set: (p, value) => ({ ...p, goals: value }) },
 });

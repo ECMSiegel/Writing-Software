@@ -5,17 +5,17 @@ import { dragDivider } from "../app/asideResizer";
 export function SplitDivider({
   position,
   onPosition,
-  label = "Resize split view",
-  min = 25,
-  max = 75,
+  label,
+  min,
+  max,
   style,
 }: {
   position: number;
   onPosition: (position: number) => void;
-  label?: string;
+  label: string;
   /** Range in percent, for assistive tech. */
-  min?: number;
-  max?: number;
+  min: number;
+  max: number;
   style?: CSSProperties;
 }) {
   return (

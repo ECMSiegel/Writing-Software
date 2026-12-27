@@ -1,11 +1,11 @@
-// The one line of notices (K16.14): one is on screen at a time and the next waits for it, except that a newer
+// The one line of notices: one is on screen at a time and the next waits for it, except that a newer
 // undo notice takes the older one's place, so no second undo notice is ever here, and that the answer to a key
 // press goes first. Plain TypeScript.
 import type { NoticeAction } from "./Notice";
 
 /** The undo step a notice offers to take back. `scope`: the project's id, or "library" for the Projects page. */
 export type UndoFor = { scope: string; stepId: number };
-type Posted = { text: string; action?: NoticeAction; lingerMs?: number; undoFor?: UndoFor; first?: boolean };
+type Posted = { text: string; action?: NoticeAction; undoFor?: UndoFor; first?: boolean };
 export type QueuedNotice = Posted & { id: number };
 
 export const isUndo = (n: Posted): boolean => n.action?.label === "Undo";
@@ -32,7 +32,7 @@ export const current = (): QueuedNotice | null => queue[0] ?? null;
 export function stay(): number {
   const [n, next] = queue;
   if (!n) return 0;
-  return n.lingerMs ?? (n.action ? 10_000 : next ? Math.min(6_000, 1_000 + 60 * n.text.length) : 6_000);
+  return n.action ? 10_000 : next ? Math.min(6_000, 1_000 + 60 * n.text.length) : 6_000;
 }
 
 /** `first`: it answers a key press, so it goes before all others. The one on screen comes back after it, whole; an
@@ -50,8 +50,24 @@ export function finishNotice(id: number): void {
   if (queue.some((q) => q.id === id)) set(queue.filter((q) => q.id !== id));
 }
 
+/** Takes back a notice that is no longer true, on screen or waiting ("Restoring..." once it is done). */
+export function withdrawNotice(text: string): void {
+  if (queue.some((q) => q.text === text)) set(queue.filter((q) => q.text !== text));
+}
+
 export function clearNotice(): void {
   if (queue.length) set(queue.slice(1));
+}
+
+/** A project restored or erased by hand is no longer one an Undo can bring back: its notice loses it, and goes with
+ *  the last. */
+export function leftRecentlyDeleted(projectId: string): void {
+  for (const { action } of queue) {
+    const at = action?.restores?.indexOf(projectId) ?? -1;
+    if (at >= 0) action!.restores!.splice(at, 1);
+  }
+  const next = queue.filter((q) => q.action?.restores?.length !== 0);
+  if (next.length < queue.length) set(next);
 }
 
 /** Removes the notices of an undo step that fail `keep`, on screen or waiting. */

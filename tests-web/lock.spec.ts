@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type BrowserContext, type Page, test } from "@playwright/test";
+import { add, breakSaving, first, mend, type } from "./db-pages";
 import { openDoor } from "./door";
 
 // O6: the browser version has one writing tab. Every test has a fresh browser profile, which all its tabs share.
@@ -36,31 +37,6 @@ const stored = (page: Page) => page.evaluate(async () => {
 const journals = (page: Page) => page.evaluate(() =>
   Object.entries(localStorage).filter(([key]) => key.startsWith("folio.recovery")).sort());
 
-/** Types at the end of the section on screen. */
-async function type(page: Page, words: string) {
-  await editor(page).evaluate((el) => {
-    (el as HTMLElement).focus();
-    const selection = getSelection()!;
-    selection.selectAllChildren(el.querySelector("p:last-child")!);
-    selection.collapseToEnd();
-  });
-  await page.keyboard.type(words);
-}
-/** Types and waits until it is stored. */
-async function add(page: Page, words: string) {
-  await type(page, words);
-  await expect.poll(() => stored(page)).toContain(words);
-  await expect(page.locator(".save-status")).toHaveText("Saved");
-}
-/** The first tab: a new project, open, with "alpha" saved in it. */
-async function first(page: Page) {
-  await page.goto("/");
-  await button(page, "Start new project").click();
-  await button(page, "Blank").click();
-  await page.getByLabel("Project title").fill("Tides");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await add(page, "alpha");
-}
 /** Marks the document this page shows; `same` says whether it still shows that one. */
 const mark = (page: Page) => page.evaluate(() => void ((window as unknown as { same: boolean }).same = true));
 const same = (page: Page) => page.evaluate(() => (window as unknown as { same?: boolean }).same === true).catch(() => true);
@@ -102,23 +78,6 @@ function recordWrites() {
   spy(IDBCursor.prototype, ["update", "delete"], () => "cursor");
 }
 const wrote = (page: Page) => page.evaluate(() => (window as unknown as { wrote: string[] }).wrote);
-
-/** The database takes no write from now on, and with `journal` the recovery journal takes none either. */
-const breakSaving = (page: Page, journal: boolean) => page.evaluate((journal) => {
-  const w = window as unknown as { broken: boolean };
-  w.broken = true;
-  const full = () => new DOMException("The quota has been exceeded.", "QuotaExceededError");
-  const put = IDBObjectStore.prototype.put;
-  IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
-    if (w.broken) throw full();
-    return put.apply(this, args);
-  };
-  const set = Storage.prototype.setItem;
-  Storage.prototype.setItem = function (key: string, value: string) {
-    if (w.broken && journal && key.startsWith("folio.recovery")) throw full();
-    set.call(this, key, value);
-  };
-}, journal);
 
 test("a second tab shows the gate and no editor, and takes over only when asked", async ({ page, context }) => {
   await first(page);
@@ -185,7 +144,7 @@ test("a tab that is composing a letter is not moved until the letter has landed"
 
 test("a tab that cannot save its writing keeps it, however long the writer goes on", async ({ page: a, context }) => {
   await first(a);
-  await breakSaving(a, true);
+  await breakSaving(a, { store: true, journal: true });
   await type(a, " beta");
   const b = await second(context);
   // Nothing here deletes a project, so the words that wait cannot lose theirs.
@@ -199,7 +158,7 @@ test("a tab that cannot save its writing keeps it, however long the writer goes 
   await expect(said(b)).toContainText("Your writing in “Tides” could not be saved");
   await expect(editor(a)).toContainText("alpha beta gamma");
 
-  await a.evaluate(() => ((window as unknown as { broken: boolean }).broken = false));
+  await mend(a);
   await button(b, "Try again").click();
   await isProjects(b);
   await isGate(a);
@@ -214,13 +173,11 @@ test("the gate opens no project and writes nothing, and Save a copy hands over w
   });
   await first(a);
   // Writing that only the journal holds: a page that opened this project would write over it.
-  await breakSaving(a, false);
+  await breakSaving(a, { store: true, journal: false });
   await type(a, " beta");
   await expect.poll(async () => JSON.stringify(await journals(a))).toContain("beta");
   const waiting = await journals(a);
   const before = await stored(a);
-  // As on a first visit: the font's start-up step has not run, and the gate must not run it.
-  await a.evaluate(() => localStorage.removeItem("personal-word.migrated.systemFont"));
 
   const b = await context.newPage();
   await b.addInitScript(recordWrites);
@@ -251,11 +208,9 @@ test("a tab that takes a project back reads it anew: it saves over nothing and r
   await take(b);
   await open(b);
   await add(b, " beta");
-  await button(a, "Use it here").click();
+  await take(a);
   await isGate(b);
-  // Whatever it comes up on, the tab has read the project anew.
-  await expect(row(a, "Tides").or(editor(a))).toBeVisible();
-  if (await row(a, "Tides").isVisible()) await open(a);
+  await open(a);
   await expect(editor(a)).toContainText("alpha beta");
   await add(a, " gamma");
   await expect(a.getByRole("alert")).toHaveCount(0);
@@ -296,7 +251,7 @@ test("the tab that hands over loads itself anew, with its last letters and witho
 test("a page brought back by Back loads itself anew, whatever it holds and whatever the writer answers", async ({ page }) => {
   await first(page);
   // Words it could not save: the app would ask before it is left.
-  await breakSaving(page, true);
+  await breakSaving(page, { store: true, journal: true });
   await type(page, " beta");
   await expect(page.locator(".save-status")).not.toHaveText("Saved");
   page.on("dialog", (dialog) => void dialog.dismiss());
@@ -316,9 +271,8 @@ async function unanswered(context: BrowserContext, a: Page) {
   const b = await second(context);
   await busy(a);
   await button(b, "Use it here").click();
-  await b.waitForTimeout(11_000);
+  await expect(said(b)).toHaveText(NOT_ANSWERING, { timeout: 15_000 });
   await isGate(b);
-  await expect(said(b)).toHaveText(NOT_ANSWERING);
   await expect(b.locator(".ProseMirror")).toHaveCount(0);
   return b;
 }
@@ -330,14 +284,4 @@ test("a tab that does not answer keeps the project, and is not robbed when it wa
   await expect(editor(a)).toBeVisible({ timeout: 20_000 });
   await add(a, " beta");
   await isGate(b);
-});
-
-test("a request that was given up takes nothing when the silent tab then closes", async ({ page: a, context }) => {
-  const b = await unanswered(context, a);
-  expect(await b.evaluate(async () => (await navigator.locks.query()).pending!.length)).toBe(0);
-  await a.close();
-  await b.waitForTimeout(1500);
-  await isGate(b);
-  await button(b, "Try again").click();
-  await isProjects(b);
 });

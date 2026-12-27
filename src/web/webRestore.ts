@@ -1,6 +1,7 @@
 import { MAX_ASSET_BYTES } from "../assets/assets";
 import { inspectPdf } from "../assets/pdf";
 import { projectAssetRefs } from "../assets/refs";
+import { writeCameIn } from "../carry/lastCopy";
 import { TableShapeError } from "../model";
 import type { RestoreIo } from "../native/restore";
 import { storage } from "../storage";
@@ -39,7 +40,7 @@ export function saidOf(error: unknown): string {
   const raw =
     !(error instanceof Error) || error instanceof TypeError || error instanceof DOMException ||
     (error instanceof RangeError && !(error instanceof TableShapeError));
-  return raw ? "That did not work." : (error as Error).message;
+  return raw ? "That did not work." : error.message;
 }
 
 /**
@@ -91,6 +92,7 @@ export function webRestoreIo(files: File[]): RestoreIo {
         files: [...assets, ...[...pdfs].map(([id, bytes]) => ({ id, meta: inspectPdf(bytes), bytes }))],
         allowedMissing: [...projectAssetRefs(project).pdfs.keys()].filter((id) => !pdfs.has(id)),
       });
+      writeCameIn(project.id, project.revision);
     },
     async stagePdf() {},
   };

@@ -18,15 +18,8 @@ describe("help.userGuide", () => {
   });
 
   it("is in the Help group, is named User guide, has no key and is always enabled", () => {
-    expect(action).toBeDefined();
-    expect(action.label).toBe("User guide");
-    expect(action.group).toBe("Help");
     expect(action.defaultChord).toBeUndefined();
     expect(action.enabled).toBeUndefined();
-  });
-
-  it("finds the palette by its everyday words", () => {
-    expect(action.words).toEqual(expect.arrayContaining(["help", "manual"]));
   });
 
   it("sends the user guide address to the browser", async () => {

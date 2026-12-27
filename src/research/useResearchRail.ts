@@ -1,19 +1,18 @@
 import { useEffect, useState, type MouseEvent, type RefObject } from "react";
 import type { RailItem } from "../components/SpyRail";
+import { watchScroller } from "../components/scrollFade";
 import { prefersReducedMotion } from "../motion";
 
 /** The Research panel's line rail: one mark per `[data-research-row]`, the row nearest the top of the view is current.
  *  `body` is the scroller itself (`.research-body`, under the fixed title and tabs); the rail box is as tall as it.
  *  There is no rail when fewer than two rows or everything fits. A click or Enter on a line calls `openSource(id)`
- *  first (RS-2: the panel opens it when the id is a source) and scrolls on the next frame, as the row grows when it opens. */
+ *  first (the panel opens it when the id is a source) and scrolls on the next frame, as the row grows when it opens. */
 export function useResearchRail(body: RefObject<HTMLElement | null>, openSource: (id: string) => void) {
   const [state, setState] = useState<{ rows: { id: string; title: string }[]; current: string; height: number }>({ rows: [], current: "", height: 0 });
   useEffect(() => {
     const scroller = body.current;
     if (!scroller) return;
-    let frame = 0;
     const measure = () => {
-      frame = 0;
       const els = [...scroller.querySelectorAll<HTMLElement>("[data-research-row]")];
       const view = scroller.getBoundingClientRect();
       const fits = scroller.scrollHeight <= scroller.clientHeight + 1;
@@ -22,19 +21,7 @@ export function useResearchRail(body: RefObject<HTMLElement | null>, openSource:
       const next = { rows, current: nearest?.dataset.researchRow ?? "", height: Math.max(0, scroller.clientHeight) };
       setState((prev) => (prev.current === next.current && prev.height === next.height && JSON.stringify(prev.rows) === JSON.stringify(next.rows) ? prev : next));
     };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
-    measure();
-    scroller.addEventListener("scroll", schedule, { passive: true });
-    const resize = new ResizeObserver(schedule);
-    resize.observe(scroller);
-    const mutate = new MutationObserver(schedule);
-    mutate.observe(scroller, { childList: true, subtree: true });
-    return () => {
-      scroller.removeEventListener("scroll", schedule);
-      resize.disconnect();
-      mutate.disconnect();
-      if (frame) cancelAnimationFrame(frame);
-    };
+    return watchScroller(scroller, measure, { childList: true, subtree: true });
   }, [body]);
   const items: RailItem[] = state.rows.map((row) => ({
     id: row.id,

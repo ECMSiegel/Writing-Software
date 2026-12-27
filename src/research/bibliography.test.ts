@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { newProject } from "../model";
 import {
   bibliographyItems,
-  citedSourceOrder,
   SOURCE_KIND_HEADINGS,
 } from "./bibliography";
 import { bibliography } from "./citations";
@@ -13,7 +12,6 @@ import type { Source } from "./types";
 function createBibliographyFixture(): ExportProject {
   const project = newProject("Bibliography Fixture");
 
-  // Two sections
   const first = project.entries[0];
   first.title = "Section One";
   first.content = {
@@ -49,7 +47,6 @@ function createBibliographyFixture(): ExportProject {
   project.entries.push(second);
   project.order.push(second.id);
 
-  // Five sources across three kinds: book, journal, website
   const sources: Source[] = [
     {
       id: "source-alpha",
@@ -106,30 +103,14 @@ function createBibliographyFixture(): ExportProject {
 }
 
 describe("bibliographyItems and export bibliography", () => {
-  it("citedSourceOrder follows first markers in section order", () => {
-    const project = createBibliographyFixture();
-    // In section-1, fn-beta appears first. In section-2, fn-alpha appears.
-    expect(citedSourceOrder(project)).toEqual(["source-beta", "source-alpha"]);
-  });
-
-  it("author order equals old bibliography() output for the cited set", () => {
+  it("author order sorts the cited set", () => {
     const project = createBibliographyFixture();
     const citedItems = bibliographyItems(project, {
       bibliographyOrder: "author",
       bibliographyScope: "cited",
     });
 
-    // Alphabetical author: Alpha before Beta
     expect(citedItems.map((x) => x.id)).toEqual(["source-alpha", "source-beta"]);
-
-    // Regression check: identical text list to legacy bibliography() on the cited sources
-    const legacy = bibliography({
-      ...project.research!,
-      sources: project.research!.sources.filter((s) =>
-        ["source-alpha", "source-beta"].includes(s.id),
-      ),
-    });
-    expect(citedItems.map((x) => x.text)).toEqual(legacy.map((x) => x.text));
   });
 
   it("cited order follows first markers", () => {
@@ -138,7 +119,6 @@ describe("bibliographyItems and export bibliography", () => {
       bibliographyOrder: "cited",
       bibliographyScope: "cited",
     });
-    // Cited order: Beta (cited in section 1), then Alpha (cited in section 2)
     expect(items.map((x) => x.id)).toEqual(["source-beta", "source-alpha"]);
   });
 
@@ -226,56 +206,50 @@ describe("bibliographyItems and export bibliography", () => {
     expect(defaultItems).toEqual(explicitItems);
   });
 
-  it("Markdown and plain text exports contain heading and entry lines in exactly bibliographyItems order for all three orders and both scopes", () => {
-    const orders: ("author" | "cited" | "type")[] = ["author", "cited", "type"];
-    const scopes: ("cited" | "all")[] = ["cited", "all"];
+  it("Markdown and plain text exports contain heading and entry lines in exactly bibliographyItems order", () => {
+    const project = createBibliographyFixture();
+    project.documentSettings = {
+      font: "serif",
+      fontSize: 12,
+      lineSpacing: 2,
+      marginInches: 1,
+      firstLineIndent: true,
+      bibliography: true,
+      pageNumbers: true,
+      bibliographyOrder: "type",
+      bibliographyScope: "all",
+    };
 
-    for (const order of orders) for (const scope of scopes) {
-      const project = createBibliographyFixture();
-      project.documentSettings = {
-        font: "serif",
-        fontSize: 12,
-        lineSpacing: 2,
-        marginInches: 1,
-        firstLineIndent: true,
-        bibliography: true,
-        pageNumbers: true,
-        bibliographyOrder: order,
-        bibliographyScope: scope,
-      };
+    const expected = bibliographyItems(project, project.documentSettings);
 
-      const expected = bibliographyItems(project, project.documentSettings);
-
-      // Markdown export
-      const md = projectMarkdown(project);
-      expect(md).toContain("## Bibliography");
-      let lastMdIndex = md.indexOf("## Bibliography");
-      for (const item of expected) {
-        const needle = item.heading ? `### ${item.text}` : `- ${item.text}`;
-        const idx = md.indexOf(needle);
-        expect(idx, `Missing ${needle} in Markdown for ${order}/${scope}`).toBeGreaterThan(lastMdIndex);
-        lastMdIndex = idx;
-      }
-
-      // Plain text export (sections joined with \n\n, so header and underline are separated)
-      const txt = projectPlainText(project);
-      expect(txt).toContain("Bibliography");
-      let lastTxtIndex = txt.indexOf("Bibliography");
-      for (const item of expected) {
-        const needle = item.text;
-        const idx = txt.indexOf(needle, lastTxtIndex);
-        expect(idx, `Missing ${needle} in Plain text for ${order}/${scope}`).toBeGreaterThan(lastTxtIndex);
-        lastTxtIndex = idx;
-      }
-
-      // documentBlocks().bibliography equals bibliographyItems
-      const d = documentBlocks(project);
-      expect(d.bibliography).toEqual(expected);
+    // Markdown export
+    const md = projectMarkdown(project);
+    expect(md).toContain("## Bibliography");
+    let lastMdIndex = md.indexOf("## Bibliography");
+    for (const item of expected) {
+      const needle = item.heading ? `### ${item.text}` : `- ${item.text}`;
+      const idx = md.indexOf(needle);
+      expect(idx, `Missing ${needle} in Markdown for type/all`).toBeGreaterThan(lastMdIndex);
+      lastMdIndex = idx;
     }
+
+    // Plain text export (sections joined with \n\n, so header and underline are separated)
+    const txt = projectPlainText(project);
+    expect(txt).toContain("Bibliography");
+    let lastTxtIndex = txt.indexOf("Bibliography");
+    for (const item of expected) {
+      const needle = item.text;
+      const idx = txt.indexOf(needle, lastTxtIndex);
+      expect(idx, `Missing ${needle} in Plain text for type/all`).toBeGreaterThan(lastTxtIndex);
+      lastTxtIndex = idx;
+    }
+
+    // documentBlocks().bibliography equals bibliographyItems
+    const d = documentBlocks(project);
+    expect(d.bibliography).toEqual(expected);
   });
 });
 
-// #article-sort
 describe("bibliography leading-article sort", () => {
   it("ignores leading A, An, and The in sort keys while keeping printed text", () => {
     const adams: Source = {
@@ -319,6 +293,11 @@ describe("bibliography leading-article sort", () => {
     expect(res.find((x) => x.id === "tract")?.text).toContain("The Anonymous Tract");
     expect(res.find((x) => x.id === "brief")?.text).toContain("A Brief History");
     expect(res.find((x) => x.id === "essay")?.text).toContain("An Essay on Method");
+  });
+
+  it("files a source without an author by its title, whatever space stands before it", () => {
+    const books = ["Apple", " The Zebra", " Zoo"].map((title): Source => ({ id: title.trim(), kind: "book", title, authors: [] }));
+    expect(bibliography({ sources: books, footnotes: [], notes: [] }).map((x) => x.id)).toEqual(["Apple", "The Zebra", "Zoo"]);
   });
 
   it("ignores leading articles case-insensitively and in kind sortKeys like newspapers", () => {

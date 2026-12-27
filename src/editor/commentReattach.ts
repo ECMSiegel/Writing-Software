@@ -1,7 +1,7 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
-import type { Annotation } from "../model";
-import { createCommentAnchor, matchAt, matchingRanges } from "./commentAnchors";
+import type { Annotation, CommentAnchor } from "../model";
+import { createCommentAnchor, matchAt, matchingRanges, PASSED } from "./commentAnchors";
 import type { Span } from "./commentMapping";
 import { forget, places, recall } from "./commentMemory";
 
@@ -9,10 +9,25 @@ import { forget, places, recall } from "./commentMemory";
 
 type Words = { quote: string; prefix: string; suffix: string };
 
+/**
+ * The words at `span`, begun and ended so that the text before and after is `prefix` and `suffix`: a number or a break at
+ * their edge can be the comment's own too, and is not in its quote. Where neither way fits, the edge of the letters stays.
+ */
+function edged(doc: ProseMirrorNode, span: Span, revision: number, prefix: string, suffix: string): CommentAnchor | null {
+  let { from, to } = span;
+  const passed = (at: number) => at >= 0 && PASSED.has(doc.nodeAt(at)?.type.name ?? "");
+  const on = (from: number, to: number) => createCommentAnchor(doc, from, to, revision);
+  while (passed(from - 1) && on(from, span.to)?.prefix !== prefix) from -= 1;
+  while (passed(to) && on(span.from, to)?.suffix !== suffix) to += 1;
+  if (on(from, span.to)?.prefix !== prefix) from = span.from;
+  if (on(span.from, to)?.suffix !== suffix) to = span.to;
+  return on(from, to);
+}
+
 /** `a` on the words at `span`, if they are exactly `words` with the same text before and after; else null. */
 function cover(a: Annotation, doc: ProseMirrorNode, span: Span | null, revision: number, { quote, prefix, suffix }: Words): Annotation | null {
-  const anchor = span && createCommentAnchor(doc, span.from, span.to, revision);
-  return anchor && anchor.prefix === prefix && anchor.suffix === suffix && doc.textBetween(span.from, span.to, "\n") === quote
+  const anchor = span && edged(doc, span, revision, prefix, suffix);
+  return anchor && anchor.prefix === prefix && anchor.suffix === suffix && doc.textBetween(anchor.from, anchor.to, "\n") === quote
     ? { ...a, quote, anchor }
     : null;
 }
@@ -88,7 +103,7 @@ function backWithMore(a: Annotation, doc: ProseMirrorNode, revision: number, { q
   if (found.length !== 1) return null;
   const [s] = found;
   const over = put.filter((w) => w.from <= s.to && w.to >= s.from);
-  const near = createCommentAnchor(doc, s.from, s.to, revision);
+  const near = edged(doc, s, revision, prefix, suffix);
   const far = createCommentAnchor(doc, Math.min(s.from, over[0].from), Math.max(s.to, over[over.length - 1].to), revision);
   if (!near || !far) return null;
   const same = (near.prefix === prefix && lessOne(suffix, near.suffix, far.suffix)) ||
@@ -108,7 +123,7 @@ export function comeBack(projectId: string, a: Annotation, doc: ProseMirrorNode,
   const { at, quote, fresh, anchor: around } = memory ?? { at: anchor.from, quote: a.quote, fresh: undefined, anchor };
   const put = changes();
   // Only a change at the spot or beside it (a context's length) can have completed the words.
-  const reach = at + places(quote);
+  const reach = at + places({ quote, anchor: around });
   if (!put.some((w) => w.from <= reach + 48 && w.to >= at - 48)) return a;
   const meets = (w: Span, span: Span) => w.to > w.from && w.from < span.to && w.to > span.from;
   // Whole paragraphs went: the spot is between two, and a paste writes from inside the first, one place further on.

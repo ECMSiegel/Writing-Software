@@ -10,7 +10,7 @@ import type { CompleteBundle, RecoveryCopy, StoreHome, StoredMeta } from "../typ
 import { type StoreName, ask, openWebDb, tx, within } from "./idb";
 import { readLibrary, writeLibrary } from "./library";
 import { requestPersistence } from "../../web/persist";
-import { checkSave, planBlobs, retained } from "./rules";
+import { ALREADY_EXISTS_MSG, checkSave, planBlobs, retained } from "./rules";
 
 // The web version: every project lives in this browser's own database. The record layout is in idb.ts.
 
@@ -56,7 +56,7 @@ const ASIDE =
   "This project is in Recently deleted, so nothing was saved to it. Your writing is kept in the recovery journal. Restore the project to save it.";
 
 /**
- * K3.4, K3.7. What this tab is editing from, per project, and its writes since the last one it saw land.
+ * What this tab is editing from, per project, and its writes since the last one it saw land.
  * Only adoptBase, a committed save and createProject move a base; no read does.
  */
 const editingBase = new Map<string, number>();
@@ -65,6 +65,10 @@ const forgetBase = (id: string) => {
   editingBase.delete(id);
   attempts.delete(id);
 };
+
+let stored: () => void;
+/** Settled once this page has put a project among those kept here, by whatever way. */
+export const firstStored = new Promise<void>((resolve) => (stored = resolve));
 
 const run = async <T>(stores: StoreName[], mode: "readonly" | "readwrite", fn: (t: IDBTransaction) => Promise<T>) =>
   tx(await openWebDb(), stores, mode, fn);
@@ -152,24 +156,25 @@ async function metaOf(t: IDBTransaction, projectId: string, id: string): Promise
 }
 
 /**
- * Every picture must be there, as in the Mac's store. A saved source page may be missing from a project that is only
- * saved again, or one that came without it could never be saved; a new project must bring its own.
+ * Every picture must be there, as in the Mac's store. A saved source page may be missing, as there: a copy of a project
+ * that had lost one could not be made, and one that came without it could never be saved. A file that says it has a
+ * page and does not hold it is refused by its reader, before it gets here. `imported`: a new project or a file brought
+ * in, which has no recovery journal to speak of.
  */
-async function requireFiles(t: IDBTransaction, { header, images, pageCopies }: Prepared, isNew: boolean): Promise<void> {
+async function requireFiles(t: IDBTransaction, { header, images, pageCopies }: Prepared, imported: boolean): Promise<void> {
   const metas = (ids: Set<AssetId>) => Promise.all([...ids].map((id) => metaOf(t, header.id, id)));
   for (const meta of await metas(images)) {
     if (!meta)
       throw new Error(
-        "An image in this edit is missing from the project's storage; nothing was saved. Your recovery journal has been kept.",
+        imported
+          ? "Nothing was added: a picture this project uses did not come with it. Keep the file. If it came from a backup, use Restore from a backup in Settings > Storage and choose the dated folder it was in."
+          : "An image in this edit is missing from the project's storage; nothing was saved. Your recovery journal has been kept.",
       );
     if (meta.mime === "text/html") throw new Error("A saved web page cannot be used as an image.");
     if (meta.mime === "application/pdf") throw new Error("Only PNG and JPEG images are supported");
   }
-  for (const meta of await metas(pageCopies)) {
-    if (!meta) {
-      if (isNew) throw new Error("A saved source page is missing from the project's storage; nothing was saved.");
-    } else if (meta.mime !== "text/html") throw new Error("A source page copy must be stored as HTML.");
-  }
+  for (const meta of await metas(pageCopies))
+    if (meta && meta.mime !== "text/html") throw new Error("A source page copy must be stored as HTML.");
 }
 
 /** Puts the texts of these entries where history and versions find them. */
@@ -201,12 +206,7 @@ async function prune(t: IDBTransaction, row: ProjectRow, keys: [string, number, 
     const found = await Promise.all(freed.map((blob) => ask(index.getKey(blob))));
     return freed.filter((_, i) => found[i] !== undefined);
   };
-  const unused = planBlobs({
-    stored: freed,
-    entries: row.entries.map((e) => e.blob),
-    history: [await named("history")],
-    snapshots: [await named("snapshots")],
-  });
+  const unused = planBlobs(freed, row.entries.map((e) => e.blob), await named("history"), await named("snapshots"));
   for (const blob of unused) t.objectStore("blobs").delete([row.id, blob]);
 }
 
@@ -295,6 +295,7 @@ async function commit(change: Change, files: AssetRow[], createOnly: boolean): P
   // One sent after this one is still unclear.
   const sent = attempts.get(id) ?? [];
   attempts.set(id, sent.slice(sent.indexOf(attempt) + 1));
+  stored();
 }
 
 /** Reads one project; it changes nothing, the editing base included. */
@@ -334,8 +335,7 @@ const setMark = (id: string, asideAt: string | null) =>
     t.objectStore("projects").put(row);
   });
 
-// ---- import-complete (card O9): a complete project file, in one transaction ----
-const EXISTS = "A project with this identity already exists; nothing was replaced.";
+// ---- import-complete: a complete project file, in one transaction ----
 const MOVED = "This project changed while the file was being brought in. Nothing was replaced.";
 
 async function importComplete(bundle: CompleteBundle): Promise<{ revision: number }> {
@@ -352,7 +352,7 @@ async function importComplete(bundle: CompleteBundle): Promise<{ revision: numbe
   await run(PROJECT_STORES, "readwrite", async (t) => {
     const old = await rowOf(t, id);
     if (mode.kind === "create") {
-      if (old) throw new Error(EXISTS);
+      if (old) throw new Error(ALREADY_EXISTS_MSG);
     } else if (!old || old.asideAt || old.revision !== mode.expectRevision || revision !== old.revision + 1)
       throw new Error(MOVED);
     // What is not brought must be here already, which for a new project nothing is.
@@ -360,7 +360,7 @@ async function importComplete(bundle: CompleteBundle): Promise<{ revision: numbe
     const absent = needed.filter((_, i) => !here[i]);
     if (absent.length) throw new Error(lacking(absent));
     for (const row of rows) t.objectStore("assets").put(row);
-    await requireFiles(t, next, false);
+    await requireFiles(t, next, true);
     await putState(t, old, next, crypto.randomUUID());
     for (const { row, texts } of kept) {
       for (const { blob, data } of texts)
@@ -368,6 +368,7 @@ async function importComplete(bundle: CompleteBundle): Promise<{ revision: numbe
       t.objectStore("snapshots").put({ ...row, blobs: texts.map((e) => e.blob) } satisfies SnapshotRow);
     }
   });
+  stored();
   // No editing base: opening the project takes one.
   return { revision };
 }
@@ -477,7 +478,7 @@ export const webHome: StoreHome = {
     await commit({ header: headerOf(project), entries: project.entries, baseRevision: null }, files, true);
   },
   importComplete,
-  /** Never in localStorage, which a full journal may have filled (K1.1). */
+  /** Never in localStorage, which a full journal may have filled. */
   async keepRecoveryCopy(copy) {
     const { projectId, keptAt } = copy;
     const row: KeptRow = { id: crypto.randomUUID(), projectId, keptAt, text: JSON.stringify(copy) };
@@ -496,12 +497,16 @@ export const webHome: StoreHome = {
   /** The latest deletion first, as the Mac lists them. */
   async listAside() {
     const rows: ProjectRow[] = await run(["projects"], "readonly", (t) => ask(t.objectStore("projects").getAll()));
-    return rows
+    const items = rows
       .flatMap(({ id, title, asideAt, wordCount, revision }) =>
         asideAt ? [{ id, title, deletedAt: asideAt, wordCount, revision }] : [])
       .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || a.title.localeCompare(b.title));
+    return { items, unreadable: 0 };
   },
-  restoreAside: (id) => setMark(id, null),
+  async restoreAside(id) {
+    await setMark(id, null);
+    stored();
+  },
   /** Erases, but only what is still in Recently deleted: a list in another tab may be out of date. */
   async purgeAside(id) {
     await run(PROJECT_STORES, "readwrite", async (t) => {
@@ -524,7 +529,7 @@ export const webHome: StoreHome = {
       .sort((a, b) => Date.parse(b.keptAt) - Date.parse(a.keptAt))
       .map((row) => JSON.parse(row.text) as RecoveryCopy);
   },
-  /** One transaction, so the writing, the versions and the files belong to one moment (K3.6). */
+  /** One transaction, so the writing, the versions and the files belong to one moment. */
   async readWhole(id) {
     const found = await run(["projects", "entries", "blobs", "snapshots", "assets"], "readonly", async (t) => {
       const row = await rowOf(t, id);

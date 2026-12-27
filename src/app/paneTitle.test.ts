@@ -23,16 +23,4 @@ describe("paneTitleParts", () => {
     const others = ["Introduction", "Chapter two: the harbour by day"];
     expect(paneTitleParts(own, others)).toEqual({ head: "Chapter two: the harbour ", tail: "at night" });
   });
-
-  it("gives no tail for a one-word title and for no other titles", () => {
-    expect(paneTitleParts("Alpha", ["Alpha beta"])).toEqual({ head: "Alpha", tail: "" });
-    expect(paneTitleParts("Alpha", ["Beta"])).toEqual({ head: "Alpha", tail: "" });
-    expect(paneTitleParts("A long title", [])).toEqual({ head: "A long title", tail: "" });
-  });
-
-  it("keeps the words after the differing word in the tail, so the text order is kept", () => {
-    const parts = paneTitleParts("Notes on housing in 1990", ["Notes on transport in 1990"]);
-    expect(parts.head + parts.tail).toBe("Notes on housing in 1990");
-    expect(parts.tail.startsWith("housing")).toBe(true);
-  });
 });

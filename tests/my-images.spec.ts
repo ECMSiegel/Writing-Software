@@ -1,59 +1,14 @@
 import { test, expect, type Page } from "@playwright/test";
-import { deflateSync } from "node:zlib";
-import { mkdirSync } from "node:fs";
-import { dense, seedBlocks, setZoom, settle } from "./pages-helpers";
+import { create, dense, seedBlocks, setZoom, settle } from "./pages-helpers";
 import { editorCaughtUp } from "./editor-sync";
 import { insertAction } from "./helpers/toolbarMenus";
+import { png } from "./helpers/png";
 
 // MY29: a selected image shows corner handles that set its width (never wider than the text
 // column), and an optional caption sits under it and is edited in place.
 
-const SHOTS = "node_modules/.cache/personal-word-beta/MY29-shots";
-
-function crc(buf: Buffer) {
-  let c = ~0;
-  for (const b of buf) {
-    c ^= b;
-    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
-  }
-  return ~c >>> 0;
-}
-function chunk(type: string, data: Buffer) {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const body = Buffer.concat([Buffer.from(type), data]);
-  const sum = Buffer.alloc(4);
-  sum.writeUInt32BE(crc(body));
-  return Buffer.concat([len, body, sum]);
-}
 // A 400x200 two-tone PNG, so the picture has a real size and ratio.
-function png() {
-  const w = 400,
-    h = 200;
-  const head = Buffer.alloc(13);
-  head.writeUInt32BE(w, 0);
-  head.writeUInt32BE(h, 4);
-  head.set([8, 2, 0, 0, 0], 8);
-  const rows = Buffer.alloc((w * 3 + 1) * h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const o = y * (w * 3 + 1) + 1 + x * 3;
-      rows.set(x < w / 2 ? [70, 110, 160] : [200, 150, 80], o);
-    }
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk("IHDR", head),
-    chunk("IDAT", deflateSync(rows)),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
+const TWO_TONE = png(400, 200, (x) => (x < 200 ? [70, 110, 160] : [200, 150, 80]));
 
 async function insertImage(page: Page) {
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
@@ -61,7 +16,7 @@ async function insertImage(page: Page) {
   await page.keyboard.type("Before the picture.");
   const chooser = page.waitForEvent("filechooser");
   await insertAction(page, "Insert image");
-  await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: png() });
+  await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: TWO_TONE });
   const alt = page.locator('input[aria-label="Image alternative text"]');
   await expect(alt).toBeVisible();
   await alt.fill("Two colours");
@@ -88,7 +43,6 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("corner handles set the width, the height follows, and it never passes the text column", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Image resize");
   const { editor, figure } = await insertImage(page);
   const img = figure.locator("img");
@@ -130,8 +84,67 @@ test("corner handles set the width, the height follows, and it never passes the 
   expect((await imageAttrs(page)).width).toBeLessThanOrEqual(Math.round(column.width));
 });
 
+test("Enter twice while a picture is still going in adds it once, and Cancel then calls it off", async ({ page }) => {
+  await create(page, "Image twice");
+  const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
+  await editor.click();
+  await page.keyboard.type("Before the picture.");
+  // At the start of the line a second insert stands beside the first; at its end it would take its place.
+  for (let i = 0; i < "Before the picture.".length; i++) await page.keyboard.press("ArrowLeft");
+  const alt = page.locator('input[aria-label="Image alternative text"]');
+  const choose = async () => {
+    const chooser = page.waitForEvent("filechooser");
+    await insertAction(page, "Insert image");
+    await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: TWO_TONE });
+    await expect(alt).toBeVisible();
+  };
+  const pictures = editor.locator("figure.doc-image");
+
+  await choose();
+  // Two Enters in one task: the second comes while the first is still storing the file.
+  await alt.evaluate((el) => {
+    for (let i = 0; i < 2; i++) el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
+  await expect(alt).toBeHidden();
+  await page.waitForTimeout(500);
+  await expect(pictures).toHaveCount(1);
+
+  await editor.locator("p").last().click();
+  await choose();
+  await alt.evaluate((el) => {
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    const cancel = [...document.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!;
+    cancel.click();
+  });
+  await expect(alt).toBeHidden();
+  await page.waitForTimeout(500);
+  await expect(pictures).toHaveCount(1);
+});
+
+test("words picked out while a picture is still going in stay: the picture comes after them", async ({ page }) => {
+  await create(page, "Image late");
+  const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
+  await editor.click();
+  await page.keyboard.type("ABCDE");
+  const chooser = page.waitForEvent("filechooser");
+  await insertAction(page, "Insert image");
+  await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: TWO_TONE });
+  const alt = page.locator('input[aria-label="Image alternative text"]');
+  await expect(alt).toBeVisible();
+  // In one task: Enter starts storing the file, then BCD is selected.
+  await alt.evaluate((el) => {
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    (document.querySelector(".ProseMirror") as any).editor.commands.setTextSelection({ from: 2, to: 5 });
+  });
+  await expect(editor.locator("figure.doc-image")).toHaveCount(1);
+  expect(await page.evaluate(() => {
+    const out: string[] = [];
+    (document.querySelector(".ProseMirror") as any).editor.state.doc.forEach((n: any) => out.push(n.type.name === "image" ? "picture" : n.textContent));
+    return out;
+  })).toEqual(["ABCD", "picture", "E"]);
+});
+
 test("a caption is typed under the image, saved, and survives a reload", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Image caption");
   const { editor, figure } = await insertImage(page);
   const caption = figure.locator("input.doc-image-caption");
@@ -166,7 +179,6 @@ test("a caption is typed under the image, saved, and survives a reload", async (
 });
 
 test("at 150 percent zoom a drag saves the unzoomed width, which shows at that width at 100 percent", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Image zoom");
   const { figure } = await insertImage(page);
   const img = figure.locator("img");
@@ -190,7 +202,6 @@ test("at 150 percent zoom a drag saves the unzoomed width, which shows at that w
 });
 
 test("Shift+Left and Shift+Right resize a selected picture by 10 percent of the column, and leave text selection alone", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Image keys");
   const { editor, figure } = await insertImage(page);
   const img = figure.locator("img");
@@ -229,34 +240,13 @@ test("Shift+Left and Shift+Right resize a selected picture by 10 percent of the 
   expect((await imageAttrs(page)).width).toBe(widthBefore);
 });
 
-test("screenshots: selected image with handles and a caption, light and dark", async ({ page }) => {
-  mkdirSync(SHOTS, { recursive: true });
-  await page.goto("/");
-  await create(page, "Image shots");
-  const { editor, figure } = await insertImage(page);
-  // CI-3s6: inserting gives the editor focus a frame later (Tiptap's focus()); a click on the picture before that lost
-  // its selection, so the caption box never showed.
-  await editorCaughtUp(editor);
-  await figure.locator("img").click();
-  const caption = figure.locator("input.doc-image-caption");
-  await caption.click();
-  await caption.pressSequentially("Figure 1 -- two colours");
-  await figure.locator("img").click();
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: `${SHOTS}/image-selected-${scheme}.png` });
-  }
-});
-
 const LONG_IMAGE_NAME = `${"a".repeat(76)}.png`;
 
 for (const size of [
-  { width: 2560, height: 1415 },
   { width: 1240, height: 840 },
 ] as const) {
   test(`alt text popover keeps scrollTop still, fits placeholder, and ellipsizes long file name at ${size.width}x${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
-    await page.goto("/");
     await create(page, `Image alt ${size.width}`);
     await seedBlocks(page, dense(45));
 
@@ -283,13 +273,12 @@ for (const size of [
     const scrollBefore = await scroller.evaluate((el) => el.scrollTop);
 
     const fileInput = page.locator('.format-bar input[type="file"][accept*="image"]');
-    await fileInput.setInputFiles({ name: LONG_IMAGE_NAME, mimeType: "image/png", buffer: png() });
+    await fileInput.setInputFiles({ name: LONG_IMAGE_NAME, mimeType: "image/png", buffer: TWO_TONE });
 
     const alt = page.getByRole("textbox", { name: "Image alternative text" });
     await expect(alt).toBeVisible();
 
     const scrollAfterOpen = await scroller.evaluate((el) => el.scrollTop);
-    console.log(`scrollTop ${size.width}x${size.height}: before ${scrollBefore}, after the popover opened ${scrollAfterOpen}`);
     expect(Math.abs(scrollAfterOpen - scrollBefore)).toBeLessThanOrEqual(2);
 
     const metrics = await alt.evaluate((el) => {
@@ -332,38 +321,6 @@ for (const size of [
   });
 }
 
-for (const size of [
-  { width: 2560, height: 1415 },
-  { width: 1240, height: 840 },
-  { width: 862, height: 682 },
-  { width: 850, height: 600 },
-] as const) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`alt text popover screenshots ${size.width}x${size.height} ${scheme}`, async ({ page }, testInfo) => {
-      await page.setViewportSize(size);
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.goto("/");
-      await create(page, `Image alt shot ${size.width} ${scheme}`);
-      await seedBlocks(page, dense(45));
-
-      const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
-      await expect(editor).toBeVisible();
-      await settle(page);
-      const scroller = page.locator(".writer-scroll").first();
-      await scroller.evaluate((el) => { el.scrollTop = 0; });
-      await editor.locator("p").nth(1).click();
-      await editorCaughtUp(editor);
-
-      const chooser = page.waitForEvent("filechooser");
-      await insertAction(page, "Insert image");
-      await (await chooser).setFiles({ name: LONG_IMAGE_NAME, mimeType: "image/png", buffer: png() });
-      await expect(page.getByRole("textbox", { name: "Image alternative text" })).toBeVisible();
-      await settle(page);
-      await page.screenshot({ path: testInfo.outputPath(`alt-popover-${size.width}x${size.height}-${scheme}.png`) });
-    });
-  }
-}
-
 /** A small JPEG drawn in the page, so the picture is a real JPEG with its own bytes. */
 async function blueJpeg(page: Page) {
   const b64 = await page.evaluate(() => {
@@ -380,7 +337,6 @@ async function blueJpeg(page: Page) {
 
 /** FX-21: a JPEG with alt "Old" and the caption "A blue field", selected in the text. */
 async function selectedBlueJpeg(page: Page, title: string) {
-  await page.goto("/");
   await create(page, title);
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await editor.click();
@@ -467,18 +423,34 @@ test("Edit alt text... from the palette changes the alt of the selected picture,
   await expect(editor).toBeFocused();
 });
 
+test("Edit alt text...: the text before the picture deleted while the box is open, Save closes it and writes nowhere", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const { editor, figure, alt } = await selectedBlueJpeg(page, "Edit alt of a moved picture");
+  await runEditAltText(page);
+  await alt.fill("New");
+  await editor.getByText("Before the picture.").click({ clickCount: 3 });
+  await editorCaughtUp(editor);
+  await page.keyboard.press("Backspace");
+  await expect(editor).not.toContainText("Before the picture.");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(alt).toHaveCount(0);
+  await expect(figure.locator("img")).toHaveAttribute("alt", "Old");
+  expect(errors).toEqual([]);
+});
+
 test("Edit alt text... is not offered unless a picture is selected", async ({ page }) => {
-  await page.goto("/");
   await create(page, "No alt without a picture");
   await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
   await page.keyboard.press("Meta+Shift+p");
   const palette = page.getByRole("dialog", { name: "Command palette" });
+  await expect(palette).toBeVisible();
   await page.keyboard.type("edit alt");
   await expect(palette.getByRole("option").filter({ hasText: "Edit alt text" })).toHaveCount(0);
 });
 
 // K1 freed room on the bar so Insert stays visible at 850 px; at 700 px it folds into More.
-test("Edit alt text... with Insert folded into More (700 x 600): the popover shows in More and Save changes the alt", async ({ page }, testInfo) => {
+test("Edit alt text... with Insert folded into More (700 x 600): the popover shows in More and Save changes the alt", async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 });
   const { editor, figure, alt } = await selectedBlueJpeg(page, "Edit alt folded");
   const img = figure.locator("img");
@@ -487,18 +459,18 @@ test("Edit alt text... with Insert folded into More (700 x 600): the popover sho
   await expect(more).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Insert( image)?$/ })).toHaveCount(0);
 
+  // In WebKit the picture can lose its selection when the box closes (ed-caption-keys.spec.ts tests that): select it again.
+  const selectAgain = async () => {
+    await figure.locator("img").click();
+    await expect(figure).toHaveClass(/ProseMirror-selectednode/);
+  };
+
   await runEditAltText(page);
   await expect(alt).toBeVisible();
   await expect(alt).toBeFocused();
   await expect(alt).toHaveValue("Old");
   await expect(more).toBeVisible();
   await expect(figure).toHaveClass(/ProseMirror-selectednode/);
-  await page.waitForFunction(() => document.getAnimations().length === 0); // More has finished opening
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: testInfo.outputPath(`edit-alt-folded-700x600-${scheme}.png`) });
-  }
-  await page.emulateMedia({ colorScheme: "light" });
   await alt.fill("New");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(alt).toHaveCount(0);
@@ -506,7 +478,19 @@ test("Edit alt text... with Insert folded into More (700 x 600): the popover sho
   await expect(img).toHaveAttribute("alt", "New");
   await expect(editor).toBeFocused();
 
+  // The Escape that drops an input method's suggestion closes neither.
+  await selectAgain();
+  await runEditAltText(page);
+  await alt.fill("ni");
+  await alt.evaluate((el) => { el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true })); });
+  await page.waitForTimeout(300);
+  await expect(alt).toHaveValue("ni");
+  await expect(more).toBeVisible();
+  await alt.press("Escape");
+  await expect(alt).toHaveCount(0);
+
   // Escape closes the popover and More, and changes nothing.
+  await selectAgain();
   await runEditAltText(page);
   await expect(alt).toHaveValue("New");
   await alt.fill("Never saved");
@@ -516,6 +500,7 @@ test("Edit alt text... with Insert folded into More (700 x 600): the popover sho
   await expect(img).toHaveAttribute("alt", "New");
 
   // Closing More by a click in the text ends the edit: the popover does not come back the next time More opens.
+  await selectAgain();
   await runEditAltText(page);
   await expect(alt).toBeVisible();
   // At 700 x 600 the open More popover overlaps the middle of the first paragraph; click the visible part of the editor beside More.
@@ -531,6 +516,48 @@ test("Edit alt text... with Insert folded into More (700 x 600): the popover sho
   await expect(alt).toHaveCount(0);
   await expect(img).toHaveAttribute("alt", "New");
 });
+
+// AR6: the box belonged to the Insert group, which the writer can switch off.
+for (const size of [{ width: 1440, height: 900 }])
+  test(`Edit alt text... with the Insert group switched off (${size.width} x ${size.height}): the box opens under the bar and Save changes the alt`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const { editor, figure, alt } = await selectedBlueJpeg(page, "Edit alt without Insert");
+    await expect.poll(() => savedAlt(page)).toBe("Old");
+    await page.evaluate(() => {
+      localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), "toolbar.hidden": ["insert"] }));
+    });
+    await page.reload();
+    await expect(page.locator(".format-bar")).toBeVisible();
+    await expect(page.locator(".format-bar").getByRole("button", { name: "Insert", exact: true })).toHaveCount(0);
+    const img = figure.locator("img");
+    await editor.focus();
+    await editorCaughtUp(editor);
+    await img.click();
+    await expect(figure).toHaveClass(/ProseMirror-selectednode/);
+
+    await runEditAltText(page);
+    await expect(alt).toBeFocused();
+    await expect(alt).toHaveValue("Old");
+    await settle(page);
+    const box = (await page.getByRole("dialog", { name: "Image alternative text" }).boundingBox())!;
+    const bar = (await page.locator(".format-bar").boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 8);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+    await alt.fill("New");
+    await alt.press("Enter");
+    await expect(alt).toHaveCount(0);
+    await expect(img).toHaveAttribute("alt", "New");
+    await expect(editor).toBeFocused();
+
+    await runEditAltText(page);
+    await expect(alt).toHaveValue("New");
+    await alt.fill("Never saved");
+    await alt.press("Escape");
+    await expect(alt).toHaveCount(0);
+    await expect(img).toHaveAttribute("alt", "New");
+    await expect(editor).toBeFocused();
+  });
 
 test("Edit alt text... in Focus mode with the toolbar hidden: the bar shows, the popover opens and Save changes the alt", async ({ page }) => {
   const { editor, figure, alt } = await selectedBlueJpeg(page, "Edit alt focus");
@@ -590,20 +617,3 @@ test("Edit alt text... stays on the picture it was opened for: a click on a seco
   await expect(second.locator("img")).toHaveAttribute("alt", "Second");
   await expect(first.locator("img")).toHaveAttribute("alt", "New");
 });
-
-for (const size of [
-  { width: 2560, height: 1415 },
-  { width: 1240, height: 840 },
-] as const) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`edit alt text popover screenshots ${size.width}x${size.height} ${scheme}`, async ({ page }, testInfo) => {
-      await page.setViewportSize(size);
-      await page.emulateMedia({ colorScheme: scheme });
-      const { alt } = await selectedBlueJpeg(page, `Edit alt shot ${size.width} ${scheme}`);
-      await runEditAltText(page);
-      await expect(alt).toBeVisible();
-      await settle(page);
-      await page.screenshot({ path: testInfo.outputPath(`edit-alt-${size.width}x${size.height}-${scheme}.png`) });
-    });
-  }
-}

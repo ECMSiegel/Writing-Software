@@ -1,8 +1,8 @@
 import { createElement } from "react";
 import { ColourField } from "../../components/controls/ColourField";
+import { HEX } from "../../looks/controls";
 import { defineSetting, parseBool } from "../store";
 
-const HEX = /^#[0-9a-f]{6}$/i;
 // "" means the colour the system or the editor already uses (today).
 const colourParse = (raw: unknown) => (typeof raw === "string" && (raw === "" || HEX.test(raw)) ? raw : undefined);
 

@@ -6,6 +6,7 @@ import { mergeMissingResearch } from "../organization/operations";
 import { createProjectArchive, readProjectArchive } from "../projectArchive";
 import { SaveQueue, recover, headerOf, type Journal } from "../save-queue";
 import { citationStyleOf } from "./citationStyle";
+import { memoryStorage } from "../test/memoryStorage";
 
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => false), invoke: vi.fn() }));
 
@@ -32,15 +33,7 @@ const sent = { style: "apa", narrative: [true], move: [{ punctuation: ".", quote
 describe("the APA fields survive every route", () => {
   beforeEach(() => {
     setDesktopForTesting(false);
-    const map = new Map<string, string>();
-    (globalThis as any).localStorage = {
-      getItem: (k: string) => map.get(k) ?? null,
-      setItem: (k: string, v: string) => void map.set(k, String(v)),
-      removeItem: (k: string) => void map.delete(k),
-      clear: () => void map.clear(),
-      key: (i: number) => Array.from(map.keys())[i] ?? null,
-      get length() { return map.size; },
-    };
+    (globalThis as any).localStorage = memoryStorage();
   });
 
   it("validateProject accepts them and a JSON round trip keeps them", () => {

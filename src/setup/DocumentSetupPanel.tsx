@@ -43,7 +43,6 @@ const controlOf = (row: HTMLElement | null | undefined) => row?.querySelector<HT
 export function DocumentSetupPanel({ project, mutate, section, field, ask = 0, onClose }: {
   project: Project;
   mutate: Mutate;
-  snapshot: (name: string) => Promise<void>;
   /** Opened for this visit, whatever was folded. */
   section?: SetupSection;
   /** The row whose control takes the focus, by its `data-doc-setup-field`. */

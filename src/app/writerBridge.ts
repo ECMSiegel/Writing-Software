@@ -2,12 +2,12 @@ import type { MutableRefObject } from "react";
 import type { JSONContent } from "@tiptap/react";
 import type { Transaction } from "@tiptap/pm/state";
 import { now, type Project } from "../model";
-import { defaultPageLayout, type PageLayout } from "../editor/formatting";
+import type { PageLayout } from "../editor/formatting";
 import { ridersOn } from "../editor/projectRider";
-import { editorSettings } from "../research/documentSettingsDefaults";
 import type { DocumentSettings } from "../research/types";
 import type { exportMarginsFromScreen } from "../page/margins";
 import { applyLayoutChange, changedLayoutKeys, layoutUndoable } from "../page/applyLayout";
+import { layoutOf } from "../setup/rows";
 import type { ChangeOptions } from "../undo/stack";
 
 /**
@@ -134,11 +134,7 @@ export function makeWriterHandlers(bridge: WriterBridge, who: WriterWho) {
     },
     onLayoutChange(pageLayout: PageLayout, exported?: ReturnType<typeof exportMarginsFromScreen>) {
       if (stale()) return;
-      const before = current.current;
-      const previous = before?.pageLayout ?? {
-        ...defaultPageLayout,
-        margin: editorSettings(before?.documentSettings).marginInches * 96,
-      };
+      const previous = layoutOf(current.current!);
       const changed = changedLayoutKeys(previous, pageLayout);
       const rulerKeys = changed.filter((key) => key === "margin" || key === "margins");
       const label = rulerKeys.length ? "Margins" : LAYOUT_NAMES[changed[0]] ?? "Page layout";

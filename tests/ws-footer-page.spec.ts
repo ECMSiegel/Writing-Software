@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { create, dense, para, seedBlocks, setPageView, setZoom, settle } from "./pages-helpers";
 
 // WS-5 (0.7.0, ledger WS-i, default W8): the footer's "Section page n of m" is the page whose sheet lies under
@@ -38,13 +38,12 @@ async function middleAt(page: Page, n: number, dy: number) {
 const pageCount = (page: Page) => page.locator('[aria-label="Page count"]').first();
 
 /** Three readings: page 2 just under the middle (page 1 still showing), page 1 under it, the end. */
-async function threeReadings(page: Page, label: string, testInfo?: TestInfo) {
+async function threeReadings(page: Page, label: string) {
   const sheet = page.locator(".page-sheet");
   await expect(sheet).toHaveCount(3);
   const two = await middleAt(page, 2, 8);
   expect(two.pageOneShowing, `${label}: page 1 is still partly in view`).toBe(true);
   await expect(pageCount(page), `${label}: page 2 under the middle (view ${two.viewHeight} px)`).toHaveText("Section page 2 of 3");
-  if (testInfo) await page.screenshot({ path: testInfo.outputPath(`ws5-page2-middle-${label}.png`) });
   const one = await page.evaluate(() => {
     const s = document.querySelectorAll(".page-sheet");
     return s[0].getBoundingClientRect().height - 8;
@@ -59,12 +58,12 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
 });
 
-test("1240 x 840: the footer names the page under the middle of the view, at 100% and at 150%", async ({ page }, testInfo) => {
+test("1240 x 840: the footer names the page under the middle of the view, at 100% and at 150%", async ({ page }) => {
   await page.setViewportSize({ width: 1240, height: 840 });
   await create(page, "Footer page");
   await seedBlocks(page, dense(22));
   await setPageView(page, true);
-  await threeReadings(page, "1240-100", testInfo);
+  await threeReadings(page, "1240-100");
   await setZoom(page, 150);
   // FX-11 holds the view's place for a few frames after a zoom change: let it finish before scrolling.
   await settle(page);
@@ -110,16 +109,4 @@ test("a fitted pane (1440 x 900 with Research): the same three readings", async 
     .poll(() => page.locator(".editor-paper").first().evaluate((el) => el.getBoundingClientRect().width / 816))
     .toBeLessThan(0.995);
   await threeReadings(page, "1440-research");
-});
-
-test("2560 x 1415: page 2 under the middle reads page 2 (picture)", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 2560, height: 1415 });
-  await create(page, "Footer wide");
-  await seedBlocks(page, dense(22));
-  await setPageView(page, true);
-  await expect(page.locator(".page-sheet")).toHaveCount(3);
-  const two = await middleAt(page, 2, 8);
-  expect(two.pageOneShowing).toBe(true);
-  await expect(pageCount(page), `page 2 under the middle (view ${two.viewHeight} px)`).toHaveText("Section page 2 of 3");
-  await page.screenshot({ path: testInfo.outputPath("ws5-page2-middle-2560.png") });
 });

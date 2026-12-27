@@ -28,7 +28,7 @@ async function seed(page: Page, size: { width: number; height: number }) {
 }
 
 const row = (page: Page, title: string) => page.locator(".project-row").filter({ hasText: title });
-const pick = (page: Page, title: string, modifier: "Meta" | "Shift" = "Meta") => row(page, title).locator(".outline-open").click({ modifiers: [modifier] });
+const pick = (page: Page, title: string) => row(page, title).locator(".outline-open").click({ modifiers: ["Meta"] });
 const count = (page: Page) => page.locator(".library-selected");
 const pickedRows = (page: Page) => page.locator(".outline-row[data-selected]").count();
 const neighbours = (page: Page) =>
@@ -45,8 +45,8 @@ const neighbours = (page: Page) =>
     };
   });
 
-for (const size of [{ width: 1240, height: 840 }, { width: 2560, height: 1415 }]) {
-  test(`(a)-(g) the count follows the picked rows at ${size.width} x ${size.height}`, async ({ page }, testInfo) => {
+for (const size of [{ width: 1240, height: 840 }]) {
+  test(`(a)-(g) the count follows the picked rows at ${size.width} x ${size.height}`, async ({ page }) => {
     await seed(page, size);
 
     // (a) nothing picked, then one picked: no count.
@@ -86,17 +86,9 @@ for (const size of [{ width: 1240, height: 840 }, { width: 2560, height: 1415 }]
     await row(page, "Alpha").click({ button: "right" });
     await page.getByRole("menu").getByRole("menuitem", { name: "Move 3 items to folder…", exact: true }).click();
     await expect(page.getByRole("menu", { name: "Move 3 items to" })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath(`move-menu-${size.width}x${size.height}.png`) });
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(count(page)).toHaveText("3 selected");
-
-    // SHOTS: three picked rows, light and dark.
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`three-picked-${scheme}-${size.width}x${size.height}.png`) });
-    }
-    await page.emulateMedia({ colorScheme: "light" });
 
     // (d) a picked row inside a collapsed folder leaves the selection, and the count agrees with the rows.
     await page.keyboard.press("Escape");

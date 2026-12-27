@@ -1,16 +1,9 @@
-import type { Transaction } from "@tiptap/pm/state";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isValidGoalDeadline, type Project } from "../model";
 import type { ProjectSummary } from "../derived/projectIndex";
 import { chooseBaseline, goalBaselineKey, goalDate, goalStatus, goalWords } from "../goals";
-import type { ChangeOptions } from "../undo/stack";
 import { readGoalBaseline, writeGoalBaseline } from "./sessionState";
-
-type Mutate = (
-  change: (p: Project) => Project,
-  edit?: { entryId: string; transaction: Transaction },
-  undo?: ChangeOptions,
-) => unknown;
+import type { Mutate } from "./useProjectMutation";
 
 /** Writing goals: the day the goals count from, today's starting word count, the progress shown in the footer, and the two ways to change a goal. */
 export function useGoals(input: {
@@ -18,9 +11,8 @@ export function useGoals(input: {
   projectSummary: ProjectSummary | null;
   mutate: Mutate;
   setNotice: (text: string) => void;
-  setError: (text: string) => void;
 }) {
-  const { project, projectSummary, mutate, setNotice, setError } = input;
+  const { project, projectSummary, mutate, setNotice } = input;
   const goalMode = project?.goals?.dayMode ?? "local";
   const goalScope = project?.goals?.scope ?? "manuscript";
   const [goalClockTick, setGoalClockTick] = useState(0);
@@ -67,28 +59,25 @@ export function useGoals(input: {
     goalBaseline?.projectId === project.id && goalBaseline.context === goalContext && goalBaseline.date === goalDay
       ? goalBaseline.words : scopedWords, scopedWords) : {};
   const hasGoals = Boolean(goals.daily || goals.total || goals.daysLeft !== undefined);
-  const patchGoalPreference = (key: "scope" | "dayMode", value: string) => {
-    if (key === "scope" && value !== "manuscript" && value !== "manuscript-and-fragments") return;
-    if (key === "dayMode" && value !== "local" && value !== "utc") return;
+  const patchGoalPreference = (key: "scope", value: string) => {
+    if (value !== "manuscript" && value !== "manuscript-and-fragments") return;
     mutate((p) => ({ ...p, goals: { ...p.goals, [key]: value } }), undefined, { label: "Change goal", undo: true, group: "goal" });
     setNotice("Goal settings changed -- daily progress starts from the current word count.");
   };
-  const patchGoal = (key: "totalWords" | "dailyWords" | "deadline", value: string) => {
-    if (key === "deadline" && value && !isValidGoalDeadline(value)) {
-      setError("Enter a valid deadline date.");
-      return;
-    }
-    if (key !== "deadline" && value && (!Number.isSafeInteger(Number(value)) || Number(value) <= 0)) {
-      setError("Writing goals must be positive whole numbers.");
-      return;
-    }
+  // A refused value comes back as the line to show beside its box: the banner would sit behind Settings.
+  const patchGoal = (key: "totalWords" | "dailyWords" | "deadline", value: string): string | undefined => {
+    // A year typed half way ("20") is a whole date to the box, but no deadline.
+    if (key === "deadline" && value && (!isValidGoalDeadline(value) || value < "1000")) return "Enter a valid deadline date.";
+    if (key !== "deadline" && value && (!Number.isSafeInteger(Number(value)) || Number(value) <= 0))
+      return "Writing goals must be positive whole numbers.";
     mutate((p) => {
       const next = { ...p.goals };
       if (!value) delete next[key];
       else if (key === "deadline") next.deadline = value;
       else next[key] = Number(value);
       return { ...p, goals: Object.keys(next).length ? next : undefined };
-    }, undefined, { label: "Change goal", undo: true, group: "goal" });
+      // A group for each goal: one saved by leaving its box must not fold into the change made by that same click.
+    }, undefined, { label: "Change goal", undo: true, group: `goal.${key}` });
   };
-  return { goalScope, goalMode, goalDay, goalBaseline, scopedWords, goals, hasGoals, patchGoal, patchGoalPreference };
+  return { goalScope, goalDay, goalBaseline, scopedWords, goals, hasGoals, patchGoal, patchGoalPreference };
 }

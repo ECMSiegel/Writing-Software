@@ -16,18 +16,13 @@ import re
 import subprocess
 import sys
 import tarfile
-import tempfile
 from pathlib import Path, PurePosixPath
+
+from source_rules import safe_source_path as safe_member, sha256
 
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = "personal-word-source.tar.gz"
-EXCLUDED_PARTS = {
-    ".git", ".hg", ".svn", "node_modules", "target", "test-results", "playwright-report", "HANDOFF.md", "handoff.md",
-    ".env", ".aws", ".ssh", ".gnupg", ".cache", "credentials", "secrets", "tokens", "keys", "cache", "caches",
-}
-EXCLUDED_PARTS_LOWER = {part.lower() for part in EXCLUDED_PARTS} | {".gnupg"}
-KEY_OR_CERT_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".p7b", ".p7c", ".mobileprovision", ".provisionprofile", ".cer", ".crt")
 PERSONAL_PATH = re.compile(rb"(?:/Users/[^\s\"']+|/home/[^\s\"']+)")
 PACKAGE_LINE = re.compile(r"^([A-Za-z0-9_.+-]+) v([^ ]+)(?:\s|$)")
 
@@ -50,36 +45,10 @@ def run_git_bytes(*args: str) -> bytes:
     return result.stdout
 
 
-def safe_member(name: str) -> bool:
-    path = PurePosixPath(name)
-    if not name or "\\" in name or "\x00" in name or path.is_absolute() or ".." in path.parts:
-        return False
-    for part in path.parts:
-        lower = part.lower()
-        if lower in EXCLUDED_PARTS_LOWER or lower.startswith(".env") or lower in {"id_rsa", "id_ed25519", ".cargo-ok"}:
-            return False
-        if lower.endswith(KEY_OR_CERT_SUFFIXES):
-            return False
-        if any(term in lower for term in ("credential", "private-key", "private_key", "secret", "token")):
-            return False
-    return True
-
-
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def dependency_sources(revision: str, archive: tarfile.TarFile) -> tuple[dict[str, str], list[str], dict[str, object]]:
     blockers: list[str] = []
     hashes: dict[str, str] = {}
     provenance: dict[str, object] = {
-        "npm_production_packages": 0,
-        "cargo_target_union_packages": 0,
-        "cargo_targets": [],
         "dependency_content_integrity": {
             "status": "unverified",
             "npm": "local package trees are version-checked; lockfile integrity values are recorded but not verified against tree bytes",
@@ -231,7 +200,6 @@ def build(revision: str, output: Path) -> dict[str, object]:
         raise PackageFailure("--out must be a new or empty directory")
     output.mkdir(parents=True, exist_ok=True)
 
-    archive_path = output / ARCHIVE
     filtered_source_files: list[dict[str, str]] = []
     tree = run_git_bytes("ls-tree", "-r", "-z", resolved)
     objects: list[tuple[str, str, bytes]] = []
@@ -249,7 +217,6 @@ def build(revision: str, output: Path) -> dict[str, object]:
             filtered_source_files.append({"repo_path": repo_path, "reason": "excluded path may contain private or generated material"})
             continue
         if kind != "blob":
-            filtered_source_files.append({"repo_path": repo_path, "reason": "non-regular tracked file omitted"})
             raise PackageFailure("complete source manifest cannot represent a tracked submodule or non-blob entry")
         data = run_git_bytes("cat-file", "blob", oid)
         # This map describes the exact safe Git-tracked snapshot for the
@@ -261,40 +228,37 @@ def build(revision: str, output: Path) -> dict[str, object]:
             continue
         objects.append((repo_path, mode, data))
 
-    with tempfile.TemporaryDirectory(prefix="personal-word-source-") as temp_dir:
-        archive_path_tmp = Path(temp_dir) / ARCHIVE
-        with tarfile.open(archive_path_tmp, "w:gz", format=tarfile.PAX_FORMAT) as packaged:
-            root_dir = tarfile.TarInfo("source/")
-            root_dir.type = tarfile.DIRTYPE
-            root_dir.mode = 0o755
-            root_dir.mtime = 0
-            packaged.addfile(root_dir)
-            seen_dirs = {"source"}
-            for repo_path, mode, data in objects:
-                segments = PurePosixPath(repo_path).parts
-                for index in range(1, len(segments)):
-                    directory = "source/" + "/".join(segments[:index])
-                    if directory not in seen_dirs:
-                        info = tarfile.TarInfo(directory + "/")
-                        info.type = tarfile.DIRTYPE
-                        info.mode = 0o755
-                        info.mtime = 0
-                        packaged.addfile(info)
-                        seen_dirs.add(directory)
-                if PERSONAL_PATH.search(data):
-                    filtered_source_files.append({"repo_path": repo_path, "reason": "tracked documentation contains a personal machine path"})
-                    continue
-                clean = tarfile.TarInfo("source/" + repo_path)
-                clean.size = len(data)
-                clean.mode = int(mode, 8) & 0o755
-                clean.mtime = 0
-                clean.uid = 0
-                clean.gid = 0
-                clean.uname = ""
-                clean.gname = ""
-                packaged.addfile(clean, io.BytesIO(data))
-        final_archive = output / ARCHIVE
-        final_archive.write_bytes(archive_path_tmp.read_bytes())
+    final_archive = output / ARCHIVE
+    with tarfile.open(final_archive, "w:gz", format=tarfile.PAX_FORMAT) as packaged:
+        root_dir = tarfile.TarInfo("source/")
+        root_dir.type = tarfile.DIRTYPE
+        root_dir.mode = 0o755
+        root_dir.mtime = 0
+        packaged.addfile(root_dir)
+        seen_dirs = {"source"}
+        for repo_path, mode, data in objects:
+            segments = PurePosixPath(repo_path).parts
+            for index in range(1, len(segments)):
+                directory = "source/" + "/".join(segments[:index])
+                if directory not in seen_dirs:
+                    info = tarfile.TarInfo(directory + "/")
+                    info.type = tarfile.DIRTYPE
+                    info.mode = 0o755
+                    info.mtime = 0
+                    packaged.addfile(info)
+                    seen_dirs.add(directory)
+            if PERSONAL_PATH.search(data):
+                filtered_source_files.append({"repo_path": repo_path, "reason": "tracked documentation contains a personal machine path"})
+                continue
+            clean = tarfile.TarInfo("source/" + repo_path)
+            clean.size = len(data)
+            clean.mode = int(mode, 8) & 0o755
+            clean.mtime = 0
+            clean.uid = 0
+            clean.gid = 0
+            clean.uname = ""
+            clean.gname = ""
+            packaged.addfile(clean, io.BytesIO(data))
 
     # The tracked app source is paired with locally available, version-matched
     # production npm sources and the target-specific normal/build Cargo source
@@ -359,13 +323,9 @@ def build(revision: str, output: Path) -> dict[str, object]:
         "as legal-completeness evidence or use it to clear a release gate.\n",
         encoding="utf-8",
     )
-    sums = [f"{sha256(final_archive)}  {ARCHIVE}"]
-    sums.append(f"{sha256(third_party_archive)}  {third_party_archive.name}")
-    sums.append(f"{sha256(output / 'source-manifest.json')}  source-manifest.json")
-    sums.append(f"{sha256(output / 'archive-manifest.json')}  archive-manifest.json")
-    sums.append(f"{sha256(output / 'dependency-manifest.json')}  dependency-manifest.json")
-    sums.append(f"{sha256(output / 'provenance.json')}  provenance.json")
-    sums.append(f"{sha256(output / 'BUILDING.md')}  BUILDING.md")
+    names = (ARCHIVE, third_party_archive.name, "source-manifest.json", "archive-manifest.json",
+             "dependency-manifest.json", "provenance.json", "BUILDING.md")
+    sums = [f"{sha256(output / name)}  {name}" for name in names]
     (output / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
     return provenance
 

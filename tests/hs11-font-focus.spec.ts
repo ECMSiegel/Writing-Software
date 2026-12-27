@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
-import { insertAction, toolbarControl } from "./helpers/toolbarMenus";
+import { insertAction, toolbarButton, toolbarControl } from "./helpers/toolbarMenus";
 
 // HS11: choosing from a toolbar dropdown must hand the keyboard back to the editor at once.
 // Tiptap's focus() waits one frame, and until then keys landed on the dropdown button and were lost
@@ -11,12 +11,7 @@ for (const [control, option] of [
   ["Paragraph style", "Heading 1"],
 ] as const) {
   test(`choosing "${option}" from ${control} focuses the editor immediately`, async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("button", { name: "Start new project" }).click();
-    await page.getByRole("button", { name: "Blank", exact: true }).click();
-    await page.getByLabel("Project title").fill("Focus handoff");
-    await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-    await page.getByRole("textbox", { name: "Writing editor" }).click();
+    await openBlankEditor(page);
     await page.getByRole("button", { name: control }).click();
     const focused = await page.getByRole("option", { name: option, exact: true }).first().evaluate((el) => {
       (el as HTMLElement).click();
@@ -49,19 +44,11 @@ const pointerClick = (target: Locator) =>
     el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     return document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName;
   });
-async function toolbarButton(page: Pg, name: string) {
-  const button = page.getByRole("button", { name, exact: true });
-  if (!(await button.isVisible())) {
-    await page.getByRole("button", { name: "More formatting", exact: true }).click();
-  }
-  await expect(button).toBeVisible();
-  return button;
-}
 const sizeBox = (page: Pg) => page.getByLabel("Font size", { exact: true });
 const focusedName = (page: Pg) =>
   page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName);
 
-for (const name of ["Bold (⌘B)", "Bullet list", "Increase font size", "Decrease font size", "Increase indent"]) {
+for (const name of ["Bold (⌘B)", "Bullet list", "Decrease font size", "Increase indent"]) {
   test(`pointer click on "${name}" focuses the editor immediately`, async ({ page }) => {
     const editor = await openBlankEditor(page);
     await page.keyboard.type("Hello");

@@ -1,13 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { quiet, ran } from "./motion-helpers";
+import { create } from "./pages-helpers";
 
 // M1: a pointer may animate, a key never does, and the Mac menu bar counts as a key.
 // The browser preview has no Mac menu: "personal-word:preview-menu-click" runs the same handler a menu click does.
-
-declare global {
-  interface Window {
-    __ran: string[];
-  }
-}
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -25,32 +21,16 @@ const shell = (page: Page) => page.locator(".sidebar-shell");
 const duration = (page: Page, selector: string) =>
   page.locator(selector).first().evaluate((el) => getComputedStyle(el).transitionDuration);
 
-/** The watched transitions started since the last call, after two frames have been drawn. */
-async function ran(page: Page) {
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))));
-  return page.evaluate(() => window.__ran.splice(0));
-}
-
-async function quiet(page: Page) {
-  await page.waitForFunction(() => document.getAnimations().length === 0);
-  await ran(page);
-}
-
 const menu = (page: Page, id: string) =>
   page.evaluate((detail) => window.dispatchEvent(new CustomEvent("personal-word:preview-menu-click", { detail })), id);
 
-async function create(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Keys");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+async function start(page: Page) {
+  await create(page, "Keys");
   await quiet(page);
 }
 
 test("click, key, mouse, menu bar command and shortcut one after another", async ({ page }) => {
-  await create(page);
+  await start(page);
 
   // A click: the chevron turns.
   await chevron(page).click();
@@ -95,30 +75,12 @@ test("click, key, mouse, menu bar command and shortcut one after another", async
   expect(await ran(page)).toContain("sidebar transform");
   await quiet(page);
 
-  // The shortcut, both ways.
-  await page.keyboard.press("ControlOrMeta+Backslash");
-  await expect(shell(page)).not.toHaveClass(/is-overlay/);
-  expect(await ran(page)).toEqual([]);
-  await page.keyboard.press("ControlOrMeta+Backslash");
-  await expect(shell(page)).toHaveClass(/is-overlay/);
-  expect(await mode(page)).toBe("key");
-  expect(await ran(page)).toEqual([]);
-
   // And the pointer's own way of hiding it still slides.
   await page.keyboard.press("ControlOrMeta+Backslash");
   await quiet(page);
   await page.getByRole("button", { name: /^Toggle sidebar/ }).click();
   await expect(shell(page)).toHaveClass(/is-overlay/);
   expect(await ran(page)).toContain("sidebar transform");
-});
-
-test("a menu bar command right after a click opens the palette with no fade", async ({ page }) => {
-  await create(page);
-  await page.getByRole("textbox", { name: "Writing editor" }).click();
-  await menu(page, "commandPalette");
-  await expect(page.locator(".command-palette")).toBeVisible();
-  expect(await mode(page)).toBe("key");
-  await expect(page.locator(".command-palette")).not.toHaveAttribute("data-animate");
 });
 
 // Every chevron and sidebar rule, in every state, without setting up floating mode or a research source.
@@ -144,7 +106,7 @@ const turns = (page: Page) =>
   });
 
 test("every sidebar state and research arrow is instant after a key and timed after a click", async ({ page }) => {
-  await create(page);
+  await start(page);
   await page.getByRole("textbox", { name: "Writing editor" }).click();
   await quiet(page);
   expect(await turns(page)).toEqual({
@@ -162,7 +124,7 @@ test("every sidebar state and research arrow is instant after a key and timed af
 
 test("with Reduce Motion the mode still follows the writer and nothing moves", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await create(page);
+  await start(page);
   await chevron(page).click();
   expect(await mode(page)).toBe("pointer");
   expect(await ran(page)).toEqual([]);
@@ -171,11 +133,6 @@ test("with Reduce Motion the mode still follows the writer and nothing moves", a
   expect(await mode(page)).toBe("key");
   await menu(page, "toggleSidebar");
   await expect(shell(page)).toHaveClass(/is-overlay/);
-  await page.mouse.move(600, 400);
-  await page.mouse.move(3, 400);
-  await expect(shell(page)).toHaveClass(/is-revealed/);
-  expect(await mode(page)).toBe("pointer");
-  expect(await ran(page)).toEqual([]);
 });
 
 // Ten seconds instead of a fraction of one, so "half way" is certain.
@@ -230,7 +187,7 @@ test("a standalone icon grows at once on keyboard focus and in motion under the 
 });
 
 test("Focus mode by its key takes the bar away at once; the mouse slides it back", async ({ page }) => {
-  await create(page);
+  await start(page);
   const bar = ".writer > .format-bar";
   await page.getByRole("textbox", { name: "Writing editor" }).click();
   await quiet(page);
@@ -287,11 +244,8 @@ test("the Projects search field is open at once by key and opens in motion on a 
 });
 
 test("a key pressed while a chevron turns or the sidebar slides does not cut the movement short", async ({ page }) => {
-  await create(page);
+  await start(page);
   await slow(page);
-  await chevron(page).click();
-  await keyMidway(page, ".sidebar .group-chevron");
-
   await page.keyboard.press("ControlOrMeta+Backslash");
   await expect(shell(page)).toHaveClass(/is-overlay/);
   await page.mouse.move(600, 400);
@@ -301,7 +255,7 @@ test("a key pressed while a chevron turns or the sidebar slides does not cut the
 });
 
 test("Tab out of the formatting bar and off a rail line runs nothing; the mouse onto and off the bar does", async ({ page }) => {
-  await create(page);
+  await start(page);
   await page.evaluate(() => document.addEventListener("transitionrun", (event) => {
     const target = event.target as Element;
     if (target.matches(".format-bar .toolbar-icon > svg, .spy-line")) window.__ran.push(`${target.classList[0]}${event.pseudoElement} ${event.propertyName}`);

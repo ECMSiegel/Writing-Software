@@ -20,8 +20,6 @@ type Strip = {
   stripColour: string;
   besideColour: string;
   deskColour: string;
-  /** Which element paints under the strip, beside it, and the desk (tag.classes), for the notes. */
-  painters: string;
   /** The sidebar title row's position (tests/of2-fragment-title.spec.ts measure); -1 when there is none. */
   titleX: number;
   titleY: number;
@@ -86,16 +84,13 @@ const measure = (page: Page) =>
     const scroller = document.querySelector<HTMLElement>(".writer-scroll");
     if (!origin || !paper || !firstLine || !scroller) throw new Error("missing strip, paper, text or scroller");
     // The first painted background up the tree from a point, as tests/of2-fragment-title.spec.ts does.
-    const painters: string[] = [];
     const paintedAt = (x: number, y: number) => {
       for (let el = document.elementFromPoint(x, y); el; el = el.parentElement) {
         const c = getComputedStyle(el).backgroundColor;
         if (c !== "rgba(0, 0, 0, 0)" && c !== "transparent") {
-          painters.push(`${el.tagName.toLowerCase()}.${[...el.classList].join(".")}`);
           return c;
         }
       }
-      painters.push("none");
       return "none";
     };
     // One entry per drawn line of the strip's text: its leftmost and rightmost glyph box.
@@ -131,7 +126,6 @@ const measure = (page: Page) =>
       stripColour,
       besideColour,
       deskColour,
-      painters: painters.join(" | "),
       titleX: title?.left ?? -1,
       titleY: title?.top ?? -1,
       paged: !!document.querySelector(".is-paged"),
@@ -158,7 +152,6 @@ test.describe("HS-10 Kept from strip", () => {
     await keepAndOpen(page);
     await expect(page.locator(".origin")).toContainText(`Kept from “${SHORT}”`);
     const m = await measure(page);
-    console.log("HS-10 page view", JSON.stringify(m));
     expect(m.paged).toBe(true);
     expectOnPageEdge(m, "Page view 1600");
   });
@@ -168,7 +161,6 @@ test.describe("HS-10 Kept from strip", () => {
     await keepAndOpen(page);
     await expect(page.locator(".origin")).toContainText(`Kept from “${SHORT}”`);
     const m = await measure(page);
-    console.log("HS-10 continuous", JSON.stringify(m));
     expect(m.paged).toBe(false);
     expectOnPageEdge(m, "continuous 1600");
   });
@@ -181,7 +173,6 @@ test.describe("HS-10 Kept from strip", () => {
       await keepAndOpen(page);
       await expect(page.locator(".origin")).toBeVisible();
       const m = await measure(page);
-      console.log(`HS-10 zoom ${zoom} ${paged ? "page" : "continuous"}`, JSON.stringify(m));
       expectOnPageEdge(m, `${paged ? "Page view" : "continuous"} ${zoom}%`);
     });
   }
@@ -195,7 +186,6 @@ test.describe("HS-10 Kept from strip", () => {
     await keepAndOpen(page);
     await expect(page.locator(".origin")).toBeVisible();
     const m = await measure(page);
-    console.log("HS-10 line length 50", JSON.stringify(m));
     expect(m.pageWidth, "the line length narrowed the paper").toBeLessThan(816);
     expect(m.lines.length, "the long name wraps").toBeGreaterThan(1);
     expectOnPageEdge(m, "continuous, 50 characters");
@@ -204,7 +194,7 @@ test.describe("HS-10 Kept from strip", () => {
     for (const line of m.lines) expect(line.right, "strip line ends inside the text column").toBeLessThanOrEqual(textRight + 1);
   });
 
-  // The page variables moved from .editor-viewport to .writer-scroll: each pane of a split keeps its own.
+  // Each pane of a split keeps its own page variables on .writer-scroll.
   test("split view: each pane's scroll area carries its own page scale, and its paper follows it", async ({ page }) => {
     await seedProject(page, SHORT, true);
     await keepAndOpen(page);
@@ -225,7 +215,6 @@ test.describe("HS-10 Kept from strip", () => {
         return { width: pane.getBoundingClientRect().width, scale, zoom, paperZoom: parseFloat(getComputedStyle(paper).zoom) };
       }),
     );
-    console.log("HS-10 split panes", JSON.stringify(panes));
     expect(panes).toHaveLength(2);
     expect(Math.abs(panes[0].scale - panes[1].scale), "the two panes have different fit scales").toBeGreaterThan(0.05);
     for (const p of panes) expect(Math.abs(p.paperZoom - p.scale * p.zoom), "paper zoom = its own pane's scale").toBeLessThan(0.001);
@@ -233,13 +222,11 @@ test.describe("HS-10 Kept from strip", () => {
 
   for (const paged of [true, false]) {
     test(`850 x 600, ${paged ? "Page view" : "continuous"}: a 120-character name wraps inside the page and reopens in place`, async ({ page }) => {
-      expect(LONG.length).toBe(120);
       await seedProject(page, LONG, paged);
       await keepAndOpen(page);
       await page.setViewportSize({ width: 850, height: 600 });
       await settle(page);
       const first = await measure(page);
-      console.log(`HS-10 850 ${paged ? "page" : "continuous"}`, JSON.stringify(first));
       expect(first.lines.length, "the long name wraps").toBeGreaterThan(1);
       expectOnPageEdge(first, `850 ${paged ? "Page view" : "continuous"}`);
       // Close the fragment (open the section), open it again: the same positions (R6), and the sidebar's
@@ -250,7 +237,6 @@ test.describe("HS-10 Kept from strip", () => {
       await openRow(page, WORDS);
       await expect(page.locator(".origin")).toBeVisible();
       const again = await measure(page);
-      console.log(`HS-10 850 ${paged ? "page" : "continuous"} again`, JSON.stringify(again), JSON.stringify(section));
       expect(section, "sidebar title row").not.toBeNull();
       expect(Math.abs(again.titleX - section!.x), "title x").toBeLessThanOrEqual(0.5);
       expect(Math.abs(again.titleY - section!.y), "title y").toBeLessThanOrEqual(0.5);
@@ -265,34 +251,28 @@ test.describe("HS-10 Kept from strip", () => {
 
   // SHOTS (Decision 8): each picture asks "does Kept from start on the page's left edge, on the desk colour,
   // and does a long name wrap inside the page?" Every scene is measured as well as drawn.
-  const scenes: { w: number; h: number; title: string; looks: { dark: boolean; color: boolean }[] }[] = [
-    { w: 2560, h: 1415, title: SHORT, looks: [{ dark: false, color: false }, { dark: true, color: true }] },
-    { w: 2560, h: 1415, title: LONG, looks: [{ dark: false, color: false }, { dark: true, color: true }] },
-    { w: 1240, h: 840, title: LONG, looks: [{ dark: false, color: false }, { dark: true, color: true }] },
-    { w: 850, h: 600, title: LONG, looks: [{ dark: false, color: true }, { dark: true, color: false }] },
-  ];
-  for (const scene of scenes)
-    for (const look of scene.looks)
-      for (const paged of [true, false]) {
-        const name = `${scene.w}x${scene.h}-${scene.title === LONG ? "long" : "short"}-${paged ? "page" : "continuous"}-${look.dark ? "dark" : "light"}-${look.color ? "color" : "plain"}`;
-        test(`picture ${name}`, async ({ page }, testInfo) => {
-          await page.emulateMedia({ colorScheme: look.dark ? "dark" : "light" });
-          if (look.color)
-            await page.addInitScript(() =>
-              localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: "system", palette: "color" })),
-            );
-          await seedProject(page, scene.title, paged);
-          if (look.color) await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
-          await keepAndOpen(page);
-          await page.setViewportSize({ width: scene.w, height: scene.h });
-          await openRow(page, WORDS);
-          await expect(page.locator(".origin")).toBeVisible();
-          await page.mouse.move(scene.w - 40, scene.h - 40);
-          await settle(page);
-          const m = await measure(page);
-          console.log(`HS-10 ${name}`, JSON.stringify(m));
-          await page.screenshot({ path: testInfo.outputPath(`hs10-${name}.png`) });
-          expectOnPageEdge(m, name);
-        });
-      }
+  for (const { look, paged, ...scene } of [
+    { w: 2560, h: 1415, title: LONG, look: { dark: true, color: true }, paged: true },
+    { w: 850, h: 600, title: LONG, look: { dark: false, color: true }, paged: false },
+  ]) {
+    const name = `${scene.w}x${scene.h}-${scene.title === LONG ? "long" : "short"}-${paged ? "page" : "continuous"}-${look.dark ? "dark" : "light"}-${look.color ? "color" : "plain"}`;
+    test(`picture ${name}`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ colorScheme: look.dark ? "dark" : "light" });
+      if (look.color)
+        await page.addInitScript(() =>
+          localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: "system", palette: "color" })),
+        );
+      await seedProject(page, scene.title, paged);
+      if (look.color) await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
+      await keepAndOpen(page);
+      await page.setViewportSize({ width: scene.w, height: scene.h });
+      await openRow(page, WORDS);
+      await expect(page.locator(".origin")).toBeVisible();
+      await page.mouse.move(scene.w - 40, scene.h - 40);
+      await settle(page);
+      const m = await measure(page);
+      await page.screenshot({ path: testInfo.outputPath(`hs10-${name}.png`) });
+      expectOnPageEdge(m, name);
+    });
+  }
 });

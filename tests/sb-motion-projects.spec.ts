@@ -1,13 +1,19 @@
 import { test, expect, type Page } from "@playwright/test";
-import { installProbe } from "./motion-helpers";
+import { watch, type Anim } from "./motion-helpers";
 
 // M2: Projects <-> document -- the page comes forward. A pointer open fades and
 // raises only the sheet; a pointer return to Projects fades the library and
 // staggers its rows. Keyboard, the palette and Reduce Motion: nothing.
 
-type Anim = { target: string; props: string[]; duration: number; delay: number; first: Keyframe; last: Keyframe };
-
-test.beforeEach(async ({ page }) => installProbe(page));
+// What `watch` calls each target.
+const CHROME = "[data-group], aside, .project-sidebar, nav, .tabs, header";
+const NAMES: [string, string][] = [
+  [".library", "library"],
+  [".project-row", "row"],
+  [".editor-paper", "sheet"],
+  [".writing-surface, .writing-surface *", "editor-content"],
+  [`:is(${CHROME}), :is(${CHROME}) *`, "chrome"],
+];
 
 async function seed(page: Page, titles: string[]) {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -25,48 +31,6 @@ async function seed(page: Page, titles: string[]) {
   await page.waitForFunction(() => document.getAnimations().length === 0);
 }
 
-async function watch(page: Page, act: () => Promise<void>): Promise<Anim[]> {
-  await page.evaluate(() => {
-    const w = window as unknown as Record<string, any>;
-    const seen = new Map<Animation, any>();
-    const name = (t: Element | null) => {
-      if (!t) return "none";
-      if (t.matches(".library")) return "library";
-      if (t.matches(".project-row")) return "row";
-      if (t.matches(".editor-paper")) return "sheet";
-      if (t.closest(".writing-surface")) return "editor-content";
-      if (t.closest("[data-group], aside, .project-sidebar, nav, .tabs, header")) return "chrome";
-      return "other:" + t.tagName.toLowerCase() + "." + String((t as HTMLElement).className).slice(0, 40);
-    };
-    w.__m2 = { seen, stop: performance.now() + 1e9 };
-    const tick = () => {
-      for (const a of document.getAnimations()) {
-        const effect = a.effect as KeyframeEffect | null;
-        // CSS transitions (hover, press) are the app's own; only script animations count.
-        if (!effect || seen.has(a) || a instanceof CSSTransition || a instanceof CSSAnimation) continue;
-        const frames = effect.getKeyframes();
-        seen.set(a, {
-          target: name(effect.target as Element | null),
-          props: frames.flatMap((f) => Object.keys(f).filter((k) => !["offset", "easing", "composite", "computedOffset"].includes(k))),
-          duration: Number(effect.getTiming().duration),
-          delay: Number(effect.getTiming().delay),
-          first: frames[0],
-          last: frames[frames.length - 1],
-        });
-      }
-      if (performance.now() < w.__m2.stop) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
-  await act();
-  await page.waitForTimeout(600);
-  return page.evaluate(() => {
-    const w = window as unknown as Record<string, any>;
-    w.__m2.stop = 0;
-    return [...w.__m2.seen.values()];
-  });
-}
-
 const known = (anims: Anim[]) => anims.filter((a) => ["library", "row", "sheet", "chrome", "editor-content"].includes(a.target));
 const rowButton = (page: Page, title: string) => page.locator(".project-row").filter({ hasText: title }).locator(".row-label");
 const toProjects = (page: Page) => page.getByRole("button", { name: "Projects", exact: true });
@@ -74,7 +38,7 @@ const TITLES = ["Alpha draft", "Beta notes", "Gamma"];
 
 test("a pointer open fades and raises only the sheet", async ({ page }) => {
   await seed(page, TITLES);
-  const anims = await watch(page, () => rowButton(page, "Beta notes").click());
+  const anims = await watch(page, NAMES, () => rowButton(page, "Beta notes").click());
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   const sheet = anims.filter((a) => a.target === "sheet");
   expect(sheet).toHaveLength(1);
@@ -90,7 +54,7 @@ test("a pointer open fades and raises only the sheet", async ({ page }) => {
 test("opening with Enter runs no animation", async ({ page }) => {
   await seed(page, TITLES);
   await rowButton(page, "Beta notes").focus();
-  const anims = await watch(page, () => page.keyboard.press("Enter"));
+  const anims = await watch(page, NAMES, () => page.keyboard.press("Enter"));
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   expect(known(anims)).toHaveLength(0);
 });
@@ -98,7 +62,7 @@ test("opening with Enter runs no animation", async ({ page }) => {
 test("Reduce Motion: a pointer open runs no animation", async ({ page }) => {
   await seed(page, TITLES);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const anims = await watch(page, () => rowButton(page, "Beta notes").click());
+  const anims = await watch(page, NAMES, () => rowButton(page, "Beta notes").click());
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   expect(known(anims)).toHaveLength(0);
 });
@@ -108,7 +72,7 @@ test("a pointer return fades the library in and staggers its rows", async ({ pag
   await rowButton(page, "Beta notes").click();
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   await page.waitForFunction(() => document.getAnimations().length === 0);
-  const anims = await watch(page, () => toProjects(page).click());
+  const anims = await watch(page, NAMES, () => toProjects(page).click());
   await expect(page.locator(".project-row")).toHaveCount(3);
   const lib = anims.filter((a) => a.target === "library");
   expect(lib).toHaveLength(1);
@@ -128,7 +92,7 @@ test("returning with the keyboard runs no animation", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   await page.waitForFunction(() => document.getAnimations().length === 0);
   await toProjects(page).focus();
-  const anims = await watch(page, () => page.keyboard.press("Enter"));
+  const anims = await watch(page, NAMES, () => page.keyboard.press("Enter"));
   await expect(page.locator(".project-row")).toHaveCount(3);
   expect(known(anims)).toHaveLength(0);
 });
@@ -139,7 +103,7 @@ test("Reduce Motion: a pointer return runs no animation", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   await page.waitForFunction(() => document.getAnimations().length === 0);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const anims = await watch(page, () => toProjects(page).click());
+  const anims = await watch(page, NAMES, () => toProjects(page).click());
   await expect(page.locator(".project-row")).toHaveCount(3);
   expect(known(anims)).toHaveLength(0);
 });

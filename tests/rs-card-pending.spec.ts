@@ -38,7 +38,6 @@ test("an APA citation card replaces the pending previews with the citation and r
       const observer = new MutationObserver(() => {
         const text = document.querySelector(".citation-card .citation-preview")?.textContent;
         if (!text) return;
-        if (!performance.getEntriesByName("opened").length) performance.mark("opened");
         if (text === "(…)" && !performance.getEntriesByName("pending").length) performance.mark("pending");
         if (text === "(Okafor, 2019)") {
           performance.mark("ready");
@@ -52,7 +51,6 @@ test("an APA citation card replaces the pending previews with the citation and r
     await expect(previews.nth(1)).toContainText("Okafor, A. (2019).");
     const ms = await page.evaluate(() => performance.getEntriesByName("pending").length
       ? performance.measure("placeholder", "pending", "ready").duration : 0);
-    console.log(`${phase} card pending ${ms.toFixed(1)} ms`);
     if (phase === "cold") {
       expect(workerLoads).toBe(1);
       expect(ms).toBeGreaterThan(0);

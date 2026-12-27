@@ -44,6 +44,25 @@ describe("EndNote tagged (.enw) import", () => {
     expect(result.warnings.join(" ")).toMatch(/skipped/i);
   });
 
+  it("reads the editors of a book as the XML reader does: a series editor is left out and said", () => {
+    const record = (type: string) => parseEnw(`%0 ${type}\n%A Lead, Lee\n%E Series, Sam\n%T Collected\n%D 2020\n`, []);
+    const names = (result: ReturnType<typeof parseEnw>) => (result.sources[0].creators ?? []).map((c) => `${c.role} ${c.family}`);
+    // %E is EndNote's Secondary Author: of a book its series editor. Of an edited book, %A are its editors.
+    for (const [type, kept] of [["Book", ["author Lead"]], ["Edited Book", ["editor Lead"]]] as const) {
+      const result = record(type);
+      expect(names(result)).toEqual(kept);
+      expect(result.warnings.join(" ")).toMatch(/translator or series editor/);
+    }
+    expect(names(parseEnw("%0 Book\n%E Only, Ed\n%T Gathered\n", []))).toEqual(["editor Only"]);
+    // Also of a type that EndNote's tables do not name, or name no Secondary Author for.
+    for (const type of ["Book Section", "Conference Paper", "Conference Proceeding", "Encyclopedia", "Dictionary", "Electronic Book",
+      "Ancient Text", "Blog", "Music", "Press Release", "Serial", "Journal Article", "My Own Type"]) {
+      const result = record(type);
+      expect(names(result)).toEqual(["author Lead", "editor Series"]);
+      expect(result.warnings.join(" ")).not.toMatch(/editor/);
+    }
+  });
+
   it("refuses a file with no %0 line, politely", () => {
     expect(() => parseEnw("hello\nworld", [])).toThrow(/does not contain any EndNote records/i);
     expect(() => parseEnw("%T Orphan\n%A Someone", [])).toThrow(/%0/);

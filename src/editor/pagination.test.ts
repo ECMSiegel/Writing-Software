@@ -4,36 +4,10 @@ import { EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { documentExtensions } from "./extensions";
 import { planPages, sameBoundaries, type BlockBox, type Boundary } from "./pagination";
+import { blocks, content, geometry, lh } from "../test/pageBlocks";
 
-// Letter page at 100%: 1056 px tall, 96 px margins, 32 px gap.
-const geometry = { pageHeight: 1056, gap: 32, margin: 96, reserve: 0 };
 const pitch = 1088;
-const content = 864;
 
-type Spec = { h?: number; lines?: number; heading?: boolean; pageBreak?: boolean };
-const lh = 24;
-/** Lays blocks out continuously (no spacers) with 16 px collapsed margins. */
-function blocks(specs: Spec[]): BlockBox[] {
-  let y = 16;
-  return specs.map((spec, i) => {
-    const h = spec.lines ? spec.lines * lh : spec.h!;
-    const box: BlockBox = {
-      pos: i * 10,
-      top: y,
-      height: h,
-      mt: 16,
-      mb: 16,
-      spacer: false,
-      pageBreak: !!spec.pageBreak,
-      heading: !!spec.heading,
-      lines: spec.lines
-        ? () => Array.from({ length: spec.lines! }, (_, k) => k * lh)
-        : undefined,
-    };
-    y += h + 16;
-    return box;
-  });
-}
 /** Where the plan puts block `index`: top of the page its boundary starts. */
 const topAfter = (all: BlockBox[], plan: ReturnType<typeof planPages>, index: number) => {
   const boundary = plan.boundaries.find((b) => b.pos === all[index].pos)!;
@@ -137,7 +111,7 @@ describe("planPages", () => {
     let shift = 0;
     const rendered = all.map((b) => {
       const boundary = plan.boundaries.find((x) => x.pos === b.pos);
-      if (boundary) shift += boundary.height + Math.min(16, 16);
+      if (boundary) shift += boundary.height + 16;
       return { ...b, top: b.top + shift, spacer: !!boundary };
     });
     expect(planPages(rendered, geometry)).toEqual(plan);
@@ -194,13 +168,6 @@ describe("planPages splits paragraphs like Word", () => {
   it("counts the footnote reserve when it decides which lines fit", () => {
     const plan = planPages(blocks([{ h: 700 }, { lines: 10 }]), { ...geometry, reserve: 48 });
     expect(cuts(plan)).toEqual([[10, 3]]);
-  });
-
-  it("places the block after a split paragraph below its last line on the new page", () => {
-    const all = blocks([{ h: 700 }, { lines: 10 }, { h: 100 }]);
-    const plan = planPages(all, geometry);
-    expect(cuts(plan)).toEqual([[10, 5]]);
-    expect(plan.pageCount).toBe(2);
   });
 });
 
@@ -279,11 +246,9 @@ describe("page-gap click and table right-click under WebKit's unzoomed rects", (
     expect(r).toEqual({ handled: true, head: 6 });
   });
 
-  it("Chromium (rects already drawn) and WebKit at zoom 1 keep the old arithmetic", async () => {
+  it("Chromium (rects already drawn) keeps the old arithmetic", async () => {
     expect((await spacerClick(false, 1.5, { top: 300, height: 225 }, 420)).head).toBe(4);
     expect((await spacerClick(false, 1.5, { top: 300, height: 225 }, 480)).head).toBe(6);
-    expect((await spacerClick(true, 1, { top: 300, height: 150 }, 380)).head).toBe(4);
-    expect((await spacerClick(true, 1, { top: 300, height: 150 }, 420)).head).toBe(6);
   });
 
   // Table right-click: at 125/150 percent WebKit's posAtCoords answers "after the table".

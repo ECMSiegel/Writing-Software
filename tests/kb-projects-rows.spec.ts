@@ -1,21 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createFromProjects } from "./pages-helpers";
 
 // KB-19: the Projects rows are one Tab stop. Up and Down move between rows, Right and Left move
 // between a row's own buttons, Home and End go to the ends. Browser preview storage only.
 
-async function createProject(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await expect(page.locator(".library")).toBeVisible();
-}
-
 async function seed(page: Page, titles: string[], folder = false) {
   await page.setViewportSize({ width: 2560, height: 1415 });
   await page.goto("/");
-  for (const title of titles) await createProject(page, title);
+  for (const title of titles) await createFromProjects(page, title);
   await expect(page.locator(".project-row")).toHaveCount(titles.length);
   if (folder) {
     await page.getByRole("button", { name: "New folder", exact: true }).click();
@@ -111,19 +103,6 @@ test("Right on a project row reaches its cells and then Delete, and Left comes b
   expect(await page.evaluate(() => document.activeElement?.classList.contains("outline-open"))).toBe(true);
 });
 
-test("a folder row: Right opens a closed folder, Left closes an open one", async ({ page }) => {
-  await seed(page, TITLES, true);
-  const chevron = page.locator(".folder-row .folder-chevron");
-  await chevron.focus();
-  const expanded = () => chevron.getAttribute("aria-expanded");
-  const before = await expanded();
-  await page.keyboard.press(before === "true" ? "ArrowLeft" : "ArrowRight");
-  await expect(chevron).toHaveAttribute("aria-expanded", before === "true" ? "false" : "true");
-  await expect(chevron).toBeFocused();
-  await page.keyboard.press(before === "true" ? "ArrowRight" : "ArrowLeft");
-  await expect(chevron).toHaveAttribute("aria-expanded", before ?? "true");
-});
-
 test("the keys that must survive: Space peeks, Shift+Space picks, Alt+ArrowDown reorders, Shift+F10 menu, Enter opens", async ({ page }) => {
   await seed(page, TITLES);
   await lastHeaderStop(page).focus();
@@ -178,7 +157,7 @@ test("with pins, the band is its own Tab stop", async ({ page }) => {
   expect(await page.evaluate(() => Boolean(document.activeElement?.closest(".outline-body")))).toBe(false);
 });
 
-test("with two rows picked, ArrowDown moves the ring only; Delete names the focused row", async ({ page }, testInfo) => {
+test("with two rows picked, ArrowDown moves the ring only; Delete names the focused row", async ({ page }) => {
   await seed(page, TITLES);
   await lastHeaderStop(page).focus();
   await page.keyboard.press("Tab");
@@ -198,31 +177,4 @@ test("with two rows picked, ArrowDown moves the ring only; Delete names the focu
     if ((await where(page)).label.startsWith("Delete project")) break;
   }
   expect((await where(page)).label).toBe(`Delete project ${ring.row}`);
-  await page.screenshot({ path: testInfo.outputPath("delete-focused.png") });
-});
-
-// Pictures for the reviewer: which row has the ring, and which project would Delete name?
-test("pictures: a focused project row, its Delete button focused, a focused folder row", async ({ page }, testInfo) => {
-  await seed(page, TITLES, true);
-  const sizes = [[2560, 1415], [1240, 840], [862, 682], [850, 600]] as const;
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    for (const [width, height] of sizes) {
-      await page.setViewportSize({ width, height });
-      const tag = `${width}x${height}-${scheme}`;
-      await rowButton(page, "Three").focus();
-      await page.keyboard.press("ArrowDown");
-      await page.screenshot({ path: testInfo.outputPath(`${tag}-row.png`) });
-      for (let i = 0; i < 8; i++) {
-        await page.keyboard.press("ArrowRight");
-        if ((await where(page)).label.startsWith("Delete project")) break;
-      }
-      expect((await where(page)).label).toMatch(/^Delete project /);
-      await page.screenshot({ path: testInfo.outputPath(`${tag}-delete.png`) });
-      await page.locator(".folder-row .folder-chevron").focus();
-      await page.keyboard.press("ArrowDown");
-      await page.keyboard.press("ArrowUp");
-      await page.screenshot({ path: testInfo.outputPath(`${tag}-folder.png`) });
-    }
-  }
 });

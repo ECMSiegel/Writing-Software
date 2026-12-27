@@ -1,4 +1,4 @@
-// Page numbers. A choice that is the default leaves no key, as its Settings row did.
+// Page numbers. A choice that is the default leaves no key.
 import type { PageNumberStyle } from "../../export/pageLabel";
 import { editorSettings } from "../../research/documentSettingsDefaults";
 import { pageNumberPositionOptions, type PageNumberPosition } from "../../research/types";

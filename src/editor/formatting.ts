@@ -100,6 +100,14 @@ function scriptMark(name: "superscript" | "subscript", tag: "sup" | "sub", verti
 export const Superscript = scriptMark("superscript", "sup", "super");
 export const Subscript = scriptMark("subscript", "sub", "sub");
 
+/** The line spacings offered by name, in the toolbar and in Document setup. */
+export const LINE_PRESETS = [
+  { value: 1, label: "Single" },
+  { value: 1.15, label: "1.15" },
+  { value: 1.5, label: "1.5" },
+  { value: 2, label: "Double" },
+];
+
 export const ParagraphFormat = Extension.create({
   name: "paragraphFormat",
   addGlobalAttributes() {

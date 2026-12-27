@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { COLOURS } from "../../editor/colours";
-import { HighlightLayer, highlightBackground, type DrawnHighlight } from "./HighlightLayer";
+import { HighlightLayer, highlightBackground, rectStyle, type DrawnHighlight } from "./HighlightLayer";
 import type { Rect } from "./pageText";
 import { loadPdfjs } from "./pdfjs";
 import { drawScale, scaleFor } from "./viewerMath";
@@ -20,13 +20,12 @@ const CURRENT_HIT = { backgroundColor: `light-dark(${COLOURS.orange.highlight.li
 
 /** The marks of a search: non-current hits lightly in blue, the current one strongly in orange (`data-hit-current`). */
 function HitLayer({ marks, currentKey }: { marks: readonly DrawnMark[]; currentKey: string | null }) {
-  const pct = (fraction: number) => `${fraction * 100}%`;
   return (
     <div className="pdf-hit-layer">
       {marks.map((m) => (
         <span key={m.key} className="pdf-hit" data-hit="true" data-hit-current={m.key === currentKey ? "true" : undefined}>
           {m.rects.map((r, i) => (
-            <span key={i} className="pdf-hit-rect" style={{ left: pct(r[0]), top: pct(r[1]), width: pct(r[2]), height: pct(r[3]) }}>
+            <span key={i} className="pdf-hit-rect" style={rectStyle(r)}>
               <span className="pdf-hit-fill" style={m.key === currentKey ? CURRENT_HIT : highlightBackground("blue")} />
             </span>
           ))}
@@ -121,14 +120,12 @@ function PdfPageViewInner({ doc, index, percent, base, live, register, highlight
         wrapper.append(canvas);
         if (textDiv) {
           textDiv.className = "textLayer";
-          textDiv.style.setProperty("--scale-factor", String(scale));
           textDiv.style.setProperty("--total-scale-factor", String(scale));
           wrapper.append(textDiv);
         }
         box.append(wrapper);
         const content = textDiv ? page.getTextContent() : null;
         content?.catch(() => undefined);
-        if (cancelled) return;
         const task = page.render({ canvas, viewport: drawViewport });
         cancelRender = () => task.cancel();
         await task.promise;
@@ -137,7 +134,7 @@ function PdfPageViewInner({ doc, index, percent, base, live, register, highlight
           const layer = new pdfjs.TextLayer({ textContentSource: await content, container: textDiv, viewport: cssViewport });
           const previousCancel = cancelRender;
           cancelRender = () => {
-            previousCancel?.();
+            previousCancel();
             layer.cancel();
           };
           await layer.render();

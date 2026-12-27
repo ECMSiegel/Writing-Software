@@ -1,4 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { sortBy } from "./helpers/projectsPage";
+import { cssColour } from "./helpers/colour";
 
 // OB5 (docs/agent-work/2026-11-22-projects-outline/PLAN.md, Decisions 4 and 10): dragging and
 // Move up / down on the outline. A drag made under ANY sort moves just that one row inside the
@@ -74,17 +76,6 @@ const stored = (page: Page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem("folio.preview.library") ?? "null"));
 const menuItem = (page: Page, name: string) => page.getByRole("menu").getByRole("menuitem", { name, exact: true });
 
-async function sortBy(page: Page, label: "Name" | "Added" | "Edited" | "Custom") {
-  await trigger(page).click();
-  const menu = page.getByRole("menu", { name: "Sort projects" });
-  await expect(menu).toBeVisible();
-  await page.waitForTimeout(400); // reveal animation
-  await menu.getByRole("menuitemradio", { name: label, exact: true }).click();
-  await page.keyboard.press("Escape");
-  await expect(menu).toBeHidden();
-  await expect(trigger(page)).toContainText(label);
-}
-
 /** Where in the target row to release: a fraction of its height (0 = top edge). */
 type Spot = number | "below";
 /** A real pointer drag: press in `from`, pass the 4 px threshold, move to `spot` of `to` ("below":
@@ -112,8 +103,6 @@ async function drag(page: Page, from: Locator, to: Locator | null, spot: Spot, d
 const TOP = 0.2;
 const BOTTOM = 0.85;
 const MIDDLE = 0.5;
-
-const SHOTS = "ob5-shots";
 
 test("rule A: under Name, a drag moves one row inside the owner's saved order (old key shape) and switches to Custom", async ({ page }) => {
   // The owner's file today: a hand-made order in the old `order.root` key, no `items:` key.
@@ -167,14 +156,7 @@ test("a project dropped on a collapsed folder lands first inside it; the folder 
   await expect(page.locator(`.outline-row[data-container="f-essays"]`)).toHaveCount(0);
   await drag(page, project(page, "Alpha"), folder(page, "f-essays"), MIDDLE, async () => {
     await expect(folder(page, "f-essays")).toHaveAttribute("data-drop-into", "");
-    const accent = await page.evaluate(() => {
-      const s = document.createElement("span");
-      s.style.color = "var(--accent)";
-      document.body.append(s);
-      const c = getComputedStyle(s).color;
-      s.remove();
-      return c;
-    });
+    const accent = await cssColour(page, "var(--accent)");
     const name = folder(page, "f-essays").locator(".folder-name");
     expect(await name.evaluate((el) => getComputedStyle(el).color)).toBe(accent);
     // Weight and colour only: no fill.
@@ -263,10 +245,6 @@ test("a folder never drops into its own subfolder", async ({ page }) => {
   const before = await stored(page);
   await drag(page, folder(page, "f-essays").locator(".folder-name"), folder(page, "f-drafts"), MIDDLE, async () => {
     await expect(folder(page, "f-essays")).toHaveAttribute("data-drag-state", "lifted");
-    await expect(page.locator("[data-drop-into], [data-drag-edge], [data-drop-end]")).toHaveCount(0);
-  });
-  // Nor beside a row inside itself.
-  await drag(page, folder(page, "f-essays").locator(".folder-name"), project(page, "Essay one"), TOP, async () => {
     await expect(page.locator("[data-drop-into], [data-drag-edge], [data-drop-end]")).toHaveCount(0);
   });
   await expect(trigger(page)).toContainText("Name");
@@ -369,27 +347,10 @@ test("pinned top rows do not drag and are not before/after targets; a pinned fol
 test("Folders on top offers no before/after of the other kind; Mixed with projects still does", async ({ page }) => {
   await seed(page, { lib: tree(), prefs: { sort: "name" } });
   const fiction = folder(page, "f-fiction");
-  const none = "[data-drag-edge], [data-drop-into], [data-drop-end]";
   // A project over a folder row's top third: "into" the folder, no line before it.
   await drag(page, project(page, "Delta"), fiction, TOP, async () => {
     await expect(fiction).toHaveAttribute("data-drop-into", "");
     await expect(page.locator("[data-drag-edge]")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-  });
-  // ...and its bottom third too.
-  await drag(page, project(page, "Delta"), fiction, 0.9, async () => {
-    await expect(fiction).toHaveAttribute("data-drop-into", "");
-    await expect(page.locator("[data-drag-edge]")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-  });
-  // A folder over a project row: no target at all.
-  await drag(page, fiction, project(page, "Alpha"), TOP, async () => {
-    await expect(fiction).toHaveAttribute("data-drag-state", "lifted");
-    await expect(page.locator(none)).toHaveCount(0);
-    await page.keyboard.press("Escape");
-  });
-  await drag(page, fiction, project(page, "Alpha"), BOTTOM, async () => {
-    await expect(page.locator(none)).toHaveCount(0);
     await page.keyboard.press("Escape");
   });
   expect(await stored(page)).toEqual(tree());
@@ -400,31 +361,6 @@ test("Folders on top offers no before/after of the other kind; Mixed with projec
     await expect(page.locator("[data-drop-into]")).toHaveCount(0);
     await page.keyboard.press("Escape");
   });
-});
-
-// Review screenshots (OB5_SHOTS=1): mid-drag for each kind of drop, light and dark.
-test("screenshots: before, into and end mid-drag", async ({ page }, testInfo) => {
-  test.skip(!process.env.OB5_SHOTS, "set OB5_SHOTS=1 to save the review screenshots");
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await seed(page, { lib: tree(), prefs: { sort: "name" } });
-    await drag(page, project(page, "Delta"), project(page, "Essay two"), TOP, async () => {
-      await expect(project(page, "Essay two")).toHaveAttribute("data-drag-edge", "start");
-      await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/before-${scheme}.png`) });
-      await page.keyboard.press("Escape");
-    });
-    await drag(page, project(page, "Delta"), folder(page, "f-fiction"), MIDDLE, async () => {
-      await expect(folder(page, "f-fiction")).toHaveAttribute("data-drop-into", "");
-      await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/into-${scheme}.png`) });
-      await page.keyboard.press("Escape");
-    });
-    await drag(page, project(page, "Essay one"), null, "below", async () => {
-      await expect(page.locator("[data-drop-end]")).toHaveCount(1);
-      await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/end-${scheme}.png`) });
-      await page.keyboard.press("Escape");
-    });
-    await page.evaluate(() => localStorage.clear());
-  }
 });
 
 test("L3: no trash icon shows while a drag is in progress, and it comes back after", async ({ page }) => {

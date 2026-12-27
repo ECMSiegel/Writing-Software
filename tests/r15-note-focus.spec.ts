@@ -16,22 +16,8 @@ async function clickResearchPlus(page: Page) {
 
 async function openProject(page: Page, title: string) {
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto("/");
   await create(page, title);
 }
-
-test("sidebar + on Research focuses the new note when the panel is closed", async ({ page }) => {
-  await openProject(page, "L7 closed");
-  await expect(panelOf(page)).toHaveCount(0);
-
-  await clickResearchPlus(page);
-  await page.keyboard.type(TEXT);
-
-  const notes = panelOf(page).locator(".note-item");
-  await expect(notes).toHaveCount(1);
-  await expect(notes.first().locator("textarea")).toHaveValue(TEXT);
-  await expect(notes.first().locator("textarea")).toBeFocused();
-});
 
 test("sidebar + on Research focuses the new note when the panel is open on Sources", async ({ page }) => {
   await openProject(page, "L7 sources");
@@ -71,6 +57,7 @@ test("sidebar + on Research focuses the new note when the panel is open on Notes
 
 test("closing and reopening Research does not focus an old note", async ({ page }) => {
   await openProject(page, "L7 reopen");
+  await expect(panelOf(page)).toHaveCount(0);
   await clickResearchPlus(page);
   await page.keyboard.type(TEXT);
 

@@ -6,7 +6,7 @@ import enLocaleXml from "./data/locales-en-US.xml?raw";
 import { dropRetrieved, narrativeParts, orderByList, sortTitleLed } from "./glue";
 import { htmlToRuns } from "./htmlRuns";
 import { locatorToCsl, sourceToCsl } from "./mapper";
-import { apaInputKey, type ApaCite, type ApaFormatted, type ApaInput, type CslItem } from "./types";
+import { apaInputKey, type ApaCite, type ApaFormatted, type ApaInput } from "./types";
 
 /** The only file that imports `citeproc` and the style data. Loaded with a dynamic import, only for an APA project. */
 
@@ -36,17 +36,21 @@ export function formatApa(input: ApaInput): ApaFormatted {
   try {
     const { style, locale } = styleData();
     const sources = new Map(input.sources.map((source) => [source.id, source]));
-    const items = new Map<string, CslItem>(input.sources.map((source) => [source.id, sourceToCsl(source)]));
-    const engine = new CSL.Engine({ retrieveLocale: () => locale, retrieveItem: (id) => items.get(id) }, style, "en-US", true);
+    // `system_id` and `embedBibliographyEntry` make the engine write each entry's own id after it.
+    const items = new Map(input.sources.map((source) => [source.id, { ...sourceToCsl(source), system_id: source.id }]));
+    const sys = { retrieveLocale: () => locale, retrieveItem: (id: string) => items.get(id), embedBibliographyEntry: (id: string) => id };
+    const engine = new CSL.Engine(sys, style, "en-US", true);
     engine.setOutputFormat("html");
     engine.updateItems(input.sources.map((source) => source.id));
 
     // The reference list first: the engine's order is also the order of the items inside one cluster.
     const bibliography = engine.makeBibliography();
-    // The engine lists an unpublished interview ("personal communication") but prints no entry for it.
-    const ids = (bibliography ? bibliography[0].entry_ids.map((entry) => entry[0]) : []).filter((id) => items.get(id)?.type !== "personal_communication");
-    const html = bibliography ? bibliography[1] : [];
-    if (ids.length !== html.length) throw new Error("The reference list did not match the sources.");
+    // The style gives some sources no entry (an interview the reader cannot get at), so entries are read by id, not by place.
+    const printed = (bibliography ? bibliography[1] : []).map((raw) => {
+      const cut = raw.lastIndexOf("</div>\n") + "</div>\n".length;
+      return { id: raw.slice(cut).trim(), html: raw.slice(0, cut) };
+    });
+    if (printed.some(({ id }) => !sources.has(id))) throw new Error("The reference list did not match the sources.");
     const sortedIds = engine.registry.getSortedIds();
     // A citation whose source is gone has nothing to format: its mark gets no entry.
     const known = (cites: ApaCite[]) => cites.filter((c) => sources.has(c.sourceId));
@@ -65,9 +69,9 @@ export function formatApa(input: ApaInput): ApaFormatted {
     for (const note of input.noteCites) if (sources.has(note.cite.sourceId)) inNote[note.id] = cite([note.cite]);
 
     const listed = new Set(input.listIds);
-    const entries = ids
-      .map((id, index) => {
-        const parts = htmlToRuns(dropRetrieved(html[index] ?? ""));
+    const entries = printed
+      .map(({ id, html }) => {
+        const parts = htmlToRuns(dropRetrieved(html));
         const text = plain(parts);
         const title = (items.get(id)?.title ?? "").trim().toLowerCase();
         return { id, parts, text, titleLed: title !== "" && text.replace(/^[^\p{L}\p{N}]+/u, "").toLowerCase().startsWith(title) };
@@ -78,7 +82,9 @@ export function formatApa(input: ApaInput): ApaFormatted {
       const shown = source?.kind === "other" ? placeholder(source) : parts;
       return { id, parts: shown, text: source?.kind === "other" ? plain(shown) : text };
     });
-    return { key, inText, inNote, references };
+    const entered = new Set(printed.map(({ id }) => id));
+    const textOnly = [...sources.keys()].filter((id) => !entered.has(id));
+    return { key, inText, inNote, references, ...(textOnly.length ? { textOnly } : {}) };
   } catch (error) {
     return { key, inText: {}, inNote: {}, references: [], failed: error instanceof Error ? error.message : String(error) };
   }

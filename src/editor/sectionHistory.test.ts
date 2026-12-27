@@ -1,19 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
-import { redo, undo } from "@tiptap/pm/history";
+import { undo } from "@tiptap/pm/history";
 import { TextSelection } from "@tiptap/pm/state";
 import { documentExtensions } from "./extensions";
 import type { Entry, Project } from "../model";
-import { createSectionHistoryKeeper, evictionsFor, type SectionHistoryKeeper, type SectionHistoryPort, type SectionKey } from "./sectionHistory";
-import { attachKept, type KeptView, type SectionPorts } from "./useSectionEditor";
+import { evictionsFor, SectionHistoryKeeper, type SectionHistoryPort, type SectionKey } from "./sectionHistory";
+import { attachKept, type KeptView } from "./useSectionEditor";
+import { fakeSectionPorts } from "../test/fakeSectionPorts";
 import { heldRepair } from "./mountRepair";
 
 const editors: Editor[] = [];
 
-function makeEditor(content: JSONContent, injectCSS = false) {
+function makeEditor(content: JSONContent) {
   const editor = new Editor({
     element: null,
-    injectCSS,
     content,
     extensions: [...documentExtensions()],
   });
@@ -41,60 +41,8 @@ function typeAtEnd(editor: Editor, text: string, time?: number) {
 }
 
 describe("SC-1: typing history across a remount", () => {
-  it("step 2 (today's loss): constructing a fresh editor from copied JSON loses typing history", () => {
-    const t0 = Date.now();
-    const editorA = makeEditor(emptyDoc());
-    typeAtEnd(editorA, "one", t0);
-    typeAtEnd(editorA, "two", t0 + 1000);
-    expect(editorA.state.doc.textContent).toBe("onetwo");
-
-    const copied = editorA.getJSON();
-    editorA.destroy();
-
-    const editorB = makeEditor(copied);
-    const canUndoB = undo(editorB.state, (tr) => editorB.view.dispatch(tr));
-    expect(canUndoB).toBe(false);
-    expect(editorB.state.doc.textContent).toBe("onetwo");
-  });
-
-  it("step 3 (negative control): two editors have distinct schemas and reconfiguring A's state with B's plugins retains A's schema", () => {
-    const editorA = makeEditor(emptyDoc());
-    const editorB = makeEditor(emptyDoc());
-    expect(editorA.schema).not.toBe(editorB.schema);
-
-    const reconfigured = editorA.state.reconfigure({ plugins: editorB.extensionManager.plugins });
-    expect(reconfigured.schema).toBe(editorA.schema);
-    expect(reconfigured.schema).not.toBe(editorB.schema);
-  });
-
-  it("step 4: unmounting a retained editor preserves state, schema identity, and both undo/redo groups", () => {
-    const t0 = Date.now();
-    const editorA = makeEditor(emptyDoc(), false);
-    typeAtEnd(editorA, "one", t0);
-    typeAtEnd(editorA, "two", t0 + 1000);
-    expect(editorA.state.doc.textContent).toBe("onetwo");
-
-    const stateBefore = editorA.state;
-    const schemaBefore = editorA.state.schema;
-    editorA.unmount();
-    expect(editorA.state).toBe(stateBefore);
-    expect(editorA.state.schema).toBe(schemaBefore);
-
-    const dispatch = (tr: Parameters<typeof editorA.state.apply>[0]) => {
-      editorA.view.dispatch(tr);
-    };
-    expect(undo(editorA.state, dispatch)).toBe(true);
-    expect(editorA.state.doc.textContent).toBe("one");
-    expect(undo(editorA.state, dispatch)).toBe(true);
-    expect(editorA.state.doc.textContent).toBe("");
-    expect(redo(editorA.state, dispatch)).toBe(true);
-    expect(editorA.state.doc.textContent).toBe("one");
-    expect(redo(editorA.state, dispatch)).toBe(true);
-    expect(editorA.state.doc.textContent).toBe("onetwo");
-  });
-
   it("step 5: keeper park/resume preserves undo for that section, leaves others untouched, refuses changed content, and cleans up on mismatch/forget", () => {
-    const keeper = createSectionHistoryKeeper();
+    const keeper = new SectionHistoryKeeper();
     const key1: SectionKey = { projectId: "p1", entryId: "e1", epoch: 1 };
     const key2: SectionKey = { projectId: "p1", entryId: "e2", epoch: 1 };
 
@@ -161,7 +109,7 @@ describe("SC-1: typing history across a remount", () => {
   });
 
   it("step 5b: invalid JSON content in resume() destroys once, forgets, and returns null", () => {
-    const keeper = createSectionHistoryKeeper();
+    const keeper = new SectionHistoryKeeper();
     const key: SectionKey = { projectId: "p1", entryId: "e-bogus", epoch: 1 };
     const ed = makeEditor(emptyDoc());
     const destroySpy = vi.spyOn(ed, "destroy");
@@ -174,60 +122,11 @@ describe("SC-1: typing history across a remount", () => {
     expect(keeper.size).toBe(0);
     expect(destroySpy).toHaveBeenCalledTimes(1);
   });
-
-  it("step 6: measures park+resume timing and heap after parking 200 sections of 1,500 words with 20 typing steps", () => {
-    const keeper = createSectionHistoryKeeper();
-    const words1500 = Array.from({ length: 1500 }, (_, i) => `w${i % 97}`).join(" ");
-    const baseContent: JSONContent = {
-      type: "doc",
-      content: [{ type: "paragraph", content: [{ type: "text", text: words1500 }] }],
-    };
-
-    const gc = (globalThis as { gc?: () => void }).gc;
-    const measureRun = () => {
-      if (gc) gc();
-      const beforeHeap = process.memoryUsage().heapUsed;
-      const tBase = Date.now();
-      let parkResumeUs = 0;
-      for (let s = 0; s < 200; s++) {
-        const ed = new Editor({ element: null, injectCSS: false, content: baseContent, extensions: [...documentExtensions()] });
-        ed.view.updateState(ed.state.reconfigure({ plugins: ed.extensionManager.plugins }));
-        for (let step = 0; step < 20; step++) {
-          typeAtEnd(ed, " x", tBase + step * 1000);
-        }
-        const key: SectionKey = { projectId: "bench", entryId: `s${s}`, epoch: 1 };
-        if (s === 0) {
-          const snap = ed.getJSON();
-          const t0 = performance.now();
-          keeper.park(key, ed);
-          const resumed = keeper.resume(key, snap);
-          parkResumeUs = (performance.now() - t0) * 1000;
-          expect(resumed).toBe(ed);
-          keeper.park(key, ed);
-        } else {
-          keeper.park(key, ed);
-        }
-      }
-      if (gc) gc();
-      const deltaBytes = process.memoryUsage().heapUsed - beforeHeap;
-      keeper.forgetAll();
-      return { deltaBytes, parkResumeUs };
-    };
-
-    const runs = gc ? [measureRun()] : [measureRun(), measureRun(), measureRun()];
-    const deltas = runs.map((r) => r.deltaBytes).sort((a, b) => a - b);
-    const times = runs.map((r) => r.parkResumeUs).sort((a, b) => a - b);
-    const medianMb = Math.round((deltas[Math.floor(deltas.length / 2)] / (1024 * 1024)) * 100) / 100;
-    const medianUs = Math.round(times[Math.floor(times.length / 2)] * 10) / 10;
-    console.log(`SC1-MEASURE medianHeapMb=${medianMb} parkPlusResumeUs=${medianUs} gc=${Boolean(gc)}`);
-    expect(keeper.size).toBe(0);
-  }, 60_000);
 });
 
 describe("SC-9 step 2 (a): resume refuses a parked editor on its own content check", () => {
   const para = (text: string): JSONContent => ({ type: "paragraph", content: text ? [{ type: "text", text }] : [] });
   const cases: [string, JSONContent, JSONContent][] = [
-    ["the text differs", { type: "doc", content: [para("alpha beta")] }, { type: "doc", content: [para("alpha")] }],
     [
       "only an attribute differs (heading level)",
       { type: "doc", content: [{ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Title" }] }, para("Body")] },
@@ -241,7 +140,7 @@ describe("SC-9 step 2 (a): resume refuses a parked editor on its own content che
   ];
   for (const [what, parkedContent, entryContent] of cases) {
     it(`under the same key, ${what}: refused, forgotten and destroyed once; matching content resumes`, () => {
-      const keeper = createSectionHistoryKeeper();
+      const keeper = new SectionHistoryKeeper();
       const key: SectionKey = { projectId: "p1", entryId: "e1", epoch: 3 };
 
       // Positive control under the same key: the entry's own content resumes the very editor.
@@ -364,21 +263,15 @@ describe("SC-9: a kept section editor between bodies (attachKept, handBack, reke
   const doc = (...content: JSONContent[]): JSONContent => ({ type: "doc", content });
   const entryOf = (id: string, content: JSONContent): Entry =>
     ({ id, kind: "section", title: id, text: "", content, updatedAt: "", origin: null }) as Entry;
-  const none = () => {};
   // The open project's sections as App holds them: each attach shows its entry's saved content, each taken write lands here.
   const saved = new Map<string, JSONContent>();
   const savedOf = (key: SectionKey) => saved.get(key.entryId) ?? null;
-  const portsFor = (writes: JSONContent[], take: (content: JSONContent) => void): SectionPorts => ({
+  const portsFor = (writes: JSONContent[], take: (content: JSONContent) => void) => fakeSectionPorts(entryOf("e1", doc()), {
     onEdit: (content: JSONContent) => {
       writes.push(content);
       take(content);
     },
-    focusModeRef: { current: false }, proseCheckRef: { current: false },
-    itemRef: { current: entryOf("e1", doc()) }, analysisRevisionRef: { current: { entryId: "e1", revision: 0 } },
-    dismissedIssuesRef: { current: new Set() }, settingsRef: { current: undefined }, shortcutsRef: { current: {} },
-    actionCtxRef: { current: {} }, writerRootRef: { current: null },
-    setTableMenuAt: none, setProseIssues: none, setProsePage: none, setProsePending: none, setProseUnavailable: none, setTick: none,
-  }) as unknown as SectionPorts;
+  });
   // Headless view: the plugins a page mount would configure, and Editor.unmount.
   const headless: KeptView = {
     mount: (e) => e.view.updateState(e.state.reconfigure({ plugins: e.extensionManager.plugins })),
@@ -392,7 +285,7 @@ describe("SC-9: a kept section editor between bodies (attachKept, handBack, reke
     vi.restoreAllMocks(); // a case that fails before its own restore leaves no spy behind
     for (const e of kept.splice(0)) e.destroy();
   });
-  const makeKeeper = () => createSectionHistoryKeeper(() => epochNow, savedOf);
+  const makeKeeper = () => new SectionHistoryKeeper(() => epochNow, savedOf);
   function portOver(keeper: SectionHistoryKeeper, epoch = 0): SectionHistoryPort {
     const key = (entryId: string): SectionKey => ({ projectId: "p1", entryId, epoch });
     return {

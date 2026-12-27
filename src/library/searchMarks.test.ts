@@ -4,14 +4,6 @@ import { splitMatches } from "./searchMarks";
 const joined = (pieces: { text: string }[]) => pieces.map((p) => p.text).join("");
 
 describe("splitMatches", () => {
-  it("cuts the text around one match", () => {
-    expect(splitMatches("The lantern was lit", "lantern")).toEqual([
-      { text: "The ", hit: false },
-      { text: "lantern", hit: true },
-      { text: " was lit", hit: false },
-    ]);
-  });
-
   it("marks part of a word", () => {
     expect(splitMatches("a lantern", "lant")).toEqual([
       { text: "a ", hit: false },

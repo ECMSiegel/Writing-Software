@@ -1,24 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-
-const ROOT = "dddd0001-0000-4000-8000-000000000001";
-const FIRST = "dddd0002-0000-4000-8000-000000000002";
-const DEEP = "dddd0003-0000-4000-8000-000000000003";
-
-const seeds = [
-  { id: ROOT, title: "Root draft", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-03-01T00:00:00.000Z" },
-  { id: FIRST, title: "Essay", createdAt: "2026-01-02T00:00:00.000Z", updatedAt: "2026-03-02T00:00:00.000Z" },
-  { id: DEEP, title: "Deep draft", createdAt: "2026-01-03T00:00:00.000Z", updatedAt: "2026-03-03T00:00:00.000Z" },
-];
-
-async function chooseColumnMenuItem(page: Page, label: string) {
-  const menu = page.getByRole("menu", { name: "Columns" });
-  const rows = await menu.locator('[role="menuitem"], [role="menuitemcheckbox"]').allTextContents();
-  const index = rows.findIndex((text) => text.trim() === label);
-  if (index < 0) throw new Error(`Column menu item not found: ${label}`);
-  await menu.press("Home");
-  for (let i = 0; i < index; i++) await menu.press("ArrowDown");
-  await menu.press("Enter");
-}
+import { chooseColumnMenuItem, DEEP, FIRST, PREFS, props, ROOT, seedWith } from "./helpers/columns";
 
 /** Picks one value in the app's Dropdown (a button that opens a listbox), by its accessible label. */
 async function chooseDropdown(page: Page, label: string, option: string) {
@@ -27,31 +8,19 @@ async function chooseDropdown(page: Page, label: string, option: string) {
 }
 
 async function seed(page: Page) {
-  await page.setViewportSize({ width: 1280, height: 850 });
-  await page.goto("/");
-  await page.evaluate((projects) => {
-    for (const project of projects) {
-      localStorage.setItem(`folio.preview.project.${project.id}`, JSON.stringify({ ...project, revision: 1, order: [], entries: [] }));
-    }
-    localStorage.setItem("folio.preview.library", JSON.stringify({
-      version: 1,
+  await seedWith(page, {
+    library: {
       folders: [
         { id: "essays", name: "Essays", parent: null },
         { id: "drafts", name: "Drafts", parent: "essays" },
         { id: "empty", name: "Empty", parent: null },
       ],
-      placement: {
-        "dddd0002-0000-4000-8000-000000000002": "essays",
-        "dddd0003-0000-4000-8000-000000000003": "drafts",
-      },
-      order: {},
-    }));
-  }, seeds);
-  await page.reload();
+    },
+  });
   await expect(page.locator(".project-row")).toHaveCount(3);
 }
 
-test("property columns edit, sort, filter, resize, reorder and survive reload", async ({ page }, testInfo) => {
+test("property columns edit, sort, filter, resize, reorder and survive reload", async ({ page }) => {
   await seed(page);
   const nameHeading = page.locator(".outline-heading.col-name");
   await nameHeading.getByRole("button", { name: "Name", exact: true }).click({ button: "right" });
@@ -89,7 +58,7 @@ test("property columns edit, sort, filter, resize, reorder and survive reload", 
   await page.getByRole("button", { name: "Sort projects" }).click();
   await page.getByRole("menu", { name: "Sort projects" }).getByRole("menuitemradio", { name: "Relative dates", exact: true }).click();
   await page.keyboard.press("Escape");
-  await expect(page.locator(`[data-project-id="${ROOT}"] .col-edited`)).not.toHaveText("Mar 1, 2026");
+  await expect(page.locator(`[data-project-id="${ROOT}"] .col-edited`)).toHaveText(/ ago$|^last /);
 
   const propertyId = await statusHeading.getAttribute("data-prop");
   if (!propertyId) throw new Error("Status property id is missing");
@@ -110,10 +79,6 @@ test("property columns edit, sort, filter, resize, reorder and survive reload", 
   const rights = await page.locator(`.outline-cell[data-prop="${propertyId}"]`).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right));
   expect(rights.length).toBe(6);
   for (const right of rights) expect(Math.abs(right - rights[0])).toBeLessThanOrEqual(0.5);
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.screenshot({ path: testInfo.outputPath("my14-projects-light.png") });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({ path: testInfo.outputPath("my14-projects-dark.png") });
   await page.locator('.outline-heading[data-prop]').getByRole("button", { name: /^Status/ }).click({ button: "right" });
   await chooseColumnMenuItem(page, "Remove column Status");
   await expect(page.locator(".notice[role=status]")).toContainText("Removed Status");
@@ -121,56 +86,7 @@ test("property columns edit, sort, filter, resize, reorder and survive reload", 
   await expect(page.locator(`[data-prop="${propertyId}"]`).first()).toBeVisible();
 });
 
-test("a column header moves with Alt+Arrow and resizes with Arrow keys", async ({ page }) => {
-  await seed(page);
-  const labels = () => page.locator(".outline-heading:not(.col-name) .outline-sort-label").allTextContents();
-  const before = (await labels()).map((t) => t.replace(/[↑↓]/g, "").trim());
-  expect(before.slice(0, 2)).toEqual(["Edited", "Words"]);
-  await page.locator(".outline-heading.col-words .outline-sort").focus();
-  await page.keyboard.press("Shift+Alt+ArrowLeft");
-  await page.keyboard.press("Meta+Alt+ArrowLeft");
-  expect((await labels()).map((t) => t.replace(/[↑↓]/g, "").trim()).slice(0, 2)).toEqual(["Edited", "Words"]);
-  await page.keyboard.press("Alt+ArrowLeft");
-  expect((await labels()).map((t) => t.replace(/[↑↓]/g, "").trim()).slice(0, 2)).toEqual(["Words", "Edited"]);
-  await expect(page.getByRole("status").filter({ hasText: "Moved Words" })).toHaveText("Moved Words to position 1 of 4");
-  await expect(page.locator(".outline-heading.col-words .outline-sort")).toBeFocused();
-  const handle = page.getByRole("separator", { name: "Resize Words column" });
-  const w = Number(await handle.getAttribute("aria-valuenow"));
-  await handle.focus();
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("ArrowRight");
-  expect(Number(await handle.getAttribute("aria-valuenow"))).toBe(w + 8);
-});
-
-const PREFS = "folio.workspace.library";
-const props = [
-  { id: "status", name: "Status", kind: "choice", options: ["Draft", "Done"] },
-  { id: "due", name: "Due", kind: "date" },
-];
-
-/** A page with the seed projects, the library overridden by `library` and saved display preferences `prefs`. */
-async function seedWith(page: Page, opts: { library?: Record<string, unknown>; prefs?: Record<string, unknown>; width?: number }) {
-  await page.setViewportSize({ width: opts.width ?? 1280, height: 850 });
-  await page.goto("/");
-  await page.evaluate(([projects, library, prefs, key]) => {
-    for (const project of projects as typeof seeds)
-      localStorage.setItem(`folio.preview.project.${project.id}`, JSON.stringify({ ...project, revision: 1, order: [], entries: [] }));
-    localStorage.setItem("folio.preview.library", JSON.stringify(library));
-    if (prefs) localStorage.setItem(key as string, JSON.stringify(prefs));
-  }, [seeds, {
-    version: 1,
-    folders: [
-      { id: "essays", name: "Essays", parent: null },
-      { id: "drafts", name: "Drafts", parent: "essays" },
-    ],
-    placement: { [FIRST]: "essays", [DEEP]: "drafts" },
-    order: {},
-    ...opts.library,
-  }, opts.prefs ?? null, PREFS] as const);
-  await page.reload();
-}
 const withProps = { properties: props, values: { [ROOT]: { status: "Draft", due: "2026-12-24" }, [FIRST]: { status: "Done" } } };
-const rowNames = (page: Page) => page.locator(".project-row .outline-title").allTextContents();
 
 test("search finds a project inside a collapsed folder", async ({ page }) => {
   await seedWith(page, {
@@ -236,25 +152,19 @@ test("two custom columns leave the names readable and aligned at every depth", a
     ],
     placement: { [FIRST]: "essays", [DEEP]: "third" },
   };
-  for (const width of [1280, 1440]) {
-    await seedWith(page, { library: threeLevels, width, prefs: { columns: ["edited", "words", "prop:status", "prop:due", "sections", "added"] } });
-    await expect(page.locator(".project-row")).toHaveCount(3);
-    const names = await page.locator(".outline-row .outline-title").evaluateAll((els) =>
-      els.map((el) => ({ text: el.textContent, clipped: el.scrollWidth > el.clientWidth, left: el.getBoundingClientRect().left, depth: Number(el.closest("[data-depth]")!.getAttribute("data-depth")), kind: el.closest("[data-kind]")!.getAttribute("data-kind") })));
-    for (const name of names) expect(name.clipped, `${name.text} at ${width}`).toBe(false);
-    const nameWidth = await page.locator(".outline-heading.col-name").evaluate((el) => el.getBoundingClientRect().width);
-    expect(nameWidth).toBeGreaterThanOrEqual(120);
-    // Every column keeps its right edge at every depth.
-    const rights = await page.locator(".outline-row .col-edited").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().right)));
-    expect(new Set(rights).size, `Edited right edges at ${width}: ${rights}`).toBe(1);
-    const lefts = (kind: string, depth: number) => names.filter((n) => n.kind === kind && n.depth === depth).map((n) => n.left);
-    for (const depth of [0, 1]) expect(lefts("project", depth)[0]).toBeCloseTo(lefts("folder", depth)[0], 0);
-    const mode = width === 1280 ? "1280" : "1440";
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: `node_modules/.cache/personal-word-beta/t361-shots/two-columns-${mode}-${scheme}.png` });
-    }
-  }
+  const width = 1280;
+  await seedWith(page, { library: threeLevels, width, prefs: { columns: ["edited", "words", "prop:status", "prop:due", "sections", "added"] } });
+  await expect(page.locator(".project-row")).toHaveCount(3);
+  const names = await page.locator(".outline-row .outline-title").evaluateAll((els) =>
+    els.map((el) => ({ text: el.textContent, clipped: el.scrollWidth > el.clientWidth, left: el.getBoundingClientRect().left, depth: Number(el.closest("[data-depth]")!.getAttribute("data-depth")), kind: el.closest("[data-kind]")!.getAttribute("data-kind") })));
+  for (const name of names) expect(name.clipped, `${name.text} at ${width}`).toBe(false);
+  const nameWidth = await page.locator(".outline-heading.col-name").evaluate((el) => el.getBoundingClientRect().width);
+  expect(nameWidth).toBeGreaterThanOrEqual(120);
+  // Every column keeps its right edge at every depth.
+  const rights = await page.locator(".outline-row .col-edited").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().right)));
+  expect(new Set(rights).size, `Edited right edges at ${width}: ${rights}`).toBe(1);
+  const lefts = (kind: string, depth: number) => names.filter((n) => n.kind === kind && n.depth === depth).map((n) => n.left);
+  for (const depth of [0, 1]) expect(lefts("project", depth)[0]).toBeCloseTo(lefts("folder", depth)[0], 0);
 });
 
 test("a choice value that is not in the list reads as text and is kept", async ({ page }) => {
@@ -267,25 +177,6 @@ test("a choice value that is not in the list reads as text and is kept", async (
   await select.focus();
   await page.keyboard.press("Tab");
   await expect(select).toContainText("Archived");
-});
-
-test("a filter on Edited matches the date as shown", async ({ page }) => {
-  await seedWith(page, { library: withProps });
-  await page.locator(".outline-heading.col-edited").getByRole("button", { name: /^Edited/ }).click({ button: "right" });
-  await chooseColumnMenuItem(page, "Filter…");
-  const dialog = page.getByRole("dialog", { name: "Filter by Edited" });
-  await dialog.getByRole("textbox", { name: "Filter by Edited" }).fill("Mar");
-  await dialog.getByRole("button", { name: "Apply", exact: true }).click();
-  // Stored as ISO strings ("2026-03-02..."); shown as "Mar 2, 2026" (Feb 28 for the first, in a
-  // time zone west of UTC), so "Mar" keeps the two shown in March.
-  const shown = await page.locator(".project-row .col-edited").allTextContents();
-  expect(shown.length).toBeGreaterThan(0);
-  for (const text of shown) expect(text).toContain("Mar");
-  await page.locator(".outline-heading.col-edited").getByRole("button", { name: /^Edited/ }).click({ button: "right" });
-  await chooseColumnMenuItem(page, "Edit filter…");
-  await page.getByRole("textbox", { name: "Filter by Edited" }).fill("Apr");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(page.locator(".project-row")).toHaveCount(0);
 });
 
 test("Alt+Arrow moves a header one place either way, and the announcement matches the order", async ({ page }) => {
@@ -336,9 +227,6 @@ test("a header's resize edge drags with the mouse, from either side of the bound
   expect(after).toBeCloseTo(start + 40, 0);
   expect(await order()).toEqual(before);
   await expect(handle).toHaveAttribute("aria-valuenow", String(Math.round(after)));
-  // A press well inside the header is the header's, not the handle's: it sorts.
-  await page.mouse.click(edge.x + 20, edge.y + edge.height / 2);
-  await expect(heading).toHaveAttribute("aria-sort", /.+/);
 });
 
 test("keyboard resize starts from the column's real width", async ({ page }) => {

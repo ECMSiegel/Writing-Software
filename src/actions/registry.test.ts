@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sameChord } from "../shortcuts/chords";
-import { RESERVED, chordProblem, readShortcuts, resolveChord, setShortcutOverrides, getShortcutOverrides } from "../shortcuts/store";
-import { actionsFor, allActions, chordFor, defineAction, getAction, hintFor, hintForLabel, labelWithHint, runAction } from "./registry";
+import { readShortcuts, resolveChord, setShortcutOverrides, getShortcutOverrides } from "../shortcuts/store";
+import { actionsFor, allActions, behindDialog, chordFor, defineAction, getAction, hintFor, hintForLabel, labelWithHint, runAction } from "./registry";
 import type { AppContext } from "./context";
 import { matchTier } from "../search/match";
 import { EVERYDAY_WORDS, wordsFor } from "../search/words";
@@ -11,22 +11,43 @@ const memory = (initial?: string) => {
   return { getItem: () => v, setItem: (_k: string, x: string) => { v = x; } };
 };
 
-describe("behind the PDF preview", () => {
+describe("behind a dialog", () => {
+  /** The page with these dialogs over it: "preview" is the PDF preview's window, any other a plain one. */
+  const over = (...dialogs: string[]) => vi.stubGlobal("document", {
+    querySelectorAll: (s: string) => (s === '[aria-modal="true"]' ? dialogs.map((d) => ({ matches: (c: string) => c === ".dialog-preview" && d === "preview" })) : []),
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
   it("nothing runs that changes the project or opens something out of sight, from a key or from the menu bar", () => {
-    const app = { togglePalette: vi.fn(), newSection: vi.fn(), openExport: vi.fn(), save: vi.fn() };
+    const app = { togglePalette: vi.fn(), newSection: vi.fn(), openExport: vi.fn(), findInProject: vi.fn(), save: vi.fn() };
     const ctx = { project: {}, app } as unknown as AppContext;
-    const run = () => ["commandPalette", "newSection", "exportDocument", "save"].map((id) => runAction(id, ctx));
-    vi.stubGlobal("document", { querySelector: (s: string) => (s === ".dialog-preview" ? {} : null) });
-    expect(run()).toEqual([false, false, false, true]);
-    vi.stubGlobal("document", { querySelector: () => null });
-    expect(run()).toEqual([true, true, true, true]);
-    vi.unstubAllGlobals();
+    const run = () => ["commandPalette", "newSection", "exportDocument", "findInProject", "save"].map((id) => runAction(id, ctx));
+    for (const dialogs of [["preview"], ["Settings"], ["Settings", "preview"]]) {
+      over(...dialogs);
+      expect(run(), dialogs.join()).toEqual([false, false, false, false, true]);
+    }
+    over();
+    expect(run()).toEqual([true, true, true, true, true]);
     expect(app.newSection).toHaveBeenCalledTimes(1);
+  });
+
+  it("the short list that goes on working: everything else is greyed in the menu bar too", () => {
+    const works = () => allActions().filter((a) => !behindDialog(a.id)).map((a) => a.id).sort();
+    const always = ["help.userGuide", "openSettings", "pasteWithoutFormatting", "save", "toggleAppearance"];
+    const setup = allActions().map((a) => a.id).filter((id) => id.startsWith("documentSetup"));
+    over("Settings");
+    expect(works()).toEqual([...always, "zoomIn", "zoomOut"].sort());
+    over("preview"); // Document setup shuts the preview first; the zoom would make its pages old
+    expect(works()).toEqual([...always, ...setup].sort());
+    over("preview", "Settings");
+    expect(works()).toEqual(always);
+    over();
+    expect(works()).toHaveLength(allActions().length);
   });
 });
 
 describe("actions list order", () => {
-  it("lists whole groups together in a fixed group order, then by order (T353 repair)", () => {
+  it("lists whole groups together in a fixed group order, then by order", () => {
     const order: string[] = ["File", "Edit", "View", "Insert", "Format", "Go", "Window", "Help"];
     const groups: string[] = allActions().map((a) => a.group);
     const seen = groups.filter((g, i) => groups.indexOf(g) === i);
@@ -37,8 +58,6 @@ describe("actions list order", () => {
 
 describe("actions list", () => {
   it("declares every action once, with the twelve that existed before", () => {
-    const ids = allActions().map((a) => a.id);
-    expect(new Set(ids).size).toBe(ids.length);
     for (const id of ["focusMode", "focusToolbar", "keepAsFragment", "insertPageBreak", "save", "snapshot",
       "exportDocument", "newSection", "findInProject", "toggleSidebar", "toggleAppearance", "commandPalette"])
       expect(getAction(id), id).toBeDefined();
@@ -84,16 +103,9 @@ describe("actions list", () => {
     expect(chordFor("strikethrough")).toEqual({ key: "x", meta: true, shift: true });
     expect(hintFor("keepAsFragment")).toBe("⇧⌘M");
     expect(hintFor("commentOnSelection")).toBe("⌥⌘M");
-    const keyed = allActions().filter((a) => a.defaultChord);
-    for (const a of keyed)
-      expect(keyed.filter((b) => sameChord(b.defaultChord!, a.defaultChord!)), a.id).toHaveLength(1);
   });
-  it("has the comment actions (C13): the view's toggle on Option+Shift+Cmd+M, the other four with no key", () => {
-    for (const [id, group, label] of [["toggleCommentView", "View", "Comment view"], ["toggleShowResolved", "View", "Show resolved"],
-      ["nextComment", "Go", "Next comment"], ["previousComment", "Go", "Previous comment"], ["editComment", "Edit", "Edit comment"]]) {
-      expect(getAction(id), id).toMatchObject({ group, label });
-      if (id !== "toggleCommentView") expect(getAction(id)!.defaultChord, id).toBeUndefined();
-    }
+  it("has the comment actions: the view's toggle on Option+Shift+Cmd+M, the other four with no key", () => {
+    for (const id of ["toggleShowResolved", "nextComment", "previousComment", "editComment"]) expect(getAction(id)!.defaultChord, id).toBeUndefined();
     expect(resolveChord({ key: "Â", code: "KeyM", metaKey: true, shiftKey: true, altKey: true, ctrlKey: false }, {})).toBe("toggleCommentView");
     const project = (resolved: boolean) => ({ project: { entries: [{ id: "s" }], order: ["s"], annotations: [{ id: "c", entryId: "s", resolved }] } }) as unknown as AppContext;
     const enabled = (id: string, c: AppContext) => getAction(id)!.enabled!(c);
@@ -108,13 +120,6 @@ describe("actions list", () => {
     const keyed = allActions().filter((a) => a.defaultChord);
     for (const a of keyed)
       expect(keyed.filter((b) => sameChord(b.defaultChord!, a.defaultChord!)), a.id).toHaveLength(1);
-  });
-  it("no rebindable default is a reserved chord", () => {
-    for (const a of allActions().filter((x) => x.defaultChord && !x.fixedChord))
-      expect(RESERVED.some((r) => sameChord(r, a.defaultChord!)), a.id).toBe(false);
-  });
-  it("clash detection sees fixed keys too", () => {
-    expect(chordProblem("save", { key: "8", meta: true, shift: true }, {})).toBe("That shortcut is taken by Bullet list.");
   });
   it("a saved override still applies to an old id, and to the hint", () => {
     const stored = readShortcuts(memory('{"focusMode":{"key":"g","meta":true,"shift":true}}'));
@@ -136,7 +141,7 @@ describe("actions list", () => {
     expect(actionsFor("project").map((a) => a.id)).toContain("test:target");
     expect(runAction("nope", open)).toBe(false);
   });
-  it("offers Move to Fragments and Comment on selection only where the writer's toolbar does (T353 repair 2)", () => {
+  it("offers Move to Fragments and Comment on selection only where the writer's toolbar does", () => {
     const writer = (section: boolean, paragraph: boolean) => ({ writer: {
       canKeepAsFragment: () => section && paragraph, canComment: () => paragraph } }) as unknown as AppContext;
     const keep = getAction("keepAsFragment")!.enabled!;

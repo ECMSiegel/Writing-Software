@@ -1,6 +1,7 @@
 import type { Editor, JSONContent } from "@tiptap/core";
 import type { Project } from "../model";
 import { setOnScreen } from "../undo/editorMarks";
+import { sameJson } from "../undo/patch";
 import { heldRepair } from "./mountRepair";
 
 /** Identifies a parked section editor instance across a remount. */
@@ -92,14 +93,7 @@ export class SectionHistoryKeeper {
     this.parked.delete(k);
 
     const { editor } = entry;
-    let parsed;
-    try {
-      parsed = editor.state.schema.nodeFromJSON(content);
-    } catch {
-      destroyOnce(editor);
-      return null;
-    }
-    if (!editor.state.doc.eq(parsed)) {
+    if (!showsContent(editor, content)) {
       destroyOnce(editor);
       return null;
     }
@@ -171,7 +165,7 @@ export class SectionHistoryKeeper {
     }
   }
 
-  /** SC-9: the project is closed, switched or wholly restored: every parked editor is destroyed and nothing parks again. */
+  /** SC-9: the project is closed or switched: every parked editor is destroyed and nothing parks again. */
   dispose(): void {
     this.disposed = true;
     this.out.clear();
@@ -190,34 +184,8 @@ export class SectionHistoryKeeper {
   }
 
   forgetAll(): void {
-    for (const entry of this.parked.values()) {
-      destroyOnce(entry.editor);
-    }
-    this.parked.clear();
+    this.forget({});
   }
-}
-
-export function createSectionHistoryKeeper(
-  liveEpoch?: () => number | string,
-  saved?: (key: SectionKey) => JSONContent | null,
-): SectionHistoryKeeper {
-  return new SectionHistoryKeeper(liveEpoch, saved);
-}
-
-/** Equal as saved JSON: arrays by index, objects by their keys, a key holding `undefined` counted as absent. */
-function sameJson(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  if (Array.isArray(a)) {
-    const other = b as unknown[];
-    return a.length === other.length && a.every((item, i) => sameJson(item, other[i]));
-  }
-  const left = a as Record<string, unknown>;
-  const right = b as Record<string, unknown>;
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
-  for (const key of keys) if (!sameJson(left[key], right[key])) return false;
-  return true;
 }
 
 /**

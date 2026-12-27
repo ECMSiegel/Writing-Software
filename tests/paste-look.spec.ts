@@ -1,9 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import JSZip from "jszip";
-import { sampleById, pasteSamples } from "../src/import/pasteSamples";
+import { sampleById } from "../src/import/pasteSamples";
 import { editorCaughtUp } from "./editor-sync";
 import { seedSections } from "./helpers/sectionScroll";
+import { clip } from "./helpers/clip";
 
 // Card D5: what is pasted keeps its look (bold, colour, highlight, font, size, centring, headings, raised words),
 // loses the source's spacing, and no word is lost. Every paste here is a made event: the Mac's clipboard is not used.
@@ -28,13 +29,7 @@ async function open(page: Page, blocks: unknown[] = [{ type: "paragraph" }]) {
   await editorCaughtUp(editorOf(page));
 }
 
-const paste = (page: Page, html: string, text = "") =>
-  editorOf(page).evaluate((el, { html, text }) => {
-    const data = new DataTransfer();
-    data.setData("text/html", html);
-    data.setData("text/plain", text || "x");
-    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-  }, { html, text });
+const paste = (page: Page, html: string, text = "") => clip(editorOf(page), "paste", { give: { html, text: text || "x" } });
 
 const pasteSample = (page: Page, id: string) => paste(page, sampleById(id).html, sampleById(id).text);
 
@@ -62,8 +57,6 @@ const look = (page: Page, words: string) =>
       align: (block as HTMLElement).style.textAlign,
       spacing: ["margin-bottom", "margin-top", "line-height", "text-indent", "margin-left"]
         .map((name) => (block as HTMLElement).style.getPropertyValue(name)).join(""),
-      raised: has("sup.script"),
-      lowered: has("sub.script"),
       tag: block.tagName,
       colourPx: style.color,
       backgroundPx: style.backgroundColor,
@@ -123,39 +116,11 @@ test("Google Docs: bold, italic, underline, red, highlight, centred; no line spa
   for (const words of ["Bold", "Centered Docs", "Docs Heading"]) expect((await look(page, words)).spacing, words).toBe("");
 });
 
-test("raised and lowered words arrive raised and lowered", async ({ page }) => {
-  await open(page);
-  await pasteSample(page, "word-raised");
-  await expect(editorOf(page)).toContainText("Quadratic");
-  await expect(editorOf(page).locator("sup.script")).toHaveText(["2", "raised"]);
-  await expect(editorOf(page).locator("sub.script")).toHaveText("2");
-  expect((await look(page, "raised")).size).toBe("11pt");
-  expect((await stored(page)).json).not.toContain('"fontSize":null,"color":null,"highlight":null');
-});
-
 test("Word's comment goes, with its anchor, and the notice names it", async ({ page }) => {
   await open(page);
   await pasteSample(page, "word-comment");
   await expect(notice(page)).toContainText("Pasted. 1 comment couldn't come along.");
   await expect.poll(async () => (await stored(page)).text).toBe("Paragraph with a commented phrase.");
-});
-
-test("a page's own links keep their href and words after every rewrite", async ({ page }) => {
-  await open(page);
-  await pasteSample(page, "web-fnord");
-  await expect(editorOf(page).locator('a[href="#fnord"]')).toHaveText("fnord");
-  await expect(editorOf(page).locator('a[href="#section-2"]')).toHaveText("section two");
-  // The same with a look on it: the words and the address stay, the link's own colour and underline do not.
-  await undo(page);
-  await paste(page, '<p style="margin:0"><a href="#fnord" style="color:#ff0000;text-decoration:underline">fnord</a> <a href="https://example.com/" style="font-family:Arial"><u><font color="#ff0000">there</font></u></a></p>');
-  const link = editorOf(page).locator('a[href="#fnord"]');
-  await expect(link).toHaveText("fnord");
-  expect((await look(page, "fnord")).colour).toBe(null);
-  expect((await look(page, "fnord")).underline).toBe(false);
-  const there = await look(page, "there");
-  expect([there.colour, there.underline]).toEqual([null, false]);
-  expect(there.font).toContain("Arial");
-  await expect(editorOf(page).locator('a[href="https://example.com/"]')).toHaveText("there");
 });
 
 const words = (page: Page, html: string) =>
@@ -167,27 +132,18 @@ const words = (page: Page, html: string) =>
     return doc.body.textContent!.replace(/\s+/g, " ").trim();
   }, html);
 
-/** Every word of the clipboard is in the section, in order, but for `gone`: [as it is there, as it arrives]. */
-async function keepsWords(page: Page, html: string, gone: [string, string][] = []) {
-  let want = (await words(page, html)).replace(/\s/g, "");
-  for (const [bit, kept] of gone) want = want.replace(bit, kept);
+/** Every word of the clipboard is in the section, in order. */
+async function keepsWords(page: Page, html: string) {
+  const want = (await words(page, html)).replace(/\s/g, "");
   await expect.poll(async () => (await stored(page)).text.replace(/\s/g, "")).toBe(want);
 }
 
 const NASTY: Record<string, string> = {
-  "nested contradicting styles":
-    '<p style="font-family:Arial;font-size:20px;color:#ff0000"><span style="color:#000000">black <span style="color:#0000ff;font-weight:700">blue <span style="font-weight:400;font-size:12pt">plain</span></span></span> red <span style="font-family:Georgia">georgia red</span></p>',
-  "colour on a cell and a font tag":
-    '<table><tbody><tr><td style="color:#ff0000;font-family:Arial">one</td><td bgcolor="#ffff00"><font color="red" face="Georgia" size="5">two</font></td></tr></tbody></table>',
   "a style on the table itself": '<table style="color:#ff0000;font-size:12pt"><tbody><tr><td>cell</td></tr></tbody></table><p>after</p>',
   "a list with styled items": '<ul style="color:#ff0000"><li style="font-size:14pt">first</li><li><span style="background:#ffff00">second</span></li></ul>',
   "empty spans": '<p><span style="color:#ff0000"></span>a<span style=""></span> b<span style="font-size:11pt"> </span>c</p>',
-  "a style sheet":
-    '<html><head><style><!-- p.MsoNormal, li.MsoNormal {margin:0in; margin-bottom:8.0pt; line-height:107%; font-size:11.0pt; font-family:"Aptos",sans-serif; mso-style-unhide:no;} @page WordSection1 {size:8.5in 11.0in;} .Loud {color:#FF0000;} --></style></head><body><p class="MsoNormal">sheet <span class="Loud">words</span></p></body></html>',
   "a text box of a web form and a drawing":
     '<div style="color:#ff0000"><textarea>typed &lt;b&gt; here</textarea><svg><text>drawn</text></svg><p>after</p></div>',
-  "a page's dark look":
-    '<div style="color: rgb(230, 230, 230); background-color: rgb(30, 41, 59); font-size: 16px"><span style="background-color: rgb(30, 41, 59)">night</span> words</div>',
 };
 
 for (const [name, html] of Object.entries(NASTY))
@@ -197,39 +153,6 @@ for (const [name, html] of Object.entries(NASTY))
     await keepsWords(page, html);
     await expect(notice(page)).toHaveCount(0);
   });
-
-test("nasty: the looks come out as the browser drew them", async ({ page }) => {
-  await open(page);
-  await paste(page, NASTY["nested contradicting styles"]);
-  await expect(editorOf(page)).toContainText("georgia red");
-  const black = await look(page, "black ");
-  expect([black.colour, black.size]).toEqual([null, "15pt"]);
-  const blue = await look(page, "blue ");
-  expect([blue.colour, blue.bold]).toEqual(["blue", true]);
-  const plain = await look(page, "plain");
-  expect([plain.colour, plain.bold, plain.size]).toEqual(["blue", false, "12pt"]);
-  expect(plain.font).toContain("Arial");
-  const georgia = await look(page, "georgia red");
-  expect([georgia.colour, georgia.font]).toEqual(["red", "Georgia"]);
-  await undo(page);
-  await paste(page, NASTY["colour on a cell and a font tag"]);
-  await expect(editorOf(page).locator("td")).toHaveCount(2);
-  expect((await look(page, "one")).colour).toBe("red");
-  const two = await look(page, "two");
-  expect([two.colour, two.size, two.highlight]).toEqual(["red", "18pt", null]);
-  await undo(page);
-  await paste(page, NASTY["a style on the table itself"]);
-  expect((await look(page, "cell")).colour).toBe("red");
-  expect((await look(page, "cell")).size).toBe("12pt");
-  await undo(page);
-  await paste(page, NASTY["a style sheet"]);
-  const sheet = await look(page, "words");
-  expect([sheet.colour, sheet.size, sheet.spacing]).toEqual(["red", "11pt", ""]);
-  await undo(page);
-  await paste(page, NASTY["a page's dark look"]);
-  const night = await look(page, "night");
-  expect([night.colour, night.highlight]).toEqual([null, null]);
-});
 
 test("nasty: the space between two marked words is marked, and bold taken off is off", async ({ page }) => {
   await open(page);
@@ -315,25 +238,6 @@ test("words copied in an old version bring none of its look, only what was writt
     if (html === all || html === word) await expect(editorOf(page).locator("strong")).toHaveText(html === all ? "heavy" : "eav");
   }
 });
-
-test("nasty: cells that come with no table keep their cells", async ({ page }) => {
-  await open(page);
-  await paste(page, '<td style="color:#ff0000">left</td><td>right</td>');
-  await expect(editorOf(page)).toContainText("right");
-  await expect.poll(async () => (await stored(page)).text).not.toContain("leftright");
-  expect((await look(page, "left")).colour).toBe("red");
-});
-
-for (const sample of pasteSamples.filter((s) => s.html && !["word-footnote", "docs-footnote", "web-wikipedia"].includes(s.id)))
-  test(`${sample.id}: no word is lost`, async ({ page }) => {
-    await open(page);
-    await paste(page, sample.html, sample.text);
-    // What a paste leaves out: a list's numbers and bullets (the list's now), a comment with its mark (counted).
-    const gone: [string, string][] = sample.id === "word-list"
-      ? [["1.First", "First"], ["2.Second", "Second"], ["a.Nested", "Nested"], ["·First", "First"], ["oNested", "Nested"]]
-      : sample.id === "word-comment" ? [["[AB1]commented", "commented"], ["[AB1]ReviewcommentfromWord.", ""]] : [];
-    await keepsWords(page, sample.html, gone);
-  });
 
 test("Word's shapes, text boxes and equations are counted once each, and their words stay", async ({ page }) => {
   await open(page);

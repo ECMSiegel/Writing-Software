@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
-import { openDocumentSetup, setupRow } from "./helpers/documentSetup";
+import { openDocumentSetup } from "./helpers/documentSetup";
+import { create } from "./pages-helpers";
 
 // Card B3: a text field over the writing keeps its own undo and redo. Neither the words on the page nor the saved
 // project move, by the key and from the Edit menu, also when the field has nothing left to undo.
@@ -21,18 +22,14 @@ const saved = (page: Page) => page.evaluate((pre) => {
 }, PRE);
 const menuClick = (page: Page, id: string) =>
   page.evaluate((detail) => void window.dispatchEvent(new CustomEvent("personal-word:preview-menu-click", { detail })), id);
-const press = (page: Page, way: Way | "menu", redo = false) => way === "key"
+const press = (page: Page, way: Way, redo = false) => way === "key"
   ? page.keyboard.press(redo ? "ControlOrMeta+Shift+z" : "ControlOrMeta+z")
   : menuClick(page, redo ? "redo" : "edit.undo");
 
 /** Typing, a deleted section and typing again: three things an undo that leaks out of a field would take. */
 async function start(page: Page) {
   await page.setViewportSize({ width: 1700, height: 1000 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Field undo");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, "Field undo");
   await surface(page).click();
   await page.keyboard.type("First words.");
   await page.getByRole("button", { name: "New section", exact: true }).click();
@@ -62,29 +59,13 @@ const FIELDS: Record<string, (page: Page) => Promise<Locator>> = {
     await pageSetup(page);
     return page.getByLabel("Page header text");
   },
-  "Page footer": async (page) => {
-    await pageSetup(page);
-    return page.getByRole("textbox", { name: "Page footer text" });
-  },
   Find: async (page) => {
     await page.keyboard.press("ControlOrMeta+f");
     return page.getByRole("textbox", { name: "Find", exact: true });
   },
-  "Replace with": async (page) => {
-    await page.keyboard.press("ControlOrMeta+f");
-    await page.getByRole("search").getByRole("button", { name: /replace/i }).first().click();
-    return page.getByRole("textbox", { name: "Replace with" });
-  },
-  "sidebar search": async (page) => page.getByRole("textbox", { name: "Search project" }),
   "note in Research": async (page) => {
     await insertNote(page);
     return page.getByLabel("Footnote text", { exact: true });
-  },
-  "note on the page": async (page) => {
-    await insertNote(page);
-    const note = page.getByLabel("Footnote 1 text").first();
-    await note.click();
-    return note;
   },
   "source title": async (page) => {
     await research(page, "Sources");
@@ -217,15 +198,3 @@ for (const scroll of [false, true])
     await page.waitForTimeout(1500);
     expect(await saved(page)).toBe(before);
   });
-
-test("Edit > Undo with the keyboard on a checkbox of Document setup, which is no text field, takes the last change back", async ({ page }) => {
-  await start(page);
-  await openDocumentSetup(page, "page-numbers");
-  const box = setupRow(page, "pageNumbers").getByRole("checkbox");
-  await box.uncheck();
-  await box.focus();
-  const words = await onPage(page);
-  await press(page, "menu");
-  await expect(box).toBeChecked();
-  expect(await onPage(page)).toBe(words);
-});

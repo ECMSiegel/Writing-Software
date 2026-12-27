@@ -43,11 +43,4 @@ describe("Word's comments (D9)", () => {
     expect(draft.warnings).toContain(warning);
     expect(draft.project.annotations).toHaveLength(count);
   });
-
-  it("says nothing without comments", async () => {
-    for (const extra of [undefined, comments(0)]) {
-      const draft = await importDocx({ body: p(r("x")), extra });
-      expect(draft.warnings.filter((w) => /comment/i.test(w))).toEqual([]);
-    }
-  });
 });

@@ -51,9 +51,9 @@ describe("sectionReferenceList", () => {
   } as unknown as Project;
   const summary = {
     entries: new Map([
-      ["s1", { words: 0, referenceOrder: ["a"] }],
-      ["s2", { words: 0, referenceOrder: ["b", "c"] }],
-      ["f1", { words: 0, referenceOrder: ["z"] }],
+      ["s1", { referenceOrder: ["a"] }],
+      ["s2", { referenceOrder: ["b", "c"] }],
+      ["f1", { referenceOrder: ["z"] }],
     ]),
   } as unknown as ProjectSummary;
   it("lists only sections, in project order", () => {

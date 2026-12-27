@@ -44,19 +44,17 @@ export function hyphenPdf(): Promise<Uint8Array> {
 }
 
 /** One page of two columns drawn row by row, so a reader that follows the file's order mixes the columns. */
-export function twoColumnRowByRowPdf(): Promise<Uint8Array> {
-  return (async () => {
-    const pdf = await PDFDocument.create({ updateMetadata: false });
-    const font = await pdf.embedFont(StandardFonts.Helvetica);
-    const page = pdf.addPage([PAGE_W, PAGE_H]);
-    const left = ["LEFT COLUMN: the first thought of", "LEFT COLUMN: the argument goes on", "LEFT COLUMN: and ends here."];
-    const right = ["RIGHT COLUMN: a second line of", "RIGHT COLUMN: another view begins", "RIGHT COLUMN: and stops there."];
-    left.forEach((line, i) => {
-      page.drawText(line, { x: 60, y: PAGE_H - 72 - i * 18, size: 10, font });
-      page.drawText(right[i], { x: 320, y: PAGE_H - 72 - i * 18, size: 10, font });
-    });
-    return pdf.save();
-  })();
+export async function twoColumnRowByRowPdf(): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create({ updateMetadata: false });
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const page = pdf.addPage([PAGE_W, PAGE_H]);
+  const left = ["LEFT COLUMN: the first thought of", "LEFT COLUMN: the argument goes on", "LEFT COLUMN: and ends here."];
+  const right = ["RIGHT COLUMN: a second line of", "RIGHT COLUMN: another view begins", "RIGHT COLUMN: and stops there."];
+  left.forEach((line, i) => {
+    page.drawText(line, { x: 60, y: PAGE_H - 72 - i * 18, size: 10, font });
+    page.drawText(right[i], { x: 320, y: PAGE_H - 72 - i * 18, size: 10, font });
+  });
+  return pdf.save();
 }
 
 /** A scan stand-in: pages with a drawn rectangle and no text. */
@@ -64,15 +62,4 @@ export async function emptyPagesPdf(pages: number): Promise<Uint8Array> {
   const pdf = await PDFDocument.create({ updateMetadata: false });
   for (let i = 0; i < pages; i++) pdf.addPage([PAGE_W, PAGE_H]).drawRectangle({ x: 72, y: 72, width: 200, height: 100 });
   return pdf.save();
-}
-
-/** A PDF at least `bytes` long: one page plus a stream of random bytes that does not compress. */
-export async function paddedPdf(bytes: number): Promise<Uint8Array> {
-  const pdf = await PDFDocument.create({ updateMetadata: false });
-  pdf.addPage([PAGE_W, PAGE_H]);
-  const filler = new Uint8Array(Math.max(0, bytes));
-  for (let at = 0; at < filler.length; at += 65536) crypto.getRandomValues(filler.subarray(at, Math.min(filler.length, at + 65536)));
-  const stream = pdf.context.stream(filler, { Type: PDFName.of("Padding") });
-  pdf.catalog.set(PDFName.of("Padding"), pdf.context.register(stream));
-  return pdf.save({ useObjectStreams: false });
 }

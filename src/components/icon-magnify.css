@@ -13,6 +13,5 @@
 @media (prefers-reduced-motion: reduce) {
   :is(.icon-grow, .project-row .delete-entry, .open-beside, .collection-open-beside):is(:hover, :focus-visible) > :is(svg, span) {
     transform: none;
-    transition: none;
   }
 }

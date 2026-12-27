@@ -1,5 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
+import { projectWithPdf, region, storedProject, toolbar } from "./helpers/pdf";
 import { tabKey } from "./helpers/tab";
 
 // PV-7: select text in the PDF pane, highlight it, see the highlight come back after a restart, remove it.
@@ -11,56 +12,8 @@ const PAGES = [
   ["Second page", "Nothing is highlighted on this page."],
 ];
 
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
-async function openBeside(page: Page): Promise<Locator> {
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-  const source = page.locator(".source-item").filter({ hasText: "A local source" });
-  await source.locator("details.source-more").evaluate((el) => {
-    (el as HTMLDetailsElement).open = true;
-  });
-  return source.getByRole("button", { name: "Open beside" });
-}
-
-/** A project with one source that has the PDF attached; leaves the source's "Open beside" button ready to press. */
-async function projectWithPdf(page: Page, title: string, fileName: string, bytes: Uint8Array): Promise<Locator> {
-  await page.goto("/");
-  await create(page, title);
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("A local source");
-  await page.getByLabel("Authors", { exact: true }).fill("Ada Example");
-  await page.getByLabel("Year", { exact: true }).fill("2026");
-  const source = page.locator(".source-item").filter({ hasText: "A local source" });
-  await source.locator('.source-pdf-field input[type="file"]').setInputFiles({
-    name: fileName,
-    mimeType: "application/pdf",
-    buffer: Buffer.from(bytes),
-  });
-  await source.locator("details.source-more").evaluate((el) => {
-    (el as HTMLDetailsElement).open = true;
-  });
-  await expect(source.getByText(fileName, { exact: true })).toBeVisible();
-  return source.getByRole("button", { name: "Open beside" });
-}
-
-/** The saved project (src/storage.ts keeps it under folio.preview.project.<id>). */
-const storedProject = (page: Page) =>
-  page.evaluate(() => {
-    const key = Object.keys(localStorage).find((name) => name.startsWith("folio.preview.project."));
-    return key ? JSON.parse(localStorage.getItem(key)!) : null;
-  });
 const storedHighlights = async (page: Page) => (await storedProject(page))?.research?.highlights ?? [];
 
-const region = (page: Page, fileName: string) => page.locator(`[role="region"][aria-label="PDF: ${fileName}"]`);
-const toolbar = (page: Page) => page.getByRole("navigation", { name: "PDF controls" });
 const highlightButton = (page: Page) => toolbar(page).getByRole("button", { name: "Highlight", exact: true });
 const removeButton = (page: Page) => toolbar(page).getByRole("button", { name: "Remove highlight", exact: true });
 const marks = (page: Page) => page.locator("[data-highlight-id]");
@@ -108,12 +61,8 @@ test("(b) the highlight is drawn again after a restart", async ({ page }) => {
   await expect(marks(page)).toHaveCount(1);
   await expect.poll(async () => (await storedHighlights(page)).length).toBe(1);
   await page.reload();
-  if (!(await page.getByRole("textbox", { name: "Writing editor" }).isVisible().catch(() => false)))
-    await page.getByText("Highlight restart").first().click();
+  await page.getByText("Highlight restart").first().click();
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-  // The app may bring the open PDF back by itself; if not, open it again from the source.
-  await region(page, "marks.pdf").waitFor({ timeout: 8000 }).catch(() => undefined);
-  if (!(await region(page, "marks.pdf").isVisible())) await (await openBeside(page)).click();
   await expect(region(page, "marks.pdf")).toBeVisible();
   await expect(marks(page)).toHaveCount(1);
   await expect(marks(page).first()).toHaveAttribute("aria-label", `Highlight: ${LINE.slice(0, 40)}`);
@@ -164,41 +113,3 @@ test("(d) Highlight stays disabled while no text is selected", async ({ page }) 
   await expect(highlightButton(page)).toBeDisabled();
   expect(await storedHighlights(page)).toHaveLength(0);
 });
-
-for (const palette of ["plain", "color"] as const) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`SHOTS ${palette} ${scheme}`, async ({ page }, testInfo) => {
-      test.setTimeout(150_000);
-      await page.addInitScript((p) => {
-        if (p === "color")
-          localStorage.setItem(
-            "folio.workspace.appearance",
-            JSON.stringify({ theme: "system", palette: "color", sections: { manuscript: "blue", fragments: "green", research: "orange" } }),
-          );
-      }, palette);
-      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
-      const open = await projectWithPdf(page, `Highlight shots ${palette} ${scheme}`, "marks.pdf", await textPdf(PAGES));
-      await open.click();
-      await expect(lineSpan(page)).toBeAttached();
-      await highlightTheLine(page);
-      await expect(marks(page)).toHaveCount(1);
-      for (const width of [900, 1280, 1600]) {
-        await page.setViewportSize({ width, height: 800 });
-        await expect(marks(page)).toHaveCount(1);
-        await expect(lineSpan(page)).toBeAttached();
-        const name = `${palette}-${scheme}-${width}`;
-        await clickBlankPage(page);
-        await page.screenshot({ path: testInfo.outputPath(`${name}-rest.png`) });
-        // Off and on again: after a click, WebKit's Tab goes on from the clicked spot, which lies past the highlight.
-        await region(page, "marks.pdf").evaluate((el: HTMLElement) => el.blur());
-        await region(page, "marks.pdf").focus();
-        await page.keyboard.press(tabKey(page));
-        await expect(marks(page).first()).toBeFocused();
-        await page.screenshot({ path: testInfo.outputPath(`${name}-focus-highlight.png`) });
-        await removeButton(page).hover();
-        await page.screenshot({ path: testInfo.outputPath(`${name}-hover-remove.png`) });
-        await page.mouse.move(0, 0);
-      }
-    });
-  }
-}

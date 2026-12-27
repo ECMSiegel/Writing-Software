@@ -14,18 +14,17 @@
     --text: #ededf0;
   }
 }
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --paper: #202023;
-  --text: #ededf0;
-}
-:root[data-theme="light"] {
-  color-scheme: light;
-}
 body {
   margin: 0;
   font-family: var(--ui-font);
   font-size: var(--type-body, 13px);
   color: var(--text);
   background: var(--paper);
+}
+/* The message of a browser that is too old: a column with room round it. Old, plain CSS only. */
+#root.too-old {
+  max-width: 30em;
+  margin: 0 auto;
+  padding: 48px 24px;
+  line-height: 1.5;
 }

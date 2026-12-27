@@ -17,15 +17,15 @@ export type Boundary = {
   inline?: boolean;
   /** The spacer sits inside a list, quote or table (not between top-level blocks). */
   nested?: boolean;
-  /** Draw the spacer as a table row of this many columns. Not used yet. */
+  /** Draw the spacer as a table row of this many columns. */
   row?: { columns: number };
-  /** Draw a copy of the header row at `pos` after the spacer. Not used yet. */
+  /** Draw a copy of the header row at `pos` after the spacer. */
   repeat?: { pos: number; height: number };
-  /** One entry per quote the unit sits in, measured. Not used yet. */
+  /** One entry per quote the unit sits in, measured. */
   bar?: { left: number; width: number; blockLeft?: number }[];
 };
 /**
- * What the planner says about footnotes (card RP-15). Absent when no unit
+ * What the planner says about footnotes. Absent when no unit
  * carries a note: `reserves[p]` is the space page p keeps for its own notes
  * (0 for a page without any), `pageNotes[p]` the ids of those notes in
  * document order, `overlong` is set when a page's notes are taller than the

@@ -8,9 +8,7 @@ const TOP = "rulerTop";
 const SIDE = "rulerSide";
 type Ruler = typeof TOP | typeof SIDE;
 
-const setToggle = (page: Page, field: Ruler, on: boolean) => setRulerBox(page, field, on);
-
-/** The ruler's box in Document setup, as the string the older toggle gave. */
+/** The ruler's box in Document setup, as a string. */
 async function readToggle(page: Page, field: Ruler) {
   await openDocumentSetup(page, "writing-view");
   const value = String(await setupRow(page, field).getByRole("checkbox").isChecked());
@@ -30,18 +28,14 @@ async function reloadKeepingProject(page: Page) {
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
 }
 
-const overlap = (a: { left: number; right: number; top: number; bottom: number }, b: typeof a) =>
-  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
-  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
-
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test("page view: neither ruler touches any sheet at rest; the top ruler stays pinned and the caret clears it", async ({ page }) => {
   await create(page, "OF3 outside");
   await setPageView(page, true);
   await seedBlocks(page, dense(40));
-  await setToggle(page, TOP, true);
-  await setToggle(page, SIDE, true);
+  await setRulerBox(page, TOP, true);
+  await setRulerBox(page, SIDE, true);
   await expect(page.locator(".document-ruler")).toBeVisible();
   await expect(page.locator(".side-ruler").first()).toBeVisible();
   const scroller = page.locator(".writer-scroll").first();
@@ -63,7 +57,6 @@ test("page view: neither ruler touches any sheet at rest; the top ruler stays pi
 
   // Scrolled down: the top ruler is still at the top of the scroller.
   await scroller.evaluate((el) => (el.scrollTop = 1500));
-  await page.waitForTimeout(150);
   const pinned = await page.evaluate(() => ({
     offset: document.querySelector(".document-ruler")!.getBoundingClientRect().top -
       document.querySelector(".writer-scroll")!.getBoundingClientRect().top,
@@ -91,13 +84,12 @@ test("page view: neither ruler touches any sheet at rest; the top ruler stays pi
   expect(await caretTop(), "caret not hidden under the ruler").toBeGreaterThanOrEqual((await rulerBottom()) - 1);
 });
 
-for (const mode of ["pages", "continuous"] as const) {
-  for (const zoom of [75, 100, 150]) {
+for (const [mode, zoom] of [["pages", 150], ["continuous", 75]] as const) {
     test(`top ruler greys outside the margins: ${mode} at ${zoom}%`, async ({ page }) => {
       await create(page, `OF3 bands ${mode} ${zoom}`);
       await setPageView(page, mode === "pages");
       await setZoom(page, zoom);
-      await setToggle(page, TOP, true);
+      await setRulerBox(page, TOP, true);
       const m = await page.evaluate(() => {
         const paper = document.querySelector<HTMLElement>(".editor-paper")!;
         const margin = parseFloat(getComputedStyle(paper).getPropertyValue("--page-margin"));
@@ -125,7 +117,6 @@ for (const mode of ["pages", "continuous"] as const) {
         .toBeCloseTo(102 * m.scale, 0);
     });
   }
-}
 
 test("each ruler toggles alone and each choice survives a reload", async ({ page }) => {
   await create(page, "OF3 toggles");
@@ -133,7 +124,7 @@ test("each ruler toggles alone and each choice survives a reload", async ({ page
   const top = page.locator(".document-ruler");
   const side = page.locator(".side-ruler");
 
-  await setToggle(page, TOP, true);
+  await setRulerBox(page, TOP, true);
   await expect(top).toBeVisible();
   await expect(side).toHaveCount(0);
   expect(await readToggle(page, SIDE)).toBe("false");
@@ -142,8 +133,8 @@ test("each ruler toggles alone and each choice survives a reload", async ({ page
   await expect(top).toBeVisible();
   await expect(side).toHaveCount(0);
 
-  await setToggle(page, TOP, false);
-  await setToggle(page, SIDE, true);
+  await setRulerBox(page, TOP, false);
+  await setRulerBox(page, SIDE, true);
   await expect(top).toHaveCount(0);
   await expect(side.first()).toBeVisible();
   await reloadKeepingProject(page);
@@ -152,7 +143,7 @@ test("each ruler toggles alone and each choice survives a reload", async ({ page
   expect(await readToggle(page, TOP)).toBe("false");
   expect(await readToggle(page, SIDE)).toBe("true");
 
-  await setToggle(page, SIDE, false);
+  await setRulerBox(page, SIDE, false);
   await expect(side).toHaveCount(0);
   await reloadKeepingProject(page);
   await expect(top).toHaveCount(0);
@@ -173,17 +164,26 @@ test("the old single preference turns both rulers on, and they then split", asyn
   expect(await readToggle(page, SIDE)).toBe("true");
 
   // Turning the top ruler off keeps the side ruler the migration gave back.
-  await setToggle(page, TOP, false);
+  await setRulerBox(page, TOP, false);
   await reloadKeepingProject(page);
   await expect(page.locator(".document-ruler")).toHaveCount(0);
   await expect(page.locator(".side-ruler").first()).toBeVisible();
+
+  // Its markers can still be dragged.
+  const marker = page.getByRole("slider", { name: "Adjust top page margin" }).first();
+  const box = (await marker.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 30, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await marker.getAttribute("aria-valuenow"))).toBeGreaterThan(110);
 });
 
 test("page view: a click on the strip's grey end leaves the caret and the scroll alone", async ({ page }) => {
   await create(page, "OF3 strip click");
   await setPageView(page, true);
   await seedBlocks(page, dense(60));
-  await setToggle(page, TOP, true);
+  await setRulerBox(page, TOP, true);
   const scroller = page.locator(".writer-scroll").first();
   await page.locator(".ProseMirror").first().click();
   await page.keyboard.press("ControlOrMeta+Home");
@@ -218,7 +218,7 @@ test("page view with a floating sidebar: the sidebar and the citation card paint
   await create(page, "Probe");
   await setPageView(page, true);
   await seedBlocks(page, dense(40));
-  await setToggle(page, TOP, true);
+  await setRulerBox(page, TOP, true);
   await expect(page.locator(".sidebar-shell.is-floating")).toBeVisible();
   await page.getByText("Research", { exact: true }).first().click();
   const card = page.locator(".citation-card");

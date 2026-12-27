@@ -92,7 +92,7 @@ describe("what counts as a note", () => {
     expect(found(source)).toEqual({ notes: [], unmatched: ["1"] });
   });
 
-  it.each(["fnord", "fn", "fn1a", "section-2", "ftn1", "_ftnref1", "cite_ref-1"])("#%s is no note's address", (to) => {
+  it.each(["fnord", "fn1a", "ftn1", "_ftnref1", "cite_ref-1"])("#%s is no note's address", (to) => {
     const source = `<p>a<a href="#${to}" id="fnref1">1</a></p><p id="${to}">Note <a href="#fnref1">up</a></p>`;
     expect(found(source)).toEqual({ notes: [], unmatched: [] });
   });
@@ -179,6 +179,23 @@ describe("what the editor is given", () => {
       .toBe('<p>a<sup>see <sup data-footnote-id="1"></sup></sup></p><section><h2>Notes</h2></section>');
   });
 
+  it("finds a note whose address writes an accented letter as a code, and leaves a % that means nothing", () => {
+    const wiki = (name: string, coded: string) =>
+      `<p>Words<sup><a href="#cite_note-${coded}-1" id="cite_ref-${name}_1-0">1</a></sup></p>` +
+      `<ol><li id="cite_note-${name}-1"><a href="#cite_ref-${coded}_1-0">\u2191</a> Coffee.</li></ol>`;
+    expect(ready(wiki("Caf\u00e9", "Caf%C3%A9")).notes).toEqual(["Coffee."]);
+    expect(ready(wiki("50%", "50%")).notes).toEqual(["Coffee."]);
+  });
+
+  it("answers at once when a long run of comments stands before the words", () => {
+    const comments = "<!---->".repeat(28); // took seconds, and four times as long for each two more
+    const from = performance.now();
+    normalisePastedHtml(`<meta charset='utf-8'>${comments}<p style="color:red">words</p>`);
+    expect(performance.now() - from).toBeLessThan(1000);
+    // Cells copied without their table still get one, comments before them or not.
+    expect(normalisePastedHtml("<!--a--->\n<!--b-->\n<tr><td style='color:red'>cell</td></tr>").html).toContain("<table>");
+  });
+
   it("counts the marker alone and the pictures, and keeps their words", () => {
     for (const [id, footnotes, pictures] of [["web-fnord", 0, 0], ["word-marker-only", 1, 0], ["word-picture", 0, 1]] as const) {
       const made = ready(html(id));
@@ -216,12 +233,21 @@ describe("what the editor is given", () => {
   });
 
   it("is asked for only when there is something to do", () => {
-    for (const id of ["word-footnote", "word-marker-only", "word-list", "word-raised", "word-styled", "word-comment", "word-picture", "docs-footnote", "docs-list", "docs-styled", "web-wikipedia"])
+    for (const id of ["word-footnote", "docs-footnote", "docs-list", "web-wikipedia"])
       expect(needsNormalising(html(id)), id).toBe(true);
     for (const id of ["web-plain", "web-fnord"]) expect(needsNormalising(html(id)), id).toBe(false);
     for (const source of ['<p style="color:red">a</p>', '<font color="red">a</font>', '<p align="center">a</p>', "<p>x<sup>2</sup></p>", "<p>x<sub>2</sub></p>", '<p class="MsoNormal">a</p>', "<style>p{}</style><p>a</p>"])
       expect(needsNormalising(source), source).toBe(true);
     expect(needsNormalising(`<div data-pm-slice="1 1 []">${html("word-footnote")}</div>`)).toBe(false);
+  });
+});
+
+describe("a numbered list that jumps or counts down", () => {
+  it("is written as lists side by side, each from its own number: the editor only counts up", () => {
+    const jumps = '<ol start="3"><li>A</li><li value="9">B</li><li>C</li></ol>';
+    expect(needsNormalising(jumps)).toBe(true);
+    expect(needsNormalising('<ol reversed=""><li>A</li></ol>')).toBe(true);
+    expect(ready(jumps).body).toBe('<ol start="3"><li>A</li></ol><ol start="9"><li value="9">B</li><li>C</li></ol>');
   });
 });
 
@@ -254,6 +280,11 @@ describe("Word's lists", () => {
   it("a paragraph between, another list or a restart ends the list", () => {
     expect(shape(line("1.", "a") + "<p>text</p>" + line("2.", "b"))).toBe("ol(1: a) | text | ol(2: b)");
     expect(shape(line("1.", "a") + line("1.", "b", 1, "l0", 2) + line("1.", "c", 1, "l3", 2))).toBe("ol(1: a) | ol(1: b) | ol(1: c)");
+  });
+
+  it("another list one level down is a list of its own there", () => {
+    const inner = line("1.", "b", 2, "l1") + line("2.", "c", 2, "l1") + line("1.", "d", 2, "l2", 2) + line("2.", "e", 2, "l2", 2);
+    expect(shape(line("1.", "a") + inner)).toBe("ol(1: a | ol(1: b | c) | ol(1: d | e))");
   });
 
   it("words between two lines stay between them", () => {

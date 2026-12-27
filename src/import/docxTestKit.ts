@@ -1,12 +1,12 @@
 import JSZip from "jszip";
 // @ts-expect-error sax has no type declarations
 import sax from "sax";
+import type { JSONContent } from "@tiptap/react";
 import { previewDocx } from "./docxImport";
 import type { ImportDraft } from "./importLimits";
 
 // Shared helper for hand-made Word files in import tests. Importing this module installs the
 // XML/HTML parser stand-in on globalThis (the browser has a native DOMParser; Node does not).
-// --- Node.js DOMParser Polyfill for Vitest (browser WebKit has native DOMParser) ---
 class FakeNode {
   nodeType: number;
   tagName: string;
@@ -16,7 +16,6 @@ class FakeNode {
   attributes: { name: string; value: string }[] = [];
   parentNode: FakeNode | null = null;
   _text = "";
-  private _attrMap: Map<string, string> = new Map();
 
   constructor(nodeType: number, tagName = "", localName = "", prefix = "") {
     this.nodeType = nodeType;
@@ -29,27 +28,22 @@ class FakeNode {
     return this.childNodes.filter((c) => c.nodeType === 1);
   }
 
-  get id(): string {
-    return this.getAttribute("id") ?? "";
-  }
-
   get textContent(): string {
     if (this.nodeType === 3) return this._text;
     return this.childNodes.map((c) => c.textContent).join("");
   }
 
-  set textContent(v: string) {
-    if (this.nodeType === 3) {
-      this._text = v;
-    } else {
-      const tn = new FakeTextNode(v);
-      tn.parentNode = this;
-      this.childNodes = [tn];
-    }
+  get parentElement(): FakeNode | null {
+    return this.parentNode?.nodeType === 1 ? this.parentNode : null;
+  }
+
+  /** The nearest of these tags, from this element outwards. */
+  closest(tags: string): FakeNode | null {
+    return tags.toUpperCase().split(/,\s*/).includes(this.tagName) ? this : this.parentElement?.closest(tags) ?? null;
   }
 
   getAttribute(n: string): string | null {
-    return this._attrMap.get(n.toLowerCase()) ?? null;
+    return this.attributes.find((a) => a.name.toLowerCase() === n.toLowerCase())?.value ?? null;
   }
 
   getAttributeNS(_ns: string, n: string): string | null {
@@ -57,14 +51,12 @@ class FakeNode {
   }
 
   setAttribute(n: string, v: string) {
-    this._attrMap.set(n.toLowerCase(), v);
     const ex = this.attributes.find((a) => a.name.toLowerCase() === n.toLowerCase());
     if (ex) ex.value = v;
     else this.attributes.push({ name: n, value: v });
   }
 
   removeAttribute(n: string) {
-    this._attrMap.delete(n.toLowerCase());
     this.attributes = this.attributes.filter(
       (a) => a.name.toLowerCase() !== n.toLowerCase(),
     );
@@ -76,18 +68,28 @@ class FakeNode {
     }
   }
 
-  cloneNode(deep = false): FakeNode {
-    const clone = new FakeNode(this.nodeType, this.tagName, this.localName, this.prefix);
-    clone._text = this._text;
-    for (const a of this.attributes) clone.setAttribute(a.name, a.value);
-    if (deep) {
-      for (const c of this.childNodes) {
-        const childClone = c.cloneNode(true);
-        childClone.parentNode = clone;
-        clone.childNodes.push(childClone);
-      }
+  append(...nodes: FakeNode[]) {
+    for (const node of nodes) {
+      node.remove();
+      node.parentNode = this;
+      this.childNodes.push(node);
     }
-    return clone;
+  }
+
+  before(...nodes: FakeNode[]) {
+    const parent = this.parentNode!;
+    for (const node of nodes) {
+      node.remove();
+      node.parentNode = parent;
+      parent.childNodes.splice(parent.childNodes.indexOf(this), 0, node);
+    }
+  }
+
+  /** The element alone, with its attributes: the shallow copy, the only kind asked for. */
+  cloneNode(_deep: false): FakeNode {
+    const copy = new FakeNode(this.nodeType, this.tagName, this.localName, this.prefix);
+    copy.attributes = this.attributes.map((a) => ({ ...a }));
+    return copy;
   }
 
   get classList() {
@@ -106,9 +108,7 @@ class FakeNode {
         if (c.nodeType === 1) {
           if (
             target === "*" ||
-            c.tagName === target ||
-            c.localName.toUpperCase() === target ||
-            (c.prefix && `${c.prefix}:${c.localName}`.toUpperCase() === target)
+            c.tagName === target // the full name, prefix and all, as a browser matches it
           ) {
             res.push(c);
           }
@@ -132,7 +132,6 @@ class FakeNode {
     function matches(el: FakeNode, sel: string): boolean {
       if (sel === "*") return true;
       if (sel.startsWith(".")) return el.classList.contains(sel.slice(1));
-      if (sel.startsWith("#")) return el.getAttribute("id") === sel.slice(1);
       if (sel.startsWith("[") && sel.endsWith("]")) {
         const inner = sel.slice(1, -1);
         if (inner.includes("^=")) {
@@ -220,6 +219,12 @@ function parseXml(str: string): FakeDocument {
     const tn = new FakeTextNode(t);
     tn.parentNode = curr;
     curr.childNodes.push(tn);
+  };
+
+  // As a browser does with a damaged file: no throw, a parsererror in what was read.
+  parser.onerror = () => {
+    doc.childNodes.push(new FakeNode(1, "parsererror", "parsererror", ""));
+    parser.resume();
   };
 
   parser.write(str).close();
@@ -329,17 +334,15 @@ if (typeof globalThis.DOMParser === "undefined") {
     }
   } as any;
 }
-if (typeof (globalThis as any).Node === "undefined") {
-  class NodeClass {}
-  (NodeClass as any).ELEMENT_NODE = 1;
-  (NodeClass as any).TEXT_NODE = 3;
-  (NodeClass as any).DOCUMENT_NODE = 9;
-  (globalThis as any).Node = NodeClass;
-}
 
 export const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 export const r = (text: string, rPr = "") => `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ""}<w:t xml:space="preserve">${text}</w:t></w:r>`;
 export const p = (...runs: string[]) => `<w:p>${runs.join("")}</w:p>`;
+/** A 1 x 1 PNG. */
+export const PNG_1x1 = Uint8Array.from(
+  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="),
+  (c) => c.charCodeAt(0),
+);
 
 const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const part = (name: string, inner: string) => `${XML_HEAD}\n<w:${name} xmlns:w="${W}">${inner}</w:${name}>`;
@@ -373,7 +376,7 @@ export async function docxFile(parts: {
   zip.file(
     "word/document.xml",
     `${XML_HEAD}
-<w:document xmlns:w="${W}"><w:body>${parts.body}</w:body></w:document>`,
+<w:document xmlns:w="${W}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:b="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${parts.body}</w:body></w:document>`,
   );
   if (parts.footnotes !== undefined) zip.file("word/footnotes.xml", part("footnotes", parts.footnotes));
   if (parts.endnotes !== undefined) zip.file("word/endnotes.xml", part("endnotes", parts.endnotes));
@@ -393,3 +396,17 @@ export async function docxFile(parts: {
 export async function importDocx(parts: Parameters<typeof docxFile>[0], name = "test.docx"): Promise<ImportDraft> {
   return previewDocx(await docxFile(parts), name);
 }
+
+export const blocksOf = async (parts: Parameters<typeof docxFile>[0]) => (await importDocx(parts)).project.entries[0].content.content ?? [];
+export const wordsOf = (nodes: JSONContent[]): string[] => {
+  const out: string[] = [];
+  const walk = (n: JSONContent) => {
+    if (n.type === "text") out.push(...(n.text ?? "").split(/\s+/).filter(Boolean));
+    (n.content ?? []).forEach(walk);
+  };
+  nodes.forEach(walk);
+  return out;
+};
+/** A node's text, a line break as a newline. */
+export const textIn = (n?: JSONContent): string =>
+  n?.type === "text" ? n.text! : n?.type === "hardBreak" ? "\n" : (n?.content ?? []).map(textIn).join("");

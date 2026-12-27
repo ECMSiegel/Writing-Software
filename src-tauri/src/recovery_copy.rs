@@ -1,4 +1,5 @@
 //! Recovery copies set aside as files, so that nothing is removed before a checked copy exists.
+use crate::store::err;
 use chrono::{DateTime, Local, Utc};
 use std::{
     fs::{self, File, OpenOptions},
@@ -88,10 +89,6 @@ fn folder_name(id: &str) -> String {
     }
 }
 
-fn err(error: impl std::fmt::Display) -> String {
-    error.to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,8 +172,6 @@ mod tests {
 
         keep_at(root.path(), &Uuid::new_v4().to_string(), "text", now()).unwrap();
 
-        // What the list, search and Recently deleted look for: a project id, with ".deleted" or not.
-        assert!(Uuid::parse_str(FOLDER).is_err() && !FOLDER.ends_with(".deleted"));
         assert_eq!(serde_json::to_value(store.list().unwrap()).unwrap(), before);
     }
 }

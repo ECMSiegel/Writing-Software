@@ -7,8 +7,9 @@ const VERSION = (JSON.parse(readFileSync("package.json", "utf8")) as { version: 
 const [MAJOR, MINOR] = VERSION.split(".").map(Number);
 // A release one minor version above the app, so the mocked GitHub release is always newer.
 const NEWER = `${MAJOR}.${MINOR + 1}.0`;
-// The bundled changelog's own lines for this version: the first Highlight, and the last line of the whole section.
-const LINES = readFileSync("docs/changelog.md", "utf8").split(`\n## ${VERSION}\n`)[1].split("\n## ")[0].split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
+// The bundled changelog's own lines for this version, read without their Markdown marks as the app shows them: the
+// first Highlight, and the last line of the whole section.
+const LINES = readFileSync("docs/changelog.md", "utf8").split(`\n## ${VERSION}\n`)[1].split("\n## ")[0].split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2).replace(/\*\*([^*]+)\*\*/g, "$1").replace(/`([^`]*)`/g, "$1"));
 const FIRST_LINE = LINES[0];
 const LAST_LINE = LINES[LINES.length - 1];
 
@@ -17,7 +18,7 @@ const RELEASE_API =
 
 test("shows this version's bundled changelog once for an existing install, but not a first install", async ({
   page,
-}, testInfo) => {
+}) => {
   // The shipped section has Highlights, which are short; show the whole long section so the notes can scroll.
   await page.route("**/assets/*.js", async (route) => {
     const response = await route.fetch();
@@ -55,14 +56,6 @@ test("shows this version's bundled changelog once for an existing install, but n
   const notes = dialog.locator(".update-notes");
   expect(await notes.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   expect(await notes.evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
-  if (process.env.MY_SHOTS) {
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({
-        path: testInfo.outputPath(`my37-whatsnew-${scheme}.png`),
-      });
-    }
-  }
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await page.reload();
   await expect(page.getByRole("dialog", { name: /what's new/i })).toHaveCount(
@@ -72,7 +65,7 @@ test("shows this version's bundled changelog once for an existing install, but n
 
 test("checks GitHub only on request and shows a plain-text release disclosure", async ({
   page,
-}, testInfo) => {
+}) => {
   let calls = 0;
   await page.route(RELEASE_API, async (route) => {
     calls++;
@@ -107,16 +100,6 @@ test("checks GitHub only on request and shows a plain-text release disclosure", 
   await expect(
     update.getByRole("button", { name: "Open the download page", exact: true }),
   ).toBeVisible();
-  if (process.env.MY_SHOTS) {
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({
-        path: testInfo.outputPath(`my37-updates-${scheme}.png`),
-        fullPage: true,
-      });
-    }
-  }
 });
 
 // FP1A: a version section with "### Highlights" shows those points and a change-log link instead of the long text.
@@ -174,7 +157,7 @@ test("What's new keeps the whole section, and still offers the link, when it has
 });
 
 // FP1A repair: Close keeps the first focus, so Enter closes What's new and does not open the change log.
-test("What's new opens with Close focused, and Enter closes it without opening the change log", async ({ page }, testInfo) => {
+test("What's new opens with Close focused, and Enter closes it without opening the change log", async ({ page }) => {
   await page.goto("/");
   await create(page, "What's new focus");
   await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
@@ -182,31 +165,9 @@ test("What's new opens with Close focused, and Enter closes it without opening t
   const dialog = page.getByRole("dialog", { name: `What's new in Writing Software ${VERSION}` });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: testInfo.outputPath(`fp1a-whatsnew-focus-${scheme}.png`) });
-  }
   // The change log button leaves the dialog open (see the highlights case), so a closed dialog means Close was pressed.
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
-});
-
-// FP42: pictures of What's new (light and dark, three window widths); runs only with FP42_SHOTS=1.
-test("FP42 shots: What's new at 900, 1280 and 1600", async ({ page }, testInfo) => {
-  test.skip(!process.env.FP42_SHOTS, "pictures only");
-  await page.goto("/");
-  await create(page, "What's new pictures");
-  await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
-  await page.reload();
-  const dialog = page.getByRole("dialog", { name: `What's new in Writing Software ${VERSION}` });
-  await expect(dialog).toBeVisible();
-  for (const width of [900, 1280, 1600]) {
-    await page.setViewportSize({ width, height: 800 });
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`whatsnew-${scheme}-${width}.png`) });
-    }
-  }
 });
 
 // Owner, 2026-12-07: Settings > General > Updates has a "What's new" button beside "Check for updates".

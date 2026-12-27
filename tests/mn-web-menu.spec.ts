@@ -1,16 +1,8 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 // MN-16: the system's web menu (Reload, Inspect, Download Image) must not show over the desk, a
 // sidebar gap or a picture; editable text and text fields keep it (the spelling menu).
-
-async function createProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-}
 
 /** Sends a cancelable right-click to the element and says whether the page cancelled it. */
 const rightClick = (target: Locator) =>
@@ -21,7 +13,7 @@ const rightClick = (target: Locator) =>
   });
 
 test("the system web menu is blocked on the desk, a sidebar gap and a picture, and kept on text", async ({ page }) => {
-  await createProject(page, "Web menu");
+  await create(page, "Web menu");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.click();
   await page.keyboard.type("A line of writing.");

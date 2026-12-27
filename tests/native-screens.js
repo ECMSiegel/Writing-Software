@@ -21,13 +21,6 @@
     }
     throw Error(`Timed out: ${label}`);
   };
-  const button = (text) =>
-    [...document.querySelectorAll("button")].find(
-      (candidate) =>
-        candidate.textContent.trim() === text ||
-        (candidate.classList.contains("entry-main") &&
-          candidate.querySelector("span")?.textContent === text),
-    );
   const click = async (text) => {
     (await wait(() => button(text), `button ${text}`)).click();
     await delay(70);
@@ -52,50 +45,7 @@
     el.dispatchEvent(new Event("input", { bubbles: true }));
   };
   const editor = () => document.querySelector('[aria-label^="Writing editor"]');
-  const type = async (text) => {
-    const el = await wait(editor, "writing editor");
-    el.focus();
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const selection = getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
-    document.execCommand("insertText", false, text);
-  };
-  // Closes the More formatting popover the way a user would. It only closes via
-  // its own React onKeyDown (Escape on the popover element) or a real pointerdown
-  // outside; an Escape dispatched on document never reaches it. Falls back to
-  // clicking the More button again.
-  const moreMenu = () => document.querySelector('[role="dialog"][aria-label="More formatting"]');
-  const closeMore = async () => {
-    for (let attempt = 0; attempt < 2 && moreMenu(); attempt++) {
-      if (attempt === 0)
-        moreMenu().dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }),
-        );
-      else document.querySelector('button[aria-label="More formatting"]')?.click();
-      for (let i = 0; i < 40 && moreMenu(); i++) await delay(25);
-    }
-    if (moreMenu()) throw Error("More formatting popover did not close");
-  };
-  // Page view and the rulers are ticks in Document setup (0.8.0, F10); the panel is closed again after each.
-  const openSetup = async () => {
-    if (!document.querySelector('aside[aria-label="Document setup"]'))
-      (await wait(() => document.querySelector('button[aria-label="Document setup"]'), "document setup button")).click();
-    await wait(() => document.querySelector('aside[aria-label="Document setup"]'), "document setup");
-  };
-  const closeSetup = async () => {
-    document.querySelector('button[aria-label="Close Document setup"]')?.click();
-    await delay(150);
-  };
-  const setupTick = async (field) => {
-    await openSetup();
-    return wait(() => document.querySelector(`[data-doc-setup-field="${field}"] input`), field);
-  };
-  const clickPageView = async () => {
-    (await setupTick("pageView")).click();
-    await closeSetup();
-  };
+  const { button, type, closeMore, closeSetup, setupTick, clickPageView } = nativeHelpers(wait, delay, editor);
   // Continues typing at the caret instead of replacing the content.
   const typeMore = async (text) => {
     const el = await wait(editor, "writing editor");
@@ -161,7 +111,7 @@
     });
   try {
     // Apply the requested appearance once, then reload so the whole first paint
-    // uses it. (No effect until T4 lands; the report still records what was set.)
+    // uses it.
     if (!sessionStorage.getItem("folio.nativeScreensReloaded")) {
       sessionStorage.setItem("folio.nativeScreensReloaded", "1");
       localStorage.setItem(
@@ -188,7 +138,7 @@
     await click("Start new project");
     await click("Blank");
     await input("Project title", "Screens fixture");
-    await click(button("Create") ? "Create" : "Save");
+    await click("Create");
     await wait(editor, "writing editor");
     await type("First paragraph of the native screenshot fixture.");
     // ProseMirror splits paragraphs on a real Enter; the synthetic keydown goes
@@ -217,13 +167,11 @@
     );
     await clickPageView();
     const spacer = await wait(() => document.querySelector(".page-spacer"), "page spacer");
-    await closeMore();
     spacer.scrollIntoView({ block: "center" });
     await delay(400);
     screens.push(await snapshot("writing-pages"));
     await clickPageView();
     await wait(() => document.querySelector(".editor-viewport.is-continuous"), "continuous view");
-    await closeMore();
 
     await click("Research");
     await click("Enter manually");
@@ -249,21 +197,8 @@
     screens.push(await snapshot("pdf-preview"));
     document.querySelector(".dialog-preview .dialog-close").click();
 
-    // Wave 5 floating scenarios, always run last so the six scenarios above
-    // are unchanged. Floating is switched on through the real Settings row
-    // (the app reads the preference at startup, so a localStorage write alone
-    // would not take effect live) and also merged into folio.workspace.sidebar
-    // (read, spread, write) so the stored value matches. Both are undone after.
-    const FLOAT_KEY = "folio.workspace.sidebar";
-    const setFloatingPref = (value) => {
-      let saved = {};
-      try {
-        saved = JSON.parse(localStorage.getItem(FLOAT_KEY) || "{}") || {};
-      } catch {
-        saved = {};
-      }
-      localStorage.setItem(FLOAT_KEY, JSON.stringify({ ...saved, floating: value }));
-    };
+    // Floating is switched on through the real Settings row (the app reads the preference at startup,
+    // so a localStorage write alone would not take effect live), and undone after.
     const floatingRow = () =>
       [...document.querySelectorAll("label")].find((l) =>
         l.textContent.includes("Floating sidebar and research"),
@@ -291,17 +226,13 @@
       const box = await engaged(floatingRow, "Settings row 'Floating sidebar and research' missing");
       if (box.checked !== on) box.click();
       await delay(200);
-      setFloatingPref(on);
     };
     // Settings is still on screen after the PDF probe.
     await toggleFloating(true);
     await click("Manuscript");
     await wait(editor, "writing editor");
-    if (!document.querySelector(".editor-viewport.is-continuous")) {
-      /* already in page view */
-    } else {
+    if (document.querySelector(".editor-viewport.is-continuous")) {
       await clickPageView();
-      await closeMore();
     }
     // floating-sidebar: page view, sidebar pinned (the default). The capture
     // window is 1240x840, too narrow for the margin the floating fit rule needs
@@ -372,7 +303,6 @@
     await click("Settings");
     await toggleFloating(false);
 
-    // ---- Wave 6 every-state captures (docs/agent-work/2026-11-02-ui-wave-6/PLAN.md, Amendment 1).
     // Pointer hover cannot be driven natively; the
     // palette highlight uses its own arrow keys, the dock a synthetic pointermove.
     // Native WebKit reports rects under CSS zoom in that element's zoomed space (see floating.ts).
@@ -563,7 +493,6 @@
       if (pagesOn() === pages) return;
       await clickPageView();
       await wait(() => pagesOn() === pages, pages ? "page view" : "continuous view");
-      await closeMore();
       await delay(250);
     };
     const ensureRuler = async (on) => {
@@ -766,33 +695,31 @@
           if (node?.type.name === "image" && node.attrs.alt === "ruler fixture") ed.chain().setNodeSelection(at).deleteSelection().run();
           await delay(300);
         };
-        {
-          await delay(500);
-          const el = ed.view.nodeDOM(at);
-          if (!(el instanceof Element)) throw Error("no image node drawn");
-          el.style.minHeight = "300px";
-          await delay(150);
-          const before = drawnRect(el);
-          // Image top 60% of its height above the ruler, then select the node and scroll to it.
-          scroller.scrollTop += before.top - floor() + (before.bottom - before.top) * 0.6;
-          await delay(300);
-          const placed = drawnRect(el);
-          ed.view.focus();
-          ed.chain().setNodeSelection(at).scrollIntoView().run();
-          await delay(500);
-          const after = drawnRect(el);
-          const sr = scroller.getBoundingClientRect();
-          const m = {
-            zoom: zoomOf(ed.view.dom), selection: ed.state.selection.toJSON().type,
-            clearanceBefore: placed.top - floor(), clearance: after.top - floor(), bottomGap: sr.bottom - after.bottom,
-          };
-          check("image node selection is a node selection", m.selection === "node", m.selection);
-          check("image started behind the ruler", m.clearanceBefore < -1, JSON.stringify(m));
-          check("image top below ruler", m.clearance >= -1, JSON.stringify(m));
-          check("image not over-scrolled", m.clearance <= 7, JSON.stringify(m));
-          check("image bottom inside scroller", m.bottomGap >= -1, JSON.stringify(m));
-          return m;
-        }
+        await delay(500);
+        const el = ed.view.nodeDOM(at);
+        if (!(el instanceof Element)) throw Error("no image node drawn");
+        el.style.minHeight = "300px";
+        await delay(150);
+        const before = drawnRect(el);
+        // Image top 60% of its height above the ruler, then select the node and scroll to it.
+        scroller.scrollTop += before.top - floor() + (before.bottom - before.top) * 0.6;
+        await delay(300);
+        const placed = drawnRect(el);
+        ed.view.focus();
+        ed.chain().setNodeSelection(at).scrollIntoView().run();
+        await delay(500);
+        const after = drawnRect(el);
+        const sr = scroller.getBoundingClientRect();
+        const m = {
+          zoom: zoomOf(ed.view.dom), selection: ed.state.selection.toJSON().type,
+          clearanceBefore: placed.top - floor(), clearance: after.top - floor(), bottomGap: sr.bottom - after.bottom,
+        };
+        check("image node selection is a node selection", m.selection === "node", m.selection);
+        check("image started behind the ruler", m.clearanceBefore < -1, JSON.stringify(m));
+        check("image top below ruler", m.clearance >= -1, JSON.stringify(m));
+        check("image not over-scrolled", m.clearance <= 7, JSON.stringify(m));
+        check("image bottom inside scroller", m.bottomGap >= -1, JSON.stringify(m));
+        return m;
       });
       await removeImage();
       // Sticky ruler with zoom, and the overflow-x: clip scroller, in both views at 150%.
@@ -918,7 +845,7 @@
       await click("Start new project");
       await click("Blank");
       await input("Project title", LONG_PROJECT);
-      await click(button("Create") ? "Create" : "Save");
+      await click("Create");
       await wait(editor, "writing editor (long project)");
       await click("Projects");
       const row = await wait(

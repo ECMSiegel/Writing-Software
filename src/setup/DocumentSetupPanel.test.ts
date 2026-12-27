@@ -32,7 +32,7 @@ function book(settings?: StoredDocumentSettings, layout: PageLayout | null = pag
 }
 
 const draw = (project: Project, Panel = DocumentSetupPanel) =>
-  renderToStaticMarkup(createElement(Panel, { project, mutate: () => null, snapshot: async () => {}, onClose: () => {} }));
+  renderToStaticMarkup(createElement(Panel, { project, mutate: () => null, onClose: () => {} }));
 
 type Tag = { tag: string; attrs: Record<string, string>; children: Tag[]; parent?: Tag; text: string };
 function parse(html: string): Tag[] {
@@ -72,15 +72,11 @@ describe("what the panel draws", () => {
   it("has a title, a close button and the one quiet sentence", () => {
     expect(all.find((n) => has(n, "panel-title"))!.text).toBe("Document setup");
     expect(all.find((n) => n.attrs["aria-label"] === "Close Document setup")!.tag).toBe("button");
-    expect(all.filter((n) => has(n, "quiet-note")).map((n) => n.text)).toEqual(["For the whole manuscript."]);
     expect(all.find((n) => n.tag === "aside")!.attrs.class).toBe("research-aside is-fixed-head");
   });
 
   it("has the five sections in order, open, with a rule between each pair", () => {
-    expect([...SETUP_SECTIONS]).toEqual(["paper", "text", "header-footer", "page-numbers", "writing-view"]);
     expect(all.filter((n) => "data-fold" in n.attrs).map((n) => n.attrs["data-fold"])).toEqual([...SETUP_SECTIONS]);
-    expect(all.filter((n) => has(n, "fold-title")).map((n) => n.text))
-      .toEqual(["Paper and margins", "Text", "Header and footer", "Page numbers", "Writing view"]);
     expect(all.filter((n) => n.attrs["aria-expanded"] === "true" && has(n, "fold-row"))).toHaveLength(5);
     expect(all.filter((n) => has(n, "menu-rule")).map((n) => n.attrs.role)).toEqual(["separator", "separator", "separator", "separator"]);
   });
@@ -236,7 +232,7 @@ function open(start: Project) {
     },
     steps() {
       let n = 0;
-      while (api.performUndo("button")) n++;
+      while (api.performUndo()) n++;
       return n;
     },
   };

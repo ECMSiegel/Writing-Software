@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/react";
-import { NodeSelection } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import type { Mapping } from "@tiptap/pm/transform";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Ellipsis } from "lucide-react";
@@ -15,7 +16,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { PageLayout } from "./formatting";
-import type { ProseIssue } from "./proseCheck";
+import type { ImageInserter } from "./media";
 import { PanelButton, ToolbarTip } from "./ToolbarControls";
 import { useRovingLists } from "../components/rovingList";
 import { focusByKey } from "../components/focusByKey";
@@ -29,8 +30,10 @@ import {
   type ToolbarContext,
   type ToolbarPanel,
 } from "../toolbar/registry";
+import { AltTextBox } from "../toolbar/AltTextBox";
 import { hintForLabel, visibleLabel } from "../actions/registry";
 import type { AppContext } from "../actions/context";
+import { editsHeld } from "../app/saveGate";
 import type { DocumentSettings } from "../research/types";
 import type { Entry } from "../model";
 import { sameFont } from "../fonts/names";
@@ -40,7 +43,9 @@ type ToolbarGroup = string;
 
 type GroupWidths = Partial<Record<ToolbarGroup, number>>;
 
-export interface FormatBarProps {
+export interface FormatBarProps extends Pick<ToolbarContext,
+  "focusMode" | "onToggleFocusMode" | "proseCheck" | "onToggleProseCheck" | "proseIssues" | "dismissedIssues"
+  | "setDismissedIssues" | "prosePending" | "proseUnavailable" | "prosePage" | "setProsePage"> {
   editor: Editor;
   editorRef: MutableRefObject<Editor | null>;
   actionCtx: AppContext;
@@ -50,12 +55,7 @@ export interface FormatBarProps {
   fitScale: number;
   setLayout: (patch: Partial<PageLayout>) => void;
   documentSettings?: Partial<DocumentSettings>;
-  onInsertImage?: (file: File) => Promise<{
-    assetId: string;
-    alt: string;
-    width?: number | null;
-    height?: number | null;
-  } | null>;
+  onInsertImage?: (file: File) => Promise<Awaited<ReturnType<ImageInserter>> | null>;
   /** FormatBar sets this to the function that opens the alt-text popover for the selected picture. */
   editImageAltRef: MutableRefObject<(() => void) | null>;
   documentFontOptions: ToolbarContext["documentFontOptions"];
@@ -63,17 +63,6 @@ export interface FormatBarProps {
   defaultSize: number;
   headingStyle: HeadingStyle;
   defaultLine: number;
-  focusMode: boolean;
-  onToggleFocusMode?: () => void;
-  proseCheck: boolean;
-  onToggleProseCheck?: () => void;
-  proseIssues: ProseIssue[];
-  dismissedIssues: Set<string>;
-  setDismissedIssues: Dispatch<SetStateAction<Set<string>>>;
-  prosePending: boolean;
-  proseUnavailable: boolean;
-  prosePage: number;
-  setProsePage: Dispatch<SetStateAction<number>>;
   panel: ToolbarPanel | null;
   setPanel: Dispatch<SetStateAction<ToolbarPanel | null>>;
   savedToolbarOrder: string[];
@@ -147,6 +136,7 @@ export function FormatBar({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const altInputRef = useRef<HTMLInputElement>(null);
   const imageButtonRef = useRef<HTMLButtonElement>(null);
+  const altAnchorRef = useRef<HTMLSpanElement>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [altText, setAltText] = useState("");
   const [isInsertingImage, setIsInsertingImage] = useState(false);
@@ -190,19 +180,27 @@ export function FormatBar({
     setAltText("");
   }, [panel]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleFileChange = (files: File[]) => {
+    const file = files[0];
     if (file && (file.type === "image/png" || file.type === "image/jpeg")) {
       setPendingFile(file);
       setAltText("");
     }
   };
 
-  const handleCancelImage = () => {
-    endAltEdit();
+  // The picked file being put in: a second Enter does not put it in again, and Cancel calls it off.
+  const puttingIn = useRef<File | null>(null);
+  const dropPendingFile = () => {
+    setIsInsertingImage(false);
     setPendingFile(null);
     setAltText("");
     if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleCancelImage = () => {
+    endAltEdit();
+    puttingIn.current = null;
+    dropPendingFile();
     editorRef.current?.chain().focus().run();
   };
 
@@ -211,7 +209,7 @@ export function FormatBar({
     if (editingAlt && editor) {
       // Checked again just before acting: the pinned picture must still be at its place, unchanged; else nothing is written.
       const target = altTarget.current;
-      const node = target?.editor === editor ? editor.state.doc.nodeAt(target.pos) : null;
+      const node = target?.editor === editor && target.pos <= editor.state.doc.content.size ? editor.state.doc.nodeAt(target.pos) : null;
       if (target && node?.type.name === "image" && node.eq(target.node)) {
         const alt = altText.trim();
         // The alt change is its own undo step, never folded into the typing before it.
@@ -225,31 +223,44 @@ export function FormatBar({
       setAltText("");
       return;
     }
-    if (!pendingFile || !editor) return;
     const file = pendingFile;
+    if (!file || !editor || puttingIn.current === file) return;
+    puttingIn.current = file;
     const customAlt = altText.trim();
     setIsInsertingImage(true);
+    const { doc, selection } = editor.state;
     try {
-      if (onInsertImage) {
-        const res = await onInsertImage(file);
-        if (res && res.assetId) {
-          editor
-            .chain()
-            .focus()
-            .insertImage({
-              assetId: res.assetId,
-              alt: customAlt || res.alt || "",
-              width: res.width ?? null,
-              height: res.height ?? null,
-            })
-            .run();
+      const res = await onInsertImage?.(file);
+      if (puttingIn.current !== file || !res?.assetId) return;
+      // Its section was closed meanwhile, or the project takes no change now: the picture has no place to go.
+      if (editsHeld() || editor.isDestroyed || !editor.view.dom.isConnected) actionCtx.notify?.("The picture was not inserted.");
+      else {
+        // Words picked out while the file was being stored are not what the picture was to replace: they stay.
+        const now = editor.state;
+        if (now.doc !== doc || !now.selection.eq(selection)) editor.commands.setTextSelection(now.selection.to);
+        // The writer may be in another section, the other pane or a box by now: the picture goes in here, the keyboard stays there.
+        const at = document.activeElement;
+        const free = !at || at === document.body || at === editor.view.dom || !!altInputRef.current?.closest(".popover")?.contains(at);
+        const stays = editorRef.current !== editor || !free;
+        const chain = stays ? editor.chain() : editor.chain().focus();
+        let through: Mapping | undefined;
+        chain.insertImage({
+          assetId: res.assetId, alt: customAlt || res.alt,
+          width: res.width, height: res.height,
+        }).command(({ tr }) => {
+          through = tr.mapping;
+          return true;
+        }).run();
+        // Left selected behind the writer's back, alone or with what is round it, the picture would be written over when
+        // they come back and type. A step of its own: in an empty section the line below the picture is there only now.
+        if (stays && through) {
+          const { tr } = editor.state;
+          const [from, to] = [now.selection.from, now.selection.to].map((pos) => tr.doc.resolve(through!.map(pos, -1)));
+          editor.view.dispatch(tr.setSelection(TextSelection.between(from, to)));
         }
       }
     } finally {
-      setIsInsertingImage(false);
-      setPendingFile(null);
-      setAltText("");
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (puttingIn.current === file) dropPendingFile();
     }
   };
 
@@ -313,8 +324,8 @@ export function FormatBar({
     }
     setOverflowCount(count);
   };
-  const linkActive = editor?.isActive("link") ?? false;
-  const tableActive = editor?.isActive("table") ?? false;
+  const linkActive = editor.isActive("link");
+  const tableActive = editor.isActive("table");
   useLayoutEffect(() => {
     fitToolbar();
     // Group widths only change when these inputs do; measuring on every
@@ -342,6 +353,7 @@ export function FormatBar({
   }, [editor, barEl, savedToolbarOrder, hiddenToolbarGroups, overflowCount]);
 
   const hidden = OVERFLOW_ORDER.slice(0, overflowCount);
+  const folded = (name: ToolbarPanel) => hidden.includes(name === "table" ? "insert" : name);
   editImageAltRef.current = () => {
     const ed = editorRef.current;
     const sel = ed?.state.selection;
@@ -356,11 +368,7 @@ export function FormatBar({
     }
   };
   const closePanel = (name: ToolbarPanel) => {
-    const isHidden =
-      name === "table"
-        ? hidden.includes("insert")
-        : hidden.includes(name as ToolbarGroup);
-    setPanel(name !== "more" && isHidden ? "more" : null);
+    setPanel(name !== "more" && folded(name) ? "more" : null);
     panelTriggers.current[name]?.focus();
   };
   const paragraphAttrs = editor.getAttributes(
@@ -422,7 +430,7 @@ export function FormatBar({
         data-toolbar-button={t.id}
         onClick={(e) => {
           t.run();
-          if (inMore) setPanel(null);
+          if (inMore && !t.stays) setPanel(null);
           // Tiptap's focus() defers view.focus() one frame; for a pointer click
           // focus now so a key typed right after does not land on this button.
           // Keyboard activation (detail 0) keeps its old behaviour.
@@ -446,13 +454,12 @@ export function FormatBar({
         ctx: actionCtx,
         inMore,
         icon: (button) => iconButton(button, inMore),
-        panel: (panelId, label, Icon, body, align) => (
+        panel: (panelId, label, Icon, body) => (
           <PanelButton
             inMore={inMore}
             label={label}
             dialogLabel={label}
             icon={Icon}
-            {...(align ? { align } : {})}
             open={panel === panelId}
             onToggle={() => setPanel(panel === panelId ? null : panelId)}
             onEscape={() => closePanel(panelId)}
@@ -504,6 +511,9 @@ export function FormatBar({
         prosePage,
         setProsePage,
       };
+      // With Insert switched off, the box for a picture's alt text stands under Undo and Redo, which are always on the bar.
+      if (id === "history" && !TOOLBAR_ORDER.includes("insert"))
+        return <span ref={altAnchorRef} className="toolbar-anchor">{def.render(t)}<AltTextBox t={t} anchor={altAnchorRef} /></span>;
       return def.render(t);
     }
     switch (id) {
@@ -516,12 +526,7 @@ export function FormatBar({
             icon={Ellipsis}
             align="end"
             isMore
-            open={
-              panel === "more" ||
-              (panel !== null &&
-                (hidden.includes(panel as ToolbarGroup) ||
-                  (panel === "table" && hidden.includes("insert"))))
-            }
+            open={panel === "more" || (panel !== null && folded(panel))}
             onToggle={() => setPanel(panel === "more" ? null : "more")}
             onEscape={() => closePanel("more")}
             buttonRef={(el) => {
@@ -601,7 +606,7 @@ export function FormatBar({
         if (hidesBar && event.key === "Escape" && !panel) {
           event.preventDefault();
           hideNow();
-          editor?.chain().focus().run();
+          editor.chain().focus().run();
         }
         roving.onKeyDown(event);
       }}

@@ -73,6 +73,14 @@
 .comment-single .comment-card:focus-visible {
   outline-offset: calc(var(--focus-offset) * -1); /* the popover clips what stands outside */
 }
+/* No section left: under the empty page's button, in the button's own column, so the two share their edges
+   (.choice-list: no inset of its own at the sides). A card wide, however long a comment is, or as wide as the
+   column where the heading is wider. Read from the left. */
+.comments-alone {
+  inline-size: var(--measured-width);
+  min-inline-size: 100%;
+  text-align: start;
+}
 .comment-measure {
   inline-size: var(--measured-width);
 }

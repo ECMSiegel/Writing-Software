@@ -13,12 +13,10 @@ import {
 import type { Block, Inline } from "../document";
 import type { DocumentSettings } from "../../research/types";
 import type { ExportFontSource } from "../fontSource";
+import { primaryFamily } from "../../fonts/names";
 import { headingLook, type HeadingStyle } from "../../page/headingLook";
 import { imageRun } from "./images";
-
-// A run's font as Word is told it (first family, quotes stripped).
-const runFont = (fontFamily?: string) =>
-  fontFamily?.split(",")[0].replaceAll("'", "").replaceAll('"', "");
+import { continueStyle, listIndent } from "./numbering";
 
 // Fonts applied to runs that a Word file can carry: one per family, the
 // regular face, plus the bold, italic and bold italic faces the source found. Preview-only and restricted
@@ -39,17 +37,19 @@ export async function embeddedFonts(
   const triples = new Map<string, { family: string; bold: boolean; italic: boolean }>();
   const visit = (runs: Inline[]) => {
     for (const r of runs) {
-      const family = runFont(r.fontFamily)?.trim();
+      const family = primaryFamily(r.fontFamily ?? "");
       if (!family || r.lineBreak || r.footnote) continue;
       const bold = !!r.bold,
         italic = !!r.italic;
       triples.set(`${family}\u0000${bold}\u0000${italic}`, { family, bold, italic });
     }
   };
-  const walk = (list: Block[]) => {
+  const walk = (list: Block[], header?: boolean) => {
     for (const b of list) {
       visit(b.runs);
-      b.table?.rows.forEach((row) => row.forEach((cell) => walk(cell.blocks)));
+      // A header's words are written bold (tables.ts): the bold face goes along too.
+      if (header) visit(b.runs.map((r) => ({ ...r, bold: true })));
+      b.table?.rows.forEach((row) => row.forEach((cell) => walk(cell.blocks, cell.header)));
     }
   };
   walk(blocks);
@@ -114,6 +114,20 @@ const textRuns = (text: string, props: Record<string, unknown>): TextRun[] =>
           new TextRun({ ...props, ...(i > 0 ? { break: 1 } : {}), ...(line ? { children: pieces(line) } : {}) }),
       );
 
+// The look of a run's words, as Word takes it.
+const runProps = (r: Inline) => ({
+  // The first family, whole even with an apostrophe or a comma in its name.
+  font: r.fontFamily ? primaryFamily(r.fontFamily) : undefined,
+  size: r.fontSize ? r.fontSize * 2 : undefined,
+  bold: r.bold,
+  italics: r.italic,
+  underline: r.underline ? {} : undefined,
+  strike: r.strike,
+  superScript: r.superscript,
+  subScript: r.subscript,
+  ...tint(r),
+});
+
 export const run = (r: Inline): (TextRun | EndnoteReferenceRun | FootnoteReferenceRun | ExternalHyperlink)[] =>
   r.lineBreak
     ? [new TextRun({ break: 1 })]
@@ -122,40 +136,8 @@ export const run = (r: Inline): (TextRun | EndnoteReferenceRun | FootnoteReferen
       : r.footnote
       ? [new FootnoteReferenceRun(r.footnote)]
       : r.link && /^(https?|mailto):/i.test(r.link)
-        ? [
-            new ExternalHyperlink({
-              link: r.link,
-              children: textRuns(r.text, {
-                style: "Hyperlink",
-                font: r.fontFamily
-                  ?.split(",")[0]
-                  .replaceAll("'", "")
-                  .replaceAll('"', ""),
-                size: r.fontSize ? r.fontSize * 2 : undefined,
-                bold: r.bold,
-                italics: r.italic,
-                underline: r.underline ? {} : undefined,
-                strike: r.strike,
-                superScript: r.superscript,
-                subScript: r.subscript,
-                ...tint(r),
-              }),
-            }),
-          ]
-        : textRuns(r.text, {
-            font: r.fontFamily
-              ?.split(",")[0]
-              .replaceAll("'", "")
-              .replaceAll('"', ""),
-            size: r.fontSize ? r.fontSize * 2 : undefined,
-            bold: r.bold,
-            italics: r.italic,
-            underline: r.underline ? {} : undefined,
-            strike: r.strike,
-            superScript: r.superscript,
-            subScript: r.subscript,
-            ...tint(r),
-          });
+        ? [new ExternalHyperlink({ link: r.link, children: textRuns(r.text, { style: "Hyperlink", ...runProps(r) }) })]
+        : textRuns(r.text, runProps(r));
 
 // One Word paragraph from a block; settings supply the default spacing and indents.
 // The APA heading looks, written on the paragraph: level 1 centred, levels 2 and 3 left, level 3 italic; no space
@@ -176,7 +158,7 @@ export const createParagraph = (s: DocumentSettings, headings: HeadingStyle = "p
         : runs.flatMap(run),
       pageBreakBefore: b.kind === "pageBreak" || breakBefore,
       keepNext: b.keepNext || undefined,
-      numbering: b.list
+      numbering: b.list && !b.list.continued
         ? {
             reference: `personal-word-${b.list.kind}-${b.list.id}`,
             level: b.list.level,
@@ -193,15 +175,14 @@ export const createParagraph = (s: DocumentSettings, headings: HeadingStyle = "p
             : b.align === "justify"
               ? AlignmentType.JUSTIFIED
               : AlignmentType.LEFT,
-      indent: {
+      indent: b.list ? listIndent(b, b.list) : {
         left: (b.indentLeft ?? 0) * 20,
         right: (b.indentRight ?? 0) * 20,
         firstLine:
           (b.firstLineIndent ??
             (s.firstLineIndent &&
             !inCell &&
-            b.kind === "paragraph" &&
-            !b.list
+            b.kind === "paragraph"
               ? 36
               : 0)) * 20,
       },
@@ -211,7 +192,7 @@ export const createParagraph = (s: DocumentSettings, headings: HeadingStyle = "p
         after: b.spaceAfter !== undefined ? b.spaceAfter * 20 : 0,
         line: Math.round((b.lineHeight ?? s.lineSpacing) * 240),
       },
-      ...(b.style === "caption" ? { style: "Caption" } : {}),
+      ...(b.style === "caption" ? { style: "Caption" } : b.list?.continued && b.kind !== "heading" ? { style: continueStyle(b.list.level) } : {}),
       ...(b.listed === false
         ? { style: "Title" }
         : b.kind !== "heading"

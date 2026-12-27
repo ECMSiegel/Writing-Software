@@ -1,28 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSchema } from "@tiptap/core";
-import type { EditorView } from "@tiptap/pm/view";
 import { documentExtensions } from "./extensions";
 import { measureUnits } from "./pageUnits";
-import { tableSwitch } from "./pageUnitsTable";
-
-// Node has no DOM: a small stand-in for the element calls measureUnits makes.
-class FakeEl {
-  offsetParent: FakeEl | null = null;
-  offsetHeight = 50;
-  offsetWidth = 600;
-  previousElementSibling: FakeEl | null = null;
-  parentElement: FakeEl | null = null;
-  classList = { contains: () => false };
-  dataset: Record<string, string> = {};
-  style: Record<string, string> = {};
-  constructor(public offsetTop = 0) {}
-  getBoundingClientRect() {
-    return { top: this.offsetTop, bottom: this.offsetTop + 50, height: 50, width: 600, left: 0 };
-  }
-  querySelectorAll() {
-    return [];
-  }
-}
+import { headerRowCount } from "./pageUnitsTable";
+import { typstData } from "../export/typst/data";
+import { newProject } from "../model";
+import type { ExportProject } from "../export/document";
+import { FakeEl, fakeView } from "../test/fakeView";
 
 const schema = getSchema(documentExtensions());
 const text = (t: string) => ({ type: "text", text: t });
@@ -47,21 +31,6 @@ const withRowspan = [
   row(cell("c1"), cell("c2"), cell("c3")),
 ];
 
-/** A fake view over `doc`: every node has an element, stacked 60 px apart. */
-function fakeView(doc: ReturnType<typeof makeDoc>) {
-  const surface = new FakeEl();
-  const elements = new Map<number, FakeEl>();
-  let n = 0;
-  doc.descendants((_node, pos) => {
-    const el = new FakeEl(n++ * 60);
-    el.offsetParent = surface;
-    el.parentElement = surface;
-    elements.set(pos, el);
-  });
-  const view = { state: { doc }, nodeDOM: (pos: number) => elements.get(pos) ?? null } as unknown as EditorView;
-  return { view, surface: surface as unknown as HTMLElement };
-}
-
 const tablePos = (doc: ReturnType<typeof makeDoc>) => doc.child(0).nodeSize;
 const rowPositions = (doc: ReturnType<typeof makeDoc>) => {
   const table = doc.child(1);
@@ -77,18 +46,12 @@ const rowPositions = (doc: ReturnType<typeof makeDoc>) => {
 beforeEach(() => {
   vi.stubGlobal("HTMLElement", FakeEl);
   vi.stubGlobal("getComputedStyle", () => ({ marginTop: "0px", marginBottom: "0px" }));
-  tableSwitch.rows = true;
-  tableSwitch.merged = false; // card RP-10 turned merged cells on; the cases of card RP-9 look at the switch off
-  tableSwitch.header = false; // card RP-11 turned the repeated header row on
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  tableSwitch.rows = true;
-  tableSwitch.merged = true;
-  tableSwitch.header = true;
 });
 
-describe("collectTable with tableSwitch.rows on (card RP-9)", () => {
+describe("collectTable (card RP-9)", () => {
   it("makes one unit per row, at depth 1; the first row starts where the table starts", () => {
     const doc = makeDoc(plain);
     const { view, surface } = fakeView(doc);
@@ -127,33 +90,10 @@ describe("collectTable with tableSwitch.rows on (card RP-9)", () => {
     const { view, surface } = fakeView(doc);
     expect(measureUnits(view, surface, 1).units[2].row).toEqual({ columns: 3 });
   });
-
-  it("keeps a table with a rowspan cell as one unit while tableSwitch.merged is off", () => {
-    const doc = makeDoc(withRowspan);
-    const { view, surface } = fakeView(doc);
-    const units = measureUnits(view, surface, 1).units;
-    expect(units).toHaveLength(3);
-    expect(units[1]).toMatchObject({ pos: tablePos(doc) });
-    expect(units[1].depth).toBeUndefined();
-    expect(units[1].row).toBeUndefined();
-  });
-
-  it("keeps a table whole when the switch is off", () => {
-    tableSwitch.rows = false;
-    const doc = makeDoc(plain);
-    const { view, surface } = fakeView(doc);
-    const units = measureUnits(view, surface, 1).units;
-    expect(units).toHaveLength(3);
-    expect(units.every((u) => u.depth === undefined)).toBe(true);
-  });
 });
 
-describe("collectTable with tableSwitch.merged on (card RP-10)", () => {
-  beforeEach(() => {
-    tableSwitch.merged = true;
-  });
-
-  /** The table's units: [first row index, row count] of each, read from the positions. */
+describe("collectTable with merged cells (card RP-10)", () => {
+  /** The table's units, and the first row index of each, read from the positions. */
   function groups(rows: unknown[]) {
     const doc = makeDoc(rows);
     const { view, surface } = fakeView(doc);
@@ -201,6 +141,11 @@ describe("collectTable with tableSwitch.merged on (card RP-10)", () => {
     expect(units[0].height).toBe(200);
   });
 
+  it("gives a table with two short rows one unit per row", () => {
+    const { spans } = groups([row(cell("a1"), cell("a2")), row(cell("b1")), row(cell("c1"))]);
+    expect(spans).toEqual([0, 1, 2]);
+  });
+
   it("a colspan cell does not tie rows", () => {
     const { spans } = groups([row(cell("a", { colspan: 2 }), cell("b")), row(cell("c"), cell("d", { colspan: 2 })), row(cell("e"), cell("f"), cell("g"))]);
     expect(spans).toEqual([0, 1, 2]);
@@ -232,16 +177,9 @@ describe("collectTable with tableSwitch.merged on (card RP-10)", () => {
     const { units } = groups(withRowspan);
     expect(units.map((u) => u.mb)).toEqual([0, 7]);
   });
-
-  it("with a rowspan-free table the rows are single units, as with merged off", () => {
-    expect(groups(plain).spans).toEqual([0, 1, 2, 3]);
-  });
 });
 
-describe("collectTable with tableSwitch.header on (card RP-11)", () => {
-  beforeEach(() => {
-    tableSwitch.header = true;
-  });
+describe("collectTable header rows (card RP-11)", () => {
   const headed = [
     row(head("H1"), head("H2"), head("H3")),
     row(cell("b1"), cell("b2"), cell("b3")),
@@ -280,25 +218,32 @@ describe("collectTable with tableSwitch.header on (card RP-11)", () => {
     expect(units[1].repeat).toBeUndefined();
   });
 
-  it("a table with no header cells has no repeat and no heading", () => {
-    const { units } = tableUnits(plain);
-    expect(units.every((u) => !u.repeat && !u.heading)).toBe(true);
-  });
-
   it("a row that has only some header cells is not a header row", () => {
     const { units } = tableUnits([row(head("a"), cell("b")), row(cell("c"), cell("d")), row(cell("e"), cell("f"))]);
     expect(units.every((u) => !u.repeat && !u.heading)).toBe(true);
   });
 
-  it("a table made only of header rows repeats nothing", () => {
-    const { units } = tableUnits([row(head("a"), head("b")), row(head("c"), head("d"))]);
-    expect(units.every((u) => !u.repeat && !u.heading)).toBe(true);
-  });
-
-  it("repeats nothing when the switch is off", () => {
-    tableSwitch.header = false;
-    const { units } = tableUnits(headed);
-    expect(units.every((u) => !u.repeat && !u.heading)).toBe(true);
+  it("repeats the rows the PDF repeats: the first of an all-header table, and a row above one a merged cell ties to the body", () => {
+    const allHeader = [row(head("a"), head("b")), row(head("c"), head("d")), row(head("e"), head("f"))];
+    const tied = [
+      row(head("H1"), head("H2")),
+      row(head("x1"), head("x2", { rowspan: 2 })),
+      row(cell("c1")),
+      row(cell("d1"), cell("d2")),
+    ];
+    for (const rows of [allHeader, tied]) {
+      const { doc, units } = tableUnits(rows);
+      expect(units.map((u) => !!u.heading)).toEqual([true, false, false]);
+      expect(units.slice(1).map((u) => u.repeat)).toEqual([{ pos: rowPositions(doc)[0], height: 50 }, { pos: rowPositions(doc)[0], height: 50 }]);
+      expect(headerRowCount(doc.child(1))).toBe(1);
+      const project = newProject("Tables") as ExportProject;
+      project.entries[0].content = doc.toJSON();
+      const printed = typstData(project, new Map(), { body: "Tinos" } as never).data.blocks.find((b) => b.kind === "table");
+      expect(printed).toMatchObject({ headerRows: 1 });
+    }
+    // Nothing is left to continue: one row, or rows all tied together.
+    expect(tableUnits([row(head("a"), head("b"))]).units.every((u) => !u.repeat && !u.heading)).toBe(true);
+    expect(tableUnits([row(head("a", { rowspan: 2 }), head("b")), row(head("c"))]).units.every((u) => !u.repeat && !u.heading)).toBe(true);
   });
 
   it("still marks the break rows: every row but the first keeps its table row shape", () => {
@@ -307,7 +252,6 @@ describe("collectTable with tableSwitch.header on (card RP-11)", () => {
   });
 
   it("with merged cells, a header row that no merged cell ties to the body repeats", () => {
-    tableSwitch.merged = true;
     const rows = [
       row(head("H1"), head("H2"), head("H3")),
       row(cell("b1"), cell("b2", { rowspan: 2 }), cell("b3")),
@@ -324,7 +268,6 @@ describe("collectTable with tableSwitch.header on (card RP-11)", () => {
   });
 
   it("with merged cells, header rows tied to each other repeat together", () => {
-    tableSwitch.merged = true;
     const rows = [
       row(head("H1"), head("H2", { rowspan: 2 }), head("H3")),
       row(head("x1"), head("x3")),
@@ -337,7 +280,6 @@ describe("collectTable with tableSwitch.header on (card RP-11)", () => {
   });
 
   it("with merged cells, a header row tied to a body row by a merged cell repeats nothing", () => {
-    tableSwitch.merged = true;
     const rows = [
       row(head("H1"), head("H2", { rowspan: 2 }), head("H3")),
       row(cell("b1"), cell("b3")),

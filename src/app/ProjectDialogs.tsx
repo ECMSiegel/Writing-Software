@@ -1,20 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useId, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
-import type { Editor } from "@tiptap/react";
 import { flushArrival } from "../editor/arrival";
-import { focusMounted } from "../editor/restorePlace";
+import { focusText } from "../editor/restorePlace";
+import { paletteOpener } from "./dialogUp";
+import { keepKeyboard } from "./keepKeyboard";
 import { LogoMark } from "../components/LogoMark";
 import "./modal-frame.css";
 
-export type NameDialog = { title: string; label: string; value: string; quote?: string; confirm?: { label: string; busy: string }; action: (name: string) => Promise<void> | void };
-export type ChoiceRow = { id: string; name: string; note?: string; actions: { label: string; run: () => void; disabled?: boolean; destructive?: boolean }[] };
-export type ChoiceDialog = { title: string; body: string; list?: ChoiceRow[]; result?: string; actions: { label: string; run: () => Promise<void> | void; primary?: boolean; destructive?: boolean; keep?: boolean }[] };
+export type NameDialog = { title: string; label: string; value: string; confirm?: { label: string; busy: string }; action: (name: string) => Promise<void> | void };
+export type ChoiceRow = { id: string; name: string; note?: string; actions: { label: string; run: () => void; disabled?: boolean }[] };
+export type ChoiceDialog = { title: string; body: string; list?: ChoiceRow[]; result?: string; actions: { label: string; run: () => Promise<void> | void; primary?: boolean; keep?: boolean }[] };
 
 /** The open dialogs, oldest first: with focus outside every dialog, Escape closes only the newest one. */
 const openFrames: HTMLElement[] = [];
 const frameListeners = new Set<() => void>();
 /** Whether a dialog, the preview or Settings is open: each is a `ModalFrame`. */
 export const frameOpen = (): boolean => openFrames.length > 0;
+export const framesUp = (): number => openFrames.length;
 export function onFramesChange(listener: () => void): () => void {
   frameListeners.add(listener);
   return () => void frameListeners.delete(listener);
@@ -24,9 +26,9 @@ const framesChanged = () => frameListeners.forEach((listener) => listener());
 /** Owns dialog focus only; project mutations and asynchronous state remain in App. The two large sizes,
  *  "grand" and "preview", have one header row: `lead`, the title, `aside`, then the X. `pinned` holds the window's
  *  top where the tallest one would start, so a short one does not sit lower. */
-export function ModalFrame({ title, busy = false, size = "normal", focusClose = false, pinned = false, lead, aside, onCancel, children }: { title: string; busy?: boolean; size?: "normal" | "medium" | "wide" | "grand" | "preview"; focusClose?: boolean; pinned?: boolean; lead?: ReactNode; aside?: ReactNode; onCancel: () => void; children: ReactNode }) {
+export function ModalFrame({ title, busy = false, size = "normal", focusClose = false, pinned = false, lead, aside, onCancel, children }: { title: string; busy?: boolean; size?: "normal" | "medium" | "grand" | "preview"; focusClose?: boolean; pinned?: boolean; lead?: ReactNode; aside?: ReactNode; onCancel: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const previous = useRef<HTMLElement | null>(document.activeElement as HTMLElement);
+  const previous = useRef<HTMLElement | null>(paletteOpener.current ?? document.activeElement as HTMLElement);
   const label = useId();
   // Opened while another dialog is open: drawn above it.
   const [over] = useState(() => openFrames.length > 0);
@@ -43,8 +45,7 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
     return () => {
       if (self) openFrames.splice(openFrames.indexOf(self), 1);
       framesChanged();
-      const text = (prior as { editor?: Editor } | null)?.editor;
-      if (prior?.isConnected) text ? focusMounted(text) : prior.focus(); // the text: its caret and its view as they were
+      if (prior?.isConnected && !focusText(prior)) prior.focus();
       queueMicrotask(flushArrival); // once the dialog has left the page: what was made behind it takes the keyboard
     };
   }, []);
@@ -60,11 +61,12 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
       (back as HTMLElement | null)?.focus();
     }
   }, [busy]);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  useEffect(() => keepKeyboard(box.current!, () => busyRef.current), []);
   // Escape must close the dialog even when focus has left it (a click on the backdrop drops focus to the page).
   const cancelRef = useRef(onCancel);
   cancelRef.current = onCancel;
-  const busyRef = useRef(busy);
-  busyRef.current = busy;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || box.current?.contains(document.activeElement)) return;
@@ -97,18 +99,12 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
   </div></div>;
 }
 
-/** The chosen words as the dialog shows them: white space collapsed, cut at 160 characters with a real ellipsis. */
-function shownQuote(quote: string) {
-  const text = quote.replace(/\s+/g, " ").trim();
-  return "\u201C" + (text.length > 160 ? text.slice(0, 160) + "\u2026" : text) + "\u201D";
-}
-
 /** Rows of a choice: a name, one quiet line and its buttons, flush with the dialog's title. */
 export function ChoiceList({ rows }: { rows: ChoiceRow[] }) {
   return <div className="choice-list stack gap-2" role="list">
     {rows.map((row) => <div key={row.id} className="choice-row" role="listitem">
       <div className="choice-text"><span>{row.name}</span>{row.note && <span className="quiet-note">{row.note}</span>}</div>
-      <div className="choice-actions">{row.actions.map((a) => <button key={a.label} type="button" className={a.destructive ? "text-danger" : "settings-text-action"} disabled={a.disabled} onClick={a.run}>{a.label}</button>)}</div>
+      <div className="choice-actions">{row.actions.map((a) => <button key={a.label} type="button" className="settings-text-action" disabled={a.disabled} onClick={a.run}>{a.label}</button>)}</div>
     </div>)}
   </div>;
 }
@@ -126,14 +122,14 @@ export function ProjectDialogs({ name, choice, busy, setName, setChoice, setBusy
   return <>
     {name && <ModalFrame key="name" title={name.title} busy={busy} onCancel={() => setName(null)}>
       <form className="stack gap-5" onSubmit={(e) => { e.preventDefault(); if (!name.value.trim() || busy) return; setBusy(true); void run(async () => { await name.action(name.value.trim()); setName(null); }).finally(() => setBusy(false)); }}>
-        {name.quote?.trim() && <p className="panel-help">{shownQuote(name.quote)}</p>}
         <label className="stack gap-2">{name.label}<input value={name.value} onChange={(e) => setName({ ...name, value: e.target.value })} /></label>
         <div className="dialog-actions cluster gap-4"><button type="button" disabled={busy} onClick={() => setName(null)}>Cancel</button><button className="primary" type="submit" disabled={!name.value.trim() || busy}>{busy ? (name.confirm?.busy ?? "Saving…") : (name.confirm?.label ?? "Save")}</button></div>
       </form>
     </ModalFrame>}
-    {choice && <ModalFrame key="choice" title={choice.title} busy={busy} onCancel={() => setChoice(null)}>
-      <p className="dialog-body">{choice.body}</p>{choice.list && <ChoiceList rows={choice.list} />}<DialogResult text={choice.result ?? ""} /><div className="dialog-actions cluster gap-4"><button type="button" disabled={busy} onClick={() => setChoice(null)}>Cancel</button>
-        {choice.actions.map((a) => <button key={a.label} type="button" className={a.primary ? "primary" + (a.destructive ? " destructive" : "") : ""} disabled={busy} onClick={() => { setBusy(true); void run(async () => { await a.run(); if (!a.keep) setChoice(null); }).finally(() => setBusy(false)); }}>{a.label}</button>)}
+    {/* Wider with more than one answer, so that the buttons stand on one line. */}
+    {choice && <ModalFrame key="choice" title={choice.title} size={choice.actions.length > 1 ? "medium" : "normal"} busy={busy} onCancel={() => setChoice(null)}>
+      <p className="dialog-body">{choice.body}</p>{choice.list && <ChoiceList rows={choice.list} />}<DialogResult text={choice.result ?? ""} /><div className="dialog-actions cluster gap-4"><button type="button" disabled={busy} onClick={() => setChoice(null)}>{choice.actions.length ? "Cancel" : "Close"}</button>
+        {choice.actions.map((a) => <button key={a.label} type="button" className={a.primary ? "primary" : ""} disabled={busy} onClick={() => { setBusy(true); void run(async () => { await a.run(); if (!a.keep) setChoice(null); }).finally(() => setBusy(false)); }}>{a.label}</button>)}
       </div>
     </ModalFrame>}
   </>;

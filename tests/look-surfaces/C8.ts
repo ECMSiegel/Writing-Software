@@ -5,7 +5,7 @@ import { COMMENT_KINDS, seedComments } from "../helpers/commentFixtures";
 import { setZoom } from "../pages-helpers";
 import type { LookSurface } from "./types";
 
-async function open(page: Page) {
+export async function open(page: Page) {
   await seedComments(page, COMMENT_KINDS);
   // At 850 the fit has tucked the pinned sidebar, which makes the cards slim, and its button would only bring it back:
   // it is unpinned in a wider window.

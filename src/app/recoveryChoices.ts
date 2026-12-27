@@ -3,7 +3,6 @@ import { now, type Project } from "../model";
 import type { NoticeAction } from "../components/Notice";
 import { revealPath } from "../native/shell";
 import {
-  type RecoveryCopy,
   clearJournalIfUnchanged,
   collectJournal,
   copyOfStored,
@@ -14,13 +13,14 @@ import {
   ReadBackMismatch,
   strayEntries,
 } from "../recoveryCopy";
-import { DamagedJournal, journalKey, RecoveryConflict } from "../save-queue";
+import { DamagedJournal, journalKey, RecoveryConflict, wordsOf } from "../save-queue";
 import { storage } from "../storage";
 import { home } from "../storeHomes/home";
+import type { RecoveryCopy } from "../storeHomes/types";
 import type { ChoiceDialog, ChoiceRow } from "./ProjectDialogs";
 import { appStorage } from "./sessionState";
 
-// E4 (CONTRACTS K1): what the writer is offered when the recovery journal cannot simply be opened, and what each
+// What the writer is offered when the recovery journal cannot simply be opened, and what each
 // answer does. Both copies are kept and read back first, each step runs only after the one before succeeded, and
 // nothing is removed until what replaces it is stored. A header of "" is a journal like any other: test for null.
 
@@ -40,7 +40,7 @@ export type Steps = {
 };
 
 /** `refusal` is what `storage.open` set for a saved copy whose tables need repair; only then does `settle` act. */
-export function realSteps(a: { id: string; saved: Project | null; refusal: unknown; journal: Storage }): Steps {
+export function realSteps(a: { saved: Project | null; refusal: unknown; journal: Storage }): Steps {
   return {
     unchanged: (c) => journalUnchanged(a.journal, c),
     keep: (c) => storage.keepRecoveryCopy(c),
@@ -121,7 +121,7 @@ export async function keepJournalCopy(a: {
 
 /** The Mac rejects with plain text; an error of ours has a sentence. */
 const sentence = (e: unknown) => {
-  const text = e instanceof Error ? e.message : String(e);
+  const text = wordsOf(e);
   return /[.!?]$/.test(text) ? text : text + ".";
 };
 
@@ -197,7 +197,7 @@ export async function setAsideFromLibrary(d: DamagedJournal, journal: Storage = 
     const listed = (await storage.list()).projects.some((p) => p.id === id);
     const saved = listed ? await home().loadRaw(id) : null;
     const kept: Kept[] = [];
-    const steps = realSteps({ id, saved, refusal: undefined, journal });
+    const steps = realSteps({ saved, refusal: undefined, journal });
     await setJournalAside({ shown: { journal: copy, saved }, open: null, steps, kept });
     return keptNotice({ what: "recovery journal", path: pathOf(kept[0].where) });
   } finally {
@@ -212,7 +212,7 @@ export type Asked = {
   /** The choice before this one, when it stopped. */
   before?: Stopped;
   download(name: string, data: string, type: string): void;
-  opened(result: { project: Project; notice: Said }, kept: Kept[]): void;
+  opened(result: { project: Project; notice: Said }, kept: Kept[]): void | Promise<void>;
   stopped(s: Stopped): void | Promise<void>;
 };
 
@@ -247,7 +247,7 @@ function attempt(
         const name = what === "recovery journal" ? "Recovery journal" : "Saved copy";
         const where = [...kept].reverse().find((k) => k.name === name)!.where;
         const said = keptNotice({ what, path: pathOf(where), lead: [lead, notice].filter(Boolean).join(" ") });
-        a.opened({ project: project!, notice: said }, kept);
+        await a.opened({ project: project!, notice: said }, kept);
       } catch (e) {
         await a.stopped(await stoppedBy(e, a, kept));
       }
@@ -256,7 +256,7 @@ function attempt(
 }
 
 /** The title and words, plus what a choice that stopped left to say: its result line and the copies it kept. */
-function asking(a: Asked, title: string, body: string): Pick<ChoiceDialog, "title" | "body" | "list" | "result"> {
+function asking(a: Pick<Asked, "before">, title: string, body: string): Pick<ChoiceDialog, "title" | "body" | "list" | "result"> {
   const list: ChoiceRow[] = (a.before?.kept ?? []).map(({ name, where }) => {
     const path = pathOf(where);
     return {
@@ -269,6 +269,10 @@ function asking(a: Asked, title: string, body: string): Pick<ChoiceDialog, "titl
   return { title, body, list: list.length ? list : undefined, result: a.before?.why };
 }
 
+/** A choice that stopped with nothing left to ask: what failed and where each copy is; null when none was kept. */
+export const stoppedChoice = (before: Stopped): ChoiceDialog | null =>
+  before.kept.length ? { ...asking({ before }, "The project was not opened.", "These copies were kept first."), actions: [] } : null;
+
 export function conflictChoice(a: Asked & { disk: Project; copy: Project }): ChoiceDialog {
   const { disk, copy, shown, steps } = a;
   const winner = { ...copy, revision: disk.revision + 1, updatedAt: now() };
@@ -279,7 +283,7 @@ export function conflictChoice(a: Asked & { disk: Project; copy: Project }): Cho
       "Two copies of this project disagree.",
       "The saved copy and the recovery journal are both at revision " +
         disk.revision +
-        " but hold different writing. Choose which to keep. Exporting the journal first saves it as a file you can import later. Both copies are kept first.",
+        " but hold different writing. Choose which to keep. Exporting the journal first saves its words as a file, which you can import later if the writing has no pictures. Both copies are kept first.",
     ),
     actions: [
       {
@@ -350,7 +354,7 @@ export function recoveryChoice(
   if (!(error instanceof RecoveryConflict || error instanceof DamagedJournal)) return null;
   const { saved, journal } = a;
   const shown = { journal: collectJournal(journal, saved.id)!, saved };
-  const steps = realSteps({ id: saved.id, saved, refusal: a.refusal, journal });
+  const steps = realSteps({ saved, refusal: a.refusal, journal });
   return error instanceof RecoveryConflict
     ? conflictChoice({ ...a, shown, steps, disk: error.disk, copy: error.journal })
     : damagedJournalChoice({ ...a, shown, steps, damaged: error });

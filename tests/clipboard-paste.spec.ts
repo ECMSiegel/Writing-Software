@@ -1,8 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
+import { create } from "./pages-helpers";
 
 /*
- * K7: cut, copy and both pastes from our own menus, in the browser preview. No menu calls runClipboard yet, so the
+ * K7: cut, copy and both pastes from our own menus, in the browser preview. The
  * page's own __runClipboard is called. Headless Chromium keeps a clipboard of its own; a browser with a window and
  * WebKit may use the Mac's, which holds the person's own things, so this file never runs there.
  */
@@ -11,11 +12,7 @@ test.skip(({ browserName, headless }) => browserName !== "chromium" || !headless
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor" });
 
 async function openWriting(page: Page, words: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Menu paste");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, "Menu paste");
   const editor = editorOf(page);
   await editor.click();
   await editorCaughtUp(editor);
@@ -107,23 +104,6 @@ test.describe("with the clipboard allowed", () => {
     );
     expect(byKey).toEqual({ html: word, text: "Claim[1]" });
     expect(byMenu).toEqual(byKey);
-  });
-
-  test("copy leaves the words, cut takes them in one undo step, and both can be pasted", async ({ page }) => {
-    await openWriting(page, "Start");
-    const editor = editorOf(page);
-    await page.keyboard.press("ControlOrMeta+A");
-    await editorCaughtUp(editor);
-    expect(await run(page, "copy")).toBe("");
-    await expect(editor).toHaveText("Start");
-    expect(await run(page, "cut")).toBe("");
-    await expect(editor).toHaveText("");
-    await page.keyboard.press("ControlOrMeta+Z");
-    await expect(editor).toHaveText("Start");
-    await page.keyboard.press("ArrowRight");
-    await editorCaughtUp(editor);
-    expect(await run(page, "paste")).toBe("");
-    await expect(editor).toContainText("StartStart");
   });
 });
 

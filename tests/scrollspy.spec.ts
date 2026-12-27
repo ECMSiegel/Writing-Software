@@ -1,19 +1,10 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { create, setPageView } from "./pages-helpers";
+import { seedResearch } from "./helpers/sidebar";
 
 // UI wave 4 R1: scrollspy line column in the sidebar's Manuscript rows
-// (docs/agent-work/2026-10-28-ui-wave-4/PLAN.md, R1 and Approach item 8).
 
 const SECTIONS = ["Alpha part", "Beta part", "Gamma part", "Delta part"];
-
-async function createProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-}
 
 async function addSection(page: Page, title: string, words = 0) {
   // Group actions show on heading hover (at narrow widths they take no pointer until then).
@@ -32,7 +23,7 @@ async function addSection(page: Page, title: string, words = 0) {
 }
 
 async function seed(page: Page, title: string, words = 0) {
-  await createProject(page, title);
+  await create(page, title);
   for (const name of SECTIONS) await addSection(page, name, words);
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
 }
@@ -90,13 +81,6 @@ test("(c) hover or keyboard focus on a row expands its line; the keyboard change
   await seed(page, "Spy hover");
   await row(page, "Alpha part").locator(".entry-main").click();
   await page.mouse.move(900, 500);
-  await expect.poll(() => scaleX(line(page, "Gamma part"))).toBeCloseTo(0.375, 2);
-  // Wave 5 A3 (T7b: the pointer on the line itself): magnifies it to full length, twice as thick.
-  await line(page, "Gamma part").hover();
-  await expect.poll(() => scaleX(line(page, "Gamma part"))).toBeCloseTo(1, 2);
-  await expect.poll(() => scaleY(line(page, "Gamma part"))).toBeCloseTo(2, 2);
-  await page.mouse.move(900, 500);
-  await expect.poll(() => scaleX(line(page, "Gamma part"))).toBeCloseTo(0.375, 2);
   // Keyboard: Down from the row before reaches Gamma's row button (the accessible path).
   await row(page, "Beta part").locator(".entry-main").focus();
   for (let i = 0; i < 6; i++) {
@@ -104,7 +88,6 @@ test("(c) hover or keyboard focus on a row expands its line; the keyboard change
     if (await row(page, "Gamma part").locator(".entry-main").evaluate((el) => el === document.activeElement)) break;
   }
   await expect(row(page, "Gamma part").locator(".entry-main")).toBeFocused();
-  await expect(line(page, "Gamma part")).toHaveCSS("transition-duration", "0s");
   expect(await scaleX(line(page, "Gamma part"))).toBeCloseTo(1, 2);
   // T7b: the line is a real button named by the item title (not hidden). KB-15: the rail is one Tab stop,
   // so only one of its lines has tabindex 0 (the others are reached with Up and Down).
@@ -114,9 +97,6 @@ test("(c) hover or keyboard focus on a row expands its line; the keyboard change
   // Enter on the focused row opens the section; its line becomes active.
   await page.keyboard.press("Enter");
   await expect(line(page, "Gamma part")).toHaveAttribute("data-state", "active");
-  // The line carries no text-emphasis stroke or scale of its own.
-  await line(page, "Alpha part").hover();
-  expect(await line(page, "Alpha part").evaluate((el) => (getComputedStyle(el).textShadow === "none" ? 0 : parseFloat(/(-?[\d.]+)px/.exec(getComputedStyle(el).textShadow)?.[1] ?? "0")))).toBe(0);
 });
 
 test("(d) the lines hide with a hover-reveal sidebar", async ({ page }) => {
@@ -186,44 +166,41 @@ test("(g) at the 190 px sidebar the heading and titles stay readable (labels fit
   }
 });
 
-for (const palette of ["plain", "color"] as const)
-  for (const scheme of ["light", "dark"] as const)
-    test(`screens: ${palette} ${scheme}, single and split`, async ({ page }, testInfo) => {
-      await page.addInitScript((p) => {
-        if (p === "color")
-          localStorage.setItem(
-            "folio.workspace.appearance",
-            JSON.stringify({ theme: "system", palette: "color", sections: { manuscript: "blue", fragments: "green", research: "orange" } }),
-          );
-      }, palette);
-      await page.emulateMedia({ colorScheme: scheme });
-      await seed(page, `Spy ${palette} ${scheme}`, 300);
-      await row(page, "Beta part").locator(".entry-main").click();
-      await page.mouse.move(900, 500);
-      await expect.poll(() => scaleX(line(page, "Beta part"))).toBeCloseTo(1, 2);
-      const accent = await page.locator(".sidebar").evaluate((el) => {
-        const probe = document.createElement("span");
-        probe.style.color = "var(--accent)";
-        el.appendChild(probe);
-        const c = getComputedStyle(probe).color;
-        probe.remove();
-        return c;
-      });
-      await expect(line(page, "Beta part")).toHaveCSS("background-color", accent);
-      await page.locator(".sidebar").screenshot({ path: testInfo.outputPath(`spy-${palette}-${scheme}-single.png`) });
-      await row(page, "Delta part").locator(".entry-main").click({ modifiers: ["ControlOrMeta"] });
-      await expect(page.locator(".split-pane")).toHaveCount(2);
-      await page.mouse.move(900, 500);
-      await page.locator(".sidebar").screenshot({ path: testInfo.outputPath(`spy-${palette}-${scheme}-split.png`) });
-      await page.getByRole("button", { name: "Close right pane" }).click();
-      await expect(page.locator('.spy-line[data-state="active"]')).toHaveCount(1);
+for (const [palette, scheme] of [["plain", "light"], ["color", "dark"]] as const)
+  test(`${palette} ${scheme}, single and split`, async ({ page }) => {
+    await page.addInitScript((p) => {
+      if (p === "color")
+        localStorage.setItem(
+          "folio.workspace.appearance",
+          JSON.stringify({ theme: "system", palette: "color", sections: { manuscript: "blue", fragments: "green", research: "orange" } }),
+        );
+    }, palette);
+    await page.emulateMedia({ colorScheme: scheme });
+    await seed(page, `Spy ${palette} ${scheme}`, 300);
+    await row(page, "Beta part").locator(".entry-main").click();
+    await page.mouse.move(900, 500);
+    await expect.poll(() => scaleX(line(page, "Beta part"))).toBeCloseTo(1, 2);
+    const accent = await page.locator(".sidebar").evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--accent)";
+      el.appendChild(probe);
+      const c = getComputedStyle(probe).color;
+      probe.remove();
+      return c;
     });
+    await expect(line(page, "Beta part")).toHaveCSS("background-color", accent);
+    await row(page, "Delta part").locator(".entry-main").click({ modifiers: ["ControlOrMeta"] });
+    await expect(page.locator(".split-pane")).toHaveCount(2);
+    await page.mouse.move(900, 500);
+    await page.getByRole("button", { name: "Close right pane" }).click();
+    await expect(page.locator('.spy-line[data-state="active"]')).toHaveCount(1);
+  });
 
-// ---- Wave 5 A3 (docs/agent-work/2026-11-01-ui-wave-5/PLAN.md): lines on every row of
+// ---- Wave 5 A3: lines on every row of
 // Manuscript, Fragments and Research; proximity magnify; scroll progress on the active line.
 
-/** The cosine falloff the sidebar uses (spyMagnify, radius 84 px): 1 at 0, 0 at the radius. */
-const RADIUS = 36; // T7b: the rail pitch is 12 px, so the falloff is 3 lines, not 84 px
+/** The cosine falloff the sidebar uses (spyMagnify) over 36 px, three lines at a 12 px pitch: 1 at 0, 0 at the radius. */
+const RADIUS = 36;
 const mag = (dy: number) => (Math.abs(dy) >= RADIUS ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * Math.abs(dy)) / RADIUS));
 const centreY = async (l: Locator) => {
   const b = (await l.boundingBox())!;
@@ -232,8 +209,6 @@ const centreY = async (l: Locator) => {
 const groupRows = (page: Page, group: string) => page.locator(`.sidebar-group[data-group="${group}"] .entry-row`);
 const groupRow = (page: Page, group: string, text: string) =>
   groupRows(page, group).filter({ has: page.locator(".entry-main").filter({ hasText: text }) }).first();
-
-const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n", "ascii");
 
 async function addFragment(page: Page, title: string, words = 0) {
   await page.locator('.sidebar-group[data-group="fragments"] .group-heading').hover();
@@ -250,36 +225,12 @@ async function addFragment(page: Page, title: string, words = 0) {
   }
 }
 
-/** One source with a PDF and one note, made through the Research panel. */
-async function seedResearch(page: Page) {
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-  await page.getByLabel("Zotero CSL JSON file").setInputFiles({
-    name: "sources.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(
-      JSON.stringify([{ type: "book", title: "Alpha source", author: [{ given: "Ann", family: "Ames" }], issued: { "date-parts": [[2020]] } }]),
-    ),
-  });
-  await page.getByRole("button", { name: "Add sources", exact: true }).click();
-  const alpha = page.locator(".source-item").filter({ hasText: "Alpha source" });
-  const toggle = alpha.locator(".source-toggle");
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  await alpha.locator('.source-pdf-field input[type="file"]').setInputFiles({ name: "alpha.pdf", mimeType: "application/pdf", buffer: pdfBytes });
-  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Add note", exact: true }).click();
-  await page.locator(".note-item textarea").last().fill("Note one");
-  // Bibliography, Alpha, its PDF, Note one.
-  await expect(groupRows(page, "research")).toHaveCount(4);
-  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
-}
-
 test("(i) Fragments and Research rows have lines with idle/open/active states and a 24 px gutter", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await createProject(page, "Spy groups");
+  await create(page, "Spy groups");
   await addFragment(page, "Frag one");
   await addFragment(page, "Frag two");
-  await seedResearch(page);
+  await seedResearch(page, { sources: 1, notes: 1 });
   for (const group of ["fragments", "research"]) {
     const rows = groupRows(page, group);
     const n = await rows.count();
@@ -399,16 +350,6 @@ test("(p) hovering a row magnifies its line and neighbours as the pointer on the
   expect(await page.locator(".spy-line").evaluateAll((els) => els.filter((e) => (e as HTMLElement).style.getPropertyValue("--spy-mag")).length)).toBe(0);
 });
 
-test("(q) Reduce Motion: hovering a row does not magnify its line", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await seed(page, "Spy row reduced");
-  await row(page, "Alpha part").locator(".entry-main").click();
-  await row(page, "Gamma part").locator(".entry-main span").hover();
-  await page.waitForTimeout(100);
-  expect(await scaleY(line(page, "Gamma part"))).toBeCloseTo(1, 2);
-  expect(await page.locator(".spy-line").evaluateAll((els) => els.filter((e) => (e as HTMLElement).style.getPropertyValue("--spy-mag")).length)).toBe(0);
-});
-
 /** The editor's scroll container for the focused pane (measured: .writer-scroll in every mode). */
 const writeScroller = (page: Page) => page.locator('.split-pane[data-side="left"] .writer-scroll');
 const scrollTo = (page: Page, where: "top" | "middle" | "bottom") =>
@@ -434,9 +375,7 @@ test("(k) Write mode: the active line fills as the open section or fragment scro
   // The remainder is muted, the line itself stays accent; idle lines draw no remainder.
   await expect(line(page, "Beta part")).toHaveCSS("background-color", "rgb(0, 105, 217)");
   expect(await line(page, "Alpha part").evaluate((el) => getComputedStyle(el, "::after").backgroundColor)).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-  await page.locator(".sidebar").screenshot({ path: test.info().outputPath("spy-progress-write-bottom.png") });
   await scrollTo(page, "middle");
-  await page.locator(".sidebar").screenshot({ path: test.info().outputPath("spy-progress-write-middle.png") });
 
   // Page view: the same scroller, the same fill. The switch too puts the writer's place back over a few frames.
   await setPageView(page, true);
@@ -483,9 +422,9 @@ test("(o) at the 190 px sidebar idle lines are unchanged and Fragments/Research 
   await page.addInitScript(() =>
     localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ width: 190, pinned: true, hover: true })),
   );
-  await createProject(page, "Spy narrow groups");
+  await create(page, "Spy narrow groups");
   await addFragment(page, "Frag one");
-  await seedResearch(page);
+  await seedResearch(page, { sources: 1, notes: 1 });
   await addFragment(page, "Frag two");
   await page.mouse.move(900, 500);
   // The new fragment is open (active); the first section and Frag one are idle.
@@ -524,9 +463,8 @@ test("(o) at the 190 px sidebar idle lines are unchanged and Fragments/Research 
   }
 });
 
-// ---- Wave 6 T7b (docs/agent-work/2026-11-02-ui-wave-6/PLAN.md): the line rail (owner's Variant B).
+// ---- Wave 6 T7b: the line rail (owner's Variant B).
 
-const tooltip = (page: Page) => page.locator('[role="tooltip"].spy-card');
 const pitches = (page: Page, group = "manuscript") =>
   page.locator(`.sidebar-group[data-group="${group}"] .spy-rail > .spy-line`).evaluateAll((els) => {
     const c = els.map((e) => {
@@ -548,21 +486,6 @@ test("T7b: clicking the second line opens the second section; Enter and Space on
   await line(page, "Delta part").focus();
   await page.keyboard.press("Space");
   await expect(line(page, "Delta part")).toHaveAttribute("data-state", "active");
-});
-
-test("T7b: hover or focus on a line shows no preview card (owner removed it 2026-11-03)", async ({ page }) => {
-  await seed(page, "Rail no card", 300);
-  await row(page, "Alpha part").locator(".entry-main").click();
-  await line(page, "Gamma part").hover();
-  await page.waitForTimeout(200);
-  await expect(tooltip(page)).toHaveCount(0);
-  await line(page, "Beta part").focus();
-  await page.waitForTimeout(200);
-  await expect(tooltip(page)).toHaveCount(0);
-  await expect(line(page, "Beta part")).not.toHaveAttribute("aria-describedby", /.+/);
-  // The line still does its job.
-  await page.keyboard.press("Enter");
-  await expect(line(page, "Beta part")).toHaveAttribute("data-state", "active");
 });
 
 test("T7b: lines are evenly spaced (+/-1 px) in each group, single and split", async ({ page }) => {

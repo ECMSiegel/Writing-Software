@@ -7,15 +7,9 @@ const outDir = resolve(root, process.argv[2] || process.env.WEB_OUTDIR || "dist-
 const MAX_BYTES = 25 * 1024 * 1024;
 const problems = [];
 
-function walk(dir) {
-  const out = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walk(full));
-    else out.push(full);
-  }
-  return out.sort();
-}
+const walk = (dir) =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((d) => !d.isDirectory()).map((d) => join(d.parentPath, d.name)).sort();
 
 function parseTopRule(css, selector) {
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -38,8 +32,7 @@ function parseDarkRoot(css) {
 
 function propValue(body, prop) {
   if (!body) return null;
-  const escaped = prop.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = new RegExp(`(?:^|;)\\s*${escaped}\\s*:\\s*([^;]+)`).exec(body);
+  const match = new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`).exec(body);
   return match ? match[1].trim().replace(/\s+/g, " ") : null;
 }
 
@@ -148,22 +141,23 @@ if (!existsSync(outDir)) {
   }
 
   const swPath = join(outDir, "sw.js");
-  if (existsSync(swPath)) {
+  if (!existsSync(swPath)) {
+    problems.push("sw.js is missing");
+  } else {
     const swText = readFileSync(swPath, "utf8");
+    const list = /const FILES = (\{.*\});/.exec(swText)?.[1];
+    if (!list) problems.push("sw.js has no FILES list");
     // A file changed after finish.mjs is refused by every browser: nobody would get this version, or be told.
-    for (const [url, hash] of Object.entries(JSON.parse(/const FILES = (\{.*\});/.exec(swText)?.[1] ?? "{}"))) {
+    for (const [url, hash] of Object.entries(JSON.parse(list ?? "{}"))) {
       const full = join(outDir, url === "/" ? "index.html" : url);
       if (!existsSync(full) || `sha256-${createHash("sha256").update(readFileSync(full)).digest("base64")}` !== hash) {
         problems.push(`sw.js was not made for this ${url}`);
       }
     }
-    const assetsDir = join(outDir, "assets");
-    if (existsSync(assetsDir)) {
-      for (const full of walk(assetsDir)) {
-        const rel = "/" + relative(outDir, full).split("\\").join("/");
-        if (!swText.includes(rel)) {
-          problems.push(`sw.js precache list misses ${rel}`);
-        }
+    for (const full of walk(join(outDir, "assets"))) {
+      const rel = "/" + relative(outDir, full).split("\\").join("/");
+      if (!swText.includes(rel)) {
+        problems.push(`sw.js precache list misses ${rel}`);
       }
     }
   }

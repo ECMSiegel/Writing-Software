@@ -3,7 +3,7 @@ import { type Browser, expect, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 
 // O9's steps through the page, for its spec and its look surfaces: nothing here reaches into a profile's storage
-// but `losePdf`.
+// but `clearAssets`.
 
 export const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor" }).first();
 export const saved = (page: Page) => expect(page.getByText("Saved", { exact: true })).toBeVisible();
@@ -71,9 +71,9 @@ export async function addPdf(page: Page) {
   await saved(page);
 }
 
-/** The browser loses a project's files and keeps its writing; then the project is opened again. */
-export async function losePdf(page: Page, title = "Tides") {
-  await page.evaluate(async () => {
+/** The browser loses its projects' files and keeps their writing. */
+export const clearAssets = (page: Page) =>
+  page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((done) => {
       const request = indexedDB.open("folio-web");
       request.onsuccess = () => done(request.result);
@@ -85,7 +85,27 @@ export async function losePdf(page: Page, title = "Tides") {
     });
     db.close();
   });
+
+/** The browser loses a project's files and keeps its writing; then the project is opened again. */
+export async function losePdf(page: Page, title = "Tides") {
+  await clearAssets(page);
   await projects(page);
   await page.locator("[data-key]", { hasText: title }).first().click();
   await expect(editor(page)).toBeVisible();
 }
+
+/** What the browser says of its storage; `file` is how it answers when asked for its file system. */
+export const answers = (page: Page, says: { used: number; persisted: boolean; quota?: number; file?: string }) =>
+  page.addInitScript(({ used, persisted, quota = 100, file }) => {
+    Object.defineProperty(navigator, "storage", {
+      configurable: true,
+      value: {
+        estimate: async () => ({ usage: used, quota }),
+        persisted: async () => persisted,
+        persist: async () => persisted,
+        getDirectory: async () => {
+          if (file) throw new DOMException("Refused", file);
+        },
+      },
+    });
+  }, says);

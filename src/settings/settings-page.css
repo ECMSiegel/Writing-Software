@@ -2,8 +2,6 @@
    .gap-N); this file only sizes, scrolls and colours. */
 /* The page: tabs stay in view, the chosen tab's content scrolls on its own. */
 .project-settings.settings-page {
-  display: flex;
-  flex-direction: column;
   overflow: hidden;
 }
 .settings-page > * {
@@ -38,18 +36,12 @@
 /* A control that focus brings into view stops below the stuck name (the folding heading is one row tall)
    with a gap under it, so the control and its focus ring are shown whole. */
 .settings-page .tabs-panel {
-  --settings-h2-height: var(--row-height);
-  scroll-padding-top: calc(var(--settings-h2-height, 3rem) + var(--space-4));
-}
-/* The panel runs down to the footer; the page's own bottom padding would leave a blank band under the cut. */
-.project-settings.settings-page {
-  padding-bottom: 0;
+  scroll-padding-top: calc(var(--row-height) + var(--space-4));
 }
 /* The search box is one control height (the field rule in settings-rows.css gives the height); it sets
    its own type size so the dialog's larger input text does not make it taller. It stands in the window's header,
    outside the page, so the rule names no parent; the class twice outweighs the dialog's own field rule. */
 input[type="search"].settings-search.settings-search {
-  box-sizing: border-box;
   width: 100%;
   max-width: 260px;
   padding-block: 0;
@@ -91,7 +83,6 @@ input[type="search"].settings-search.settings-search {
 .project-settings .settings-field input[type="number"][placeholder] {
   width: 100px;
 }
-/* The range rules and .settings-value moved to src/components/controls/range.css (L8). */
 /* Reset shows on hover or keyboard focus of its row; it takes its room at rest, so nothing moves. It is
    faded out, not hidden, so Tab and Shift+Tab still reach it (a hidden control leaves the tab order). */
 .settings-row .settings-reset,
@@ -167,14 +158,11 @@ input[type="search"].settings-search.settings-search {
   max-width: 100%;
   min-width: 0;
 }
-.settings-status {
-  color: var(--muted);
-}
 .settings-field--dimmed[inert] {
   opacity: 0.5;
 }
 
-/* The small headings inside Writing > This document. */
+/* The small headings inside a group (My templates) and in the search results. */
 .settings-subheading {
   font-size: var(--type-small);
   font-weight: 600;

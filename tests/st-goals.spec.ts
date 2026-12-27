@@ -1,51 +1,18 @@
-import { test, expect, type Page } from "@playwright/test";
-import fs from "node:fs";
-import path from "node:path";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
-
-const SHOT_DIR = path.resolve("node_modules/.cache/personal-word-beta/v7/ST-10-shots");
+import { closeSettings, openSettings } from "./helpers/settings";
+import { cssColour } from "./helpers/colour";
 
 async function openGoals(page: Page, title: string) {
   await create(page, title);
-  const settingsBtn = page.getByRole("button", { name: "Settings", exact: true });
-  if (!(await settingsBtn.isVisible())) {
-    await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
-  }
-  await settingsBtn.click();
-  await expect(page.getByRole("tablist", { name: "Settings tabs" })).toBeVisible();
-  await page.getByRole("tab", { name: "Goals", exact: true }).click();
+  await openSettings(page, "Goals");
   await expect(page.getByRole("heading", { name: "Goals", exact: true })).toBeVisible();
-}
-
-async function resolveTokenColor(page: Page, token: string): Promise<string> {
-  return page.evaluate((varName) => {
-    const probe = document.createElement("span");
-    probe.style.color = `var(${varName})`;
-    document.body.appendChild(probe);
-    const color = getComputedStyle(probe).color;
-    probe.remove();
-    return color;
-  }, token);
-}
-
-async function settleAnimations(page: Page) {
-  await page.evaluate(async () => {
-    for (const anim of document.getAnimations()) {
-      try {
-        anim.finish();
-      } catch {
-        // ignore infinite animations
-      }
-    }
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  });
 }
 
 test("Goals baseline uses Dec 12, 2026 form, number fields show Not set + words, and empty Deadline is muted", async ({ page }) => {
   await page.setViewportSize({ width: 1240, height: 840 });
   await openGoals(page, "ST-10 Goals check");
 
-  // 1. Baseline line reads "Dec 12, 2026"-form (not ISO 2026-12-12) and matches local today.
   const expectedDay = await page.evaluate(() =>
     new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date()),
   );
@@ -56,7 +23,6 @@ test("Goals baseline uses Dec 12, 2026 form, number fields show Not set + words,
   expect(baselineText).toMatch(/Current baseline: [\d,]+ words on [A-Z][a-z]{2} \d{1,2}, \d{4}\./);
   expect(baselineText).toContain(`on ${expectedDay}.`);
 
-  // 2. Both number inputs have placeholder "Not set" and a "words" unit beside them.
   for (const label of ["Total word goal", "Daily word goal"]) {
     const row = page.locator(".settings-field").filter({ hasText: label });
     const input = page.getByLabel(label, { exact: true });
@@ -64,36 +30,29 @@ test("Goals baseline uses Dec 12, 2026 form, number fields show Not set + words,
     await expect(row.locator(".settings-unit")).toHaveText("words");
   }
 
-  // 3. Empty Deadline carries data-empty and its digits/separators use --muted in light and dark; filled clears data-empty and uses --text.
   const deadline = page.getByLabel("Deadline", { exact: true });
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await expect(deadline).toHaveValue("");
     await expect(deadline).toHaveAttribute("data-empty", "");
 
-    const mutedColor = await resolveTokenColor(page, "--muted");
-    const textColor = await resolveTokenColor(page, "--text");
+    const mutedColor = await cssColour(page, "var(--muted)");
+    const textColor = await cssColour(page, "var(--text)");
     const emptyColor = await deadline.evaluate((el) => getComputedStyle(el).color);
     expect(emptyColor, `${scheme} empty Deadline color`).toBe(mutedColor);
 
     await deadline.fill("2026-12-31");
+    await deadline.press("Enter");
     await expect(deadline).not.toHaveAttribute("data-empty");
     const filledColor = await deadline.evaluate((el) => getComputedStyle(el).color);
     expect(filledColor, `${scheme} filled Deadline color`).toBe(textColor);
 
-    // Clear back via Reset and verify data-empty + muted return.
     const deadlineRow = page.locator(".settings-field").filter({ hasText: "Deadline" });
     await deadlineRow.hover();
     await deadlineRow.locator("button.settings-reset").click();
     await expect(deadline).toHaveValue("");
     await expect(deadline).toHaveAttribute("data-empty", "");
   }
-});
-
-test("Goals has no Goal day row", async ({ page }) => {
-  await openGoals(page, "No goal day");
-  await expect(page.getByLabel("Goal scope", { exact: true })).toBeVisible();
-  await expect(page.getByRole("tabpanel").getByText("Goal day")).toHaveCount(0);
 });
 
 test("At 862 x 682 in Futura and System, each words unit sits within one gap of its input on the same line inside its row", async ({ page }) => {
@@ -143,39 +102,139 @@ test("At 862 x 682 in Futura and System, each words unit sits within one gap of 
   }
 });
 
-test("Goals screenshots at 2560 x 1415 and 1240 x 840, empty and filled, light and dark", async ({ page }) => {
-  fs.mkdirSync(SHOT_DIR, { recursive: true });
-  await openGoals(page, "ST-10 Shots");
+test("a refused goal is told beside its box, goes when the next value is right or empty, and never reaches the banner", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1240, height: 840 });
+  await openGoals(page, "ST-10 Refused goal");
+  const total = page.getByLabel("Total word goal", { exact: true });
+  const daily = page.getByLabel("Daily word goal", { exact: true });
+  const beside = (label: string) => page.locator(`.settings-field:has([aria-label="${label}"]) + .settings-status`);
+  const lines = page.locator(".project-settings .settings-status");
+  const said = "Writing goals must be positive whole numbers.";
+  const enter = async (box: Locator, text: string) => { await box.fill(text); await box.press("Enter"); };
 
-  for (const vp of [
-    { name: "2560", width: 2560, height: 1415 },
-    { name: "1240", width: 1240, height: 840 },
-  ]) {
-    await page.setViewportSize({ width: vp.width, height: vp.height });
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-
-      // Empty state
-      await page.getByLabel("Total word goal", { exact: true }).fill("");
-      await page.getByLabel("Daily word goal", { exact: true }).fill("");
-      await page.getByLabel("Deadline", { exact: true }).fill("");
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await settleAnimations(page);
-      await page.screenshot({
-        path: path.join(SHOT_DIR, `goals-${vp.name}-empty-${scheme}.png`),
-        animations: "disabled",
-      });
-
-      // Filled state
-      await page.getByLabel("Total word goal", { exact: true }).fill("50000");
-      await page.getByLabel("Daily word goal", { exact: true }).fill("1000");
-      await page.getByLabel("Deadline", { exact: true }).fill("2026-12-31");
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await settleAnimations(page);
-      await page.screenshot({
-        path: path.join(SHOT_DIR, `goals-${vp.name}-filled-${scheme}.png`),
-        animations: "disabled",
-      });
-    }
+  await enter(total, "0");
+  await expect(beside("Total word goal")).toHaveText(said);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.screenshot({ path: testInfo.outputPath(`refused-goal-${scheme}.png`) });
   }
+  await enter(total, "500");
+  await expect(lines).toHaveCount(0);
+  await expect(total).toHaveValue("500");
+
+  await enter(total, "-5");
+  await expect(beside("Total word goal")).toHaveText(said);
+  await expect(total).toHaveValue("500");
+  await enter(total, "");
+  await expect(lines).toHaveCount(0);
+
+  await enter(daily, "1.5");
+  await expect(beside("Daily word goal")).toHaveText(said);
+  await enter(daily, "20");
+  await expect(lines).toHaveCount(0);
+
+  // Left as it is: nothing is waiting over the writing, and Settings opens clean.
+  await enter(daily, "0");
+  await expect(beside("Daily word goal")).toHaveText(said);
+  await closeSettings(page);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await openSettings(page, "Goals");
+  await expect(daily).toHaveValue("20");
+  await expect(lines).toHaveCount(0);
+});
+
+const beside = (page: Page, label: string) => page.locator(`.settings-field:has([aria-label="${label}"]) + .settings-status`);
+
+test("a goal typed by hand is saved on Enter or on leaving the box, and a refused entry leaves the saved one alone", async ({ page }) => {
+  await page.setViewportSize({ width: 1240, height: 840 });
+  await openGoals(page, "ST-10 Typed goal");
+  const said = "Writing goals must be positive whole numbers.";
+  const lines = page.locator(".project-settings .settings-status");
+  // The writer's own keys: fill() would skip the states between them.
+  const retype = async (box: Locator, text: string, last = "Enter") => {
+    await box.click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type(text);
+    await page.keyboard.press(last);
+  };
+  for (const label of ["Total word goal", "Daily word goal"]) {
+    const box = page.getByLabel(label, { exact: true });
+    await retype(box, "500");
+    await expect(box).toHaveValue("500");
+    for (const entry of ["-5", "1.5", "-", "1e"]) {
+      await retype(box, entry);
+      await expect(box, `${label} ${entry}`).toHaveValue("500");
+      await expect(beside(page, label), `${label} ${entry}`).toHaveText(said);
+    }
+    await retype(box, "0700", "Tab");
+    await expect(box).toHaveValue("700");
+    await expect(lines).toHaveCount(0);
+    await retype(box, "9", "Escape");
+    await expect(box).toHaveValue("700");
+    await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    await retype(box, "");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Enter");
+    await expect(box).toHaveValue("");
+    await expect(lines).toHaveCount(0);
+    // Into an empty box: the half number does not stay behind.
+    await retype(box, "-", "Tab");
+    await expect(beside(page, label)).toHaveText(said);
+    expect(await box.evaluate((el: HTMLInputElement) => el.validity.badInput)).toBe(false);
+  }
+});
+
+test("a click straight from a goal box onto Goal scope opens it, whether the line under the box comes or goes", async ({ page }) => {
+  await openGoals(page, "Goal click");
+  const daily = page.getByLabel("Daily word goal", { exact: true });
+  const line = page.locator(".settings-form .settings-status");
+  for (const [typed, lines] of [["-5", 1], ["300", 0]] as const) {
+    await daily.fill(typed);
+    // A person's click takes a moment: the box is left at the press.
+    await page.getByRole("button", { name: "Goal scope", exact: true }).click({ delay: 120 });
+    await expect(page.getByRole("option", { name: "Manuscript and fragments", exact: true })).toBeVisible();
+    await expect(line).toHaveCount(lines);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("option")).toHaveCount(0);
+  }
+});
+
+test("a half-typed deadline leaves the saved one alone", async ({ page }) => {
+  await page.setViewportSize({ width: 1240, height: 840 });
+  await openGoals(page, "ST-10 Typed deadline");
+  const said = "Enter a valid deadline date.";
+  const deadline = page.getByLabel("Deadline", { exact: true });
+  // The caret goes to the month, then on to the part that is typed in.
+  const press = async (...keys: string[]) => { for (const key of keys) await page.keyboard.press(key); };
+  const month = async () => { await deadline.focus(); await press("ArrowLeft", "ArrowLeft"); };
+  await deadline.fill("2028-12-31");
+  await press("Enter");
+  await expect(deadline).toHaveValue("2028-12-31");
+
+  // A year typed half way, and a month taken out.
+  await month();
+  await press("ArrowRight", "ArrowRight");
+  await page.keyboard.type("20");
+  await press("Enter");
+  await expect(deadline).toHaveValue("2028-12-31");
+  await expect(beside(page, "Deadline")).toHaveText(said);
+  await month();
+  await press("Delete", "Enter");
+  await expect(deadline).toHaveValue("2028-12-31");
+  await expect(beside(page, "Deadline")).toHaveText(said);
+
+  await month();
+  await page.keyboard.type("01");
+  await press("Escape");
+  await expect(deadline).toHaveValue("2028-12-31");
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+
+  await month();
+  await press("Delete", "ArrowRight", "Delete", "ArrowRight", "Delete", "Enter");
+  await expect(deadline).toHaveValue("");
+  await expect(page.locator(".project-settings .settings-status")).toHaveCount(0);
+  await closeSettings(page);
+  await openSettings(page, "Goals");
+  await expect(deadline).toHaveValue("");
 });

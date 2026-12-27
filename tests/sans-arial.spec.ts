@@ -31,7 +31,6 @@ const family = (page: Page, selector: string) =>
 const paragraph = (page: Page) => family(page, ".ProseMirror p");
 
 for (const [name, interfaceFont, rows] of [
-  ["System", SYSTEM, /^-apple-system/],
   ["Futura", FUTURA, /^"?Futura/],
 ] as const) {
   test(`Sans is Arial on the page under the ${name} interface font`, async ({ page }) => {

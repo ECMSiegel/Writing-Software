@@ -12,6 +12,7 @@ const surfaces: LookSurface[] = [
     async open(page) {
       await openProjectWithEntry(page, "Look");
       await openSettings(page, "Appearance");
+      await page.locator(`${group("Sidebar")} label`, { hasText: "Show Contents" }).waitFor();
     },
     checks: [
       { kind: "rows", height: "control", items: [ROWS] },
@@ -20,7 +21,7 @@ const surfaces: LookSurface[] = [
       { kind: "apart", items: [ROWS] },
       // Every "This project" mark is whole, and they end on one line.
       { kind: "edge", side: "right", of: "box", items: [`${group("Sidebar")} .settings-reach`] },
-      { kind: "inside", items: [`${ROWS} .settings-reach`, `${ROWS} input[type="checkbox"]`] },
+      { kind: "inside", items: [`${group("Sidebar")} .tick-label`, `${ROWS} .settings-reach`, `${ROWS} input[type="checkbox"]`] },
     ],
   },
 ];

@@ -1,4 +1,4 @@
-// Paper and margins. Each write is the one the Page setup popover made.
+// Paper and margins.
 import { paperGeometry, type PageLayout, type PaperId } from "../../editor/formatting";
 import { applyLayoutChange } from "../../page/applyLayout";
 import {
@@ -11,7 +11,7 @@ import {
   MARGIN_MAX_INCHES,
   MARGIN_MIN_INCHES,
   PAGE_MARGIN_SIDES,
-  updateScreenMargins,
+  withEdge,
 } from "../../page/margins";
 import { PAPERS } from "../../page/paper";
 import { withCurrent } from "../../toolbar/core";
@@ -78,7 +78,7 @@ export function PaperSection({ project, write }: SectionProps) {
           max={limit(MARGIN_MAX_INCHES)}
           step={0.01}
           set={(value) =>
-            setLayout(sideNames[side], (now) => ({ margins: updateScreenMargins(paperGeometry(now).margins, side, marginFromUnit(value, unit), false), marginsLinked: false }))}
+            setLayout(sideNames[side], (now) => ({ margins: withEdge(paperGeometry(now).margins, side, marginFromUnit(value, unit), false), marginsLinked: false }))}
         />
       ))}
     </div>

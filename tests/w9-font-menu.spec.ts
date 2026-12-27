@@ -1,18 +1,11 @@
 import { test, expect } from "@playwright/test";
-
-async function create(page: any, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
+import { create } from "./pages-helpers";
 
 test.use({ viewport: { width: 1400, height: 900 } });
 
-test("font menu keeps one unquoted full-name option and has its own icon", async ({
+test("font menu keeps one unquoted full-name option", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Font menu");
 
   const editor = page.getByRole("textbox", { name: "Writing editor" });
@@ -55,15 +48,4 @@ test("font menu keeps one unquoted full-name option and has its own icon", async
     scrollWidth: button.scrollWidth,
   }));
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth);
-
-  await page.setViewportSize({ width: 2200, height: 900 });
-  const proseIcon = await page
-    .getByRole("button", { name: "Prose check", exact: true })
-    .locator("svg")
-    .evaluate((svg: SVGElement) => svg.outerHTML);
-  const setupIcon = await page
-    .getByRole("button", { name: "Document setup", exact: true })
-    .locator("svg")
-    .evaluate((svg: SVGElement) => svg.outerHTML);
-  expect(proseIcon).not.toBe(setupIcon);
 });

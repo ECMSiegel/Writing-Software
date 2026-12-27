@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { parseRis, RIS_MAX_ENTRIES } from "./risImport";
+import { formatCitation } from "./citations";
+import { parseCslJson } from "./cslImport";
+import { parseEndnoteXml } from "./endnoteImport";
+import { parseEnw } from "./enwImport";
 
 const fixture = `TY  - JOUR
 AU  - Smith, Jane
@@ -111,5 +115,27 @@ ER  -`, []);
     expect(result.sources[0]).toMatchObject({ kind: "newspaper", periodicalKind: "magazine" });
     expect(result.sources[1].kind).toBe("newspaper");
     expect(result.sources[1].periodicalKind).toBeUndefined();
+  });
+});
+
+describe("an imported thesis keeps its type and its university", () => {
+  const printed = (source: object) => formatCitation({ ...(source as Parameters<typeof formatCitation>[0]), id: "t" }, "full");
+  const WHOLE = "Ann Lee, “Coastal Ecology” (PhD diss., MIT, 2020).";
+
+  it("from RIS, and from the EndNote and CSL JSON files that name the university as the publisher", () => {
+    const ris = parseRis("TY  - THES\nTI  - Coastal Ecology\nAU  - Lee, Ann\nM3  - PhD dissertation\nPB  - MIT\nPY  - 2020\nER  -\n", []).sources[0];
+    expect(ris).toMatchObject({ kind: "thesis", genre: "PhD diss.", institution: "MIT" });
+    expect(printed(ris)).toBe(WHOLE);
+    // A DOI under M3 is the DOI, not the type.
+    const doi = parseRis("TY  - THES\nTI  - Coastal Ecology\nM3  - 10.1234/thesis.7\nER  -\n", []).sources[0];
+    expect(doi.doi).toBe("10.1234/thesis.7");
+    expect(doi.genre).toBeUndefined();
+
+    const enw = parseEnw("%0 Thesis\n%T Coastal Ecology\n%A Lee, Ann\n%9 PhD Thesis\n%I MIT\n%D 2020\n", []).sources[0];
+    expect(printed(enw)).toBe(WHOLE);
+    const xml = parseEndnoteXml('<xml><records><record><ref-type name="Thesis">32</ref-type><contributors><authors><author>Lee, Ann</author></authors></contributors><titles><title>Coastal Ecology</title></titles><publisher>MIT</publisher><work-type>PhD Thesis</work-type><dates><year>2020</year></dates></record></records></xml>', []).sources[0];
+    expect(printed(xml)).toBe(WHOLE);
+    const csl = parseCslJson(JSON.stringify([{ id: "a", type: "thesis", title: "Coastal Ecology", author: [{ family: "Lee", given: "Ann" }], publisher: "MIT", genre: "PhD dissertation", issued: { "date-parts": [[2020]] } }]), []).sources[0];
+    expect(printed(csl)).toBe(WHOLE);
   });
 });

@@ -5,7 +5,6 @@
 // - "type": grouped by source kind in sourceKinds order (only kinds that have entries), with author order inside each group.
 // - Scope "cited": only sources cited in footnotes in the manuscript.
 // - Scope "all": all sources in the project; with "cited" order, uncited sources follow the cited ones in author order.
-// - Note: Chicago Manual of Style (CMOS) paragraph numbers for custom sorting are not specified in this codebase.
 
 import type { Project } from "../model";
 import { bibliography, type CitationPart } from "./citations";
@@ -40,6 +39,20 @@ export const SOURCE_KIND_HEADINGS: Record<Source["kind"], string> = {
   other: "Other sources",
 };
 
+/** Each kind's items under its heading, in sourceKinds order; a kind with none has no heading. */
+export function groupByKind<T>(
+  items: T[],
+  kindOf: (item: T) => Source["kind"] | undefined,
+  format: (ofKind: T[]) => BibliographyItem[],
+): BibliographyItem[] {
+  return sourceKinds.flatMap((kind) => {
+    const ofKind = items.filter((item) => kindOf(item) === kind);
+    if (ofKind.length === 0) return [];
+    const heading = SOURCE_KIND_HEADINGS[kind];
+    return [{ id: "heading:" + kind, text: heading, parts: [{ text: heading }], heading: true as const }, ...format(ofKind)];
+  });
+}
+
 /**
  * Returns source IDs in order of the first footnote marker that cites them,
  * walking manuscript sections in project order.
@@ -63,6 +76,25 @@ export function citedSourceOrder(
   return result;
 }
 
+/** `entries`, one for each source and in author order, listed as the writer chose. */
+export function arrangeSources(
+  entries: BibliographyItem[],
+  project: Pick<Project, "order" | "entries" | "research">,
+  order: BibliographyOrder,
+): BibliographyItem[] {
+  if (order === "cited") {
+    const byId = new Map(entries.map((item) => [item.id, item]));
+    const cited = citedSourceOrder(project).flatMap((id) => byId.get(id) ?? []);
+    const citedSet = new Set(cited);
+    return [...cited, ...entries.filter((item) => !citedSet.has(item))];
+  }
+  if (order === "type") {
+    const kindOf = new Map((project.research?.sources ?? []).map((s) => [s.id, s.kind]));
+    return groupByKind(entries, (item) => kindOf.get(item.id), (ofKind) => ofKind);
+  }
+  return entries;
+}
+
 /**
  * Produces unified bibliography items for page view and all exports.
  */
@@ -72,73 +104,17 @@ export function bibliographyItems(
 ): BibliographyItem[] {
   const order: BibliographyOrder = settings?.bibliographyOrder ?? "author";
   const scope: BibliographyScope = settings?.bibliographyScope ?? "cited";
+  // A stored order this version does not know lists nothing.
+  if (!["author", "cited", "type"].includes(order)) return [];
 
   const allSources = project.research?.sources ?? [];
   const sourceMap = new Map(allSources.map((s) => [s.id, s]));
-  const citedIds = citedSourceOrder(project);
-  const citedSet = new Set(citedIds);
 
-  const formatSource = (s: Source): BibliographyItem => {
-    const [item] = bibliography({
-      ...(project.research ?? { sources: [], notes: [], footnotes: [] }),
-      sources: [s],
-    });
-    return item;
-  };
-
+  // Cited order, not the project's: works by one author tie, and a tie keeps the order of this list.
   const inScopeSources: Source[] =
     scope === "cited"
-      ? citedIds.map((id) => sourceMap.get(id)!).filter(Boolean)
+      ? citedSourceOrder(project).map((id) => sourceMap.get(id)!)
       : allSources;
 
-  if (inScopeSources.length === 0) return [];
-
-  if (order === "author") {
-    return bibliography({
-      ...(project.research ?? { sources: [], notes: [], footnotes: [] }),
-      sources: inScopeSources,
-    });
-  }
-
-  if (order === "cited") {
-    const citedItems = citedIds
-      .map((id) => sourceMap.get(id))
-      .filter((s): s is Source => Boolean(s))
-      .map(formatSource);
-
-    if (scope === "cited") {
-      return citedItems;
-    }
-
-    // scope === "all": uncited sources follow the cited ones in author order
-    const uncitedSources = allSources.filter((s) => !citedSet.has(s.id));
-    const uncitedItems = bibliography({
-      ...(project.research ?? { sources: [], notes: [], footnotes: [] }),
-      sources: uncitedSources,
-    });
-    return [...citedItems, ...uncitedItems];
-  }
-
-  if (order === "type") {
-    const items: BibliographyItem[] = [];
-    for (const kind of sourceKinds) {
-      const ofKind = inScopeSources.filter((s) => s.kind === kind);
-      if (ofKind.length === 0) continue;
-      const headingText = SOURCE_KIND_HEADINGS[kind];
-      items.push({
-        id: "heading:" + kind,
-        text: headingText,
-        parts: [{ text: headingText }],
-        heading: true,
-      });
-      const sortedOfKind = bibliography({
-        ...(project.research ?? { sources: [], notes: [], footnotes: [] }),
-        sources: ofKind,
-      });
-      items.push(...sortedOfKind);
-    }
-    return items;
-  }
-
-  return [];
+  return arrangeSources(bibliography({ sources: inScopeSources, notes: [], footnotes: [] }), project, order);
 }

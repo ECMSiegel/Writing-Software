@@ -2,6 +2,7 @@ import type { Project } from "../model";
 import type { Footnote, ResearchData, ResolvedNoteForm } from "./types";
 import { needsManualNote } from "./citations";
 import { citationStyleOf, markKind } from "./citationStyle";
+import { collect } from "../derived/footnoteLocations";
 
 export type SectionReferences = { sectionId: string; ids: string[] }[];
 export type CitationContext = Record<string, { number: number; form: ResolvedNoteForm; locator: string; sectionId: string }>;
@@ -12,16 +13,7 @@ export function sectionReferences(
 ): SectionReferences {
   return project.order.flatMap((id) => {
     const entry = project.entries.find((candidate) => candidate.id === id && candidate.kind === "section");
-    if (!entry) return [];
-    const ids: string[] = [];
-    const walk = (node: unknown) => {
-      if (!node || typeof node !== "object") return;
-      const value = node as { type?: unknown; attrs?: { id?: unknown }; content?: unknown[] };
-      if (value.type === "footnoteReference" && typeof value.attrs?.id === "string") ids.push(value.attrs.id);
-      value.content?.forEach(walk);
-    };
-    walk(entry.content);
-    return [{ sectionId: id, ids }];
+    return entry ? [{ sectionId: id, ids: [...new Set(collect(entry.content, []))] }] : [];
   });
 }
 

@@ -15,7 +15,7 @@ export function CitationRules() {
       <div className="menu-rule" role="separator" />
       <section className="citation-rules">
         <FoldSection id="citationRules" title="Citation rules" open={!collapsed.citationRules} onOpenChange={() => toggleCollapsed("citationRules")}>
-          <div className="stack gap-1">
+          <div className="stack gap-1 field-list">
             <div className="stack gap-1" role="list">
               {!data.citationPolicy && (
                 <CheckboxListRow

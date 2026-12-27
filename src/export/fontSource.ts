@@ -4,7 +4,7 @@ import { readFontInfo } from "../fonts/fontInfo";
 import { listUserFonts, userFontBytes } from "../fonts/store";
 import { sameFont } from "../fonts/names";
 import { systemFontFile } from "../fonts/system";
-import type { FontStyle } from "../fonts/types";
+import { styleOf } from "../fonts/types";
 
 export type ResolvedFont = {
   bytes: Uint8Array;
@@ -24,13 +24,7 @@ export type ExportFontSource = {
 export function defaultFontSource(): ExportFontSource {
   return {
     async resolve(family, bold, italic) {
-      const requestedStyle: FontStyle = bold
-        ? italic
-          ? "boldItalic"
-          : "bold"
-        : italic
-          ? "italic"
-          : "regular";
+      const requestedStyle = styleOf(bold, italic);
       try {
         const added = (await listUserFonts()).filter((font) =>
           sameFont(font.family, family),
@@ -62,7 +56,7 @@ export function defaultFontSource(): ExportFontSource {
         }
 
         const system = await systemFontFile(family, bold, italic);
-        if (!system || system.collection) return null;
+        if (!system) return null;
         try {
           const info = await readFontInfo(system.bytes);
           return {

@@ -1,4 +1,4 @@
-import { Extension } from "@tiptap/core";
+import { commands, Extension, isSafari } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
@@ -93,6 +93,27 @@ const NodeSelectionCaretKeys = Extension.create({
   },
 });
 
+/**
+ * In Safari (the web version; the Mac app's web view does not call itself Safari) Tiptap's focus() focuses the element
+ * before ProseMirror has put the writer's selection back on the page. WebKit then puts the caret at the top, and
+ * ProseMirror can read that as the writer's: after Escape in a picture's caption the picture was no longer selected,
+ * and on a page that starts with a page break the caret jumped to the top. view.focus() writes the selection back at
+ * once, before the page reports the move; the rest of Tiptap's focus() runs as before.
+ */
+const KeepSelectionOnFocus = Extension.create({
+  name: "keepSelectionOnFocus",
+  addCommands() {
+    return {
+      focus: (position, options) => (props) => {
+        const fromElsewhere = isSafari() && !!props.dispatch && position !== false && !props.editor.isDestroyed && !props.view.hasFocus();
+        const done = commands.focus(position, options)(props);
+        if (fromElsewhere) props.view.focus();
+        return done;
+      },
+    };
+  },
+});
+
 // The editor library's own Strikethrough key, Shift+Cmd+S, is off: the action's key strikes, and the writer may change it
 // (useSectionEditor.ts, FragmentEditor.tsx). Turned off here, not by taking Strike out of StarterKit, which would move
 // the mark in the schema of saved documents.
@@ -106,11 +127,8 @@ const StrikeKeyOff = Extension.create({
 
 /**
  * Shared schema for the writer, imported document validation, and export parsing.
- * `smart: false` leaves out Typography (smart quotes and dashes typed as you go). It only
- * affects input rules, so the schema and any stored text are the same either way.
  */
-export function documentExtensions(opts?: { smart?: boolean }) {
-  const smart = opts?.smart ?? true;
+export function documentExtensions() {
   return [
     StarterKit.configure({ link: { openOnClick: false } }),
     PageBreakKeys,
@@ -118,7 +136,8 @@ export function documentExtensions(opts?: { smart?: boolean }) {
     DocumentEnds,
     SelectAllSync,
     NodeSelectionCaretKeys,
-    ...(smart ? [Typography] : []),
+    KeepSelectionOnFocus,
+    Typography,
     TextFormat,
     Superscript,
     Subscript,

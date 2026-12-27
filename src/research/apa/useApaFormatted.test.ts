@@ -6,12 +6,6 @@ import { apaInputKey, type ApaFormatted, type ApaInput } from "./types";
 
 // A component's hook cannot be run with timers here (no DOM, no test renderer), so the waiting logic lives in
 // createApaFormatter, which the hook wraps, and is tested on its own; the hook itself gets a first-render check.
-const engine = vi.hoisted(() => ({ loads: 0 }));
-vi.mock("./apaEngine", () => {
-  engine.loads += 1;
-  return { formatApa: () => ({ key: "", inText: {}, inNote: {}, references: [] }) };
-});
-
 const input = (title: string): ApaInput => ({
   sources: [{ id: "a", kind: "book", title, authors: ["Ann Author"], year: "2020" }],
   listIds: ["a"],
@@ -126,7 +120,6 @@ describe("createApaFormatter", () => {
   });
 
   it("an undefined input clears the result, cancels the wait, and never reaches the engine", async () => {
-    engine.loads = 0;
     const { asked, request } = fakeRequest();
     const formatter = createApaFormatter(request);
     formatter.set(input("A"));
@@ -138,13 +131,6 @@ describe("createApaFormatter", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(request).toHaveBeenCalledTimes(1);
     expect(formatter.get()).toBeUndefined();
-
-    // With the real runner behind it, an undefined input does not even load the engine.
-    const real = createApaFormatter();
-    real.set(undefined);
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(real.get()).toBeUndefined();
-    expect(engine.loads).toBe(0);
   });
 
   it("after dispose nothing is asked and a late result is ignored; a new set starts again", async () => {
@@ -171,11 +157,9 @@ describe("createApaFormatter", () => {
 });
 
 describe("useApaFormatted", () => {
-  it("returns undefined on the first render and for an undefined input, without loading the engine", () => {
-    engine.loads = 0;
+  it("returns undefined on the first render and for an undefined input", () => {
     const Probe = ({ given }: { given: ApaInput | undefined }) => createElement("p", null, String(useApaFormatted(given)));
     expect(renderToStaticMarkup(createElement(Probe, { given: undefined }))).toBe("<p>undefined</p>");
     expect(renderToStaticMarkup(createElement(Probe, { given: input("A") }))).toBe("<p>undefined</p>");
-    expect(engine.loads).toBe(0);
   });
 });

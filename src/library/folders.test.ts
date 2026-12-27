@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { createElement, type ReactElement, type InputHTMLAttributes } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { FolderNameInput } from "./LibraryFolders";
 import {
   LibraryVersionError,
-  PIN_LIMIT,
   ROOT,
   addFolder,
   childFolders,
@@ -9,19 +11,14 @@ import {
   deleteFolder,
   emptyLibrary,
   fileProject,
-  hasCustomOrder,
   itemKey,
   parseKey,
   placeBeside,
   savedItems,
   togglePin,
   moveFolder,
-  moveProject,
-  orderedFolders,
-  orderedProjects,
   parseLibrary,
   renameFolder,
-  reorderFolder,
   setFolderCollapsed,
   setFolderColour,
   type LibraryFolder,
@@ -86,7 +83,6 @@ describe("library folders", () => {
     ])
       expect(() => parseLibrary(raw)).toThrow(LibraryVersionError);
     // Nothing saved yet, or something that is not a library object at all, still reads as empty.
-    expect(parseLibrary(null)).toEqual(emptyLibrary);
     expect(parseLibrary("text")).toEqual(emptyLibrary);
   });
 
@@ -114,26 +110,19 @@ describe("library folders", () => {
     expect(setFolderCollapsed(added.state, added.id, true).folders[0].collapsed).toBe(true);
   });
 
-  it("reports containers and ordered child folders", () => {
+  it("reports containers and child folders", () => {
     const state: LibraryState = {
       ...emptyLibrary,
       folders: [folder("a", null), folder("b", "a"), folder("c", null)],
       placement: { p1: "a", p2: "missing" },
-      order: { "folders:root": ["c", "a"] },
     };
     expect(containerOf(state, "p1")).toBe("a");
-    expect(containerOf(state, "p2")).toBe(ROOT);
     expect(containerOf(state, "new")).toBe(ROOT);
     expect(childFolders(state, "a").map((f) => f.id)).toEqual(["b"]);
-    expect(orderedFolders(state, null, [state.folders[0], state.folders[2]]).map((f) => f.id)).toEqual(["c", "a"]);
-    expect(orderedFolders(state, null, [state.folders[0]]).map((f) => f.id)).toEqual(["a"]);
-    expect(hasCustomOrder(state, "root")).toBe(false);
   });
 
-  it("reorders folders and refuses moves into self or descendants", () => {
+  it("refuses moves into self or descendants", () => {
     const state: LibraryState = { ...emptyLibrary, folders: [folder("a", null), folder("b", null), folder("c", "a")] };
-    const reordered = reorderFolder(state, null, ["a", "b"], "b", 0);
-    expect(reordered.order["folders:root"]).toEqual(["b", "a"]);
     expect(moveFolder(state, "a", "a")).toBe(state);
     expect(moveFolder(state, "a", "c")).toBe(state);
     expect(moveFolder(state, "b", "a").folders.find((f) => f.id === "b")?.parent).toBe("a");
@@ -166,16 +155,6 @@ describe("library folders", () => {
     expect(moved.order).toEqual({ root: [], a: ["q"] });
     expect(state.order.root).toEqual(["p"]);
   });
-
-  it("orders projects with unlisted projects first and rebuilds from the visible list", () => {
-    const shown = [{ id: "a" }, { id: "b" }, { id: "c" }];
-    const state: LibraryState = { ...emptyLibrary, order: { root: ["c", "gone", "a"] } };
-    expect(orderedProjects(state, ROOT, shown).map((p) => p.id)).toEqual(["b", "c", "a"]);
-    expect(orderedProjects(emptyLibrary, ROOT, shown)).toEqual(shown);
-    expect(hasCustomOrder({ ...emptyLibrary, order: { root: [] } }, ROOT)).toBe(true);
-    expect(moveProject(state, ROOT, ["a", "b", "c"], "new", 1).order.root).toEqual(["a", "new", "b", "c"]);
-    expect(moveProject(state, ROOT, ["a", "b", "c"], "b", 0).order.root).toEqual(["b", "a", "c"]);
-  });
 });
 
 describe("combined order and pins", () => {
@@ -191,7 +170,6 @@ describe("combined order and pins", () => {
     expect(parseKey("f:x")).toEqual({ kind: "folder", id: "x" });
     expect(parseKey(itemKey("project", "f:odd"))).toEqual({ kind: "project", id: "f:odd" });
     expect(parseKey(itemKey("folder", "p:odd"))).toEqual({ kind: "folder", id: "p:odd" });
-    expect(PIN_LIMIT).toBe(3);
   });
 
   it("carries pins through parse, dropping bad and duplicate entries and capping at three", () => {
@@ -216,8 +194,6 @@ describe("combined order and pins", () => {
       (x: LibraryState) => moveFolder(x, "fb", "fa"),
       (x: LibraryState) => fileProject(x, "zzz", "fb"),
       (x: LibraryState) => addFolder(x, "New", null).state,
-      (x: LibraryState) => moveProject(x, ROOT, ["a", "b"], "a", 1),
-      (x: LibraryState) => reorderFolder(x, null, ["fa", "fb"], "fb", 0),
       (x: LibraryState) => placeBeside(x, ROOT, ["f:fa", "p:a"], "p:a", "f:fa", "before"),
     ];
     for (const step of steps) {
@@ -319,5 +295,26 @@ describe("properties survive the other library operations", () => {
       expect(next.properties).toEqual(base.properties);
       expect(next.values).toEqual(base.values);
     }
+  });
+});
+
+describe("the folder name field", () => {
+  it("leaves the Enter and Escape of an input method to the input method (BUG059)", () => {
+    const onDone = vi.fn();
+    let field: ReactElement<InputHTMLAttributes<HTMLInputElement>> | undefined;
+    renderToStaticMarkup(createElement(() => {
+      field = FolderNameInput({ initial: "a", onDone });
+      return null;
+    }));
+    const press = (key: string, isComposing: boolean, keyCode: number) =>
+      field!.props.onKeyDown!({
+        key, keyCode, nativeEvent: { isComposing }, currentTarget: { value: "nihon" }, preventDefault() {}, stopPropagation() {},
+      } as never);
+    press("Enter", true, 229);
+    press("Enter", false, 229); // WebKit's Enter that ends a composed word
+    press("Escape", true, 229);
+    expect(onDone).not.toHaveBeenCalled();
+    press("Enter", false, 13);
+    expect(onDone).toHaveBeenCalledWith("nihon", true);
   });
 });

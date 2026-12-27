@@ -1,12 +1,11 @@
-import type { Editor } from "@tiptap/react";
+import { dialogUp } from "../app/dialogUp";
 import type { Project } from "../model";
 import { redoAvailable, undoAvailable } from "./timeline";
 
 // What the window-level Undo / Redo key handler needs from the app. Everything is read when a key is
-// pressed, never earlier, so the handler always sees this render's project, editor and shortcuts.
+// pressed, never earlier, so the handler always sees this render's project and shortcuts.
 export type UndoKeyEnv = {
   getProject: () => Project | null;
-  getEditor: () => Editor | null;
   chordOf: (event: KeyboardEvent) => string | null;
   /** One press of the project's own undo or redo (`performUndo`, `performRedo`). */
   perform: (id: "edit.undo" | "redo") => void;
@@ -34,8 +33,7 @@ export const inTextField = (el: unknown) => fieldOf(el)?.matches(".writing-surfa
 export function refuseStrayHistory(event: InputEvent): boolean {
   if (event.inputType !== "historyUndo" && event.inputType !== "historyRedo") return false;
   const [focus, target] = [fieldOf(document.activeElement), fieldOf(event.target)];
-  const covered = inside(document.activeElement, '[aria-modal="true"]');
-  if (focus ? focus === target : !covered && !!target?.isConnected && target.matches(".writing-surface")) return false;
+  if (focus ? focus === target : !dialogUp() && !!target?.isConnected && target.matches(".writing-surface")) return false;
   event.preventDefault();
   event.stopImmediatePropagation();
   return true;
@@ -56,6 +54,7 @@ export function handleUndoRedoKey(event: KeyboardEvent, env: UndoKeyEnv): boolea
   };
   if (inTextField(target)) return false;
   if (inside(target, DIALOG_OR_MENU) && !inside(target, `.writing-surface, ${LAYOUT_CONTROL}`)) return false;
+  if (dialogUp() && !inside(target, '[aria-modal="true"]')) return false; // the page itself, after a press beside a dialog
   const projectId = env.getProject()?.id;
   return (id === "redo" ? redoAvailable(projectId) : undoAvailable(projectId)) && take();
 }

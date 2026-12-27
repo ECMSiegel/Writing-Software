@@ -49,6 +49,11 @@ it("sends bytes as they are, with the path beside them", async () => {
   expect(invoke).toHaveBeenCalledWith("export_bytes", data, { headers });
 });
 
+it("suggests the whole of a name that holds a slash, which the Mac's window would take for a folder", async () => {
+  await saveFile({ ...file, name: "Notes and/or drafts.pwproject" });
+  expect(save).toHaveBeenCalledWith({ defaultPath: "Notes and_or drafts.pwproject", filters: undefined });
+});
+
 it("reports native write errors", async () => {
   vi.mocked(invoke).mockRejectedValue(new Error("Disk full"));
   expect(await saveFile(file)).toEqual({ outcome: "failed", message: "Disk full" });

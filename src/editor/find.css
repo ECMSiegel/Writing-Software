@@ -21,11 +21,3 @@
   flex: none;
   color: var(--muted);
 }
-.find-bar button[aria-pressed="true"] {
-  color: var(--accent);
-}
-.find-bar .find-input {
-  border: 1px solid var(--line);
-  background: var(--paper);
-  color: inherit;
-}

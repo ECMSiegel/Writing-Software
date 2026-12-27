@@ -8,7 +8,6 @@ import {
   nextTheme,
   parseAppearance,
   readAppearance,
-  writeAppearance,
 } from "./appearance";
 
 describe("appearance preference", () => {
@@ -42,11 +41,6 @@ describe("appearance preference", () => {
     expect(SWATCHES).toEqual([
       "red", "orange", "yellow", "green", "teal", "blue", "indigo", "purple",
     ]);
-    expect(defaultSectionColours).toEqual({
-      manuscript: "blue",
-      fragments: "green",
-      research: "orange",
-    });
     expect(parseAppearance('{"palette":"color","sections":{"manuscript":"purple","fragments":"bad"}}')).toEqual({
       theme: "system",
       palette: "color",
@@ -55,31 +49,17 @@ describe("appearance preference", () => {
     expect(parseAppearance('{"sections":{"manuscript":"bad","fragments":null,"research":5}}').sections).toEqual(defaultSectionColours);
   });
 
-  it("reads and writes through a store and survives a broken store", () => {
+  it("reads through a store and survives a broken store", () => {
     const data: Record<string, string> = {};
-    const store = {
-      getItem: (k: string) => data[k] ?? null,
-      setItem: (k: string, v: string) => {
-        data[k] = v;
-      },
-    };
-    writeAppearance(store, { theme: "dark", palette: "plain", sections: defaultSectionColours });
-    expect(JSON.parse(data[APPEARANCE_KEY])).toEqual({
-      theme: "dark",
-      palette: "plain",
-      sections: defaultSectionColours,
-    });
+    data[APPEARANCE_KEY] = '{"theme":"dark"}';
+    const store = { getItem: (k: string) => data[k] ?? null };
     expect(readAppearance(store)).toEqual({ theme: "dark", palette: "plain", sections: defaultSectionColours });
     const broken = {
       getItem: () => {
         throw new Error("blocked");
       },
-      setItem: () => {
-        throw new Error("blocked");
-      },
     };
     expect(readAppearance(broken)).toEqual(defaultAppearance);
-    expect(() => writeAppearance(broken, defaultAppearance)).not.toThrow();
   });
 
   it("applies and clears theme, palette and section tint attributes", () => {

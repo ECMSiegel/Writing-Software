@@ -1,15 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
+import { createFromProjects } from "./pages-helpers";
 
 // FB11: project tabs reorder by pointer drag and by Option+Left / Option+Right.
-
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-}
 
 const tabNames = (page: Page) =>
   page.locator(".project-tabs .project-tab > button:first-child").allTextContents();
@@ -17,7 +9,7 @@ const tabNames = (page: Page) =>
 async function threeTabs(page: Page) {
   await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
   await page.goto("/");
-  for (const t of ["Alpha", "Beta", "Gamma"]) await create(page, t);
+  for (const t of ["Alpha", "Beta", "Gamma"]) await createFromProjects(page, t);
   expect(await tabNames(page)).toEqual(["Alpha", "Beta", "Gamma"]);
 }
 

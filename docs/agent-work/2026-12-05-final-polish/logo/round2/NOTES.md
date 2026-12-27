@@ -27,8 +27,7 @@ turns a corner with the W instead of running alongside it. 18f and 18g each brea
 things that make the pair sit together (equal stroke weight, equal angle).
 
 Limits: pictures made in a browser, navy and white only, not yet seen as a real dock icon. Files:
-`18*.png` (1024 px, any device), `18*.svg` (need the Mac's Futura), `variants.js` (the placements;
-run with `../round1/tools/gen2.js`).
+`18*.png` (1024 px, any device), `18*.svg` (need the Mac's Futura).
 
 ## Result (owner, 2026-12-06, by button): 18a
 
@@ -42,4 +41,3 @@ fail. Placement, in units where the W is 1000 tall type: W at (0, 0), S at (752,
 degrees; white on navy #0a1a4a; corner radius 228 of 1024.
 
 Status: CLAIMED (chosen from browser pictures; not yet seen as a real dock icon).
-Tools: `../round1/tools/outline.js` (text to outlines), `../round1/tools/compare.js` (the check).

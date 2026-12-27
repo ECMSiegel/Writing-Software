@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
-import { saveCompleteCopy } from "../carry/saveCopy";
+import { writeCameIn } from "../carry/lastCopy";
+import { lackedWords, saveCompleteCopy } from "../carry/saveCopy";
 import type { Project } from "../model";
 import { recoveredProject } from "../organization/duplicate";
 import { readProjectArchive } from "../projectArchive";
@@ -30,8 +31,7 @@ export function makeCarryFile({ queue, current, project, setNotice, enter }: Car
       const { result, missing } = await saveCompleteCopy({ id: p.id, title: p.title, record: true });
       if (result.outcome === "cancelled") return;
       if (result.outcome === "failed") throw result.message;
-      const lacked = missing.length ? ` The project itself lacked: ${missing.join(", ")}.` : "";
-      setNotice((result.outcome === "saved" ? `Saved to ${result.path}.` : "A copy was handed to your browser.") + lacked);
+      setNotice((result.outcome === "saved" ? `Saved to ${result.path}.` : "A copy was handed to your browser.") + lackedWords(missing));
     } catch (e) {
       setNotice("A copy could not be made: " + (e instanceof Error ? e.message : String(e)));
     }
@@ -42,6 +42,8 @@ export function makeCarryFile({ queue, current, project, setNotice, enter }: Car
     await queue.flush();
     const imported: Project = recoveredProject(p);
     await storage.createProjectWithAssets(imported, assets);
+    writeCameIn(imported.id, imported.revision);
+    await queue.safeToLeave(current.current?.id); // a project opened and typed in while the file was read
     queue.open(imported.id, imported);
     enter(imported, false);
   };

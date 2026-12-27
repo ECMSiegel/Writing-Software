@@ -1,75 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdirSync } from "node:fs";
+import { chooseColumnMenuItem, props, ROOT, seedWith } from "./helpers/columns";
 
-const ROOT = "dddd0001-0000-4000-8000-000000000001";
-const FIRST = "dddd0002-0000-4000-8000-000000000002";
-const DEEP = "dddd0003-0000-4000-8000-000000000003";
 const LIBRARY = "folio.preview.library";
-const SHOTS = "my14b-shots";
-const projects = [
-  {
-    id: ROOT,
-    title: "Root draft",
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-03-01T00:00:00.000Z",
-  },
-  {
-    id: FIRST,
-    title: "Essay",
-    createdAt: "2026-01-02T00:00:00.000Z",
-    updatedAt: "2026-03-02T00:00:00.000Z",
-  },
-  {
-    id: DEEP,
-    title: "Deep draft",
-    createdAt: "2026-01-03T00:00:00.000Z",
-    updatedAt: "2026-03-03T00:00:00.000Z",
-  },
-];
 
 async function seed(page: Page) {
-  await page.setViewportSize({ width: 1280, height: 850 });
-  await page.goto("/");
-  await page.evaluate(
-    ([items, key, root, first, deep]) => {
-      for (const project of items as typeof projects)
-        localStorage.setItem(
-          `folio.preview.project.${project.id}`,
-          JSON.stringify({ ...project, revision: 1, order: [], entries: [] }),
-        );
-      localStorage.setItem(
-        key as string,
-        JSON.stringify({
-          version: 1,
-          folders: [
-            { id: "essays", name: "Essays", parent: null },
-            { id: "drafts", name: "Drafts", parent: "essays" },
-          ],
-          placement: {
-            [first as string]: "essays",
-            [deep as string]: "drafts",
-          },
-          order: {},
-          properties: [
-            {
-              id: "status",
-              name: "Status",
-              kind: "choice",
-              options: ["Draft", "Done"],
-            },
-            { id: "due", name: "Due", kind: "date" },
-          ],
-          values: { [root as string]: { status: "Draft", due: "2026-12-24" } },
-        }),
-      );
-      localStorage.setItem(
-        "folio.workspace.library",
-        JSON.stringify({ columns: ["edited", "prop:status", "prop:due"] }),
-      );
-    },
-    [projects, LIBRARY, ROOT, FIRST, DEEP] as const,
-  );
-  await page.reload();
+  await seedWith(page, {
+    library: { properties: props, values: { [ROOT]: { status: "Draft", due: "2026-12-24" } } },
+    prefs: { columns: ["edited", "prop:status", "prop:due"] },
+  });
   await expect(page.locator(".project-row")).toHaveCount(3);
 }
 
@@ -80,20 +18,25 @@ async function stored(page: Page) {
   );
 }
 
-async function chooseColumnMenuItem(page: Page, label: string) {
-  const menu = page.getByRole("menu", { name: "Columns" });
-  const rows = await menu
-    .locator('[role="menuitem"], [role="menuitemcheckbox"]')
-    .allTextContents();
-  const index = rows.findIndex((text) => text.trim() === label);
-  if (index < 0)
-    throw new Error(
-      `Column menu item not found: ${label}; found: ${rows.join(" | ")}`,
-    );
-  await menu.press("Home");
-  for (let i = 0; i < index; i++) await menu.press("ArrowDown");
-  await menu.press("Enter");
-}
+// NOTE13: the Enter that accepts a suggested word of an input method does not leave a column's box.
+test("an input method's Enter leaves a column's box in the typing", async ({ page }) => {
+  await seed(page);
+  await page.evaluate((key) => {
+    const lib = JSON.parse(localStorage.getItem(key)!);
+    lib.properties.push({ id: "note", name: "Note", kind: "text" });
+    localStorage.setItem(key, JSON.stringify(lib));
+    localStorage.setItem("folio.workspace.library", JSON.stringify({ columns: ["edited", "prop:note"] }));
+  }, LIBRARY);
+  await page.reload();
+  const first = page.locator('.project-row .outline-cell[data-prop="note"] input').first();
+  await first.click();
+  await first.fill("Half typed");
+  await first.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await first.dispatchEvent("keydown", { key: "Enter", keyCode: 229 });
+  await expect(first).toBeFocused();
+  await first.press("Enter");
+  await expect(first).not.toBeFocused();
+});
 
 test("date and choice cells use accessible app controls and keep their stored values", async ({
   page,
@@ -117,33 +60,44 @@ test("date and choice cells use accessible app controls and keep their stored va
   await due.press("Enter");
   await expect(due).toHaveAttribute("aria-invalid", "true");
   expect((await stored(page)).values[ROOT].due).toBe("2026-12-31");
+  // The warning is still drawn once the box is left (BUG060, BUG061): a colour for a border of no width draws nothing.
+  await expect(due).not.toBeFocused();
+  const redMark = () =>
+    due.evaluate((el) => {
+      const probe = document.createElement("i");
+      probe.style.color = "var(--danger)";
+      el.parentElement!.append(probe);
+      const danger = getComputedStyle(probe).color;
+      probe.remove();
+      const style = getComputedStyle(el);
+      const border = style.borderBottomStyle !== "none" && parseFloat(style.borderBottomWidth) > 0;
+      return (border && style.borderBottomColor === danger) || style.boxShadow.includes(danger);
+    });
+  await expect.poll(redMark).toBe(true);
+  // The Enter that ends a word typed with an input method stays in the box (BUG059).
+  await due.focus();
+  await due.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(due).toBeFocused();
 });
 
 test("date, choice, and Add-column controls are styled and keyboard-operable", async ({
   page,
-}, testInfo) => {
+}) => {
   await seed(page);
-  mkdirSync(testInfo.outputPath(SHOTS), { recursive: true });
   const date = page.getByRole("textbox", { name: "Due for Root draft" });
   const choice = page.getByRole("button", { name: "Status for Root draft" });
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await date.focus();
-    await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/date-row-${scheme}.png`) });
-    await choice.focus();
-    await choice.press("Enter");
-    await expect(
-      page.getByRole("listbox", { name: "Status for Root draft" }),
-    ).toBeVisible();
-    expect(
-      await choice.evaluate(
-        (button) => getComputedStyle(button.closest(".outline-cell")!).overflow,
-      ),
-    ).toBe("visible");
-    await page.waitForTimeout(250);
-    await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/choice-row-${scheme}.png`) });
-    await page.keyboard.press("Escape");
-  }
+  await date.focus();
+  await choice.focus();
+  await choice.press("Enter");
+  await expect(
+    page.getByRole("listbox", { name: "Status for Root draft" }),
+  ).toBeVisible();
+  expect(
+    await choice.evaluate(
+      (button) => getComputedStyle(button.closest(".outline-cell")!).overflow,
+    ),
+  ).toBe("visible");
+  await page.keyboard.press("Escape");
 
   await seed(page);
   await page
@@ -162,19 +116,14 @@ test("date, choice, and Add-column controls are styled and keyboard-operable", a
     dialog.getByRole("textbox", { name: "Column choices" }),
   ).toBeVisible();
   await expect(page.getByRole("listbox", { name: "Column type" })).toBeHidden();
-  await page.waitForTimeout(250);
   await dialog
     .getByRole("textbox", { name: "Column choices" })
     .fill("Draft\nFinal");
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/add-column-${scheme}.png`) });
-  }
 });
 
 test("FP35: a custom column's value starts where its header text starts, with no line under the cell", async ({
   page,
-}, testInfo) => {
+}) => {
   await seed(page);
   await page.evaluate((key) => {
     const lib = JSON.parse(localStorage.getItem(key)!);
@@ -229,11 +178,4 @@ test("FP35: a custom column's value starts where its header text starts, with no
   // The row's own line still spans the row.
   const row = page.locator(".project-row").first();
   expect(await row.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
-  for (const width of [900, 1280, 1600]) {
-    await page.setViewportSize({ width, height: 850 });
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`fp35-columns-${width}-${scheme}.png`) });
-    }
-  }
 });

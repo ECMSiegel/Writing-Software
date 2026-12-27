@@ -1,9 +1,13 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
+import { asPerson, authorsTyped, carriedAuthor } from "./authorLines";
+import { MAX_ASSET_BYTES } from "../assets/assets";
 import { useOptionalAppContext } from "../actions/context";
 import { Dropdown, type DropdownOption } from "../components/Dropdown";
 import { DropTarget, type DropItem } from "../components/DropTarget";
 import { readDroppedPdf } from "../import/dropImport";
 import { Field } from "./Cite";
+import { naturalName } from "./chicago/names";
+import { hasDateBox, hasEventDateBox } from "./chicago/text";
 import { kindLabels } from "./citationActions";
 import type { Source, SourceCreator } from "./types";
 
@@ -29,20 +33,16 @@ function WorkType({ source, patch, fieldId }: { source: Source; patch: (value: P
   const preset = workTypes.find((type) => type.toLowerCase() === genre.trim().toLowerCase());
   const isOther = other || (!!genre.trim() && !preset);
   return <>
-    <div className="field">
-      <span className="field-label">Type of work</span>
-      <Dropdown<string> label="Type of work" value={isOther ? "other" : preset ?? ""} width="100%" placeholder="Choose" options={workTypeOptions}
-        onChange={(value) => { if (value === "other") { setOther(true); if (preset) patch({ genre: "" }); } else { setOther(false); patch({ genre: value }); } }} />
-    </div>
+    <Pick label="Type of work" value={isOther ? "other" : preset ?? ""} placeholder="Choose" options={workTypeOptions}
+      onChange={(value) => { if (value === "other") { setOther(true); if (preset) patch({ genre: "" }); } else { setOther(false); patch({ genre: value }); } }} />
     {isOther && <Field id={fieldId("genreOther")} label="Type of work (your words)" value={preset ? "" : genre} onChange={(genreText) => patch({ genre: genreText })} />}
   </>;
 }
 
-const MAX_PDF_BYTES = 25 * 1024 * 1024;
 export const acceptPdf = (file: DropItem) => {
   if (!file.name) return !file.type || file.type === "application/pdf" ? null : "Only PDF files can be attached.";
   if (!/\.pdf$/i.test(file.name)) return "Only PDF files can be attached.";
-  return file.size > MAX_PDF_BYTES ? "PDFs must be 25 MB or smaller." : null;
+  return file.size > MAX_ASSET_BYTES ? "PDFs must be 25 MB or smaller." : null;
 };
 const kindOptions: DropdownOption<Source["kind"]>[] = Object.entries(kindLabels).map(([value,label])=>({value:value as Source["kind"],label}));
 type Patch = (value: Partial<Source>) => void;
@@ -50,10 +50,10 @@ const mediumOptions: DropdownOption<string>[] = [{ value: "video", label: "Video
 const interviewMediumOptions: DropdownOption<string>[] = [{ value: "audio", label: "Audio" }, { value: "video", label: "Video" }, { value: "", label: "None" }];
 const periodicalOptions: DropdownOption<string>[] = [{ value: "newspaper", label: "Newspaper" }, { value: "magazine", label: "Magazine" }];
 
-function Pick({ label, value, options, onChange, placeholder }: { label: string; value: string; options: DropdownOption<string>[]; onChange: (value: string) => void; placeholder?: string }) {
+function Pick<T extends string>({ label, value, options, onChange, placeholder }: { label: string; value: T; options: DropdownOption<T>[]; onChange: (value: T) => void; placeholder?: string }) {
   return <div className="field">
     <span className="field-label">{label}</span>
-    <Dropdown<string> label={label} value={value} width="100%" placeholder={placeholder} options={options} onChange={onChange} />
+    <Dropdown<T> label={label} value={value} width="100%" placeholder={placeholder} options={options} onChange={onChange} />
   </div>;
 }
 
@@ -107,10 +107,9 @@ type Add = [string, SourceCreator];
 const person = (role: string): SourceCreator => ({ role, given: "", family: "" });
 // RS-4: a role is shown with a capital ("Author 1"); the stored role stays lower case.
 const capital = (role: string) => role.charAt(0).toUpperCase() + role.slice(1);
-// The "Add ..." buttons each kind offers.
 function addButtons(source: Source): Add[] {
   const buttons: Add[] = [];
-  if (source.kind === "book" || source.kind === "chapter") buttons.push(["Add editor", { role: "editor", literal: "" }], ["Add translator", person("translator")]);
+  if (source.kind === "book" || source.kind === "chapter") buttons.push(["Add editor", person("editor")], ["Add translator", person("translator")]);
   if (source.kind === "interview") buttons.push(["Add interviewer", person("interviewer")]);
   if (source.kind === "media") {
     const medium = (source.medium ?? "").toLowerCase();
@@ -120,8 +119,16 @@ function addButtons(source: Source): Add[] {
   buttons.push(["Add organisation author", { role: "author", literal: "", organization: true }]);
   return buttons;
 }
-export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, beforeAttach, onOpenPdf, variant = "full", citationStyle = "chicago", children }: { source: Source; patch: (value: Partial<Source>) => void; idPrefix: string; onError: (text: string, error?: boolean) => void; onAttachPdf?: (id: string, file: File) => Promise<void>; beforeAttach?: () => void; onOpenPdf?: (id: string) => void; variant?: "full" | "card"; citationStyle?: "chicago" | "apa"; children?: ReactNode }) {
+export function SourceForm({ source, patch: write, idPrefix, onError, onAttachPdf, beforeAttach, onOpenPdf, variant = "full", citationStyle = "chicago", children }: { source: Source; patch: (value: Partial<Source>) => void; idPrefix: string; onError: (text: string, error?: boolean) => void; onAttachPdf?: (id: string, file: File) => Promise<void>; beforeAttach?: () => void; onOpenPdf?: (id: string) => void; variant?: "full" | "card"; citationStyle?: "chicago" | "apa"; children?: ReactNode }) {
  const fieldId=(key:string)=>`${idPrefix}-${key}`;
+ // An emptied date box also drops the date an import, or another box, kept unseen behind it, or that would still print.
+ const patch: Patch = (value) => write(
+  value.year?.trim() === "" && !hasDateBox(source) ? { ...value, publishedDate: undefined }
+  : value.publishedDate?.trim() === "" && hasDateBox(source) ? { ...value, year: undefined }
+  : value.eventDate?.trim() === "" && hasEventDateBox(source) ? { ...value, year: undefined, publishedDate: undefined }
+  : value);
+ const authorsSeen = useRef({ id: source.id, names: new Map<string, SourceCreator>() });
+ if (authorsSeen.current.id !== source.id) authorsSeen.current = { id: source.id, names: new Map() };
  const describeBeside = useOptionalAppContext()?.app.describeBeside;
  const besideHint = variant === "full" && source.pdf ? describeBeside?.({ kind: "pdf", sourceId: source.id }) : null;
  // The plain authors list follows the author creators; removing the last one leaves it as it was.
@@ -129,11 +136,11 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, befo
   const authorsNow = creators.filter((person) => person.role === "author");
   patch({ creators, authors: authorsNow.length ? authorsNow.map((person) => person.literal || [person.given, person.family].filter(Boolean).join(" ")) : source.authors });
  };
- // The first author row takes over the names typed in the Authors box (as written, no guessing), so none is lost.
+ // The first author row takes over the names typed in the Authors box, so none is lost.
  const addCreator = (creator: SourceCreator) => {
   const creators = source.creators ?? [];
   const carried = creator.role === "author" && !creators.some((person) => person.role === "author")
-    ? source.authors.map((name) => name.trim()).filter(Boolean).map((literal): SourceCreator => ({ role: "author", literal }))
+    ? source.authors.map((name) => name.trim()).filter(Boolean).map(carriedAuthor)
     : [];
   patch({ creators: [...creators, ...carried, creator] });
  };
@@ -149,16 +156,7 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, befo
         )}
         <h4 className="research-subhead">Source</h4>
       </>}
-        <div className="field">
-          <span className="field-label">Source type</span>
-          <Dropdown<Source["kind"]>
-            label="Source type"
-            value={source.kind}
-            width="100%"
-            options={kindOptions}
-            onChange={(kind) => patch({ kind })}
-          />
-        </div>
+        <Pick label="Source type" value={source.kind} options={kindOptions} onChange={(kind) => patch({ kind })} />
         <div className="research-fields">
           {variant === "full" && source.creators?.map((creator, index) => (
             <Fragment key={index}>
@@ -173,15 +171,15 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, befo
                   value={creator[key as "given" | "family" | "literal"] ?? ""}
                   onChange={(value) => changeCreators(source.creators!.map((person, i) => i === index ? { ...person, [key]: value } : person))} />
               ))}
-              {creator.literal !== undefined && <Pick label={`${capital(creator.role)} ${index + 1} name type`} value={creator.organization ? "organization" : "person"} options={nameTypeOptions}
-                onChange={(value) => changeCreators(source.creators!.map((person, i) => i === index ? { ...person, organization: value === "organization" ? true : undefined } : person))} />}
+              {(creator.literal !== undefined || creator.role === "author" || creator.role === "editor") && <Pick label={`${capital(creator.role)} ${index + 1} name type`} value={creator.organization ? "organization" : creator.literal !== undefined ? "" : "person"} placeholder="Choose" options={nameTypeOptions}
+                onChange={(value) => changeCreators(source.creators!.map((person, i) => i !== index ? person : value === "organization" ? { role: person.role, literal: naturalName(person), organization: true } : asPerson(person)))} />}
             </div>
             </Fragment>
           ))}
           {(!source.creators?.some((creator) => creator.role === "author") || variant === "card") && <Field
             id={fieldId("authors")} label="Authors" multiline wide rows={Math.max(1, source.authors.length)}
             placeholder="One name per line, first name first" value={source.authors.join("\n")}
-            onChange={(value) => patch({ authors: value.split("\n") })}
+            onChange={(value) => patch(authorsTyped(source, value.split("\n"), authorsSeen.current.names))}
           />}
           <Field
             id={fieldId("title")}
@@ -277,13 +275,11 @@ export function SourceForm({ source, patch, idPrefix, onError, onAttachPdf, befo
           {variant === "full" && source.kind === "thesis" && <WorkType source={source} patch={patch} fieldId={fieldId} />}
           {variant === "full" && kindBoxes[source.kind]?.map(([key, label, help]) =>
             <Field key={key} id={fieldId(key)} label={label} help={help} wide={key === "container" || key === "event"} value={source[key] ?? ""} onChange={(value) => patch({ [key]: value })} />)}
-          {variant === "full" && source.kind === "thesis" && <div className="field">
-            <span className="field-label">Not published</span>
-            <Dropdown<string> label="Not published" value={source.unpublished ? "unpublished" : "published"} width="100%" options={publishedOptions}
-              onChange={(value) => patch({ unpublished: value === "unpublished" ? true : undefined })} />
-          </div>}
-          {variant === "card" && !["book", "journal", "website"].includes(source.kind) && (["container", "publisher", "year"] as const).map((key) =>
-            <Field key={key} id={fieldId(key)} label={{ container: "Container title", publisher: "Publisher", year: "Year" }[key]} wide value={source[key] ?? ""} onChange={(value) => patch({ [key]: value })} />)}
+          {variant === "full" && source.kind === "thesis" && <Pick label="Not published" value={source.unpublished ? "unpublished" : "published"} options={publishedOptions}
+            onChange={(value) => patch({ unpublished: value === "unpublished" ? true : undefined })} />}
+          {/* The card's date box is the one the full form has for the kind: a Year box would change nothing for some. */}
+          {variant === "card" && !["book", "journal", "website"].includes(source.kind) && (["container", source.kind === "thesis" ? "institution" : "publisher", hasDateBox(source) ? "publishedDate" : hasEventDateBox(source) ? "eventDate" : "year"] as const).map((key) =>
+            <Field key={key} id={fieldId(key)} label={{ container: "Container title", publisher: "Publisher", institution: "Institution", year: "Year", publishedDate: "Date", eventDate: "Date" }[key]} wide value={source[key] ?? ""} onChange={(value) => patch({ [key]: value })} />)}
           {variant === "full" && <LaterKinds source={source} patch={patch} fieldId={fieldId} />}
           {variant === "full" && <div className="field is-wide"><div className="item-actions source-add-names">
             {addButtons(source).map(([label, creator]) => <button key={label} type="button" onClick={() => addCreator(creator)}>{label}</button>)}

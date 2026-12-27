@@ -3,10 +3,10 @@ import JSZip from "jszip";
 import { newProject } from "../model";
 import { documentBlocks, type ExportProject } from "./document";
 import { exportDocx } from "./docx";
-import { hyphenationOptions } from "./docx/page";
 import { createExportFixture } from "./export-fixtures";
 import { cell, para, table, text } from "./media-fixtures";
 import { createBlockLines } from "./pdf/tables";
+import { wordParts } from "./wordParts";
 import { defaultDocumentSettings } from "../research/types";
 import { withDocumentSettings, withParagraphs } from "../setup/rows";
 
@@ -18,6 +18,7 @@ function withBody(...content: unknown[]): ExportProject {
 }
 const body = (p: ExportProject) =>
   documentBlocks(p).blocks.filter((b) => b.kind === "paragraph" && !b.list && b.runs.length);
+const documentXml = async (project: ExportProject) => (await wordParts(await exportDocx(project))).document;
 
 describe("paragraph look in the document model", () => {
   it("leaves body paragraphs exactly as they were when the look is unset", () => {
@@ -82,11 +83,6 @@ describe("paragraph look in the document model", () => {
 });
 
 describe("paragraph look in Word", () => {
-  const documentXml = async (project: ExportProject) => {
-    const zip = await JSZip.loadAsync(await (await exportDocx(project)).arrayBuffer());
-    return zip.file("word/document.xml")!.async("text");
-  };
-
   it("space adds 240 twips after body paragraphs and indent adds a 720 twip first line", async () => {
     // The fixture's first-line indent is on by default, so "indent" needs an unindented baseline to differ from.
     const base = { ...createExportFixture(), documentSettings: { ...createExportFixture().documentSettings, firstLineIndent: false } };
@@ -105,27 +101,15 @@ describe("paragraph look in Word", () => {
 });
 
 describe("defaults change nothing", () => {
-  it("default settings write no hyphenation to Word and leave the PDF blocks as they were", async () => {
+  it("default settings write no hyphenation to Word", async () => {
     const p = createExportFixture();
     const settings = await (await exportDocx(p)).arrayBuffer();
     const xml = await JSZip.loadAsync(settings).then((z) => z.file("word/settings.xml")!.async("text"));
     expect(xml).not.toContain("autoHyphenation");
-    // "today" stores nothing, so the blocks equal those of a project with no look at all.
-    const today = { ...p, documentSettings: { ...p.documentSettings, paragraphLook: undefined, hyphenate: false } };
-    expect(documentBlocks(today).blocks).toEqual(documentBlocks(p).blocks);
-    for (const b of body(p)) expect(b.spaceAfter).toBeUndefined();
   });
 });
 
 describe("hyphenation and the look's settings", () => {
-  it("writes Word's automatic hyphenation only when it is on", () => {
-    expect(hyphenationOptions({ hyphenate: false })).toEqual({});
-    expect(hyphenationOptions({})).toEqual({});
-    expect(hyphenationOptions({ hyphenate: true })).toEqual({
-      hyphenation: { autoHyphenation: true },
-    });
-  });
-
   it("stores the look and the hyphenation per project", () => {
     const project = withDocumentSettings(withParagraphs(newProject("Setting"), "space"), { hyphenate: true });
     expect(project.documentSettings).toMatchObject({ paragraphLook: "space", firstLineIndent: false, hyphenate: true });
@@ -155,8 +139,7 @@ describe("export defects older than the look", () => {
   it("Word writes no first line for a centred paragraph even with the default indent on", async () => {
     const p = withBody(centred("center"));
     p.documentSettings = { ...p.documentSettings, firstLineIndent: true };
-    const zip = await JSZip.loadAsync(await (await exportDocx(p)).arrayBuffer());
-    const xml = await zip.file("word/document.xml")!.async("text");
+    const xml = await documentXml(p);
     const at = xml.indexOf("Title line");
     const start = xml.lastIndexOf("<w:p>", at) >= 0 ? xml.lastIndexOf("<w:p>", at) : xml.lastIndexOf("<w:p ", at);
     expect(xml.slice(start, at)).not.toMatch(/w:firstLine="720"/);
@@ -170,7 +153,7 @@ describe("export defects older than the look", () => {
     };
     const { blockLines } = createBlockLines(
       { ...defaultDocumentSettings, firstLineIndent: true },
-      12, 400, 600, wrap as never, () => "", (r) => [r],
+      12, 400, 600, wrap as never, (r) => [r],
     );
     blockLines({ kind: "paragraph", runs: [{ text: "item" }], list: { kind: "bullet", level: 0, id: 0, start: 1 } });
     blockLines({ kind: "paragraph", runs: [{ text: "body" }] });
@@ -180,23 +163,19 @@ describe("export defects older than the look", () => {
   it("the space between paragraphs is one line at the body font size", () => {
     const p = withBody(para(text("A")));
     p.documentSettings = { ...p.documentSettings, paragraphLook: "space", fontSize: 14 };
-    expect(find14(p)).toBe(14);
+    expect(body(p)[0].spaceAfter).toBe(14);
   });
 
   it("Word writes autoHyphenation into settings.xml when hyphenate is on", async () => {
     const p = createExportFixture();
     p.documentSettings = { ...p.documentSettings, hyphenate: true };
-    const zip = await JSZip.loadAsync(await (await exportDocx(p)).arrayBuffer());
-    expect(await zip.file("word/settings.xml")!.async("text")).toContain("autoHyphenation");
+    expect((await wordParts(await exportDocx(p))).settings).toContain("autoHyphenation");
   });
 
   it("Word's 'indent' look equals today's default output when the first-line indent is on", async () => {
     const base = createExportFixture();
     base.documentSettings = { ...base.documentSettings, firstLineIndent: true };
     const indent = { ...base, documentSettings: { ...base.documentSettings, paragraphLook: "indent" as const } };
-    const xml = async (p: ExportProject) =>
-      (await JSZip.loadAsync(await (await exportDocx(p)).arrayBuffer())).file("word/document.xml")!.async("text");
-    expect(await xml(indent)).toBe(await xml(base));
+    expect(await documentXml(indent)).toBe(await documentXml(base));
   });
 });
-const find14 = (p: ExportProject) => body(p)[0].spaceAfter;

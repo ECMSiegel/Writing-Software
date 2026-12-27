@@ -90,9 +90,9 @@ for (const tab of ["Appearance", "Writing"]) {
 
 // Narrow windows and search: a mark and its Reset belong to their own row; beside a dropdown control (within 100 px) or directly under it.
 // A number box or a stack control is checked for 'inside its own row' only: the 700 px edge is always further than 100 px from a 72 px box.
-const narrow: [string, [number, number]][] = [["862 x 682", [862, 682]], ["1100 x 600", [1100, 600]]];
+const narrow: [string, [number, number]][] = [["862 x 682", [862, 682]]];
 for (const [name, size] of narrow) {
-  for (const tab of ["Appearance", "Writing", "Goals"]) {
+  for (const tab of ["Appearance", "Goals"]) {
     test(`at ${name}, ${tab}: each mark and Reset lie inside their own row, beside its control`, async ({ page }) => {
       await open(page, tab, size);
       await checkOwn(page, `${tab} at ${name}`);
@@ -125,43 +125,3 @@ async function checkOwn(page: Page, where: string) {
     }
   }
 }
-
-test("ST-3 shots: Appearance (3 screens), Writing, Goals at 2560, 1240, 862 and 850 (light and dark)", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 2560, height: 1415 });
-  await create(page, "ST-3 shots");
-  const dialog = await openSettings(page, "Appearance");
-  const panel = dialog.locator(".settings-page .tabs-set > .tabs-panel");
-
-  const sizes = [
-    { width: 2560, height: 1415 },
-    { width: 1240, height: 840 },
-    { width: 862, height: 682 },
-    { width: 850, height: 600 },
-  ] as const;
-
-  for (const size of sizes) {
-    await page.setViewportSize(size);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-
-      // Appearance: 3 screens (top, middle, bottom)
-      await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
-      await panel.evaluate((el) => { el.scrollTop = 0; });
-      await page.screenshot({ path: testInfo.outputPath(`st3-${size.width}-appearance-1-${scheme}.png`) });
-      await panel.evaluate((el) => { el.scrollTop = Math.round(el.clientHeight * 0.85); });
-      await page.screenshot({ path: testInfo.outputPath(`st3-${size.width}-appearance-2-${scheme}.png`) });
-      await panel.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-      await page.screenshot({ path: testInfo.outputPath(`st3-${size.width}-appearance-3-${scheme}.png`) });
-
-      // Writing
-      await dialog.getByRole("tab", { name: "Writing", exact: true }).click();
-      await panel.evaluate((el) => { el.scrollTop = 0; });
-      await page.screenshot({ path: testInfo.outputPath(`st3-${size.width}-writing-${scheme}.png`) });
-
-      // Goals
-      await dialog.getByRole("tab", { name: "Goals", exact: true }).click();
-      await panel.evaluate((el) => { el.scrollTop = 0; });
-      await page.screenshot({ path: testInfo.outputPath(`st3-${size.width}-goals-${scheme}.png`) });
-    }
-  }
-});

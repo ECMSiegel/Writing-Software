@@ -33,7 +33,7 @@ export function indexForLabel(labels: string[] | null, typed: string): number | 
 const ROMAN: Record<string, number> = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 };
 
 /** The number a roman numeral means, or null when the text is not one. */
-function romanValue(text: string): number | null {
+export function romanValue(text: string): number | null {
   const lower = text.toLowerCase();
   if (!/^[ivxlcdm]+$/.test(lower)) return null;
   let total = 0;

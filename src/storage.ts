@@ -6,10 +6,10 @@ import {
   TableShapeError,
   validateProject,
 } from "./model";
-import { repairProjectTables, sameProject, tableRepairNotice, TABLE_REPAIR_SNAPSHOT } from "./tableRepair";
+import { repairProjectTables, tableRepairNotice, TABLE_REPAIR_SNAPSHOT } from "./tableRepair";
+import { sameJson } from "./undo/patch";
 import { type Change, headerOf, sameStored } from "./save-queue";
 import {
-  type RecoveryCopy,
   clearJournalIfUnchanged,
   collectJournal,
   holdInJournal,
@@ -24,7 +24,7 @@ import { projectAssetRefs } from "./assets/refs";
 import { type PendingPdf, inspectPdf, verifyPendingPdf } from "./assets/pdf";
 import type { LibraryState } from "./library/folders";
 import { home } from "./storeHomes/home";
-import type { CompleteBundle } from "./storeHomes/types";
+import type { CompleteBundle, RecoveryCopy } from "./storeHomes/types";
 export let desktop = isTauri();
 export function setDesktopForTesting(val: boolean) {
   desktop = val;
@@ -166,7 +166,7 @@ export const storage = {
       for (const v of await this.versions(id, false)) {
         if (v.name !== TABLE_REPAIR_SNAPSHOT) continue;
         const candidate = await this.version(id, v.id, false);
-        if (sameProject(candidate, stored)) {
+        if (sameJson(candidate, stored)) {
           kept = candidate;
           break;
         }
@@ -177,7 +177,7 @@ export const storage = {
         const key = await home().snapshotStored(id, TABLE_REPAIR_SNAPSHOT, stored);
         kept = await this.version(id, key, false);
       }
-      if (!sameProject(kept, stored)) throw refusal;
+      if (!sameJson(kept, stored)) throw refusal;
     } catch {
       throw refusal;
     }
@@ -225,11 +225,11 @@ export const storage = {
   async save(change: Change): Promise<void> {
     return home().save(change);
   },
-  /** Writes project.json and text copies now instead of waiting for the background pass. */
-  async flushMirrors(id: string): Promise<void> {
+  /** Writes project.json and text copies now instead of waiting for the background pass. Without an id: of every project. */
+  async flushMirrors(id?: string): Promise<void> {
     return home().flushMirrors(id);
   },
-  /** Keeps a recovery copy, read back and compared, and answers where it is. It removes nothing (K1.1). */
+  /** Keeps a recovery copy, read back and compared, and answers where it is. It removes nothing. */
   async keepRecoveryCopy(copy: RecoveryCopy): Promise<string> {
     return home().keepRecoveryCopy(copy);
   },
@@ -304,7 +304,7 @@ export const storage = {
     requireSourcePageCopies(project, assets);
     return home().createProject(project, assets);
   },
-  // ---- import-complete (card O9): a complete project file, written in one piece; the home checks it ----
+  // ---- import-complete: a complete project file, written in one piece; the home checks it ----
   async importComplete(bundle: CompleteBundle): Promise<{ revision: number }> {
     return home().importComplete(bundle);
   },

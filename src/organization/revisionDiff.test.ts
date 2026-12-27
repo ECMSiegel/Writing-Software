@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { getSchema } from "@tiptap/react";
 import { EditorState } from "@tiptap/pm/state";
@@ -5,6 +7,7 @@ import { entry, newProject, validateProject, type Project } from "../model";
 import { createCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "../editor/commentAnchors";
 import { documentExtensions } from "../editor/extensions";
 import { applyRestorePatch, boundedGraphemeExcerpt, compareEntries, createRestorePatch } from "./revisionDiff";
+import { RevisionComparison } from "./RevisionComparison";
 
 const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 function fixture(text: string) {
@@ -37,6 +40,29 @@ describe("revision comparison", () => {
     const ambiguous = diff.blocks.filter((block) => block.beforeIndex === 1 || block.currentIndex === 1 || block.currentIndex === 2);
     expect(ambiguous.map((block) => block.status)).toEqual(["deleted", "added", "added"]);
     expect(ambiguous.some((block) => createRestorePatch(before, current, 2, block) !== null)).toBe(false);
+  });
+
+  it("says a moved paragraph was moved, with each column in its own order", () => {
+    const { project: before } = fixture("one");
+    before.entries[0].content.content = ["one", "two", "three"].map(paragraph);
+    const current = structuredClone(before);
+    current.entries[0].content.content = ["three", "one", "two"].map(paragraph);
+    const diff = compareEntries(before.entries[0], current.entries[0]);
+    expect(diff.blocks.map((block) => [block.beforeIndex, block.currentIndex, block.status])).toEqual([
+      [2, 0, "moved"], [0, 1, "unchanged"], [1, 2, "unchanged"],
+    ]);
+    expect(diff.blocks[0].structuralChanges).toEqual(["Block moved"]);
+    expect(diff.summary).toBe("1 changed passage.");
+    const shown = renderToStaticMarkup(createElement(RevisionComparison, { before, current, onRestore: () => {} }));
+    const column = (name: string) =>
+      [...shown.split(`aria-label="${name}"`)[1].split("</section>")[0].matchAll(/<p>(?:<span>)?(one|two|three)/g)].map((m) => m[1]);
+    expect(column("Snapshot version")).toEqual(["one", "two", "three"]);
+    expect(column("Current version")).toEqual(["three", "one", "two"]);
+    // New words above the moved paragraph stay above it.
+    current.entries[0].content.content = ["new", "three", "one", "two"].map(paragraph);
+    expect(compareEntries(before.entries[0], current.entries[0]).blocks.map((block) => [block.beforeIndex, block.currentIndex, block.status])).toEqual([
+      [null, 0, "added"], [2, 1, "moved"], [0, 2, "unchanged"], [1, 3, "unchanged"],
+    ]);
   });
 
   it("reports changed words while preserving combining and RTL graphemes", () => {
@@ -222,13 +248,17 @@ describe("revision comparison", () => {
       expect(shown(restore(current, old))).toEqual(["home@20", "The@1"]);
     });
 
-    it("brings back a lost comment whose words the passage writes back at its spot", () => {
-      const old = written("Say Echo now.");
-      let current = comment(written("Say Echo now."), "Echo");
-      current = cut(current, "Echo ");
-      expect(shown(current)).toEqual(["lost@5"]);
+    it("brings back the end of a comment with line breaks inside, too", () => {
+      const lines = (p: Project): Project => ({ ...p, entries: [{ ...p.entries[0], content: { type: "doc", content: [{ type: "paragraph", content: [
+        { type: "text", text: "Say Echo" }, { type: "hardBreak" }, { type: "hardBreak" }, { type: "text", text: "now please." },
+      ] }] } }] });
+      const old = lines(written("x"));
+      const whole = across(lines(written("x")), "Echo", "now");
+      const at = whole.annotations![0].anchor!;
+      const current = edit(whole, (state) => state.tr.delete(at.to - 1, at.to)); // "Echo no" is left
 
-      expect(shown(restore(current, old))).toEqual(["Echo@5"]);
+      const [restored] = restore(current, old).annotations!;
+      expect([restored.anchor!.status, restored.quote, restored.anchor!.from, restored.anchor!.to]).toEqual(["attached", "Echonow", at.from, at.to]);
     });
 
     it("leaves a lost comment lost when its words stand elsewhere with the same text around them", () => {

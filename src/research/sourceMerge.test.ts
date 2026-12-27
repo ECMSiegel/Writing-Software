@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { parseBibtex } from "./bibtexImport";
+import { parseCslJson } from "./cslImport";
 import { mergeSourceFields, reviewSourceImport, validateSourceMergeUpdates, type SourceImportField } from "./sourceMerge";
 import type { Source } from "./types";
 import type { SourceDraft } from "./lookup";
@@ -177,6 +179,68 @@ describe("reviewSourceImport", () => {
   });
 });
 
+// A chapter carries its book's ISBN, and from a BibTeX crossref the book's DOI too.
+describe("reviewSourceImport: parts of one book", () => {
+  const bib = (doi: string) => parseBibtex(`
+    @book{weather, title={Weather}, edition={2}, isbn={9780306406157}, ${doi} publisher={Press}, year={2020}}
+    @incollection{ice, crossref={weather}, title={Ice}, author={Amy Lee}}
+    @incollection{sun, crossref={weather}, title={Sun}, author={Tom Fox}}`, []).sources;
+  const held = (draft: SourceDraft): Source => ({ ...draft, id: `held-${draft.title}` });
+  const rows = (found: { candidateIndex: number }[]) => found.map((row) => row.candidateIndex);
+
+  for (const [name, doi] of [["ISBN", ""], ["ISBN and DOI", "doi={10.5555/weather},"]]) {
+    it(`takes another chapter for a possible match only, and finds the same one again (${name})`, () => {
+      const [book, ice, sun] = bib(doi);
+      const reviewed = reviewSourceImport([ice, sun, book], [held(ice)]);
+      expect(reviewed.exactDuplicates).toMatchObject([{ candidateIndex: 0, existingSourceIds: ["held-Ice"] }]);
+      expect(rows(reviewed.possibleMatches)).toEqual([1, 2]);
+      expect(reviewed.newSources).toEqual([]);
+    });
+  }
+  it("judges a part by its title and its authors, whoever shares the number", () => {
+    const part = (title: string, author: string, kind: Source["kind"] = "chapter") =>
+      candidate({ kind, title, authors: [author], isbn: "9780306406157", edition: "2", doi: "10.5555/weather", cslData: { bibtex: { fields: { crossref: "weather" } } } });
+    for (const kind of ["chapter", "conference", "other"] as const) {
+      const old = held(part("Ice", "Amy Lee", kind));
+      expect(rows(reviewSourceImport([part("Ice", "Amy Lee", kind)], [old]).exactDuplicates)).toEqual([0]);
+      for (const other of [part("Sun", "Amy Lee", kind), part("Ice", "Tom Fox", kind)]) {
+        const reviewed = reviewSourceImport([other], [old]);
+        expect(reviewed.exactDuplicates).toEqual([]);
+        expect(reviewed.possibleMatches[0].matches[0].reasons).toEqual(expect.arrayContaining(["isbn", "doi"]));
+      }
+    }
+  });
+  for (const type of ["paper-conference", "chapter", "dataset"]) {
+    it(`finds a ${type} with its own DOI again after its title or author was corrected`, () => {
+      const [imported] = parseCslJson(JSON.stringify([{ type, title: "Attention is all you need",
+        author: [{ family: "Vaswani", given: "A." }], DOI: "10.5555/3295222.3295349" }]), []).sources;
+      for (const corrected of [{ title: "Attention Is All You Need" }, { title: "Attention: all you need" }, { authors: ["Ashish Vaswani"] }]) {
+        const reviewed = reviewSourceImport([imported], [held({ ...imported, ...corrected })]);
+        expect(rows(reviewed.exactDuplicates)).toEqual([0]);
+      }
+    });
+  }
+  it("takes chapters that carry the book's DOI, with no crossref to say so, for possible matches only", () => {
+    const doi = "10.5555/weather";
+    const chapter = (title: string, pages?: string) => candidate({ kind: "chapter", title, doi, pages });
+    const found = (one: SourceDraft, other: SourceDraft) => rows(reviewSourceImport([one], [held(other)]).exactDuplicates).length;
+    expect(found(chapter("Ice", "1-20"), chapter("Sun", "21-40"))).toBe(0);
+    expect(found(chapter("Ice"), candidate({ title: "Weather", doi }))).toBe(0);
+    expect(found(candidate({ title: "Weather", doi }), chapter("Ice"))).toBe(0);
+    // The same chapter, its title corrected.
+    expect(found(chapter("Ice", "1--20"), chapter("On ice", "1\u201320"))).toBe(1);
+    expect(found(chapter("Ice"), chapter("On ice", "1-20"))).toBe(1);
+    // An article's DOI is its own, also from before it had its pages in the journal.
+    for (const kind of ["journal", "report"] as const)
+      expect(found(candidate({ kind, title: "Ice", doi, pages: "1-12" }), candidate({ kind, title: "Ice: a history", doi, pages: "233-247" }))).toBe(1);
+  });
+  it("still finds a whole book by its ISBN and edition alone, and two books by their DOI", () => {
+    const book = (title: string, over: Partial<SourceDraft>) => candidate({ title, ...over });
+    for (const over of [{ isbn: "9780306406157", edition: "2" }, { doi: "10.5555/weather" }])
+      expect(rows(reviewSourceImport([book("Weather", over)], [held(book("The Weather", over))]).exactDuplicates)).toEqual([0]);
+  });
+});
+
 describe("mergeSourceFields", () => {
   it("defaults to preserving the existing source, including identity and local metadata", () => {
     const old = {
@@ -287,7 +351,7 @@ describe("mergeSourceFields", () => {
     expect(mergeSourceFields(old, imported, ["title"]).genre).toBe("Old");
   });
 
-  it.each(["id", "notInZotero", "__proto__", "constructor", "manualFull", "manualShort", "manualBibliography", "lookupNote", "unexpected"])(
+  it.each(["id", "notInZotero", "__proto__", "constructor", "manualFull", "unexpected"])(
     "rejects unsupported selected token %s",
     (token) => {
       const old = existing("stable-id", { manualFull: "Keep" });

@@ -1,10 +1,11 @@
 // The PDF preview's column of small pages: one Tab stop, arrows move along it, Enter or a click goes to the page.
 // Only the pages near what the column shows are drawn, however long the document is.
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { focusByKey } from "../../components/focusByKey";
 import { lineMove } from "../../components/rovingList";
 import { PdfPageView } from "../../research/pdf/PdfPageView";
+import { usePageBoxes } from "../../research/pdf/usePdfPages";
 
 /** About 15 percent: a letter page is 122 px wide. */
 const THUMB_PERCENT = 15;
@@ -41,21 +42,8 @@ export function PdfThumbs({ doc, base, count, current, caption, onJump, scroller
   // Where the arrows are, while the list has focus; otherwise Tab arrives at the chosen page.
   const [cursor, setCursor] = useState<number | null>(null);
   const items = useRef<(HTMLDivElement | null)[]>([]);
-  const boxes = useRef(new Map<number, HTMLDivElement>());
-  const observer = useRef<IntersectionObserver | null>(null);
+  const { boxes, observer, register } = usePageBoxes();
   const stop = Math.min(cursor ?? current, count - 1);
-
-  const register = useCallback((index: number, element: HTMLDivElement | null) => {
-    const previous = boxes.current.get(index);
-    if (previous === element) return;
-    if (previous) observer.current?.unobserve(previous);
-    if (element) {
-      boxes.current.set(index, element);
-      observer.current?.observe(element);
-    } else {
-      boxes.current.delete(index);
-    }
-  }, []);
 
   useEffect(() => {
     const io = new IntersectionObserver(

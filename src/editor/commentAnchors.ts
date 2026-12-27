@@ -39,9 +39,10 @@ function hasCurrentContext(
   doc: ProseMirrorNode,
 ): boolean {
   const current = context(doc, anchor.from, anchor.to);
-  // The editor's empty last paragraph (TrailingNode) is not saved until the next edit: its line break is no difference.
-  const end = (suffix: string) => suffix.replace(/\n$/, "");
-  return anchor.prefix === current.prefix && end(anchor.suffix) === end(current.suffix);
+  // The editor's empty last paragraph (TrailingNode) is not saved until the next edit: its line break is no difference,
+  // also after a table whose last cells are empty, where the text before it ends in line breaks already.
+  const [was, is] = [anchor.suffix, current.suffix];
+  return anchor.prefix === current.prefix && (was === is || was === `${is}\n` || is === `${was}\n`);
 }
 
 export function createCommentAnchor(
@@ -90,14 +91,25 @@ export function resolveCommentAnchor(
   return { from: anchor.from, to: anchor.to };
 }
 
-type TextStream = { text: string; boundaries: number[] };
+/** The words of a run of text, with the position before each letter (`starts`) and after it (`ends`). */
+type TextStream = { text: string; starts: number[]; ends: number[] };
 const streamsOf = new WeakMap<ProseMirrorNode, TextStream[]>(); // many comments are looked for in one document
 
 function appendText(stream: TextStream, text: string, from: number) {
   for (let index = 0; index < text.length; index += 1) {
     stream.text += text[index];
-    stream.boundaries.push(from + index + 1);
+    stream.starts.push(from + index);
+    stream.ends.push(from + index + 1);
   }
+}
+
+/** These add nothing to a comment's quote (`textBetween`), so its words run on through them. */
+export const PASSED = new Set(["footnoteReference", "hardBreak"]);
+
+function holdsPassed(doc: ProseMirrorNode, { from, to }: Span): boolean {
+  let holds = false;
+  doc.nodesBetween(from, to, (node) => void (holds ||= PASSED.has(node.type.name)));
+  return holds;
 }
 
 function textStreams(doc: ProseMirrorNode): TextStream[] {
@@ -111,14 +123,15 @@ function textStreams(doc: ProseMirrorNode): TextStream[] {
     let run = open;
     if (run) {
       run.text += "\n";
-      run.boundaries.push(blockPos + 1);
+      run.starts.push(run.ends[run.ends.length - 1]);
+      run.ends.push(blockPos + 1);
     }
     block.descendants((node, pos) => {
       const position = blockPos + 1 + pos;
       if (node.isText) {
-        if (!run) streams.push((run = { text: "", boundaries: [position] }));
+        if (!run) streams.push((run = { text: "", starts: [], ends: [] }));
         appendText(run, node.text ?? "", position);
-      } else if (node.isInline && node.isLeaf) {
+      } else if (node.isInline && node.isLeaf && !PASSED.has(node.type.name)) {
         // Unknown inline atoms are hard boundaries: legacy text cannot safely
         // be assumed to have included or excluded their rendered content.
         run = undefined;
@@ -133,10 +146,12 @@ function textStreams(doc: ProseMirrorNode): TextStream[] {
 /** The words `quote` where they start at `at`, and nowhere else. */
 export function matchAt(doc: ProseMirrorNode, at: number, quote: string): Span | null {
   if (!quote) return null;
-  for (const { text, boundaries } of textStreams(doc)) {
-    if (at < boundaries[0] || at > boundaries[boundaries.length - 1]) continue;
-    const start = boundaries.indexOf(at);
-    const to = start >= 0 && text.startsWith(quote, start) ? boundaries[start + quote.length] : undefined;
+  // A comment may begin with a number or a break: its first letter stands after it.
+  while (at >= 0 && at < doc.content.size && PASSED.has(doc.nodeAt(at)?.type.name ?? "")) at += 1;
+  for (const { text, starts, ends } of textStreams(doc)) {
+    if (at < starts[0] || at >= ends[ends.length - 1]) continue;
+    const start = starts.indexOf(at);
+    const to = start >= 0 && text.startsWith(quote, start) ? ends[start + quote.length - 1] : undefined;
     if (to !== undefined && to > at) return { from: at, to };
   }
   return null;
@@ -148,8 +163,8 @@ export function matchingRanges(doc: ProseMirrorNode, quote: string) {
   for (const stream of textStreams(doc)) {
     let cursor = 0;
     while ((cursor = stream.text.indexOf(quote, cursor)) >= 0) {
-      const from = stream.boundaries[cursor];
-      const to = stream.boundaries[cursor + quote.length];
+      const from = stream.starts[cursor];
+      const to = stream.ends[cursor + quote.length - 1];
       if (from !== undefined && to !== undefined && to > from)
         matches.push({ from, to });
       cursor += 1;
@@ -164,55 +179,20 @@ export function migrateLegacyCommentAnchor(
   entryRevision: number,
 ): Annotation {
   if (annotation.anchor) return annotation;
-  if (!annotation.quote) {
-    return {
-      ...annotation,
-      anchor: {
-        version: 1,
-        from: 0,
-        to: 0,
-        entryRevision,
-        prefix: "",
-        suffix: "",
-        status: "detached",
-      },
-    };
-  }
-  const matches = matchingRanges(doc, annotation.quote);
-  if (matches.length !== 1) {
-    return {
-      ...annotation,
-      anchor: {
-        version: 1,
-        from: 0,
-        to: 0,
-        entryRevision,
-        prefix: "",
-        suffix: "",
-        status: matches.length > 1 ? "ambiguous" : "detached",
-      },
-    };
-  }
+  const detached = (status: CommentAnchor["status"]): Annotation => ({
+    ...annotation,
+    anchor: { version: 1, from: 0, to: 0, entryRevision, prefix: "", suffix: "", status },
+  });
+  // An old comment has only its words: whether they had a number or a break among them cannot be told.
+  const matches = matchingRanges(doc, annotation.quote).filter((match) => !holdsPassed(doc, match));
+  if (matches.length !== 1) return detached(matches.length > 1 ? "ambiguous" : "detached");
   const anchor = createCommentAnchor(
     doc,
     matches[0].from,
     matches[0].to,
     entryRevision,
   );
-  return anchor
-    ? { ...annotation, anchor }
-    : {
-        ...annotation,
-        anchor: {
-          version: 1,
-          from: 0,
-          to: 0,
-          entryRevision,
-          prefix: "",
-          suffix: "",
-          status: "detached",
-        },
-      };
+  return anchor ? { ...annotation, anchor } : detached("detached");
 }
 
 /** An anchor whose lost spot nothing carried through a change: the spot is not trusted (K7.3). The key goes, never `false`. */
@@ -281,7 +261,7 @@ export function mapCommentAnchors(
       }
       const whole = recall(projectId, entryId, annotation.id);
       // K7.5: a comment moved within its section leaves the memory of its old place, where none of its words are left.
-      if (whole && !anchor.lost && (whole.at < anchor.from - places(whole.quote) || whole.at > anchor.to)) lost.add(annotation.id);
+      if (whole && !anchor.lost && (whole.at < anchor.from - places(whole) || whole.at > anchor.to)) lost.add(annotation.id);
       if (anchor.lost || (whole && whole.quote !== annotation.quote)) earlier.add(annotation.id);
     }
     carryMemory(projectId, entryId, mapping, nextEntryRevision, back, lost, transaction.docs, undone);
@@ -428,10 +408,7 @@ function unmapped(annotation: Annotation, was: ProseMirrorNode | null, now: Pros
 }
 
 function withEntryRevision(entry: Entry, revision: number) {
-  const wasVersioned = entry.contentRevision !== undefined;
-  if (!wasVersioned && revision === 0) return entry;
-  if (entry.contentRevision === revision) return entry;
-  return { ...entry, contentRevision: revision };
+  return (entry.contentRevision ?? 0) === revision ? entry : { ...entry, contentRevision: revision };
 }
 
 /**
@@ -455,9 +432,8 @@ function withTrailingParagraph(transaction: Transaction, priorDoc: ProseMirrorNo
 
 /**
  * Reconcile content revisions and anchors at the immutable project mutation
- * boundary. Only an exact transaction from the prior entry document to the
- * next entry document is trusted to map positions; all other content changes
- * detach affected annotations conservatively.
+ * boundary. Positions are mapped through the edit's own transaction; any other
+ * change keeps a comment only where its words can be told to stand (see unmapped).
  */
 export function withCommentRevisions(
   previous: Project,
@@ -465,11 +441,9 @@ export function withCommentRevisions(
   edit?: { entryId: string; transaction: Transaction },
 ): Project {
   let annotations = next.annotations;
-  let annotationsChanged = false;
   const replace = (updated: Annotation[] | undefined) => {
     if (updated?.some((annotation, index) => annotation !== annotations![index])) {
       annotations = updated;
-      annotationsChanged = true;
     }
   };
   const nextEntries = next.entries.map((candidate) => {
@@ -560,28 +534,22 @@ export function withCommentRevisions(
   });
 
   const remainingIds = new Set(nextEntries.map((entry) => entry.id));
-  if (annotations?.length) {
-    const deleted = annotations.map((annotation) => {
-      if (remainingIds.has(annotation.entryId)) return annotation;
-      const prior = previous.entries.find((entry) => entry.id === annotation.entryId);
-      return prior
-        ? detachedAnnotation(annotation, prior.contentRevision ?? 0)
-        : annotation;
-    });
-    if (deleted.some((annotation, index) => annotation !== annotations![index])) {
-      annotations = deleted;
-      annotationsChanged = true;
-    }
-  }
+  replace(annotations?.map((annotation) => {
+    if (remainingIds.has(annotation.entryId)) return annotation;
+    const prior = previous.entries.find((entry) => entry.id === annotation.entryId);
+    return prior
+      ? detachedAnnotation(annotation, prior.contentRevision ?? 0)
+      : annotation;
+  }));
 
   const entriesChanged = nextEntries.some(
     (entry, index) => entry !== next.entries[index],
   );
-  if (!entriesChanged && !annotationsChanged) return next;
+  if (!entriesChanged && annotations === next.annotations) return next;
   return {
     ...next,
     ...(entriesChanged ? { entries: nextEntries } : {}),
-    ...(annotationsChanged ? { annotations } : {}),
+    ...(annotations !== next.annotations ? { annotations } : {}),
   };
 }
 
@@ -602,8 +570,10 @@ export function buildQuoteInsertion(
     ? [{ type: "footnoteReference", attrs: { id: footnoteId } } satisfies JSONContent]
     : [];
   if (note.kind !== "quote" || !isBlockQuote(text)) {
+    // Words that begin and end with marks of their own (“Freedom” is not “license”) get no second pair.
+    const bare = note.kind === "quote" && !/^["“][^]*["”]$/.test(text);
     return [
-      { type: "text", text: note.kind === "quote" ? `“${text}”` : text },
+      { type: "text", text: bare ? `“${text}”` : text },
       ...reference,
     ];
   }
@@ -616,7 +586,6 @@ export function buildQuoteInsertion(
     type: "paragraph",
     content: inlineText(paragraph),
   } satisfies JSONContent));
-  if (!content.length) content.push({ type: "paragraph" });
   if (reference.length) {
     content[content.length - 1].content = [
       ...(content[content.length - 1].content ?? []),

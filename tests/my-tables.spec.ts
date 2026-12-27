@@ -1,20 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { insertAction } from "./helpers/toolbarMenus";
+import { createProject } from "./pages-helpers";
+import { clip } from "./helpers/clip";
 
 test.use({ viewport: { width: 1280, height: 800 } });
-
-const shots = "node_modules/.cache/personal-word-beta/MY28-shots";
-
-async function createProject(page: Page, title: string) {
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.locator(".save-status")).toHaveText("Saved");
-}
 
 async function insertTable(page: Page) {
   await insertAction(page, "Insert table");
@@ -39,8 +29,7 @@ async function selectTwoCells(page: Page) {
   return a;
 }
 
-test("merge two cells, split them again, with the menu in light and dark", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
+test("merge two cells, split them again", async ({ page }) => {
   await createProject(page, "Merge cells");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await insertTable(page);
@@ -58,13 +47,6 @@ test("merge two cells, split them again, with the menu in light and dark", async
   const menu = tableMenu(page);
   await expect(menu.getByRole("menuitem", { name: "Merge cells" })).toBeEnabled();
   await expect(menu.getByRole("menuitem", { name: "Split cell" })).toBeDisabled();
-  await page.waitForTimeout(600); // let the menu finish its open animation before measuring and shooting
-  const box = (await menu.boundingBox())!;
-  const clip = { x: box.x, y: box.y, width: box.width, height: box.height };
-  await page.screenshot({ path: `${shots}/table-menu-light.png`, clip });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({ path: `${shots}/table-menu-dark.png`, clip });
-  await page.emulateMedia({ colorScheme: "light" });
 
   await menu.getByRole("menuitem", { name: "Merge cells" }).click();
   await expect(table.locator("td")).toHaveCount(5);
@@ -125,36 +107,6 @@ test("Tab steps through a merged cell once", async ({ page }) => {
   await expect(cells.nth(2)).toHaveText("C");
 });
 
-test("merged table and column-resize handle, light and dark shots", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
-  await createProject(page, "Merge all");
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await insertTable(page);
-  // Merge the two body cells of row 2 first so a merged table can be photographed.
-  const at = await selectTwoCells(page);
-  await page.mouse.click(at.x, at.y, { button: "right" });
-  await tableMenu(page).getByRole("menuitem", { name: "Merge cells" }).click();
-  await expect(editor.locator("table td[colspan='2']")).toHaveCount(1);
-  await editor.locator("table td").first().click();
-  await page.waitForTimeout(500);
-  const table = (await editor.locator("table").boundingBox())!;
-  const clip = { x: table.x - 8, y: table.y - 8, width: table.width + 16, height: table.height + 16 };
-  await page.screenshot({ path: `${shots}/merged-table-light.png`, clip });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: `${shots}/merged-table-dark.png`, clip });
-  await page.emulateMedia({ colorScheme: "light" });
-  // The column-resize handle, while the pointer sits on a column border.
-  const first = await center(page, ".ProseMirror table th", 0);
-  await page.mouse.move(first.box.x + first.box.width - 2, first.y);
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: `${shots}/column-resize-handle-light.png`, clip });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: `${shots}/column-resize-handle-dark.png`, clip });
-  await page.emulateMedia({ colorScheme: "light" });
-});
-
 test("merging every cell of a table leaves one valid cell that survives a reload", async ({ page }) => {
   await createProject(page, "Merge all");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
@@ -181,11 +133,7 @@ test("merging every cell of a table leaves one valid cell that survives a reload
 async function pasteHtml(page: Page, html: string) {
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.click();
-  await editor.evaluate((el, markup) => {
-    const data = new DataTransfer();
-    data.setData("text/html", markup);
-    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-  }, html);
+  await clip(editor, "paste", { give: { html } });
 }
 
 test("Add column after is disabled inside a cell spanning 50 columns; Add row below still works", async ({ page }) => {
@@ -291,7 +239,8 @@ async function expectSavedAndCleanReload(page: Page) {
   expect.soft(await tableProblems(page)).toEqual([]);
 }
 
-test("a real paste the table library cannot do changes nothing, saves, and reloads without recovery", async ({ page, context }) => {
+test("a real paste the table library cannot do changes nothing, saves, and reloads without recovery", async ({ page, context, browserName }) => {
+  test.skip(browserName === "webkit", "Playwright's WebKit does not know the clipboard permissions this test needs");
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -321,7 +270,8 @@ test("a real paste the table library cannot do changes nothing, saves, and reloa
   await expectSavedAndCleanReload(page);
 });
 
-test("a real paste of a paragraph and a table into a cell nests nothing and keeps every word", async ({ page, context }) => {
+test("a real paste of a paragraph and a table into a cell nests nothing and keeps every word", async ({ page, context, browserName }) => {
+  test.skip(browserName === "webkit", "Playwright's WebKit does not know the clipboard permissions this test needs");
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await createProject(page, "Nested paste");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
@@ -350,9 +300,8 @@ test("when Add row below is disabled the table menu focuses the first enabled it
   await page.keyboard.press("Escape");
 });
 
-// Region: last-cell-tab (N5) -- no clipboard calls used here.
-const caretInTableCell = (page: Page, tableIndex = 0) =>
-  page.getByRole("textbox", { name: "Writing editor" }).evaluate((el, tIdx) => {
+const caretInTableCell = (page: Page) =>
+  page.getByRole("textbox", { name: "Writing editor" }).evaluate((el) => {
     const editor = (el as any).editor;
     const { $from } = editor.state.selection;
     let tablePos = -1;
@@ -375,8 +324,6 @@ const caretInTableCell = (page: Page, tableIndex = 0) =>
       }
       return true;
     });
-    if (foundIndex !== tIdx) return { tableIndex: foundIndex, row: -1, col: -1, text: "" };
-    const rowDepth = $from.depth - 1;
     let row = -1;
     let col = -1;
     for (let d = $from.depth; d > 0; d--) {
@@ -386,9 +333,8 @@ const caretInTableCell = (page: Page, tableIndex = 0) =>
         break;
       }
     }
-    void rowDepth;
     return { tableIndex: foundIndex, row, col, text: $from.parent.textContent };
-  }, tableIndex);
+  });
 
 test("Tab in the last cell adds a row, keeps Undo clean, and ignores middle or first cells", async ({ page }) => {
   await createProject(page, "Last cell Tab");
@@ -425,7 +371,7 @@ test("Tab in the last cell adds a row, keeps Undo clean, and ignores middle or f
   await page.keyboard.type("new");
   await expect(rows.nth(3).locator("td").first()).toHaveText("new");
 
-  // One Undo removes the typed text or the row cleanly: first check without typing in the new row.
+  // The first Undo removes the typed text, the second removes the row.
   await page.keyboard.press("ControlOrMeta+z");
   await expect(rows.nth(3).locator("td").first()).toHaveText("");
   await expect(rows).toHaveCount(4);
@@ -502,12 +448,12 @@ test("Tab in the last cell works with merged cells, header rows, and a second ta
   await page.keyboard.press("Tab");
   await expect(firstTable.locator("tr")).toHaveCount(4);
   await expect(secondTable.locator("tr")).toHaveCount(1);
-  expect(await caretInTableCell(page, 0)).toEqual({ tableIndex: 0, row: 3, col: 0, text: "" });
+  expect(await caretInTableCell(page)).toEqual({ tableIndex: 0, row: 3, col: 0, text: "" });
   await expect(firstTable.locator("tr").nth(3).locator("td")).toHaveCount(3);
   // Undo removes the added row and returns caret to the merged last cell.
   await page.keyboard.press("ControlOrMeta+z");
   await expect(firstTable.locator("tr")).toHaveCount(3);
-  expect(await caretInTableCell(page, 0)).toEqual({ tableIndex: 0, row: 2, col: 0, text: "wide" });
+  expect(await caretInTableCell(page)).toEqual({ tableIndex: 0, row: 2, col: 0, text: "wide" });
 
   // Single-row header-only table: Tab in the last header cell adds an ordinary body row below.
   await editor.evaluate((el) => {
@@ -521,5 +467,5 @@ test("Tab in the last cell works with merged cells, header rows, and a second ta
   await page.keyboard.press("Tab");
   await expect(headerTable.locator("tr")).toHaveCount(2);
   await expect(headerTable.locator("tr").nth(1).locator("td")).toHaveCount(2);
-  expect(await caretInTableCell(page, 0)).toEqual({ tableIndex: 0, row: 1, col: 0, text: "" });
+  expect(await caretInTableCell(page)).toEqual({ tableIndex: 0, row: 1, col: 0, text: "" });
 });

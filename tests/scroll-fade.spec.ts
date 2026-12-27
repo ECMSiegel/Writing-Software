@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 
-// UI wave 5, E2 (docs/agent-work/2026-11-01-ui-wave-5/PLAN.md): internal scroll regions
+// Internal scroll regions
 // (the research panel's aside and the citation card body) fade at an edge only while more
 // content lies beyond it -- a mask-image on the content, no transition.
 

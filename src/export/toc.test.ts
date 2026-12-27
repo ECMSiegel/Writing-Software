@@ -8,7 +8,7 @@ import { exportDocx } from "./docx";
 import { contentsOf } from "../organization/contents";
 import { defaultDocumentSettings } from "../research/types";
 import { bookProject } from "./tocFixture";
-import { bookFixture, notesFixture } from "./wordFixtures";
+import { bookFixture } from "./wordFixtures";
 import { wordParts } from "./wordParts";
 
 describe("tocEntries", () => {
@@ -128,10 +128,10 @@ describe("Word contents", () => {
   }, 30_000);
 });
 
-// WD-7: the Bibliography and Notes lines are in the contents and are Heading 1 paragraphs that look as before.
+// The Bibliography and Notes lines are in the contents and are Heading 1 paragraphs that look as before.
 describe("Word contents: Bibliography and Notes", () => {
   // The entries of the contents field, one title per entry: the first text of each paragraph (the entry is written
-  // either as plain cached text, or, with page numbers from the layout code (WD-9), as a link with a number after it).
+  // either as plain cached text, or, with page numbers from the layout code, as a link with a number after it).
   const cached = (xml: string) => {
     const field = xml.slice(xml.indexOf("<w:sdt>"), xml.indexOf("</w:sdt>"));
     return (field.match(/<w:p>[\s\S]*?<\/w:p>/g) ?? []).flatMap((para) => {
@@ -173,8 +173,10 @@ describe("Word contents: Bibliography and Notes", () => {
   }, 30_000);
 
   it("no Bibliography entry when the setting is off", async () => {
-    const p = notesFixture();
-    p.documentSettings = { ...p.documentSettings!, toc: true, bibliography: false, notes: "foot" };
-    expect(cached((await wordParts(await exportDocx(p))).document)).not.toContain("Bibliography");
+    const p = bookFixture();
+    p.documentSettings = { ...p.documentSettings!, bibliography: false };
+    const list = cached((await wordParts(await exportDocx(p))).document);
+    expect(list).toContain("Synthetic body");
+    expect(list).not.toContain("Bibliography");
   });
 });

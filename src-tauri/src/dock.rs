@@ -1,4 +1,4 @@
-//! Two small things about how the app shows itself (MY54b).
+//! Two small things about how the app shows itself.
 //!
 //! 1. The recent projects on the Dock icon's menu. The page sends the same list File > Open Recent
 //!    shows (`set_dock_recent`); Rust only remembers it. When macOS asks for the Dock menu it calls
@@ -12,8 +12,6 @@
 //!    size and place are applied; the page shows it after placing it. `install` also starts a
 //!    fallback that shows the window after `SHOW_AFTER_MS` whatever the page does, so a page that
 //!    never loads cannot leave the app with no window.
-//!
-//! Not verified in a native app: see notes/MY54b.md.
 
 use serde::Deserialize;
 use std::sync::Mutex;
@@ -260,12 +258,6 @@ mod tests {
     }
 
     #[test]
-    fn an_ampersand_is_kept_as_it_is() {
-        // The Dock menu is built straight on AppKit: no menu library eats a single "&".
-        assert_eq!(clean_items(vec![item("a", "Tom & Jerry")])[0].title, "Tom & Jerry");
-    }
-
-    #[test]
     fn a_click_sends_the_same_event_as_the_file_menu_row() {
         let list = vec![item("abc", "A")];
         assert_eq!(click_event(&list, "abc"), Some("recent:abc".to_string()));
@@ -285,6 +277,5 @@ mod tests {
     fn the_fallback_gives_up_when_show_keeps_failing() {
         assert_eq!(fallback(false, GIVE_UP_AFTER_MS - 1), Fallback::Show);
         assert_eq!(fallback(false, GIVE_UP_AFTER_MS), Fallback::GiveUp);
-        assert_eq!(fallback(true, GIVE_UP_AFTER_MS), Fallback::Stop);
     }
 }

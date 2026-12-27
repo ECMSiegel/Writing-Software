@@ -2,7 +2,8 @@ import { AsideFrame, useAsidePresence, usePanelLifetime } from "./useAsidePresen
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type MutableRefObject, type RefObject } from "react";
 import { X } from "lucide-react";
 import type { Project } from "../model";
-import { ResearchPanel, type ResearchTab } from "../research/ResearchPanel";
+import { ResearchPanel } from "../research/ResearchPanel";
+import type { ResearchTab } from "../research/panel/useResearchPanel";
 import type { CslImportResult } from "../research/cslImport";
 import { footnoteLocations } from "../derived/footnoteLocations";
 import { OverflowTip } from "../components/OverflowTip";
@@ -14,7 +15,7 @@ import type { ProjectRider } from "../editor/projectRider";
 
 type PanelProps = ComponentProps<typeof ResearchPanel>;
 
-/** Where the Research panel was when it last closed: kept in App for the session only, never saved (WS-18). */
+/** Where the Research panel was when it last closed: kept in App for the session only, never saved. */
 export type ResearchMemory = { projectId: string; epoch: number; sourceId: string | null; scrollTop: number; tab: ResearchTab };
 
 export function ResearchAside({ open, instant, ...props }: ComponentProps<typeof ResearchAsideBody> & { open: boolean; instant: boolean }) {
@@ -41,8 +42,10 @@ function ResearchAsideBody({
   asideRef,
   attachPdf,
   bibliography,
+  bibliographyEmpty,
   citationContext,
   currentRef,
+  deleteSource,
   deleteTextOnlyFootnote,
   focusFootnote,
   focusSource,
@@ -66,12 +69,14 @@ function ResearchAsideBody({
   asideWidth: number;
   attachPdf: (sourceId: string, file: File, fill?: (source: Source) => Source) => Promise<void>;
   bibliography: PanelProps["bibliography"];
+  bibliographyEmpty: PanelProps["bibliographyEmpty"];
   citationContext: PanelProps["citationContext"];
   currentRef: MutableRefObject<Project | null>;
+  deleteSource: (sourceId: string) => void;
   deleteTextOnlyFootnote: (footnoteId: string) => void;
   focusFootnote: string | undefined;
   focusSource: string | undefined;
-  goToFootnote: (footnoteId: string) => void;
+  goToFootnote: (footnoteId: string, entryId?: string) => void;
   insertResearchNote: NonNullable<PanelProps["onInsertNote"]>;
   memory: MutableRefObject<ResearchMemory | null>;
   mutate: (change: (p: Project) => Project, edit: undefined, undo: ChangeOptions) => void;
@@ -82,7 +87,7 @@ function ResearchAsideBody({
   project: Project;
   reorderResearch: (list: "sources" | "notes", id: string, to: number) => void;
   researchEpoch: number;
-  researchTab: "sources" | "notes" | "footnotes";
+  researchTab: "sources" | "notes";
   setCslImportPreview: (preview: CslImportResult & { projectId: string }) => void;
   setFullResearch: (value: boolean) => void;
   uploadPdf: (file: File) => Promise<void>;
@@ -94,9 +99,9 @@ function ResearchAsideBody({
     mutate((p) => ({ ...p, research: change(p.research ?? emptyResearch()) }), undefined,
       { undo: true, label: step?.label ?? "Edit research", discrete: step ? step.discrete : true, group: step?.group });
   };
-  // RS-12 (RS-D20): while the open source's row is scrolled away, the title names it and leads back to it.
+  // While the open source's row is scrolled away, the title names it and leads back to it.
   const [identity, setIdentity] = useState<SourceIdentity | null>(null);
-  // WS-18: opened again with no target of its own (the Research heading), the panel shows the tab, the
+  // Opened again with no target of its own (the Research heading), the panel shows the tab, the
   // open source and the scroll place it had when it closed. Every explicit open (a source or note row,
   // a citation) bumps researchEpoch, so an unchanged epoch means nothing new was asked for.
   const [restore] = useState(() => {
@@ -173,12 +178,14 @@ function ResearchAsideBody({
         focusSourceId={back ? back.sourceId ?? undefined : focusSource}
         footnoteLocations={footnoteLocations(project)}
         onGoToFootnote={goToFootnote}
+        onDeleteSource={deleteSource}
         onDeleteTextOnlyFootnote={deleteTextOnlyFootnote}
         bibliography={bibliography}
+        bibliographyEmpty={bibliographyEmpty}
         citationContext={citationContext}
         onInsertNote={insertResearchNote}
         onImportCsl={(result) => { if (currentRef.current?.id !== project.id) return; setCslImportPreview({ ...result, projectId: project.id }); }}
-        onCaptureQuote={(note, insert) => { if (insert) insertResearchNote(note); }}
+        onCaptureQuote={insertResearchNote}
         onAttachPdf={(sourceId, file, fill) => currentRef.current?.id === project.id ? attachPdf(sourceId, file, fill) : Promise.resolve()}
         onOpenPdf={openPdfBeside}
         data={project.research}

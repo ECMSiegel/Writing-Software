@@ -2,7 +2,7 @@ import type { Project, Version } from "../model";
 import type { Change } from "../save-queue";
 import type { Listing } from "../storage";
 import type { LibraryState } from "../library/folders";
-import type { TrashItem } from "../native/trash";
+import type { TrashListing } from "../native/trash";
 import type { AssetId, AssetMeta, PendingAsset } from "../assets/types";
 import type { PdfMeta, PendingPdf } from "../assets/pdf";
 
@@ -69,7 +69,7 @@ export interface StoreHome {
   versions(id: string, history: boolean): Promise<Version[]>;
   version(id: string, key: string, history: boolean): Promise<Project>;
   path(): Promise<string>;
-  flushMirrors(id: string): Promise<void>;
+  flushMirrors(id?: string): Promise<void>;
   stageAssets(projectId: string, assets: (PendingAsset | PendingPdf)[]): Promise<StoredMeta[]>;
   /**
    * Null when there is no such file; the Mac rejects with its store's own message instead. `want` only decides
@@ -82,7 +82,7 @@ export interface StoreHome {
   /** Writes the copy, reads it back, compares it, and answers where it is. It removes nothing (K1.1). */
   keepRecoveryCopy(copy: RecoveryCopy): Promise<string>;
   setAside(id: string): Promise<boolean>;
-  listAside(): Promise<TrashItem[]>;
+  listAside(): Promise<TrashListing>;
   restoreAside(id: string): Promise<void>;
   purgeAside(id: string): Promise<void>;
   sweepAside(days: number): Promise<number>;

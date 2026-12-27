@@ -1,16 +1,16 @@
 /** Search all PDFs of a project (PLAN part PV, D11): one PDF at a time, in the Research panel's order, with caps on the hits. Reads only. */
 import type { Project } from "../../model";
 import type { DocumentText } from "./pageText";
-import { PdfReaderUnavailableError } from "./pdfjs";
+import { unreadableReason, type UnreadableReason } from "./pdfjs";
 import { searchDocument, type SearchHit } from "./search";
 
 export const MAX_HITS_PER_PDF = 200;
 export const MAX_HITS_IN_ALL = 1000;
 
-export type SearchGroup = { holderId: string; name: string; hits: SearchHit[]; truncated: boolean; unreadable?: "not-stored" | "no-reader" };
+export type SearchGroup = { holderId: string; name: string; hits: SearchHit[]; truncated: boolean; unreadable?: UnreadableReason };
 
 /** Sources with a PDF first (in the panel's order), then standalone PDFs. */
-function holders(project: Project): { holderId: string; name: string; assetId: string }[] {
+export function holders(project: Project): { holderId: string; name: string; assetId: string }[] {
   const research = project.research;
   const fromSources = (research?.sources ?? []).flatMap((s) => (s.pdf ? [{ holderId: s.id, name: s.pdf.name, assetId: s.pdf.assetId }] : []));
   const standalone = (research?.pdfs ?? []).map((p) => ({ holderId: p.id, name: p.name, assetId: p.assetId }));
@@ -41,7 +41,7 @@ export async function searchProject(
       if (hits.length > 0) groups.push({ holderId, name, hits, truncated: found.length > room });
     } catch (error) {
       if (signal?.aborted) break;
-      groups.push({ holderId, name, hits: [], truncated: false, unreadable: error instanceof PdfReaderUnavailableError ? "no-reader" : "not-stored" });
+      groups.push({ holderId, name, hits: [], truncated: false, unreadable: unreadableReason(error) });
     }
     onProgress?.(index + 1, list.length);
   }

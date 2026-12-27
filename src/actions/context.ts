@@ -5,13 +5,12 @@ import type { TabId } from "../settings/store";
 import type { ChangeOptions } from "../undo/stack";
 import type { PaneContent } from "../split";
 
-/** Where an undo was asked for. */
-export type UndoSource = "key" | "button" | "menu" | "palette" | "notice";
-
 /** App-level commands an action can call. App.tsx fills this in once. */
 export type AppCommands = {
   /** Opens a link through the usual project loading and save path. */
   openProjectLink?: (projectId: string, sectionId: string | null) => Promise<void>;
+  /** Opens the project a backup was restored as, and closes Settings. False: it is not on screen (another dialog is up). */
+  openRestored: (projectId: string) => Promise<boolean>;
   /** Moves a project to the Trash the safe way: saves first, snapshots, sets it aside with its date, closes its tabs, offers Undo. */
   trashProject: (id: string) => Promise<void>;
   save: () => void;
@@ -59,18 +58,13 @@ export type AppContext = {
   /** Answers with the id of the undo step it made (`opts.undo`), else null. */
   mutate: (change: (p: Project) => Project, opts?: ChangeOptions) => number | null;
   /** One press of undo or redo in the open project. True: it was answered, if only with the reason why not. */
-  performUndo: (source: UndoSource) => boolean;
-  performRedo: (source: UndoSource) => boolean;
-  /** Takes back exactly this step, if the project is open and the step can still be undone. */
-  undoStep: (projectId: string, stepId: number) => boolean;
-  undoAvailable: () => boolean;
-  redoAvailable: () => boolean;
+  performUndo: () => boolean;
+  performRedo: () => boolean;
   select: (entryId: string) => void;
   go: (destination: string) => void;
   /** False when that destination is not on offer for this project (a hidden Bibliography). */
   canGo: (destination: string) => boolean;
   openSettings: (tab?: TabId) => void;
-  /** Until the undo stack lands, the action button is not shown. */
   notify: (text: string, action?: { label: string; run: () => void }) => void;
   /** A notice that offers to take back this one step; without a step it only says `text`. */
   notifyUndo: (text: string, stepId?: number | null) => void;

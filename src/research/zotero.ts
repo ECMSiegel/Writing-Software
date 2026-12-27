@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { parseCslJson, type CslImportResult } from "./cslImport";
 import { isNativeApp, type SourceDraft } from "./lookup";
-import type { ExactDuplicateRow, SourceImportReview } from "./sourceMerge";
+import { SOURCE_IMPORT_FIELDS, type ExactDuplicateRow, type SourceImportReview } from "./sourceMerge";
 import type { Source } from "./types";
 
 export type ZoteroReadRequest = {
@@ -14,15 +14,12 @@ export type ZoteroReadRequest = {
 export type ZoteroReadResponse = {
   items: Record<string, unknown>[];
   version?: number;
-  serverId?: string;
   nextStart?: number;
   totalResults?: number;
   notModified: boolean;
 };
 
 export type ZoteroOrigin = {
-  serverId?: string;
-  libraryId?: string;
   itemKey?: string;
   version?: number;
   lastImportedFields?: Record<string, unknown>;
@@ -70,49 +67,13 @@ export type ZoteroImportResult = Omit<CslImportResult, "review"> & {
   };
 };
 
-export const ZOTERO_LOOPBACK_ORIGIN = "http://127.0.0.1:23119";
 export const ZOTERO_MIN_POLL_INTERVAL_MS = 30_000;
 
-export const ZOTERO_COMPARED_FIELDS = [
-  "kind",
-  "title",
-  "shortTitle",
+export const ZOTERO_COMPARED_FIELDS: readonly string[] = [
+  ...SOURCE_IMPORT_FIELDS.filter((field) => !["cslId", "cslData", "authorsAndCreators"].includes(field)),
   "authors",
   "creators",
-  "year",
-  "edition",
-  "container",
-  "institution",
-  "event",
-  "publishedDate",
-  "publisher",
-  "journal",
-  "volume",
-  "issue",
-  "pages",
-  "url",
-  "doi",
-  "accessed",
-  "website",
-  "isbn",
-  "articleNumber",
-  "reportNumber",
-  "genre",
-  "medium",
-  "duration",
-  "archive",
-  "archiveLocation",
-  "unpublished",
-  "eventPlace",
-  "eventDate",
-  "section",
-  "periodicalKind",
-  "status",
-  "originalDate",
-  "season",
-  "episode",
-  "changesOverTime",
-] as const;
+];
 
 function isEmptyValue(v: unknown): boolean {
   if (v === undefined || v === null || v === "") return true;
@@ -167,101 +128,6 @@ export function snapshotSourceFields(source: Source | SourceDraft): Record<strin
   return snapshot;
 }
 
-/**
- * Validates that a URL is strictly restricted to the loopback Zotero local API:
- * - Must not contain raw whitespace or ASCII control characters
- * - Must use unencrypted HTTP (Zotero local API binds only to local plaintext HTTP)
- * - Must target 127.0.0.1:23119 (strictly rejecting localhost, external IPs, other ports)
- * - Must start with /api/
- * - Must forbid credentials in authority
- * - Must forbid path traversal (/.., %2e%2e, etc.)
- */
-export function checkZoteroUrl(url: string): void {
-  // Finding 2 fix: Validate raw input URL before WHATWG URL constructor percent-encodes spaces
-  if (/[\s\x00-\x1f\x7f]/.test(url)) {
-    throw new Error("URL contains whitespace or control characters");
-  }
-
-  if (
-    url.includes("/..") ||
-    url.endsWith("/..") ||
-    url.includes("/./") ||
-    url.endsWith("/.") ||
-    url.includes("\\") ||
-    url.toLowerCase().includes("%2e%2e")
-  ) {
-    throw new Error("Path traversal is forbidden");
-  }
-
-  if (!url.startsWith("http://")) {
-    throw new Error("Only unencrypted HTTP is supported for Zotero local API");
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new Error("That Zotero web address is invalid");
-  }
-
-  if (parsed.protocol !== "http:") {
-    throw new Error("Only unencrypted HTTP is supported for Zotero local API");
-  }
-
-  if (parsed.username || parsed.password) {
-    throw new Error("Credentials in URL authority are forbidden");
-  }
-
-  if (parsed.hostname !== "127.0.0.1" || parsed.port !== "23119") {
-    throw new Error("Only 127.0.0.1:23119 is permitted for Zotero local API");
-  }
-
-  if (!parsed.pathname.startsWith("/api/") && parsed.pathname !== "/api") {
-    throw new Error("Path must start with /api/");
-  }
-
-  const rawPath = parsed.pathname + parsed.search;
-  if (/[\s\x00-\x1f\x7f]/.test(rawPath)) {
-    throw new Error("URL contains whitespace or control characters");
-  }
-}
-
-/**
- * Constructs the canonical loopback URL for a Zotero resource with query parameters.
- */
-export function buildZoteroUrl(request: ZoteroReadRequest): string {
-  if (/[\s\x00-\x1f\x7f]/.test(request.resource)) {
-    throw new Error("URL contains whitespace or control characters");
-  }
-
-  let url = request.resource.trim();
-  if (url.startsWith("http://")) {
-    // Already an absolute URL
-  } else if (url.startsWith("/api/")) {
-    url = `${ZOTERO_LOOPBACK_ORIGIN}${url}`;
-  } else if (url.startsWith("api/")) {
-    url = `${ZOTERO_LOOPBACK_ORIGIN}/${url}`;
-  } else {
-    url = `${ZOTERO_LOOPBACK_ORIGIN}/api/${url.replace(/^\/+/, "")}`;
-  }
-
-  const parsed = new URL(url);
-  if (!parsed.searchParams.has("format")) {
-    parsed.searchParams.set("format", "csljson");
-  }
-  if (request.start !== undefined && !parsed.searchParams.has("start")) {
-    parsed.searchParams.set("start", String(request.start));
-  }
-  if (request.limit !== undefined && !parsed.searchParams.has("limit")) {
-    parsed.searchParams.set("limit", String(Math.min(100, Math.max(1, request.limit))));
-  }
-  if (request.since !== undefined && !parsed.searchParams.has("since")) {
-    parsed.searchParams.set("since", String(request.since));
-  }
-
-  return parsed.toString();
-}
-
 export const ZOTERO_DESKTOP_ONLY = "Zotero refresh works in the desktop app only.";
 
 /**
@@ -269,13 +135,7 @@ export const ZOTERO_DESKTOP_ONLY = "Zotero refresh works in the desktop app only
  * command (which enforces the loopback, redirect, time and size limits).
  * The browser preview never contacts Zotero.
  */
-export async function fetchZoteroItems(
-  request: ZoteroReadRequest,
-  _options?: { signal?: AbortSignal },
-): Promise<ZoteroReadResponse> {
-  const url = buildZoteroUrl(request);
-  checkZoteroUrl(url);
-
+export async function fetchZoteroItems(request: ZoteroReadRequest): Promise<ZoteroReadResponse> {
   if (!isNativeApp()) throw new Error(ZOTERO_DESKTOP_ONLY);
   try {
     return await invoke<ZoteroReadResponse>("zotero_read", { request });
@@ -293,7 +153,7 @@ export const ZOTERO_MAX_PAGES = 50;
  */
 export async function fetchAllZoteroItems(
   request: ZoteroReadRequest,
-  options?: { signal?: AbortSignal; maxPages?: number },
+  options?: { maxPages?: number },
 ): Promise<ZoteroReadResponse> {
   const maxPages = options?.maxPages ?? ZOTERO_MAX_PAGES;
   const partial = (detail: string) =>
@@ -302,10 +162,7 @@ export async function fetchAllZoteroItems(
   const items: Record<string, unknown>[] = [];
   let start = request.start;
   for (let page = 0; page < maxPages; page++) {
-    const response = await fetchZoteroItems(
-      { ...request, start, limit: request.limit ?? ZOTERO_PAGE_SIZE },
-      { signal: options?.signal },
-    );
+    const response = await fetchZoteroItems({ ...request, start, limit: request.limit ?? ZOTERO_PAGE_SIZE });
     if (!first) {
       first = response;
       if (response.notModified) return response;
@@ -508,9 +365,6 @@ export function previewZoteroChanges(
 
   // Guarantee retention: existing sources are NEVER pruned or modified automatically.
   // Remote deletion does not delete local sources or unlink notes.
-  result.existingSources = [...currentSources];
-  result.duplicates = result.review.exactDuplicates.length;
-
   return result as ZoteroImportResult;
 }
 
@@ -518,41 +372,34 @@ export type PollOptions = {
   resource: string;
   /** The library version to start from, so the first request does not read the whole library. */
   since?: number;
-  intervalMs?: number;
   signal?: AbortSignal;
   onUpdate: (response: ZoteroReadResponse) => void;
-  onError?: (error: Error) => void;
 };
 
 /**
  * Managed polling helper for localhost Zotero updates with cancellation and bounded interval.
  */
 export async function pollZoteroUpdates(options: PollOptions): Promise<void> {
-  const interval = Math.max(ZOTERO_MIN_POLL_INTERVAL_MS, options.intervalMs ?? ZOTERO_MIN_POLL_INTERVAL_MS);
   let lastVersion: number | undefined = options.since;
 
   while (!options.signal?.aborted) {
     try {
-      const response = await fetchZoteroItems(
-        { resource: options.resource, since: lastVersion },
-        { signal: options.signal },
-      );
+      const response = await fetchZoteroItems({ resource: options.resource, since: lastVersion });
+      // A request under way cannot be stopped: its answer is dropped if the watch was stopped meanwhile.
+      if (options.signal?.aborted) break;
       if (!response.notModified && response.version !== undefined && response.version !== lastVersion) {
         lastVersion = response.version;
         options.onUpdate(response);
       }
-    } catch (err) {
-      if (options.signal?.aborted) break;
-      if (options.onError && err instanceof Error) {
-        options.onError(err);
-      }
+    } catch {
+      // A read that fails is simply tried again after the wait.
     }
 
     if (options.signal?.aborted) break;
 
     // Await sleep or abort
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, interval);
+      const timer = setTimeout(resolve, ZOTERO_MIN_POLL_INTERVAL_MS);
       if (options.signal) {
         options.signal.addEventListener(
           "abort",
@@ -584,11 +431,12 @@ export function zoteroItemKey(source: Source | SourceDraft | string): string | n
   return source.cslId ? zoteroKeyIn(source.cslId) : null;
 }
 
-export type ZoteroRefreshDeps = {
-  fetchAll?: typeof fetchAllZoteroItems;
-  resource?: string;
-  signal?: AbortSignal;
-};
+/** True for a source whose Zotero id names a group library. A refresh reads the personal library only, so it cannot say such an item is gone. */
+function fromGroupLibrary(source: Source): boolean {
+  const origin = source.cslData?.zoteroOrigin as ZoteroOrigin | undefined;
+  const id = [origin?.itemKey, source.cslId].find((text) => typeof text === "string" && text.includes("zotero.org/"));
+  return !!id?.includes("zotero.org/groups/");
+}
 
 /**
  * Reads Zotero once. With `since` (and not `full`) only changes are read; a full read also
@@ -598,14 +446,9 @@ export type ZoteroRefreshDeps = {
 export async function refreshFromZotero(
   sources: Source[],
   options: { since?: number; full?: boolean },
-  deps: ZoteroRefreshDeps = {},
 ): Promise<{ result: ZoteroImportResult | null; zotero: ZoteroRefreshInfo }> {
-  const fetchAll = deps.fetchAll ?? fetchAllZoteroItems;
   const since = options.full ? undefined : options.since;
-  const response = await fetchAll(
-    { resource: deps.resource ?? "users/0/items", ...(since !== undefined ? { since } : {}) },
-    { signal: deps.signal },
-  );
+  const response = await fetchAllZoteroItems({ resource: "users/0/items", ...(since !== undefined ? { since } : {}) });
   if (response.notModified) {
     return { result: null, zotero: { mode: "unchanged", version: response.version ?? since, removedSourceIds: [], backSourceIds: [] } };
   }
@@ -617,7 +460,7 @@ export async function refreshFromZotero(
       return key ? [key] : [];
     }));
     const keyed = sources.flatMap((source) => {
-      const key = zoteroItemKey(source);
+      const key = fromGroupLibrary(source) ? null : zoteroItemKey(source);
       return key ? [{ source, key }] : [];
     });
     if (response.items.length === 0 && keyed.length > 0) {
@@ -627,6 +470,8 @@ export async function refreshFromZotero(
         if (!present.has(key)) zotero.removedSourceIds.push(source.id);
         else if (source.notInZotero) zotero.backSourceIds.push(source.id);
       }
+      // Older versions marked these too, though the reply says nothing about a group library.
+      for (const source of sources) if (source.notInZotero && fromGroupLibrary(source)) zotero.backSourceIds.push(source.id);
     }
   }
   const result = previewZoteroChanges(sources, response.items, response.version);

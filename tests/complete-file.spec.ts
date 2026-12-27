@@ -4,7 +4,7 @@ import JSZip from "jszip";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { create } from "./pages-helpers";
 
-// O8: outside the web version a project is read piece by piece (the project, each version, each file).
+// Outside the web version a project is read piece by piece (the project, each version, each file).
 // The same file must come out: a named version and an attached PDF travel in it.
 
 test("a complete project file carries a named version and an attached PDF", async ({ page }) => {

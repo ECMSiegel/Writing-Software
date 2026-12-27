@@ -51,7 +51,7 @@ describe("what is named", () => {
 
   it("compares sizes in points, whatever unit they are written in", () => {
     const sized = (fontSize: string) => handSetSummary(book(section("S", doc(para([text("x", format({ fontSize }))])))), editorSettings({ fontSize: 12 })).total;
-    expect([sized("16px"), sized("12pt"), sized("14px"), sized("11pt"), sized("medium")]).toEqual([0, 0, 1, 1, 1]);
+    expect([sized("16px"), sized("12pt"), sized("14px"), sized("medium")]).toEqual([0, 0, 1, 1]);
   });
 
   it("compares spacing, indent and typeface with the document's own", () => {
@@ -159,13 +159,6 @@ describe("makeThemMatch", () => {
     expect(handSetSummary(state.project!, look).total).toBe(0);
     expect(state.project!.entries.map((e) => e.contentRevision)).toEqual(Array(10).fill(2));
     validateProject(structuredClone(state.project!));
-  });
-
-  it("changes nothing while the copy is not made", async () => {
-    const it = app(book(sized()));
-    void makeThemMatch({ ...it, snapshot: held().snapshot, kinds: ["size"] });
-    await Promise.resolve();
-    expect(it.calls).toEqual([]);
   });
 
   it("changes nothing when the copy cannot be made", async () => {

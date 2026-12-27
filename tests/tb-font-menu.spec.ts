@@ -3,15 +3,12 @@ import { expect, test, type Page } from "@playwright/test";
 // TB-9: The font menu's checked row (even when low in a long list) must lie whole inside the menu's visible rect.
 
 async function setupLowFont(page: Page, title: string) {
-  await page.addInitScript(() => {
-    if (!sessionStorage.getItem("tb9-seeded")) {
-      localStorage.setItem(
-        "folio.recentFonts",
-        JSON.stringify(["Arial", "Georgia", "Verdana", "Helvetica"]),
-      );
-      sessionStorage.setItem("tb9-seeded", "1");
-    }
-  });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "folio.recentFonts",
+      JSON.stringify(["Arial", "Georgia", "Verdana", "Helvetica"]),
+    ),
+  );
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
@@ -64,9 +61,6 @@ for (const size of [
     await page.setViewportSize(size);
     await setupLowFont(page, `TB9 ${size.width}`);
     const m = await measureCheckedRow(page);
-    console.log(
-      `TB9_MEASURE ${size.width}x${size.height}: text="${m.text}" scrollH=${m.scrollHeight} clientH=${m.clientHeight} scrollTop=${m.scrollTop} vis=[${m.visTop.toFixed(1)},${m.visBottom.toFixed(1)}] row=[${m.rowTop.toFixed(1)},${m.rowBottom.toFixed(1)}]`,
-    );
     expect(m.text).toBe("Courier New");
     expect(m.scrollHeight, "font menu overflows and scrolls").toBeGreaterThan(m.clientHeight);
     expect(m.rowTop, `row top ${m.rowTop} >= menu visTop ${m.visTop}`).toBeGreaterThanOrEqual(m.visTop - 0.5);
@@ -75,18 +69,3 @@ for (const size of [
     );
   });
 }
-
-test("TB-9 shots: font menu open on a low row at 2560 x 1415, light and dark", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 2560, height: 1415 });
-  await setupLowFont(page, "TB9 shots");
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await measureCheckedRow(page);
-    await page.mouse.move(0, 0);
-    await page.screenshot({
-      path: testInfo.outputPath(`tb9-font-menu-2560x1415-${scheme}.png`),
-      animations: "disabled",
-    });
-    await page.keyboard.press("Escape");
-  }
-});

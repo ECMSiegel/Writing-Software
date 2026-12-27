@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { MIN_PANE_WIDTH, shares, wouldAddPane, type PaneContent, type Split } from "../split";
+import { MIN_PANE_WIDTH, shares, type Split } from "../split";
 import { setCardsMode } from "../comments/commentViewStore";
 import { FLOAT_GAP, pagePad, scrollBarWidth } from "../components/floating";
 import { fitWorkspace, MIN_SPLIT_PANE, PAGE_SCALE_MIN, RESIZER_ROOM, type FitCards, type FitHeld, type FitPane } from "./workspaceFit";
@@ -123,7 +123,7 @@ export function useWorkspaceFit({
     return fitWorkspace({
       rowWidth: row, sidebarDocked: docked, sidebarWidth: dock.width, panelWidth: panel,
       panelMin: chosen ? Math.max(ASIDE_MIN, Math.min(panel, spare(row, fitPanes) - RESIZER_ROOM)) : ASIDE_MIN, panes: fitPanes, pageWidth: room.column ?? pageWidth, zoom,
-      cards: onPage ? cards : null, historyRoom: room.history, gutter: room.gutter, pageInset: room.inset, sidebarFirst: true, held,
+      cards: onPage ? cards : null, historyRoom: room.history, gutter: room.gutter, pageInset: room.inset, held,
     });
   };
   /** The fit with the hand "bring it back" in it. */
@@ -190,17 +190,16 @@ export const fullPanes = (fit: { paneWidths: number[] }) => fit.paneWidths.every
  * gets 420 px beside it, steps aside when they do only without it, and the pane is refused when neither is so.
  */
 export function pdfBesideChoice({
-  open, proposed, target, panelWidth, predict,
+  open, proposed, panelWidth, predict,
 }: {
   open: Split | null;
   proposed: Split;
-  target: PaneContent;
   /** The width of the panel asked for, as the writer set it; null when there is none. */
   panelWidth: number | null;
   predict: WorkspaceFit["predict"];
 }): "keep" | "aside" | "refuse" {
   const panes = panesOf(proposed);
-  if (panes.length < 3 || !wouldAddPane(open, target)) return "keep";
+  if (panes.length < 3 || panes.length === open?.panes.length) return "keep";
   if (fullPanes(predict(panes, panelWidth))) return "keep";
   return fullPanes(predict(panes, null)) ? "aside" : "refuse";
 }

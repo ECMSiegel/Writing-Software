@@ -7,16 +7,8 @@ import { citationStyleOf } from "../research/citationStyle";
 import { apaInput } from "../research/apa/input";
 import { useApaFormatted } from "../research/apa/useApaFormatted";
 import { apaInputKey } from "../research/apa/types";
+import { noteFrom } from "../research/pastedNotes";
 import { inlineFor, numberNotes } from "./VersionPages";
-
-/** The saved state closest in time to `at` (a time or a date). Needs at least one version. */
-export function nearestVersion(versions: Version[], at: number | string | Date): Version {
-  const target = new Date(at).getTime();
-  let best = versions[0];
-  for (const v of versions)
-    if (Math.abs(new Date(v.createdAt).getTime() - target) < Math.abs(new Date(best.createdAt).getTime() - target)) best = v;
-  return best;
-}
 
 /** Oldest first. `versions` come newest first and the stores keep whole seconds, so saves of one second need turning round. */
 export function oldestFirst(versions: Version[]): Version[] {
@@ -49,7 +41,7 @@ export function stepIndex(index: number, key: string, count: number): number | n
 }
 
 /** The sections of one saved state, read-only, with its footnote numbers and (under APA) its in-text citations. */
-function SavedStatePreview({ version }: { version: Project }) {
+function SavedStatePreview({ version, resolveAsset }: { version: Project; resolveAsset: (id: string) => Promise<string | null> }) {
   const input = useMemo(() => (citationStyleOf(version.research) === "apa" ? apaInput(version) : undefined), [version]);
   const apa = useApaFormatted(input);
   const numbers = numberNotes(version);
@@ -61,7 +53,7 @@ function SavedStatePreview({ version }: { version: Project }) {
         return e ? (
           <section key={e.id}>
             <h3>{e.title}</h3>
-            <ReadDocument content={e.content} numbers={numbers} inline={inline} />
+            <ReadDocument content={e.content} numbers={numbers} inline={inline} resolveAsset={resolveAsset} noteFrom={(mark) => noteFrom(version, mark)} />
           </section>
         ) : null;
       })}
@@ -70,9 +62,10 @@ function SavedStatePreview({ version }: { version: Project }) {
 }
 
 /** A slider over the automatic saves, oldest to newest. Moving it shows that state read-only; nothing is opened or changed. */
-export function TimeSlider({ versions, load, onRestore, onCompare }: {
+export function TimeSlider({ versions, load, resolveAsset, onRestore, onCompare }: {
   versions: Version[];
   load: (v: Version) => Promise<Project>;
+  resolveAsset: (id: string) => Promise<string | null>;
   onRestore: (state: Project, name: string) => void;
   onCompare: (state: Project, name: string, createdAt: string) => void;
 }) {
@@ -94,14 +87,12 @@ export function TimeSlider({ versions, load, onRestore, onCompare }: {
     const timer = window.setTimeout(() => {
       void load(at).then((state) => {
         if (mine !== request.current) return;
-        setFailedId(null);
         setShown({ id: at.id, name: at.name, state });
       }, () => {
         if (mine === request.current) setFailedId(at.id);
       });
     }, LOAD_DELAY);
     return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at?.id]);
 
   if (!at) return null;
@@ -167,7 +158,7 @@ export function TimeSlider({ versions, load, onRestore, onCompare }: {
       <small className="time-slider-when">{formatDate(new Date(at.createdAt), true)}</small>
       <div className="time-slider-preview" aria-label="Read-only saved state" aria-live="polite">
         {state ? (
-          <SavedStatePreview version={state.state} />
+          <SavedStatePreview version={state.state} resolveAsset={resolveAsset} />
         ) : failedId === at.id ? (
           <p className="panel-help">Could not load this state</p>
         ) : (

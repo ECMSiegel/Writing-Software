@@ -2,12 +2,11 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { now, type Entry, type Project } from "../model";
 import type { NoticeAction } from "../components/Notice";
 import { moveWithin, reorderKind } from "../components/dragReorder";
-import { addGroup, deleteGroup, groupTitle, renameGroup, reorderInGroup, setGroupColour, setHeaderColour } from "../organization/groups";
+import { addGroup, deleteGroup, groupTitle, renameGroup, arrangeGroup, reorderInGroup, setGroupColour, setHeaderColour } from "../organization/groups";
 import { removeSource } from "../research/citationActions";
-import { researchPdfHolderIds } from "../research/pdfHolders";
 import { storage } from "../storage";
 import type { SaveQueue } from "../save-queue";
-import { prune, select, type Split } from "../split";
+import { pdfHolderIds, prune, select, type Split } from "../split";
 import type { Swatch } from "../appearance";
 import type { NameDialog } from "./ProjectDialogs";
 import type { Mutate } from "./useProjectMutation";
@@ -37,6 +36,7 @@ export type EntryActions = {
   remove(e: Entry): void;
   removeMany(entries: Entry[]): void;
   reorder(id: string, to: number): void;
+  arrange(groupId: string, ids: string[]): void;
   addTopSection(): void;
   renameTopSection(id: string): void;
   colourHeader(id: string, colour: Swatch): void;
@@ -69,7 +69,7 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
   // A split showing a deleted entry closes; a surviving pane stays. In the scrolling view its writing pane follows the caret.
   const settleRemoval = (gone: ReadonlySet<string>, plan: RemovalPlan) => {
     const p = current.current!, open = plan?.nextCaret && splitRef.current ? select(splitRef.current, plan.nextCaret) : splitRef.current;
-    const pruned = prune(open, p.entries.map((x) => x.id), researchPdfHolderIds(p));
+    const pruned = prune(open, p.entries.map((x) => x.id), pdfHolderIds(p.research));
     splitRef.current = pruned;
     setSplit(pruned);
     if (!sectionScrollRef.current?.finishRemoval(plan, p) && gone.has(activeRef.current))
@@ -87,7 +87,8 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
       ...p,
       entries: p.entries.filter((x) => x.id !== e.id),
       order: p.order.filter((x) => x !== e.id),
-    }), undefined, { label: `Delete ${e.kind}: ${e.title}`, undo: true });
+    }), undefined, { label: `Delete ${e.kind}: ${e.title}`, undo: true, discrete: true });
+    if (step === null) return; // refused (edits are held): that is said when they are free again
     settleRemoval(new Set([e.id]), plan);
     notifyUndo(`Deleted “${e.title}”`, step);
   });
@@ -112,7 +113,8 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
       ...p,
       entries: p.entries.filter((x) => !ids.has(x.id)),
       order: p.order.filter((x) => !ids.has(x)),
-    }), undefined, { label: `Delete ${ids.size} sections`, undo: true });
+    }), undefined, { label: `Delete ${ids.size} sections`, undo: true, discrete: true });
+    if (step === null) return;
     settleRemoval(ids, plan);
     notifyUndo(`Deleted ${ids.size} sections`, step);
   });
@@ -121,6 +123,8 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
   // HS9: `to` is the index among the entries of the section's own top-level section
   // (the whole manuscript when there are no custom sections).
   const reorder = (id: string, to: number) => { sectionScrollRef.current?.holdView(); mutate((p) => reorderInGroup(p, id, to), undefined, { label: "Reorder sections", undo: true, group: id }); };
+  // A drag of several picked rows: the header's whole new order, those brought from other headers included, as one step.
+  const arrange = (groupId: string, ids: string[]) => { sectionScrollRef.current?.holdView(); mutate((p) => arrangeGroup(p, groupId, ids), undefined, { label: "Reorder sections", undo: true, discrete: true }); };
   // Ruling (B5): a header made or renamed is changed only in the project that was open when the box opened.
   const addTopSection = () => {
     const projectId = current.current?.id;
@@ -159,7 +163,8 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
       const before = current.current;
       const currentName = before ? groupTitle(before, id) : name;
       if (!before || before.id !== starting.id || !before.groups?.some((group) => group.id === id)) return;
-      const step = mutate((p) => deleteGroup(p, id), undefined, { label: `Delete header: ${currentName}`, undo: true });
+      const step = mutate((p) => deleteGroup(p, id), undefined, { label: `Delete header: ${currentName}`, undo: true, discrete: true });
+      if (step === null) return;
       notifyUndo(`Deleted header “${currentName}”. Its entries are in ${groupTitle(current.current!, "manuscript")}.`, step);
     });
   };
@@ -187,10 +192,11 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
         return;
       }
       const sourceTitle = currentSource.title || "Untitled source";
-      const step = mutate((p) => ({ ...p, research: fresh.data }), undefined, { label: `Delete source: ${sourceTitle}`, undo: true });
+      const step = mutate((p) => ({ ...p, research: fresh.data }), undefined, { label: `Delete source: ${sourceTitle}`, undo: true, discrete: true });
+      if (step === null) return;
       // A pane showing the deleted source's PDF closes, as remove() does for an entry.
       const after = current.current!;
-      const pruned = prune(splitRef.current, after.entries.map((x) => x.id), researchPdfHolderIds(after));
+      const pruned = prune(splitRef.current, after.entries.map((x) => x.id), pdfHolderIds(after.research));
       splitRef.current = pruned;
       setSplit(pruned);
       notifyUndo(`Deleted source “${sourceTitle}”`, step);
@@ -213,7 +219,7 @@ export function useEntryActions(deps: EntryActionDeps): EntryActions {
       };
     }, undefined, { label: list === "sources" ? "Reorder sources" : "Reorder notes", undo: true, group: id });
   return {
-    rename, remove, removeMany, reorder, addTopSection, renameTopSection, colourHeader,
+    rename, remove, removeMany, reorder, arrange, addTopSection, renameTopSection, colourHeader,
     deleteTopSection, deleteSource, reorderFragment, reorderResearch,
   };
 }

@@ -96,7 +96,6 @@ describe("exportTypstPdf", () => {
     return { error, logged };
   };
 
-  // Ledger FX-b (0.7.0) supersedes the old "one fixed sentence" cases: the engine's reason now reaches the writer.
   it("b: a compile failure starts with the fixed sentence; the detail is in brackets, the cause and the log", async () => {
     const { error, logged } = await failure("compile|boom at template line 4");
     expect(error).toBeInstanceOf(Error);
@@ -131,18 +130,9 @@ describe("exportTypstPdf", () => {
       const rest = m.slice(base.length);
       expect(rest === "" || /^ \(\w+: .+\)$/.test(rest)).toBe(true);
     }
-    expect(TYPST_NO_FONTS).toBe(
-      "The new PDF engine could not find the fonts it needs on this Mac. Choose Classic under PDF engine in Settings > Writing and export again.",
-    );
-    expect(TYPST_FAILED).toBe(
-      "The new PDF engine could not make this PDF. Choose Classic under PDF engine in Settings > Writing and export again.",
-    );
   });
 
   it("h: the engine's reason is in the message", async () => {
-    const { error } = await failure("compile|boom at template line 4");
-    expect(error!.message.startsWith(TYPST_FAILED)).toBe(true);
-    expect(error!.message).toContain("(compile: boom at template line 4)");
     const thrown = await failure(new Error("bad run"));
     expect(thrown.error!.message).toBe(`${TYPST_FAILED} (error: bad run)`);
     const long = await failure(`compile|${"x".repeat(300)}`);

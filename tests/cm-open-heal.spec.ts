@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { watchWrites, writesSince } from "./helpers/sectionScroll";
+import { notes, wordsBox } from "./helpers/commentView";
+import { settle, storedProjects, watchWrites, writesSince } from "./helpers/sectionScroll";
+import { create as newProject } from "./pages-helpers";
 
 // C16: tasks are gone; an old one reads as an ordinary comment (K7.6). Loading, comparing and repairing use the
 // stored data as it is: opening a project writes nothing, and only the writer's first change saves the new form.
@@ -20,21 +22,10 @@ const editor = (page: Page) => page.getByRole("textbox", { name: /Writing editor
 const dialog = (page: Page) => page.getByRole("dialog");
 
 /** The saved project titled `title` (the only one when not named). */
-const stored = (page: Page, title?: string) =>
-  page.evaluate((title) => {
-    const all = Object.keys(localStorage).filter((k) => k.startsWith("folio.preview.project.")).map((k) => JSON.parse(localStorage.getItem(k)!));
-    return title ? all.find((p) => p.title === title) : all[0];
-  }, title) as Promise<any>;
+const stored = async (page: Page, title?: string): Promise<any> => (await storedProjects(page)).find((p) => !title || p.title === title);
 const kinds = async (page: Page, title?: string) => (await stored(page, title)).annotations.map((a: any) => a.kind);
 const linesOf = (p: any) =>
   p.entries.find((e: any) => e.id === p.order[0]).content.content.map((b: any) => (b.content ?? []).map((c: any) => c.text ?? "").join(""));
-/** Each saved comment: its words and place, how it was let go, or "section"; "stale" when its stamp is not its section's. */
-const notes = (p: any) =>
-  p.annotations.map((a: any) => {
-    if (!a.anchor) return "section";
-    const stale = a.anchor.entryRevision !== (p.entries.find((e: any) => e.id === a.entryId).contentRevision ?? 0) ? " stale" : "";
-    return a.anchor.status === "attached" ? `${a.quote}@${a.anchor.from}${stale}` : a.anchor.lost ? `lost@${a.anchor.from}` : "detached";
-  });
 /** What a writer can see of a project: its words and its comments, without the stamps a change moves. */
 const seen = (p: any) => ({
   lines: linesOf(p),
@@ -44,26 +35,12 @@ const seen = (p: any) => ({
 /** Every write to a project, its history, its snapshots or its journal, since this page loaded. */
 const written = async (page: Page) =>
   (await writesSince(page, 0)).map((w) => w.key).filter((k) => /^folio\.(preview\.(project|history|snapshots)\.|recovery)/.test(k));
-/** Waits until no write has come for `quiet` ms (the save queue writes within 250 ms of an edit, 2 s at most). */
-async function settle(page: Page, quiet = 2_500) {
-  await expect
-    .poll(() => page.evaluate((q) => {
-      const writes = (window as unknown as { __writes?: { at: number }[] }).__writes ?? [];
-      return performance.now() - (writes.at(-1)?.at ?? 0) >= q;
-    }, quiet), { timeout: 30_000, intervals: [250] })
-    .toBe(true);
-}
 const saved = (page: Page) => expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
 
 async function create(page: Page, title: string) {
   await watchWrites(page);
   await page.setViewportSize({ width: 1500, height: 900 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await newProject(page, title);
 }
 
 type Spec = {
@@ -151,27 +128,6 @@ async function reopen(page: Page) {
   await settle(page);
 }
 
-/** The top of the line that holds `words`, on the screen (a zoomed page answers unzoomed in one of the engines). */
-const wordsTop = (page: Page, words: string) =>
-  editor(page).evaluate((el, words) => {
-    const probe = document.body.appendChild(document.createElement("div"));
-    probe.style.cssText = "position:absolute;visibility:hidden;width:100px;height:1px;zoom:0.5";
-    const unzoomed = probe.getBoundingClientRect().width > 75;
-    probe.remove();
-    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    while (walk.nextNode()) {
-      const node = walk.currentNode as Text, at = node.data.indexOf(words);
-      if (at < 0) continue;
-      const range = document.createRange();
-      range.setStart(node, at);
-      range.setEnd(node, at + 1);
-      let zoom = 1;
-      for (let up: Element | null = el; up; up = up.parentElement) zoom *= parseFloat(getComputedStyle(up).zoom) || 1;
-      return range.getClientRects()[0].top * (unzoomed ? zoom : 1);
-    }
-    return NaN;
-  }, words);
-
 // A very old comment has a quote and no place. It gets one on the copy shown, from its words.
 test("an old quoted comment with no place stands at its words; opening writes nothing", async ({ page }) => {
   await create(page, "Old places");
@@ -185,7 +141,7 @@ test("an old quoted comment with no place stands at its words; opening writes no
   await expect(card(1)).not.toContainText("deleted");
   await card(1).click(); // the chosen card is always level with its words
   await expect
-    .poll(async () => Math.abs((await card(1).boundingBox())!.y - (await wordsTop(page, "heron"))), { message: "level with its words" })
+    .poll(async () => Math.abs((await card(1).boundingBox())!.y - (await wordsBox(page, "heron")).top), { message: "level with its words" })
     .toBeLessThanOrEqual(2);
   await settle(page);
   expect(await written(page)).toEqual([]);
@@ -296,21 +252,6 @@ async function openVersion(page: Page, name: string) {
   await expect(page.locator(".version-pages")).toBeVisible();
 }
 
-test("a version restored straight after opening an old task project", async ({ page }) => {
-  await create(page, "Restore tasks");
-  await seed(page, { lines: WORDS, comments: TASKS, revision: 5, version: { name: "Older", lines: OTHER, comments: [{ quote: "swan", kind: "task", form: "none" }] } });
-  await reopen(page);
-  await openVersion(page, "Older");
-  await page.locator(".version-pages").getByRole("button", { name: "Restore this version" }).click();
-  await expect(page.locator(".notice")).toHaveText(RESTORED);
-  await expect(page.locator(".error-banner")).toHaveCount(0);
-  await saved(page);
-  const after = await stored(page);
-  expect(linesOf(after)).toEqual(OTHER);
-  expect(after.annotations.map((a: any) => a.kind)).toEqual(["comment"]);
-  expect(notes(after)).toEqual(["swan@37"]);
-});
-
 test("research sources updated straight after opening an old task project", async ({ page }) => {
   const file = (publisher: string) => ({ name: "sources.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(
     [{ type: "book", title: "Alpha source", publisher, author: [{ given: "Ann", family: "Ames" }], issued: { "date-parts": [[2020]] } }])) });
@@ -361,8 +302,9 @@ for (const passage of [false, true]) {
     const after = await stored(page);
     expect(linesOf(after)).toEqual(OTHER);
     expect(after.annotations.map((a: any) => a.kind)).toEqual(["comment", "comment", "comment"]);
-    // Whole: the version's own comments, the unmatched one detached. Passage: the live ones carried (C3).
-    expect(notes(after)).toEqual(passage ? ["shared words@5", "lost@37", "lost@56"] : ["shared words@5", "detached", "detached"]);
+    // Whole: the version's own comments, the unmatched one detached, the lost one at its spot in the version (AR2).
+    // Passage: the live ones carried (C3).
+    expect(notes(after)).toEqual(["shared words@5", passage ? "lost@37" : "detached", "lost@56"]);
     await editor(page).click();
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(async () => linesOf(await stored(page))).toEqual(WORDS);

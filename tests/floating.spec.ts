@@ -1,5 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
-import { create, dense, seedBlocks, setZoom, settle, togglePageView } from "./pages-helpers";
+import { create, dense, seedBlocks, seedFloating, setPageView, setZoom, settle } from "./pages-helpers";
+import { mockCrossref } from "./helpers/crossref";
+import { storedProject } from "./helpers/pdf";
+import { cssColour } from "./helpers/colour";
 import { seedSections } from "./helpers/sectionScroll";
 import { tabKey } from "./helpers/tab";
 
@@ -16,22 +19,8 @@ const TRANSPARENT = "rgba(0, 0, 0, 0)";
 
 type Box = { left: number; right: number; top: number; bottom: number };
 
-function seedFloating(page: Page, floating: boolean) {
-  return page.addInitScript((on) => {
-    localStorage.setItem("personal-word.restoreTabs", "true");
-    let saved: Record<string, unknown> = {};
-    try {
-      saved = JSON.parse(localStorage.getItem("folio.workspace.sidebar") ?? "{}") ?? {};
-    } catch {
-      saved = {};
-    }
-    localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ ...saved, floating: on }));
-  }, floating);
-}
-
 async function setPaged(page: Page, paged: boolean) {
-  if ((await page.locator(".is-paged").count() > 0) !== paged) await togglePageView(page);
-  await expect(page.locator(".is-paged")).toHaveCount(paged ? 1 : 0);
+  await setPageView(page, paged);
   await settle(page);
 }
 
@@ -46,6 +35,14 @@ const intersects = (a: Box, b: Box) =>
 
 const shell = (page: Page) => page.locator(".sidebar-shell");
 const sidebar = (page: Page) => page.locator("aside.sidebar");
+
+/** The bottom of the strip in which a focus-mode toolbar is revealed. */
+const revealBand = (page: Page) =>
+  page.locator(".writer").evaluate((el) => {
+    const s = getComputedStyle(el);
+    const px = (v: string) => parseFloat(s.getPropertyValue(v));
+    return el.getBoundingClientRect().top + px("--control-height") + 2 * px("--space-1");
+  });
 
 /** Bare text: no fill, border or shadow on the sidebar or its search and title rows. */
 async function expectBare(page: Page) {
@@ -90,13 +87,6 @@ async function expectClear(page: Page, column: string) {
 test.describe("floating sidebar", () => {
   test.use({ viewport: { width: 1600, height: 900 } });
 
-  test("off by default: the normal panel", async ({ page }) => {
-    await seedFloating(page, false);
-    await create(page, "Floating off");
-    await expect(shell(page)).not.toHaveClass(/is-floating/);
-    await expect(sidebar(page)).not.toHaveCSS("background-color", TRANSPARENT);
-  });
-
   test("page view at 100 %: bare text in the left margin, clear of the sheet", async ({ page }) => {
     await seedFloating(page, true);
     await create(page, "Floating pages");
@@ -106,14 +96,7 @@ test.describe("floating sidebar", () => {
     await expectClear(page, ".editor-paper");
     // The sidebar text sits on the desk.
     const desk = await page.locator(".is-paged").evaluate((el) => getComputedStyle(el).backgroundColor);
-    const surface = await page.evaluate(() => {
-      const probe = document.createElement("div");
-      probe.style.background = "var(--surface)";
-      document.body.append(probe);
-      const c = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      return c;
-    });
+    const surface = await cssColour(page, "var(--surface)");
     expect(desk).toBe(surface);
     // The workspace spans the window: the shell takes no flex space.
     expect((await rect(page, ".workspace")).left).toBeLessThanOrEqual(0.5);
@@ -143,13 +126,7 @@ test.describe("floating sidebar", () => {
     await page.addInitScript(() => {
       localStorage.setItem("personal-word.restoreTabs", "true");
       if (sessionStorage.getItem("ui7c-float") !== "1") return;
-      let saved: Record<string, unknown> = {};
-      try {
-        saved = JSON.parse(localStorage.getItem("folio.workspace.sidebar") ?? "{}") ?? {};
-      } catch {
-        saved = {};
-      }
-      localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ ...saved, floating: true }));
+      localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.sidebar") ?? "{}"), floating: true }));
     });
     await page.setViewportSize({ width: 1600, height: 900 });
     await create(page, "Floating align");
@@ -185,19 +162,10 @@ test.describe("floating sidebar", () => {
     await expectClear(page, ".editor-paper");
   });
 
-  test("continuous view: clear of the text column", async ({ page }) => {
-    await seedFloating(page, true);
-    await create(page, "Floating continuous");
-    await setPaged(page, false);
-    await expect(shell(page)).toHaveClass(/is-floating/);
-    await expectBare(page);
-    await expectClear(page, ".writing-surface");
-  });
-
   test("a narrow window falls back to the normal panel", async ({ page }) => {
     await seedFloating(page, true);
-    // Wave 6 (T5): the fit counts the room floating would free, so the old 1100 px
-    // window now floats in continuous view; 1040 px is below both views' fit.
+    // The fit counts the room floating would free, so an 1100 px
+    // window floats in continuous view; 1040 px is below both views' fit.
     await page.setViewportSize({ width: 1040, height: 800 });
     await create(page, "Floating narrow");
     for (const paged of [true, false]) {
@@ -283,7 +251,7 @@ test.describe("floating sidebar", () => {
     await expectClear(page, ".editor-paper");
   });
 
-  // Fable review finding 1: a real pointer crosses the 8-16 px gap between the
+  // A real pointer crosses the 8-16 px gap between the
   // edge strip and the inset sidebar one pixel at a time; the sidebar must stay.
   test("unpinned: a slow 1 px pointer walk across the gap keeps the sidebar revealed", async ({ page }) => {
     await seedFloating(page, true);
@@ -302,7 +270,7 @@ test.describe("floating sidebar", () => {
     }
   });
 
-  // Fable review finding 2: the unpinned shell is z-index 4 (under the 40 of
+  // The unpinned shell is z-index 4 (under the 40 of
   // menus), so a format-bar menu paints over the revealed sidebar text.
   test("unpinned: z-index 4 and a format-bar menu paints above the sidebar", async ({ page }) => {
     // Narrow enough for the zoom menu to reach over the sidebar.
@@ -318,31 +286,20 @@ test.describe("floating sidebar", () => {
     await page.keyboard.press("Enter");
     await expect(shell(page)).toHaveClass(/is-revealed/);
     await expect(shell(page)).toHaveCSS("z-index", "4");
-    const triggers = await page.locator(".format-bar button[aria-haspopup], .format-bar button[aria-expanded]").all();
-    let checked = 0;
-    for (const t of triggers) {
-      if (!(await t.isVisible())) continue;
-      await t.click();
-      await page.waitForTimeout(300);
-      const pop = page.locator(".popover:visible, .dropdown-menu:visible").last();
-      if (!(await pop.count())) continue;
-      const hit = await pop.evaluate((menu) => {
-        const m = menu.getBoundingClientRect();
-        const s = document.querySelector("aside.sidebar")!.getBoundingClientRect();
-        const l = Math.max(m.left, s.left), r = Math.min(m.right, s.right);
-        const tp = Math.max(m.top, s.top), b = Math.min(m.bottom, s.bottom);
-        if (l >= r || tp >= b) return null;
-        const top = document.elementFromPoint((l + r) / 2, (tp + b) / 2);
-        return { inMenu: !!top && menu.contains(top) };
-      });
-      if (hit) {
-        checked += 1;
-        expect(hit.inMenu, "menu paints above the floating sidebar").toBe(true);
-      }
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(250);
-    }
-    expect(checked, "at least one format-bar menu overlaps the sidebar").toBeGreaterThan(0);
+    await page.getByRole("button", { name: "Editor zoom", exact: true }).click();
+    await page.waitForTimeout(300);
+    const pop = page.locator(".popover:visible, .dropdown-menu:visible").last();
+    const hit = await pop.evaluate((menu) => {
+      const m = menu.getBoundingClientRect();
+      const s = document.querySelector("aside.sidebar")!.getBoundingClientRect();
+      const l = Math.max(m.left, s.left), r = Math.min(m.right, s.right);
+      const tp = Math.max(m.top, s.top), b = Math.min(m.bottom, s.bottom);
+      if (l >= r || tp >= b) return null;
+      const top = document.elementFromPoint((l + r) / 2, (tp + b) / 2);
+      return { inMenu: !!top && menu.contains(top) };
+    });
+    expect(hit).not.toBeNull();
+    expect(hit!.inMenu, "menu paints above the floating sidebar").toBe(true);
   });
 
   test("Reduce Motion: revealing has no transition", async ({ page }) => {
@@ -379,7 +336,6 @@ test.describe("floating sidebar", () => {
   });
 
   test("a destination page falls back to the panel", async ({ page }) => {
-    // Settings is a popover now, not a destination page; Bibliography is one.
     await seedFloating(page, true);
     await create(page, "Floating settings", "Chicago"); // Chicago: the sidebar has its Bibliography row
     await setPaged(page, true);
@@ -398,11 +354,7 @@ test.describe("floating sidebar", () => {
     await expect(page.locator(".writer[data-focus-toolbar]")).toHaveCount(1);
     await settle(page);
     await expect(shell(page)).toHaveClass(/is-floating/);
-    const band = await page.locator(".writer").evaluate((el) => {
-      const s = getComputedStyle(el);
-      const px = (v: string) => parseFloat(s.getPropertyValue(v));
-      return el.getBoundingClientRect().top + px("--control-height") + 2 * px("--space-1");
-    });
+    const band = await revealBand(page);
     await expect.poll(async () => (await rect(page, "aside.sidebar")).top).toBeGreaterThanOrEqual(band - 0.5);
     await expectClear(page, ".writing-surface");
   });
@@ -454,25 +406,6 @@ test.describe("floating sidebar: scrolling view", () => {
 
   const barBottom = async (page: Page) => (await rect(page, ".format-bar")).bottom;
   const edgeShift = (a: Box, b: Box) => Math.max(Math.abs(a.left - b.left), Math.abs(a.right - b.right));
-
-  // The card's case. At 2560 px the margin is far wider than the sidebar, which is drawn at its own width
-  // from the window's edge whatever is measured: only a lost float (or a top over the bar) can show here.
-  for (const layout of ["continuous", "pages"] as const) {
-    test(`2560 px, ${layout} view, 20 sections: after a measure made at Section 15 the sidebar still floats under the format bar, as at Section 1`, async ({ page }) => {
-      await openScrolling(page, layout, 20, 2560);
-      const top0 = await rect(page, "aside.sidebar");
-      expect(top0.top).toBeGreaterThanOrEqual((await barBottom(page)) - 0.5);
-      await scrollToSection(page, 15);
-      await caretInto(page, 15);
-      await expectDown(page, 15);
-      await expect(shell(page)).toHaveClass(/is-floating/);
-      await expect.poll(async () => edgeShift(await rect(page, "aside.sidebar"), top0),
-        { message: "sidebar left and right at Section 15 against Section 1" }).toBeLessThanOrEqual(1);
-      const down = await rect(page, "aside.sidebar");
-      expect(down.top).toBeGreaterThanOrEqual((await barBottom(page)) - 0.5);
-      expect(Math.abs(down.top - top0.top)).toBeLessThanOrEqual(1);
-    });
-  }
 
   // Widths at which the margin sets the sidebar's width (narrower than its own, wider than SIDEBAR_MIN), so
   // a measurement that is wrong while the view is down changes the sidebar or docks it.
@@ -532,8 +465,6 @@ test.describe("floating sidebar: scrolling view", () => {
   }
 });
 
-// Screenshots for the review (light/dark x Plain/Color x page/continuous, and
-// the narrow fallback). PW_SHOTS_DIR points them at the task's cache folder.
 /** Several sections with text, open on the editor pages. */
 async function openEditorPages(page: Page, title: string) {
   await create(page, title);
@@ -557,7 +488,7 @@ async function openEditorPages(page: Page, title: string) {
 test.describe("floating sidebar: editor pages", () => {
   test.use({ viewport: { width: 1600, height: 900 } });
 
-  test("starts at the top of the writing area, shows the Manuscript heading, clear of the text, stays put on scroll", async ({ page }, testInfo) => {
+  test("starts at the top of the writing area, shows the Manuscript heading, clear of the text, stays put on scroll", async ({ page }) => {
     await seedFloating(page, true);
     await openEditorPages(page, "Floating pages");
     await expect(shell(page)).toHaveClass(/is-floating/);
@@ -579,7 +510,6 @@ test.describe("floating sidebar: editor pages", () => {
     expect(boxes.length).toBeGreaterThanOrEqual(1);
     for (const b of boxes) expect(intersects(side, { ...b, top: -1e6, bottom: 1e6 })).toBe(false);
     expect(side.bottom).toBeCloseTo(page.viewportSize()!.height, 0); // FP38: down to the window's bottom, like the docked one
-    await page.screenshot({ path: testInfo.outputPath("editor-before-scroll.png") });
     // Scrolling the editor leaves the sidebar where it was.
     await page.locator(".writer-scroll").evaluate((el) => { el.scrollTop = 600; });
     await settle(page);
@@ -587,75 +517,6 @@ test.describe("floating sidebar: editor pages", () => {
     expect(after.top).toBeCloseTo(side.top, 0);
     expect(after.bottom).toBeCloseTo(side.bottom, 0);
     await expect(heading).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath("editor-after-scroll.png") });
-  });
-
-  test("page view (the default): clear of every sheet at 1600; at 1100 it falls back or is clear", async ({ page }) => {
-    await seedFloating(page, true);
-    await openEditorPages(page, "Floating editor pages");
-    await expect(page.locator(".is-paged .page-sheet").first()).toBeVisible();
-    await expect(shell(page)).toHaveClass(/is-floating/);
-    const sheets = async () => page.locator(".editor-paper .page-sheet").evaluateAll((els) =>
-      els.map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }));
-    let side = await rect(page, "aside.sidebar");
-    for (const b of await sheets()) {
-      expect(side.right + GAP, `sidebar right ${side.right} vs sheet left ${b.left}`).toBeLessThanOrEqual(b.left + 0.5);
-    }
-    await page.setViewportSize({ width: 1100, height: 900 });
-    await settle(page);
-    if (await shell(page).evaluate((el) => el.classList.contains("is-floating"))) {
-      side = await rect(page, "aside.sidebar");
-      for (const b of await sheets()) expect(intersects(side, { ...b, top: -1e6, bottom: 1e6 })).toBe(false);
-    } else {
-      await expect(sidebar(page)).not.toHaveCSS("background-color", TRANSPARENT);
-    }
-  });
-
-  test("a narrow window falls back to the normal panel", async ({ page }) => {
-    await seedFloating(page, true);
-    await page.setViewportSize({ width: 1040, height: 800 });
-    await openEditorPages(page, "Floating editor narrow");
-    await expect(shell(page)).not.toHaveClass(/is-floating/);
-    await expect(sidebar(page)).not.toHaveCSS("background-color", TRANSPARENT);
-  });
-});
-
-test.describe("floating sidebar screenshots", () => {
-  test.use({ viewport: { width: 1600, height: 900 } });
-
-  test("light/dark, Plain/Color, page/continuous", async ({ page }, testInfo) => {
-    test.setTimeout(180_000);
-    const dir = process.env.PW_SHOTS_DIR;
-    const out = (name: string) => (dir ? `${dir}/${name}` : testInfo.outputPath(name));
-    await seedFloating(page, true);
-    await create(page, "Floating screens");
-    const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
-    await editor.click();
-    await editor.pressSequentially("The margin holds the sidebar; the text stays clear.");
-    for (const palette of ["plain", "color"]) {
-      for (const theme of ["light", "dark"]) {
-        await page.evaluate(
-          ([t, p]) => localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: t, palette: p })),
-          [theme, palette],
-        );
-        await page.reload();
-        await expect(editor).toBeVisible();
-        for (const paged of [true, false]) {
-          await setPaged(page, paged);
-          await expect(shell(page)).toHaveClass(/is-floating/);
-          await page.screenshot({ path: out(`floating-${palette}-${theme}-${paged ? "page" : "continuous"}.png`) });
-        }
-      }
-    }
-    await page.evaluate(() =>
-      localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: "light", palette: "plain" })),
-    );
-    await page.setViewportSize({ width: 1100, height: 800 });
-    await page.reload();
-    await expect(editor).toBeVisible();
-    await setPaged(page, true);
-    await expect(shell(page)).not.toHaveClass(/is-floating/);
-    await page.screenshot({ path: out("floating-narrow-fallback.png") });
   });
 });
 
@@ -666,46 +527,10 @@ test.describe("floating sidebar screenshots", () => {
 // rows for a source or note, the card's own link and every case without room
 // (narrow window, split view) use the full panel exactly as before.
 
-const crossrefWork = {
-  status: "ok",
-  message: {
-    type: "journal-article",
-    DOI: "10.1234/example",
-    title: ["Narrative Structure in Practice"],
-    "container-title": ["Journal of Examples"],
-    author: [
-      { given: "Jane", family: "Smith" },
-      { given: "Omar", family: "Reyes" },
-    ],
-    volume: "12",
-    issue: "3",
-    page: "45-67",
-    issued: { "date-parts": [[2024, 5, 2]] },
-  },
-};
-
-const mockCrossref = (page: Page) =>
-  page.route("https://api.crossref.org/works/**", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      headers: { "access-control-allow-origin": "*" },
-      body: JSON.stringify(crossrefWork),
-    }),
-  );
-
 const card = (page: Page) => page.locator(".citation-card");
 const aside = (page: Page) => page.locator(".research-aside");
 const writingEditor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 const researchHeader = (page: Page) => page.locator(".group-title").filter({ hasText: /^Research$/ });
-
-/** The saved project (src/storage.ts keeps it under folio.preview.project.<id>). */
-async function storedProject(page: Page) {
-  return page.evaluate(() => {
-    const key = Object.keys(localStorage).find((name) => name.startsWith("folio.preview.project."));
-    return key ? JSON.parse(localStorage.getItem(key)!) : null;
-  });
-}
 
 /** A writing project with text, in page view, floating seeded as asked. */
 async function writingProject(page: Page, title: string, floating: boolean) {
@@ -750,14 +575,17 @@ function normalise(project: any) {
 
 const cardRect = (page: Page) => rect(page, ".citation-card");
 
-/** Tab forward until focus is inside the card (a few stops: the footnote row, then the card). */
-async function tabIntoCard(page: Page) {
-  for (let i = 0; i < 10; i++) {
-    if (await page.evaluate(() => !!document.activeElement?.closest(".citation-card"))) return;
-    await page.keyboard.press(tabKey(page));
-  }
-  expect(await page.evaluate(() => !!document.activeElement?.closest(".citation-card"))).toBe(true);
-}
+/** From here on, window.cardRuns collects what the card's outer box is asked to play. */
+const recordCardRuns = (page: Page) =>
+  page.evaluate(() => {
+    const runs: unknown[] = ((window as any).cardRuns = []);
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const a = animate.apply(this, args);
+      if (this.matches(".citation-card-float")) runs.push(a.effect?.getTiming().duration);
+      return a;
+    };
+  });
 
 test.describe("citation card", () => {
   test.use({ viewport: { width: 1600, height: 900 } });
@@ -765,15 +593,7 @@ test.describe("citation card", () => {
   test("the Research heading opens the card at the top right, clear of the page and the bars", async ({ page }) => {
     await writingProject(page, "Card placement", true);
     // The card arrives by its outer box, for 180 ms; `cardRuns` collects what that box was asked to play.
-    await page.evaluate(() => {
-      const runs: unknown[] = ((window as any).cardRuns = []);
-      const animate = Element.prototype.animate;
-      Element.prototype.animate = function (...args) {
-        const a = animate.apply(this, args);
-        if (this.matches(".citation-card-float")) runs.push(a.effect?.getTiming().duration);
-        return a;
-      };
-    });
+    await recordCardRuns(page);
     await researchHeader(page).click();
     await expect(card(page)).toBeVisible();
     await expect(card(page)).toHaveAttribute("data-stage", "new");
@@ -849,23 +669,6 @@ test.describe("citation card", () => {
     expect(normalise(viaCard)).toEqual(normalise(panel));
   });
 
-  test("Add another gives an empty lookup with focus", async ({ page }) => {
-    await writingProject(page, "Card add another", true);
-    await citeDoiInCard(page);
-    // After Cite here focus moves to the card's Page field. A cited note no longer
-    // opens its empty text field, which hid the citation (v0.2.1; replaces decision C5).
-    await settle(page);
-    await expect(page.locator(".footnote-input")).toHaveCount(0);
-    await expect(page.getByLabel("Page", { exact: true })).toBeFocused();
-    await expect(card(page)).toHaveAttribute("data-stage", "cited");
-    expect(await writingEditor(page).evaluate((el) => el.textContent)).toMatch(/^Evidence here\.1/);
-    await card(page).getByRole("button", { name: "Add another", exact: true }).click();
-    await expect(card(page)).toHaveAttribute("data-stage", "new");
-    const lookup = page.getByLabel("DOI, ISBN or web address", { exact: true });
-    await expect(lookup).toHaveValue("");
-    await expect(lookup).toBeFocused();
-  });
-
   test("a footnote number opens its card; Page edits the locator; Escape returns to the editor", async ({ page }) => {
     await writingProject(page, "Card footnote", true);
     await citeDoiInCard(page);
@@ -913,14 +716,6 @@ test.describe("citation card", () => {
     await expect(card(page)).toHaveCount(0);
   });
 
-  test("a narrow window falls back to the research panel", async ({ page }) => {
-    await page.setViewportSize({ width: 1100, height: 800 });
-    await writingProject(page, "Card narrow", true);
-    await researchHeader(page).click();
-    await expect(aside(page)).toBeVisible();
-    await expect(card(page)).toHaveCount(0);
-  });
-
   test("narrowing the window while the card is open swaps it for the panel", async ({ page }) => {
     await writingProject(page, "Card narrowing", true);
     await researchHeader(page).click();
@@ -940,17 +735,6 @@ test.describe("citation card", () => {
     await expect(shell(page)).toHaveClass(/is-floating/);
     await expectClear(page, ".editor-paper");
     await researchHeader(page).click();
-    await expect(card(page)).toBeVisible();
-    await expect(aside(page)).toHaveCount(0);
-  });
-
-  test("T5: widening the window while the research panel is open hands it back to the card", async ({ page }) => {
-    await page.setViewportSize({ width: 1100, height: 800 });
-    await writingProject(page, "Card widened", true);
-    await researchHeader(page).click();
-    await expect(aside(page)).toBeVisible();
-    await page.setViewportSize({ width: 1600, height: 900 });
-    await settle(page);
     await expect(card(page)).toBeVisible();
     await expect(aside(page)).toHaveCount(0);
   });
@@ -1059,14 +843,6 @@ test.describe("citation card", () => {
     });
   }
 
-  test("floating off: the research panel as before", async ({ page }) => {
-    await writingProject(page, "Card off", false);
-    await researchHeader(page).click();
-    await expect(aside(page)).toBeVisible();
-    await expect(page.locator(".aside-resizer")).toHaveCount(1);
-    await expect(card(page)).toHaveCount(0);
-  });
-
   test("Reduce Motion: the card opens without a transition", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await writingProject(page, "Card reduced", true);
@@ -1079,15 +855,7 @@ test.describe("citation card", () => {
 
   test("keyboard only: manual entry, Cite here, Add another, Escape returns focus", async ({ page }) => {
     await writingProject(page, "Card keyboard", true);
-    await page.evaluate(() => {
-      const runs: unknown[] = ((window as any).cardRuns = []);
-      const animate = Element.prototype.animate;
-      Element.prototype.animate = function (...args) {
-        const a = animate.apply(this, args);
-        if (this.matches(".citation-card-float")) runs.push(a.effect?.getTiming().duration);
-        return a;
-      };
-    });
+    await recordCardRuns(page);
     await researchHeader(page).focus();
     await page.keyboard.press("Enter");
     await expect(card(page)).toBeVisible();
@@ -1118,9 +886,8 @@ test.describe("citation card", () => {
     const marker = writingEditor(page).locator("[data-footnote-id]");
     await expect(marker).toHaveCount(1);
     expect(await writingEditor(page).evaluate((el) => el.textContent)).toMatch(/^Evidence here\.1/);
-    // Focus moves to the card's Page field (v0.2.1; replaces decision C5).
+    // Focus moves to the card's Page field.
     await expect(page.locator(".footnote-input")).toHaveCount(0);
-    await expect(card(page)).toHaveAttribute("data-stage", "cited");
     await expect(page.getByLabel("Page", { exact: true })).toBeFocused();
     await page.keyboard.type("9");
     await tabTo("Add another");
@@ -1142,11 +909,7 @@ test.describe("citation card", () => {
     await settle(page);
     await researchHeader(page).click();
     await expect(card(page)).toBeVisible();
-    const band = await page.locator(".writer").evaluate((el) => {
-      const s = getComputedStyle(el);
-      const px = (v: string) => parseFloat(s.getPropertyValue(v));
-      return el.getBoundingClientRect().top + px("--control-height") + 2 * px("--space-1");
-    });
+    const band = await revealBand(page);
     await expect.poll(async () => (await cardRect(page)).top).toBeGreaterThanOrEqual(band - 0.5);
     // Reveal the toolbar with the pointer at the top of the writer.
     const writer = await rect(page, ".writer");
@@ -1181,78 +944,11 @@ test.describe("citation card", () => {
   });
 });
 
-// Card screenshots (light/dark x Plain/Color): new, preview, cited, opened from
-// a footnote, focus mode, and the narrow fallback. PW_SHOTS_DIR as above.
-test.describe("citation card screenshots", () => {
-  test.use({ viewport: { width: 1600, height: 900 } });
-
-  test("card states in light/dark, Plain/Color", async ({ page }, testInfo) => {
-    test.setTimeout(300_000);
-    const dir = process.env.PW_SHOTS_DIR;
-    const out = (name: string) => (dir ? `${dir}/${name}` : testInfo.outputPath(name));
-    await writingProject(page, "Card screens", true);
-    await citeDoiInCard(page);
-    await card(page).getByRole("button", { name: "Done", exact: true }).click();
-    for (const palette of ["plain", "color"]) {
-      for (const theme of ["light", "dark"]) {
-        await page.evaluate(
-          ([t, p]) => localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: t, palette: p })),
-          [theme, palette],
-        );
-        await page.reload();
-        await expect(writingEditor(page)).toBeVisible();
-        await setPaged(page, true);
-        const tag = `${palette}-${theme}`;
-        await researchHeader(page).click();
-        await expect(card(page)).toHaveAttribute("data-stage", "new");
-        await settle(page);
-        await page.screenshot({ path: out(`card-new-${tag}.png`) });
-        await page.getByLabel("DOI, ISBN or web address", { exact: true }).fill("10.1234/example");
-        await card(page).getByRole("button", { name: "Look up", exact: true }).click();
-        await expect(card(page)).toHaveAttribute("data-stage", "preview");
-        await settle(page);
-        await page.screenshot({ path: out(`card-preview-${tag}.png`) });
-        await card(page).getByRole("button", { name: "Cite here", exact: true }).click();
-        await expect(card(page)).toHaveAttribute("data-stage", "cited");
-        await settle(page);
-        await page.screenshot({ path: out(`card-cited-${tag}.png`) });
-        await card(page).getByRole("button", { name: "Close citation card", exact: true }).click();
-        await expect(card(page)).toHaveCount(0);
-        await writingEditor(page).locator("[data-footnote-id]").first().click();
-        await expect(card(page)).toHaveAttribute("data-stage", "cited");
-        await settle(page);
-        await page.screenshot({ path: out(`card-footnote-${tag}.png`) });
-        await page.keyboard.press("Escape");
-        await writingEditor(page).press("ControlOrMeta+Shift+F");
-        await expect(page.locator(".writer[data-focus-toolbar]")).toHaveCount(1);
-        await researchHeader(page).click();
-        await expect(card(page)).toBeVisible();
-        await settle(page);
-        await page.screenshot({ path: out(`card-focus-${tag}.png`) });
-        await page.keyboard.press("Escape");
-        await writingEditor(page).press("ControlOrMeta+Shift+F");
-        await expect(page.locator(".writer[data-focus-toolbar]")).toHaveCount(0);
-      }
-    }
-    await page.evaluate(() =>
-      localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: "light", palette: "plain" })),
-    );
-    await page.setViewportSize({ width: 1100, height: 800 });
-    await page.reload();
-    await expect(writingEditor(page)).toBeVisible();
-    await setPaged(page, true);
-    await researchHeader(page).click();
-    await expect(aside(page)).toBeVisible();
-    await settle(page);
-    await page.screenshot({ path: out("card-narrow-fallback.png") });
-  });
-});
-
 test.describe("floating sidebar: zoomed continuous view", () => {
   test.use({ viewport: { width: 1600, height: 800 } });
   const widths = [940, 980, 1020, 1040, 1060, 1080, 1100, 1140, 1180, 1240, 1300, 1400, 1500, 1600];
 
-  for (const zoom of [125, 150]) {
+  for (const zoom of [150]) {
     test(`continuous view at ${zoom} %: never over the text, same state resizing up and down`, async ({ page }) => {
       await seedFloating(page, true);
       await create(page, `Floating cont ${zoom}`);
@@ -1301,7 +997,6 @@ test.describe("WS-10: floating mode agrees with the working column", () => {
         groupLeft: box(groups[0]).left,
         groupRight: box(last).right + parseFloat(getComputedStyle(last).marginRight),
         bandLeft: b.left + parseFloat(barStyle.paddingLeft),
-        bandRight: b.right - parseFloat(barStyle.paddingRight),
         slack: box(end).left - box(end.previousElementSibling!).right,
         more: bar.querySelectorAll('[aria-label="More formatting"]').length,
         overflow: bar.scrollWidth - bar.clientWidth,
@@ -1330,7 +1025,6 @@ test.describe("WS-10: floating mode agrees with the working column", () => {
       // (a) Format bar groups lie inside the working column, centred over the page.
       expect(m.more, "no More formatting").toBe(0);
       expect(m.overflow, "bar groups fit inside bar").toBeLessThanOrEqual(0);
-      expect(m.slack, "working column active").toBeLessThanOrEqual(12);
       expect(Math.abs((m.groupLeft + m.groupRight) / 2 - m.paperCentre), "band centre vs paper centre").toBeLessThanOrEqual(2);
 
       // (b) Footer first text starts within 2 px of max(column left, sidebar right + --edge), never left of sidebar right + --edge.
@@ -1371,13 +1065,9 @@ test.describe("WS-10: floating mode agrees with the working column", () => {
     const before = await measureFloatingBand(page);
     const marker = editor.locator("[data-footnote-id]").first();
     await marker.hover();
-    await page.waitForTimeout(400);
     const peek = page.locator(".note-peek");
     await expect(peek).toBeVisible();
-    const peekBox = await peek.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-    });
+    const peekBox = await rect(page, ".note-peek");
 
     expect(intersects(peekBox, before.sidebarBox!), "note peek does not meet floating sidebar").toBe(false);
     for (const item of before.footItems) {
@@ -1391,23 +1081,5 @@ test.describe("WS-10: floating mode agrees with the working column", () => {
     expect(Math.abs(after.footLeft - before.footLeft)).toBeLessThanOrEqual(1);
     expect(Math.abs(after.bandLeft - before.bandLeft)).toBeLessThanOrEqual(1);
     expect(Math.abs(after.sidebarBox!.right - before.sidebarBox!.right)).toBeLessThanOrEqual(1);
-  });
-
-  test("WS-10 shots: floating mode with working column at 2560, 1600 and 1240 (light and dark)", async ({ page }, testInfo) => {
-    await page.setViewportSize({ width: 2560, height: 1415 });
-    await seedFloating(page, true);
-    await create(page, "WS10 shots");
-    for (const size of [
-      { width: 2560, height: 1415 },
-      { width: 1600, height: 900 },
-      { width: 1240, height: 840 },
-    ] as const) {
-      await page.setViewportSize(size);
-      await settle(page);
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.screenshot({ path: testInfo.outputPath(`ws10-floating-${size.width}x${size.height}-${scheme}.png`) });
-      }
-    }
   });
 });

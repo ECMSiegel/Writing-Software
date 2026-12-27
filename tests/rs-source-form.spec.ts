@@ -1,12 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { tabKey } from "./helpers/tab";
-import { chooseCitationStyle } from "./helpers/research";
 
 // RS-5: the open source's form. An author row reads "Author 1 ... Remove" on one line with the two name fields under
 // it (side by side when they fit, stacked at a compact panel); Year and Article number share Volume, Issue and Pages'
 // columns; Edition is as wide as Title; the Authors box is as tall as its names with no grip; "Delete source" stands
-// on its own line after Used in. Checked at panel widths 390 and 260, in the System font and Futura, Chicago and APA.
+// on its own line after Used in. Checked at panel widths 390 and 260, in the System font and Futura, Chicago.
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const FUTURA = 'Futura, "Avenir Next", -apple-system, BlinkMacSystemFont, sans-serif';
@@ -24,16 +23,13 @@ const SOURCES = [
     "container-title": "Collected Essays on the Shore", publisher: "Tidewater", page: "101-130", issued: { "date-parts": [[2015]] } },
 ];
 
-const useApa = (page: Page) => chooseCitationStyle(page, "APA 7");
-
 const panelOf = (page: Page) => page.locator(".research-panel");
 const toggleOf = (page: Page, title: string) => panelOf(page).locator("button.source-toggle.row").filter({ hasText: title });
 
-/** A project (Chicago or APA) with one hand-entered source (one name in the Authors box) and the four imported ones. */
-async function setUp(page: Page, title: string, apa: boolean) {
+/** A project (Chicago) with one hand-entered source (one name in the Authors box) and the four imported ones. */
+async function setUp(page: Page, title: string) {
   await page.goto("/");
   await create(page, title);
-  if (apa) await useApa(page);
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   const panel = panelOf(page);
   await expect(panel).toBeVisible();
@@ -167,101 +163,64 @@ async function tabToDelete(page: Page) {
   return false;
 }
 
-for (const style of ["Chicago", "APA"] as const) {
-  for (const [fontName, stack] of FONTS) {
-    for (const width of [390, 260] as const) {
-      test(`source form at a ${width} px panel in ${fontName}, ${style}`, async ({ page }) => {
-        test.setTimeout(120_000);
-        await page.addInitScript(({ w, s }) => {
-          localStorage.setItem("personal-word.asidePanelWidth", String(w));
-          // The one-time move from Futura to the System font (src/fonts/migrateInterfaceFont.ts) has already run.
-          if (s) { localStorage.setItem("personal-word.migrated.systemFont", "1"); localStorage.setItem("folio.workspace.interfaceFont", s); }
-        }, { w: width, s: stack });
-        await setUp(page, `Form ${width} ${fontName} ${style}`, style === "APA");
-        if (stack) expect(await panelOf(page).evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^Futura/);
-        await expect(page.locator(".research-aside")).toHaveCSS("width", `${width}px`);
-        const tag = `${width} ${fontName} ${style}`;
-
-        // (a) The hand-entered source: one name, one row, no grip.
-        await openSource(page, "A manual source");
-        const authors = panelOf(page).getByLabel("Authors", { exact: true });
-        const box = await authors.evaluate((el) => {
-          const t = el as HTMLTextAreaElement, cs = getComputedStyle(t);
-          return { rows: t.rows, resize: cs.resize, height: t.getBoundingClientRect().height, line: parseFloat(cs.lineHeight) };
-        });
-        if (width === 390) {
-          expect.soft(box.resize, `${tag}: Authors box has no grip`).toBe("none");
-          expect.soft(box.rows, `${tag}: Authors box rows`).toBe(1);
-          expect.soft(box.height, `${tag}: Authors box one line high`).toBeLessThan(2 * box.line);
-        }
-
-        // (a) to (d) on the journal; More details open.
-        await openSource(page, TITLES.journal);
-        const g = await measure(page);
-        console.log(`RS-5 ${tag}: .research-fields ${g.fieldsWidth} px`);
-        checkJournal(g, width, tag);
-        // (d) Delete source is reachable by keyboard with Used in open and collapsed.
-        expect.soft(await tabToDelete(page), `${tag}: Tab reaches Delete source with Used in open`).toBe(true);
-        const usedInToggle = panelOf(page).locator("section.used-in").getByRole("button", { name: "Used in", exact: true });
-        await usedInToggle.click();
-        await expect(usedInToggle).toHaveAttribute("aria-expanded", "false");
-        expect.soft(await tabToDelete(page), `${tag}: Tab reaches Delete source with Used in collapsed`).toBe(true);
-        checkJournal(await measure(page), width, `${tag} (Used in collapsed)`);
-        await usedInToggle.click();
-        await expect(usedInToggle).toHaveAttribute("aria-expanded", "true");
-
-        // (e) Return journey: Notes and back, Used in closed and opened; every measurement as it was.
-        await panelOf(page).getByRole("navigation", { name: "Research sections" }).getByRole("button", { name: "Notes", exact: true }).click();
-        await panelOf(page).getByRole("navigation", { name: "Research sections" }).getByRole("button", { name: "Sources", exact: true }).click();
-        await expect(toggleOf(page, TITLES.journal)).toHaveAttribute("aria-expanded", "true");
-        const moreOpen = await panelOf(page).locator("details.source-more").evaluate((d) => (d as HTMLDetailsElement).open);
-        console.log(`RS-5 ${tag}: More details still open after Notes and back: ${moreOpen}`);
-        await openSource(page, TITLES.journal);
-        await usedInToggle.click();
-        await usedInToggle.click();
-        await expect(usedInToggle).toHaveAttribute("aria-expanded", "true");
-        expect.soft(await measure(page), `${tag}: return journey`).toEqual(g);
-
-        // (d) Delete source still deletes the source.
-        await panelOf(page).locator(".source-body").getByRole("button", { name: "Delete source", exact: true }).click();
-        await expect(panelOf(page).locator("[data-research-row]")).toHaveCount(4);
-        await expect(toggleOf(page, TITLES.journal)).toHaveCount(0);
-      });
-    }
-  }
-}
-
-// SHOTS (card RS-5): 2560 x 1415 first (panel 390), then 1440 x 900 at panel 390 and 260; System and Futura, light and
-// dark. A journal (two authors, 70-character journal name, DOI), a book, a website and a chapter, each open with Used in
-// open and scrolled to the end of the source (and, first, at the top of its form). Question: "Can I read every label and value, and where is Delete source
-// relative to Used in?" The 260 px pictures set the aside's width in the page (as RS-3's pictures do).
 for (const [fontName, stack] of FONTS) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`pictures: ${fontName}, ${scheme}`, async ({ page }, testInfo) => {
-      test.setTimeout(150_000);
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.addInitScript(({ s }) => {
-        localStorage.setItem("personal-word.asidePanelWidth", "390");
+  for (const width of [390, 260] as const) {
+    test(`source form at a ${width} px panel in ${fontName}, Chicago`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.addInitScript(({ w, s }) => {
+        localStorage.setItem("personal-word.asidePanelWidth", String(w));
+        // The one-time move from Futura to the System font (src/fonts/migrateInterfaceFont.ts) has already run.
         if (s) { localStorage.setItem("personal-word.migrated.systemFont", "1"); localStorage.setItem("folio.workspace.interfaceFont", s); }
-      }, { s: stack });
-      await page.setViewportSize({ width: 2560, height: 1415 });
-      await setUp(page, `Form shots ${fontName} ${scheme}`, false);
-      const sizes = [[2560, 1415, 390], [1440, 900, 390], [1440, 900, 260]] as const;
-      for (const [w, h, panel] of sizes) {
-        await page.setViewportSize({ width: w, height: h });
-        if (panel === 260) await page.locator(".research-aside").evaluate((el) => { (el as HTMLElement).style.width = "260px"; });
-        await expect(page.locator(".research-aside")).toHaveCSS("width", `${panel}px`);
-        for (const [kind, title] of Object.entries(TITLES)) {
-          await openSource(page, title);
-          // Also the top of the form (the names rows and the grid), which the end picture scrolls past.
-          await toggleOf(page, title).evaluate((el) => el.scrollIntoView({ block: "start" }));
-          await page.mouse.move(5, 5);
-          await page.screenshot({ path: testInfo.outputPath(`${kind}-top-${w}x${h}-${panel}-${fontName}-${scheme}.png`) });
-          await panelOf(page).locator(".source-body").getByRole("button", { name: "Delete source", exact: true }).evaluate((el) => el.scrollIntoView({ block: "end" }));
-          await page.mouse.move(5, 5);
-          await page.screenshot({ path: testInfo.outputPath(`${kind}-end-${w}x${h}-${panel}-${fontName}-${scheme}.png`) });
-        }
+      }, { w: width, s: stack });
+      await setUp(page, `Form ${width} ${fontName} Chicago`);
+      if (stack) expect(await panelOf(page).evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^Futura/);
+      await expect(page.locator(".research-aside")).toHaveCSS("width", `${width}px`);
+      const tag = `${width} ${fontName} Chicago`;
+
+      // (a) The hand-entered source: one name, one row, no grip.
+      await openSource(page, "A manual source");
+      const authors = panelOf(page).getByLabel("Authors", { exact: true });
+      const box = await authors.evaluate((el) => {
+        const t = el as HTMLTextAreaElement, cs = getComputedStyle(t);
+        return { rows: t.rows, resize: cs.resize, height: t.getBoundingClientRect().height, line: parseFloat(cs.lineHeight) };
+      });
+      if (width === 390) {
+        expect.soft(box.resize, `${tag}: Authors box has no grip`).toBe("none");
+        expect.soft(box.rows, `${tag}: Authors box rows`).toBe(1);
+        expect.soft(box.height, `${tag}: Authors box one line high`).toBeLessThan(2 * box.line);
       }
+
+      // (a) to (d) on the journal; More details open.
+      await openSource(page, TITLES.journal);
+      const g = await measure(page);
+      console.log(`RS-5 ${tag}: .research-fields ${g.fieldsWidth} px`);
+      checkJournal(g, width, tag);
+      // (d) Delete source is reachable by keyboard with Used in open and collapsed.
+      expect.soft(await tabToDelete(page), `${tag}: Tab reaches Delete source with Used in open`).toBe(true);
+      const usedInToggle = panelOf(page).locator("section.used-in").getByRole("button", { name: "Used in", exact: true });
+      await usedInToggle.click();
+      await expect(usedInToggle).toHaveAttribute("aria-expanded", "false");
+      expect.soft(await tabToDelete(page), `${tag}: Tab reaches Delete source with Used in collapsed`).toBe(true);
+      checkJournal(await measure(page), width, `${tag} (Used in collapsed)`);
+      await usedInToggle.click();
+      await expect(usedInToggle).toHaveAttribute("aria-expanded", "true");
+
+      // (e) Return journey: Notes and back, Used in closed and opened; every measurement as it was.
+      await panelOf(page).getByRole("navigation", { name: "Research sections" }).getByRole("button", { name: "Notes", exact: true }).click();
+      await panelOf(page).getByRole("navigation", { name: "Research sections" }).getByRole("button", { name: "Sources", exact: true }).click();
+      await expect(toggleOf(page, TITLES.journal)).toHaveAttribute("aria-expanded", "true");
+      const moreOpen = await panelOf(page).locator("details.source-more").evaluate((d) => (d as HTMLDetailsElement).open);
+      console.log(`RS-5 ${tag}: More details still open after Notes and back: ${moreOpen}`);
+      await openSource(page, TITLES.journal);
+      await usedInToggle.click();
+      await usedInToggle.click();
+      await expect(usedInToggle).toHaveAttribute("aria-expanded", "true");
+      expect.soft(await measure(page), `${tag}: return journey`).toEqual(g);
+
+      // (d) Delete source still deletes the source.
+      await panelOf(page).locator(".source-body").getByRole("button", { name: "Delete source", exact: true }).click();
+      await expect(panelOf(page).locator("[data-research-row]")).toHaveCount(4);
+      await expect(toggleOf(page, TITLES.journal)).toHaveCount(0);
     });
   }
 }

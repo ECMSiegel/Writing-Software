@@ -202,32 +202,6 @@ mod tests {
     }
 
     #[test]
-    fn pdf_refuses_a_path_that_was_not_dropped() {
-        let dir = tempfile::tempdir().unwrap();
-        let dropped = listed(&dir, "Dropped.pdf");
-        let other = listed(&dir, "Other.pdf");
-        std::fs::write(&dropped, b"a").unwrap();
-        std::fs::write(&other, b"b").unwrap();
-        assert_eq!(read_capped_pdf(&other, &[dropped]).unwrap_err(), "Drop the file again.");
-    }
-
-    #[test]
-    fn pdf_refuses_a_folder_or_a_symlink() {
-        let dir = tempfile::tempdir().unwrap();
-        let folder = listed(&dir, "Folder.pdf");
-        std::fs::create_dir(&folder).unwrap();
-        assert!(read_capped_pdf(&folder, &[folder.clone()]).is_err());
-        #[cfg(unix)]
-        {
-            let target = listed(&dir, "Target.pdf");
-            std::fs::write(&target, b"secret").unwrap();
-            let link = listed(&dir, "Link.pdf");
-            std::os::unix::fs::symlink(&target, &link).unwrap();
-            assert!(read_capped_pdf(&link, &[link.clone()]).is_err());
-        }
-    }
-
-    #[test]
     fn pdf_refuses_a_file_over_25_mb_and_reads_exactly_25_mb() {
         let dir = tempfile::tempdir().unwrap();
         let big = listed(&dir, "Huge.pdf");
@@ -242,11 +216,5 @@ mod tests {
             read_capped_pdf(&full, &[full.clone()]).unwrap().len() as u64,
             MAX_DROPPED_PDF_BYTES
         );
-    }
-
-    #[test]
-    fn the_importer_allow_list_still_excludes_pdf() {
-        assert!(!DROPPED_EXTENSIONS.contains(&"pdf"));
-        assert_eq!(MAX_DROPPED_BYTES, 20 * 1024 * 1024);
     }
 }

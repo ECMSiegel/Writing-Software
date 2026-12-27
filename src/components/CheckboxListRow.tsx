@@ -1,19 +1,8 @@
-import type { CSSProperties, HTMLAttributes, PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import type { HTMLAttributes, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { GripVertical } from "lucide-react";
 import "./drag-reorder.css";
 import "./checkbox-list-row.css";
-
-/** What `useDragReorder().rowProps(index)` returns. */
-type DragProps = {
-  onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
-  onPointerMove: (e: ReactPointerEvent<HTMLElement>) => void;
-  onPointerUp: () => void;
-  onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => void;
-  style: CSSProperties | undefined;
-  "data-drag-index": number;
-  "data-drag-state"?: "lifted" | "shifted";
-  "data-drag-edge"?: "top" | "bottom";
-};
+import type { RowProps } from "./useDragReorder";
 
 /**
  * One row of a checkbox list: dots, checkbox, name. Used by the footer items, the toolbar groups and the Prose
@@ -40,26 +29,19 @@ export function CheckboxListRow({
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
-  drag?: DragProps;
+  /** What `useDragReorder().rowProps(index)` returns. */
+  drag?: RowProps;
   grip: "drag" | "hidden" | "none";
   end?: ReactNode;
   rowProps?: HTMLAttributes<HTMLDivElement>;
 }) {
-  const dragAttrs = drag
-    ? {
-        "data-drag-index": drag["data-drag-index"],
-        "data-drag-state": drag["data-drag-state"],
-        "data-drag-edge": drag["data-drag-edge"],
-        style: drag.style,
-        onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
-          if ((event.target as HTMLElement).closest("input")) return;
-          drag.onPointerDown(event);
-        },
-        onPointerMove: drag.onPointerMove,
-        onPointerUp: drag.onPointerUp,
-        onPointerCancel: drag.onPointerCancel,
-      }
-    : {};
+  const dragAttrs = drag && {
+    ...drag,
+    onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if ((event.target as HTMLElement).closest("input")) return;
+      drag.onPointerDown(event);
+    },
+  };
   return (
     <div
       role="listitem"

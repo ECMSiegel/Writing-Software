@@ -1,7 +1,6 @@
 export const sourceKinds = ["book", "journal", "website", "chapter", "thesis", "report", "conference", "newspaper", "interview", "media", "other"] as const;
-/** The roles the source form offers. `SourceCreator.role` stays a free string: older files and imports use other words. */
-export const creatorRoles = ["author", "editor", "translator", "interviewer", "host", "director", "producer", "composer"] as const;
 export type SourceCreator = {
+  /** Stays a free string: older files and imports use other words. */
   role: string;
   given?: string;
   family?: string;
@@ -104,7 +103,7 @@ export type Footnote = {
   locatorLabel?: string;
   /** APA only: show the citation as "Author (year)" in the sentence. Absent or false means "(Author, year)". */
   narrative?: boolean;
-  /** Set by switching to APA on every mark of a citation it moved, so switching back undoes exactly that (AP-24). Absent: nothing to move back. */
+  /** Set by switching to APA on every mark of a citation it moved, so switching back undoes exactly that. Absent: nothing to move back. */
   apaMove?: ApaMove;
 };
 /** What the switch to APA did around one in-text citation: the punctuation it put after the citation, the closing quote mark it hopped, the space it added before it, and how many marks the citation had. */

@@ -93,12 +93,6 @@ fn add(root: &Path, file_name: &str, family: &str, style: &str, data: &[u8]) -> 
     let dir = font_dir(root);
     fs::create_dir_all(&dir).map_err(|_| "Could not create the fonts folder")?;
     let mut fonts = read_index(&dir)?;
-    if fonts
-        .iter()
-        .any(|font| font.family.eq_ignore_ascii_case(family) && font.style == style)
-    {
-        return Err("That font is already added".into());
-    }
     let id = id_for(family, style);
     if fonts.iter().any(|font| font.id == id) {
         return Err("That font is already added".into());
@@ -145,10 +139,7 @@ fn remove(root: &Path, id: &str) -> Result<()> {
     let mut fonts = read_index(&dir)?;
     fonts.retain(|font| font.id != meta.id);
     write_index(&dir, &fonts)?;
-    match fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(_) => Err("Could not remove the font file".into()),
-    }
+    fs::remove_file(path).map_err(|_| "Could not remove the font file".into())
 }
 
 fn root(state: &State<crate::State>) -> Result<std::path::PathBuf> {

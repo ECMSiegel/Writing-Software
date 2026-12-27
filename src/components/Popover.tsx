@@ -12,6 +12,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { insetFromBox, staggerIn, usePresence } from "../motion";
+import { onPressOutside } from "./pressOutside";
 import "./popover.css";
 
 export type PopoverProps = {
@@ -20,9 +21,6 @@ export type PopoverProps = {
   onDismiss?: () => void;
   align?: "start" | "end";
   morph?: "edge" | "anchor";
-  /** morph="anchor" only: where to put the popup, as an offset (px) from the anchor's top-left, so a
-   * chosen row can sit on the anchor's own text. Absent: the popup's top-left is the anchor's. */
-  anchorOffset?: (popup: HTMLElement, trigger: HTMLElement) => { x: number; y: number };
   highlight?: number | null | "follow";
   role?: string;
   id?: string;
@@ -52,8 +50,7 @@ const MARGIN = 8;
 const BOUNDARY_INSET = 16;
 
 /**
- * One pure placement rule (UI wave 5, B2). Without a scroll-container
- * boundary it is exactly the behaviour Popover has always had: prefer start,
+ * One pure placement rule. Without a scroll-container boundary: prefer start,
  * flip to the end near the window's right edge, flip up near the window's
  * bottom, cap the height at the room left. With a boundary (the nearest
  * auto/scroll ancestor, found by the caller) the same decisions run against
@@ -151,7 +148,6 @@ export function Popover({
   onDismiss,
   align = "start",
   morph = "edge",
-  anchorOffset,
   highlight = null,
   role,
   id,
@@ -185,15 +181,8 @@ export function Popover({
     if (!open || !popup || !trigger) return;
     if (morph === "anchor") {
       const r = trigger.getBoundingClientRect();
-      popup.style.left = "";
-      popup.style.top = "";
-      const o = anchorOffset?.(popup, trigger) ?? { x: 0, y: 0 };
-      if (o.x || o.y) {
-        popup.style.left = `${o.x}px`;
-        popup.style.top = `${o.y}px`;
-      }
-      // The reveal starts as the anchor's own box, wherever the popup now sits around it.
-      anchorSize.current = { w: r.width, h: r.height, x: Math.max(0, -o.x), y: Math.max(0, -o.y) };
+      // The reveal starts as the anchor's own box.
+      anchorSize.current = { w: r.width, h: r.height, x: 0, y: 0 };
       return;
     }
     const boundary = nearestScrollBoundary(popup);
@@ -247,8 +236,7 @@ export function Popover({
       // Panels that let nested menus spill out (overflow: visible) keep their height.
       const style = getComputedStyle(popup);
       if (style.overflowY !== "visible") {
-        // Only ever shorten the menu: keep the stylesheet's own cap (320 px for a Dropdown).
-        popup.style.maxHeight = `${Math.min(out.maxHeight, Number.isFinite(cssMaxHeight) ? cssMaxHeight : Infinity)}px`;
+        popup.style.maxHeight = `${out.maxHeight}px`;
       }
       popup.scrollTop = scrolled;
       up.current = out.up;
@@ -274,7 +262,7 @@ export function Popover({
     window.addEventListener("resize", onResize);
     boundary?.addEventListener("scroll", onResize, { passive: true });
     // Content that grows after the popup opened (a menu or panel unfolding inside More) is measured again, so the
-    // height cap follows the content instead of staying at the height the popup had when it opened (TB-1).
+    // height cap follows the content instead of staying at the height the popup had when it opened.
     const grown = new ResizeObserver(() => schedule(false));
     for (const child of popup.children) grown.observe(child);
     return () => {
@@ -283,7 +271,7 @@ export function Popover({
       boundary?.removeEventListener("scroll", onResize);
       grown.disconnect();
     };
-  }, [open, align, morph, anchor, anchorOffset]);
+  }, [open, align, morph, anchor]);
 
   const hidden = useCallback(
     (): Keyframe =>
@@ -349,13 +337,7 @@ export function Popover({
   const dismissible = !!onDismiss;
   useEffect(() => {
     if (!open || !dismissible) return;
-    const close = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!el.current?.contains(target) && !anchor.current?.contains(target))
-        dismiss.current?.();
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
+    return onPressOutside((target) => !el.current?.contains(target) && !anchor.current?.contains(target), () => dismiss.current?.());
   }, [open, dismissible, anchor]);
 
   if (!mounted) return null;
@@ -389,11 +371,10 @@ export function Popover({
 }
 
 export function PopoverItem({
-  shortcut,
   className,
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { shortcut?: string }) {
+}: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button
       type="button"
@@ -402,11 +383,6 @@ export function PopoverItem({
       data-popover-item=""
     >
       <span className="row-label">{children}</span>
-      {shortcut && (
-        <span className="popover-shortcut row-trail" aria-hidden="true">
-          {shortcut}
-        </span>
-      )}
     </button>
   );
 }

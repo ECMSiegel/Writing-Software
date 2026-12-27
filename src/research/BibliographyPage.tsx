@@ -10,6 +10,7 @@ import type {
 } from "./bibliography";
 import type { DocumentSettings } from "./types";
 import type { StoredDocumentSettings } from "./documentSettingsDefaults";
+import { Cite } from "./Cite";
 
 const ORDERS: { value: BibliographyOrder; label: string }[] = [
   { value: "author", label: "Alphabetical by author" },
@@ -20,6 +21,7 @@ const ORDERS: { value: BibliographyOrder; label: string }[] = [
 /** Read-only bibliography of the project, in the same order as every export. */
 export function BibliographyPage({
   items,
+  emptyText,
   settings,
   onChange,
   type,
@@ -28,9 +30,11 @@ export function BibliographyPage({
   templateId,
   traits,
   revision,
-  title = "Bibliography",
+  title,
 }: {
   items: BibliographyItem[];
+  /** What stands on the page while there is no entry. */
+  emptyText: string;
   settings?: StoredDocumentSettings;
   onChange: (patch: {
     bibliographyOrder?: BibliographyOrder;
@@ -47,7 +51,7 @@ export function BibliographyPage({
   /** Changes whenever the content can: project id and revision. */
   revision: string;
   /** The heading of the list: "Bibliography", or "References" under APA. */
-  title?: string;
+  title: string;
 }) {
   const order = settings?.bibliographyOrder ?? "author";
   const scope = settings?.bibliographyScope ?? "cited";
@@ -55,18 +59,10 @@ export function BibliographyPage({
     item.heading ? (
       <h2 key={item.id}>{item.text}</h2>
     ) : (
-      <p key={item.id}>
-        {item.parts.map((part, index) =>
-          part.italic ? (
-            <em key={index}>{part.text}</em>
-          ) : (
-            <span key={index}>{part.text}</span>
-          ),
-        )}
-      </p>
+      <p key={item.id}><Cite parts={item.parts} /></p>
     ),
   );
-  const hint = <p className="research-hint">Sources cited in footnotes appear here.</p>;
+  const hint = <p className="research-hint">{emptyText}</p>;
   const controls = (
     <div className="bibliography-controls cluster gap-4 row">
       <Dropdown

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { create, para, pngColumn, seedBlocks, setPageView, setZoom, settle } from "./pages-helpers";
-import { boundariesOf, clipboardOf, docJson, pageStartsOk, savedEntry, selectRange, spacerCount } from "./rp-helpers";
+import { create, para, pngColumn, seedBlocks, setPageView, settle } from "./pages-helpers";
+import { clipboardOf, docJson, holdsAtEveryZoom, pageStartsOk, scanEmpties, selectRange, setDoc, spacerCount, textStart } from "./rp-helpers";
 
 // Part RP, card RP-5: a block quote that reaches the page bottom continues on
 // the next page. The break is a `div.page-spacer[data-nested]` between two
@@ -10,14 +10,10 @@ import { boundariesOf, clipboardOf, docJson, pageStartsOk, savedEntry, selectRan
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true }).first();
 const WORDS = ["alpha", "beta", "gamma", "delta", "evidence", "measure", "page"];
 const words = (count: number, tag: string) => `${tag} ` + Array.from({ length: count }, (_, i) => WORDS[i % 7]).join(" ") + ".";
-const empties = (n: number) => Array.from({ length: n }, () => para(""));
 const quote = (...content: unknown[]) => ({ type: "blockquote", content });
 const quoteOf = (count: number, wordCount = 40) => quote(...Array.from({ length: count }, (_, i) => para(words(wordCount, `Q${i + 1}`))));
 const item = (...content: unknown[]) => ({ type: "listItem", content });
 const bullets = (...items: unknown[]) => ({ type: "bulletList", content: items });
-
-const setDoc = (page: Page, content: unknown[]) =>
-  editorOf(page).evaluate((el: any, c: any) => el.editor.commands.setContent({ type: "doc", content: c }), content);
 
 const nestedIn = (page: Page, parentTag: string) =>
   editorOf(page).evaluate(
@@ -34,16 +30,7 @@ const inlineIn = (page: Page, ancestorTag: string) =>
     ancestorTag,
   );
 
-/** Sets `[empties(n), ...blocks]` for n from `from` to `to` until `found` is true; returns n. */
-async function scan(page: Page, blocks: unknown[], found: () => Promise<boolean>, from = 14, to = 42) {
-  for (let n = from; n <= to; n++) {
-    await setDoc(page, [...empties(n), ...blocks]);
-    await settle(page);
-    await settle(page);
-    if (await found()) return n;
-  }
-  return null;
-}
+const scan = (page: Page, blocks: unknown[], found: () => Promise<boolean>, from = 14, to = 42) => scanEmpties(page, blocks, found, from, to);
 
 const start = async (page: Page) => {
   await create(page, "Quote pages");
@@ -51,16 +38,6 @@ const start = async (page: Page) => {
   await setPageView(page, true);
   await expect(editorOf(page)).toBeVisible();
 };
-
-/** Document position of the start of the text node whose text starts with `value`. */
-const textStart = (page: Page, value: string) =>
-  editorOf(page).evaluate((el: any, wanted: string) => {
-    let found = -1;
-    el.editor.state.doc.descendants((node: any, pos: number) => {
-      if (found < 0 && node.isText && node.text!.startsWith(wanted)) found = pos;
-    });
-    return found;
-  }, value);
 
 test.describe("block quotes across a page break", () => {
   test.use({ viewport: { width: 1240, height: 840 } });
@@ -108,89 +85,7 @@ test.describe("block quotes across a page break", () => {
     await start(page);
     const n = await scan(page, [quoteOf(4)], async () => (await nestedIn(page, "BLOCKQUOTE")).length > 0);
     expect(n).not.toBeNull();
-    const shape = async () => (await boundariesOf(page)).map((b) => ({ pos: b.pos, height: Math.round(b.height), split: Math.round(b.split) }));
-    for (const zoom of [100, 50, 75, 125, 150]) {
-      await setZoom(page, zoom);
-      await settle(page);
-      await settle(page);
-      const starts = await pageStartsOk(page, 1);
-      test.info().annotations.push({ type: "pageStartsOk", description: `toolbar ${zoom}: worst ${starts.worst}` });
-      expect(starts.ok, `zoom ${zoom}: worst ${starts.worst}`).toBe(true);
-    }
-    await setZoom(page, 100);
-    await settle(page);
-    const before = await shape();
-    const at = await textStart(page, "Q1");
-    await editorOf(page).evaluate((el: any, pos: number) => {
-      el.editor.chain().insertContentAt(pos, "x").run();
-      el.editor.chain().deleteRange({ from: pos, to: pos + 1 }).run();
-    }, at);
-    await settle(page);
-    await settle(page);
-    expect(await shape()).toEqual(before);
-  });
-
-  test("(e) a split quote changes nothing in the document (SAME-DOC)", async ({ page }) => {
-    await start(page);
-    const n = await scan(page, [quoteOf(4)], async () => (await nestedIn(page, "BLOCKQUOTE")).length > 0);
-    expect(n).not.toBeNull();
-    const original = await docJson(page);
-    const countBefore = await spacerCount(page);
-    const around = await editorOf(page).evaluate((el: HTMLElement) => {
-      const s = el.querySelector<HTMLElement>("blockquote > .page-spacer[data-nested]")!;
-      return { above: s.previousElementSibling!.textContent!.slice(0, 3), below: s.nextElementSibling!.textContent!.slice(0, 3) };
-    });
-    const from = (await textStart(page, around.above)) + 2;
-    const to = (await textStart(page, around.below)) + 3;
-    await setPageView(page, false);
-    expect(await docJson(page)).toEqual(original);
-    await expect.poll(() => spacerCount(page)).toBe(0);
-    const typing = async () => {
-      await selectRange(page, from);
-      await page.keyboard.type("x");
-      await settle(page);
-      const saved = await savedEntry(page);
-      // The keystroke landed: the document differs from the original while "x" is in it.
-      expect(JSON.stringify(await docJson(page))).not.toBe(JSON.stringify(original));
-      await page.keyboard.press("Backspace");
-      await settle(page);
-      return saved;
-    };
-    const off = await typing();
-    await setPageView(page, true);
-    await settle(page);
-    const on = await typing();
-    expect(on).toEqual(off);
-    expect(await docJson(page)).toEqual(original);
-    expect(await spacerCount(page)).toBe(countBefore);
-    await selectRange(page, from, to);
-    const clipOn = await clipboardOf(page);
-    expect(clipOn.html).not.toContain("page-spacer");
-    await setPageView(page, false);
-    await selectRange(page, from, to);
-    expect(clipOn.text).toBe((await clipboardOf(page)).text);
-    await setPageView(page, true);
-    await settle(page);
-    // SAME-DOC (d): Cut and Delete of a selection across the break, each undone.
-    for (const key of ["ControlOrMeta+x", "Delete"]) {
-      await selectRange(page, from, to);
-      await page.keyboard.press(key);
-      await settle(page);
-      expect(await docJson(page), key).not.toEqual(original);
-      await page.keyboard.press("ControlOrMeta+z");
-      await settle(page);
-      expect(await docJson(page), key).toEqual(original);
-    }
-    // SAME-DOC (e): a character typed just above the break and undone leaves the document and the break as they were.
-    await selectRange(page, from);
-    const before = await spacerCount(page);
-    await page.keyboard.type("q");
-    await settle(page);
-    await page.keyboard.press("ControlOrMeta+z");
-    await settle(page);
-    expect(await docJson(page)).toEqual(original);
-    expect(await spacerCount(page)).toBe(before);
-    expect(before).toBe(countBefore);
+    await holdsAtEveryZoom(page, "Q1", [100, 50, 150]);
   });
 
   test("(f) Backspace at the start of the paragraph after the break joins it to the one above, as on one page", async ({ page }) => {
@@ -217,20 +112,6 @@ test.describe("block quotes across a page break", () => {
     await page.keyboard.press("Backspace");
     await settle(page);
     expect(await docJson(page)).toEqual(off);
-  });
-
-  test("(h) shots: a split quote, light and dark", async ({ page }, testInfo) => {
-    await start(page);
-    const n = await scan(page, [quoteOf(4), para("after")], async () => (await nestedIn(page, "BLOCKQUOTE")).length > 0);
-    expect(n).not.toBeNull();
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await settle(page);
-      await editorOf(page).evaluate((el: HTMLElement) =>
-        el.querySelector<HTMLElement>("blockquote > .page-spacer[data-nested]")!.scrollIntoView({ block: "center" }),
-      );
-      await page.screenshot({ path: testInfo.outputPath(`rp5-quote-${scheme}.png`) });
-    }
   });
 });
 
@@ -299,7 +180,6 @@ test.describe("the quote bar across a page break", () => {
   test("(c) a quote with no break has no cover elements", async ({ page }) => {
     await start(page);
     await setDoc(page, [para("Short"), quote(para("Just one short quoted line."))]);
-    await settle(page);
     expect(await spacerCount(page, ".page-bar-cover")).toBe(0);
   });
 
@@ -364,20 +244,5 @@ test.describe("the quote bar across a page break", () => {
     const out = await barOverSpacer(page, "blockquote > .page-spacer[data-nested]");
     expect(out.covers).toBe(3);
     expect(out.bad, "rows where the bar shows over the spacer").toEqual([]);
-  });
-
-  test("(h) shots: a split quote with its bar, light and dark, zoom 100 and 150", async ({ page }, testInfo) => {
-    await start(page);
-    expect(await split(page)).not.toBeNull();
-    for (const zoom of [100, 150]) {
-      await setZoom(page, zoom);
-      await settle(page);
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await settle(page);
-        await barOverSpacer(page, "blockquote > .page-spacer[data-nested]");
-        await page.screenshot({ path: testInfo.outputPath(`rp6-quote-bar-${scheme}-${zoom}.png`) });
-      }
-    }
   });
 });

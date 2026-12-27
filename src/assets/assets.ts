@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/react";
 import type { Project } from "../model";
 import type { AssetId, AssetMeta, PendingAsset } from "./types";
 import { type PendingPdf, verifyPendingPdf } from "./pdf";
+import { ask } from "../storeHomes/web/idb";
 
 /** Mirrors asset limits in src-tauri/src/assets.rs. */
 export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
@@ -175,12 +176,6 @@ type IdbLike = Pick<IDBFactory, "open">;
 const DB_NAME = "personal-word-browser-assets";
 const STORE = "assets";
 
-const request = <T,>(r: IDBRequest<T>): Promise<T> =>
-  new Promise((resolve, reject) => {
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error ?? new Error("IndexedDB request failed"));
-  });
-
 export function createBrowserAssetStore(factory?: () => IdbLike | undefined) {
   const getFactory = factory ?? (() => globalThis.indexedDB);
   let opened: Promise<IDBDatabase> | null = null;
@@ -192,7 +187,7 @@ export function createBrowserAssetStore(factory?: () => IdbLike | undefined) {
       req.onupgradeneeded = () => {
         if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
       };
-      opened = request(req).catch((e) => {
+      opened = ask(req).catch((e) => {
         opened = null;
         throw e;
       });
@@ -200,64 +195,50 @@ export function createBrowserAssetStore(factory?: () => IdbLike | undefined) {
     return opened;
   };
   const key = (projectId: string, id: AssetId) => `${projectId}\u0000${id}`;
+  /** One change in a transaction of its own, answered once it is committed. */
+  const write = async (change: (store: IDBObjectStore) => void): Promise<void> => {
+    const db = await open();
+    const tx = db.transaction(STORE, "readwrite");
+    const done = new Promise<void>((res, rej) => {
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error ?? new Error("IndexedDB write failed"));
+      tx.onabort = () => rej(tx.error ?? new Error("IndexedDB write aborted"));
+    });
+    change(tx.objectStore(STORE));
+    await done;
+  };
+  const row = async <T,>(projectId: string, id: AssetId) => {
+    const db = await open();
+    return (await ask(db.transaction(STORE, "readonly").objectStore(STORE).get(key(projectId, id)))) as T | undefined;
+  };
   return {
     async put(projectId: string, asset: PendingAsset): Promise<void> {
       await verifyPendingAsset(asset);
-      const db = await open();
-      const tx = db.transaction(STORE, "readwrite");
-      const done = new Promise<void>((res, rej) => {
-        tx.oncomplete = () => res();
-        tx.onerror = () => rej(tx.error ?? new Error("IndexedDB write failed"));
-        tx.onabort = () => rej(tx.error ?? new Error("IndexedDB write aborted"));
-      });
-      tx.objectStore(STORE).put({ meta: asset.meta, bytes: asset.bytes }, key(projectId, asset.id));
-      await done;
+      await write((store) => store.put({ meta: asset.meta, bytes: asset.bytes }, key(projectId, asset.id)));
     },
     async get(projectId: string, id: AssetId): Promise<PendingAsset | null> {
-      const db = await open();
-      const row = (await request(db.transaction(STORE, "readonly").objectStore(STORE).get(key(projectId, id)))) as
-        | { meta: AssetMeta; bytes: Uint8Array }
-        | undefined;
-      if (!row) return null;
-      const asset = { id, meta: row.meta, bytes: row.bytes };
+      const found = await row<{ meta: AssetMeta; bytes: Uint8Array }>(projectId, id);
+      if (!found) return null;
+      const asset = { id, meta: found.meta, bytes: found.bytes };
       await verifyPendingAsset(asset);
       return asset;
     },
     /** Source PDFs share the database, store and key scheme with images. */
     async putPdf(projectId: string, pdf: PendingPdf): Promise<void> {
       await verifyPendingPdf(pdf);
-      const db = await open();
-      const tx = db.transaction(STORE, "readwrite");
-      const done = new Promise<void>((res, rej) => {
-        tx.oncomplete = () => res();
-        tx.onerror = () => rej(tx.error ?? new Error("IndexedDB write failed"));
-        tx.onabort = () => rej(tx.error ?? new Error("IndexedDB write aborted"));
-      });
-      tx.objectStore(STORE).put({ meta: pdf.meta, bytes: pdf.bytes }, key(projectId, pdf.id));
-      await done;
+      await write((store) => store.put({ meta: pdf.meta, bytes: pdf.bytes }, key(projectId, pdf.id)));
     },
     async getPdf(projectId: string, id: AssetId): Promise<PendingPdf | null> {
-      const db = await open();
-      const row = (await request(db.transaction(STORE, "readonly").objectStore(STORE).get(key(projectId, id)))) as
-        | { meta: PendingPdf["meta"]; bytes: Uint8Array }
-        | undefined;
-      if (!row) return null;
-      const pdf = { id, meta: row.meta, bytes: row.bytes };
+      const found = await row<{ meta: PendingPdf["meta"]; bytes: Uint8Array }>(projectId, id);
+      if (!found) return null;
+      const pdf = { id, meta: found.meta, bytes: found.bytes };
       await verifyPendingPdf(pdf);
       return pdf;
     },
     // ---- remove-project (card O9): a failed import takes back the files it put in ----
     async removeProject(projectId: string): Promise<void> {
-      const db = await open();
-      const tx = db.transaction(STORE, "readwrite");
-      const done = new Promise<void>((res, rej) => {
-        tx.oncomplete = () => res();
-        tx.onerror = () => rej(tx.error ?? new Error("IndexedDB write failed"));
-        tx.onabort = () => rej(tx.error ?? new Error("IndexedDB write aborted"));
-      });
       // Every key of the project: its id, the separator, then the file's.
-      tx.objectStore(STORE).delete(IDBKeyRange.bound(`${projectId}\u0000`, `${projectId}\u0001`, false, true));
-      await done;
+      await write((store) => store.delete(IDBKeyRange.bound(`${projectId}\u0000`, `${projectId}\u0001`, false, true)));
     },
   };
 }

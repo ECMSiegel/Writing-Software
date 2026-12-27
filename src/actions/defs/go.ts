@@ -9,10 +9,11 @@ defineAction({ id: "commandPalette", label: "Command palette", group: "Go", wher
   defaultChord: { key: "p", meta: true, shift: true }, run: (ctx) => ctx.app.togglePalette() });
 
 const destinations: [string, string][] = [
+  ["fragments", "Fragments"], // the Fragment library
   ["research", "Research"],
   ["history", "Snapshots & history"],
 ];
-// Before Research, as its row is above the others. A hidden row's command still opens the page.
+// Before Fragments and Research, as its row is above theirs. A hidden row's command still opens the page.
 defineAction({ id: "go:contents", label: "Go to Contents", group: "Go", where: "app", order: 99,
   enabled: (ctx) => !!ctx.project && contentsOf(ctx.project).length > 0, run: (ctx) => ctx.go("contents") });
 destinations.forEach(([id, label], i) =>
@@ -21,5 +22,5 @@ destinations.forEach(([id, label], i) =>
 defineAction({ id: "go:bibliography", label: "Go to Bibliography", group: "Go", where: "app", order: 110,
   enabled: (ctx) => !!ctx.project && ctx.canGo("bibliography"), run: (ctx) => ctx.go("bibliography") });
 defineAction({ id: "openSettings", label: "Go to Settings", appMenuLabel: "Settings...", group: "Go", where: "app", order: 120,
-  defaultChord: { key: ",", meta: true }, fixedChord: true, listFixed: true,
+  defaultChord: { key: ",", meta: true }, fixedChord: true,
   run: (ctx) => ctx.openSettings() });

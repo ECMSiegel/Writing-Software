@@ -1,5 +1,6 @@
 import type { Project } from "../../model";
 import type { AssetId, PendingAsset } from "../../assets/types";
+import { refuseLostMarks } from "../../derived/footnoteLocations";
 import { printsTitleLine, projectLayout } from "../../layoutTraits";
 import { headingStyleOf } from "../../page/headingLook";
 import { paperPt } from "../../page/paper";
@@ -19,6 +20,7 @@ import { createInline } from "./inline";
 import { createFootnotes } from "./notes";
 import { exportMargins } from "../../page/margins";
 import { pageHeaderBand } from "../pageLabel";
+import { blobBytes } from "../blobBytes";
 export type ExportProject = Project & {
   research?: ResearchData;
   documentSettings?: Partial<DocumentSettings>;
@@ -51,7 +53,12 @@ export type ListInfo = {
   number?: number;
   id: number;
   start: number;
+  /** A later block of an item: it stands under the item's words and has no marker of its own. */
+  continued?: true;
 };
+/** The bullet or number that opens a list item's first block; "" for any other block. */
+export const marker = (b: Block) =>
+  !b.list || b.list.continued ? "" : b.list.kind === "bullet" ? "• " : `${b.list.number ?? 1}. `;
 export type ImageBlockData = {
   assetId: AssetId;
   bytes: Uint8Array;
@@ -60,7 +67,6 @@ export type ImageBlockData = {
   width: number;
   height: number;
   alt: string;
-  caption?: Inline[];
   /** Web or mail address the picture links to (http, https or mailto only); Word export only. */
   href?: string;
 };
@@ -99,6 +105,9 @@ export type Block = {
   spaceAfter?: number;
   list?: ListInfo;
 };
+/** Every block, each one before the blocks in its cells. */
+export const allBlocks = (blocks: Block[]): Block[] =>
+  blocks.flatMap((b) => [b, ...(b.table?.rows.flatMap((row) => row.flatMap((cell) => allBlocks(cell.blocks))) ?? [])]);
 /** The header words at the top of the page. `alone`: without the number, which is at the foot or off. */
 export type HeaderBand = { text: string; alone: boolean; side: "left" | "center" | "right" };
 /** The page's own rule (`pageHeaderBand`) for any page but a bare first one; `alone` is its `withNumber` turned round. */
@@ -114,9 +123,10 @@ export function documentBlocks(
   const data = project.research ?? emptyResearch();
   if (citationStyleOf(data) === "apa" && !project.apa)
     throw new Error("APA citations were not formatted for this export. Try the export again.");
+  refuseLostMarks(project);
   const context = resolveCitationContext({ ...project, research: data });
   const settings = { ...defaultDocumentSettings, ...project.documentSettings };
-  const { notes, reference } = createFootnotes(
+  const { notes, reference, startSection } = createFootnotes(
     data,
     context,
     { notes: settings.notes, noteNumbering: settings.noteNumbering },
@@ -135,19 +145,19 @@ export function documentBlocks(
   // The only name a file prints that the writer did not type on the page; section names never print.
   const titleLine = printsTitleLine(project);
   if (titleLine) blocks.push({ kind: "heading", level: 1, listed: false, runs: [{ text: project.title, bold: true }] });
-  const sections: { id: string; title: string; blocks: Block[] }[] = [];
+  const sections: { blocks: Block[] }[] = [];
   let firstSection = true;
   for (const id of project.order) {
     const e = project.entries.find((e) => e.id === id && e.kind === "section");
     const start = firstSection ? 0 : blocks.length;
     if (e) {
+      startSection(e.id);
       visit(e.content);
-      sections.push({ id: e.id, title: e.title, blocks: [] });
     }
     if (layout.titlePage && id === project.order[0])
       blocks.push({ kind: "pageBreak", runs: [] });
     if (e) {
-      sections[sections.length - 1].blocks = blocks.slice(start);
+      sections.push({ blocks: blocks.slice(start) });
       firstSection = false;
     }
   }
@@ -173,7 +183,7 @@ export async function saveExport(blob: Blob, name: string) {
   const result = await saveFile({
     name,
     type: blob.type,
-    data: new Uint8Array(await blob.arrayBuffer()),
+    data: await blobBytes(blob),
     filters: [{
       name: name.endsWith(".pdf") ? "PDF" : name.endsWith(".md") ? "Markdown" : name.endsWith(".txt") ? "Plain text" : "Word document",
       extensions: [name.split(".").at(-1)!],

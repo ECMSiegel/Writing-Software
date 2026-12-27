@@ -1,5 +1,6 @@
 import { defineSetting, readSetting, writeSetting } from "../settings/store";
 import { BUILT_IN_LOOKS } from "./builtin";
+import { isDark, paintCustomTints } from "./controls";
 
 export const LOOK_TOKENS = [
   "--paper", "--surface", "--sidebar", "--line", "--text", "--muted",
@@ -16,7 +17,6 @@ export type Look = {
   /** Night version of a look with base "auto"; the look then follows Theme and the Mac. */
   darkTokens?: Partial<Record<LookToken, string>>;
 };
-export { BUILT_IN_LOOKS };
 
 /** The two number tokens, with the range each may take (type never below today's 12 px). */
 const NUMBER_RANGE: Partial<Record<LookToken, [number, number]>> = {
@@ -149,28 +149,13 @@ export function lookWindowTheme(look: Look, theme: Theme): "light" | "dark" | nu
   return mode === "system" ? null : mode;
 }
 
-const macIsDark = () => typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
-
 /** The version of a look that shows now: its night tokens when the mode is dark, else its day ones. */
 function tokensFor(look: Look, theme: Theme): Look["tokens"] {
   if (!look.darkTokens || look.base !== "auto") return look.tokens;
-  const dark = theme === "system" ? macIsDark() : theme === "dark";
-  return dark ? look.darkTokens : look.tokens;
+  return isDark(theme) ? look.darkTokens : look.tokens;
 }
 
-// A look with two versions under System must change when the Mac does, which CSS cannot do for
-// inline tokens: remember the last paint and repeat it on the Mac's change.
-let lastPaint: { root: LookRoot; look: Look; theme: Theme } | null = null;
-let watchingMac = false;
-function followMac() {
-  if (watchingMac || typeof matchMedia !== "function") return;
-  watchingMac = true;
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    if (lastPaint && lastPaint.theme === "system" && lastPaint.look.darkTokens) {
-      applyLook(lastPaint.root, lastPaint.look, "system");
-    }
-  });
-}
+let lastLook: Look | null = null;
 
 /**
  * Paint a look over the base appearance: its tokens become inline custom properties on the root,
@@ -178,7 +163,7 @@ function followMac() {
  * give the mode back to the person's Theme choice (`theme`).
  */
 export function applyLook(root: LookRoot, look: Look, theme: Theme = "system"): void {
-  lastPaint = { root, look, theme };
+  lastLook = look;
   const tokens = tokensFor(look, theme);
   root.dataset.look = look.id;
   if (look.darkTokens && tokens === look.darkTokens) root.dataset.lookNight = "";
@@ -191,13 +176,13 @@ export function applyLook(root: LookRoot, look: Look, theme: Theme = "system"): 
   // The dark blocks fix --page and --desk; a look that only names --paper or --surface keeps those.
   if (tokens["--paper"] !== undefined && tokens["--page"] === undefined) root.style?.setProperty("--page", "var(--paper)");
   if (tokens["--surface"] !== undefined && tokens["--desk"] === undefined) root.style?.setProperty("--desk", "var(--surface)");
-  const mode = look.base === "auto" ? theme : look.base;
+  const mode = lookWindowTheme(look, theme) ?? "system";
   if (mode === "system") delete root.dataset.theme;
   else root.dataset.theme = mode;
-  if (look.darkTokens && theme === "system") followMac();
-  // The Mac title bar follows what is shown (App.tsx hands it the Theme choice alone, which this overrides).
+  paintCustomTints(root, mode);
+  // The Mac title bar follows what is shown.
   void import("../storage").then(({ desktop }) => {
-    if (!desktop || lastPaint?.look !== look) return;
+    if (!desktop || lastLook !== look) return;
     return import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
       getCurrentWindow().setTheme(lookWindowTheme(look, theme)));
   }).catch(() => {});

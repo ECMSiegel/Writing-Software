@@ -37,18 +37,11 @@
   text-decoration-color: var(--prose-long);
 }
 .prose-check-panel {
-  /* The panel carries the padding the popover used to. On the bar its content is at least 360 px wide so a short
+  /* The panel carries its own padding. On the bar its content is at least 360 px wide so a short
      reason fits one line under its excerpt (TB-7); in More min-width is 0 so the panel fits the list. */
   box-sizing: content-box;
   min-width: 360px;
   max-width: min(420px, 80vw);
-}
-.prose-check-panel input[type="checkbox"] {
-  width: 14px;
-  height: 14px;
-}
-.prose-issues {
-  overflow: auto;
 }
 /* Each issue is a .row button (not .toolbar-text-button, whose fixed 26px height clipped wrapped messages):
    at least the panel's compact row height, growing with its message. Two classes beat
@@ -59,11 +52,7 @@
   align-items: stretch;
   --gap: 0px;
   padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
   color: var(--text);
-  font: inherit;
   white-space: normal;
   text-align: left;
 }
@@ -93,13 +82,9 @@
   min-width: 0;
 }
 .prose-issues .prose-issue-dismiss {
-  border: 0;
-  background: transparent;
   color: var(--muted);
-  font: inherit;
   font-size: var(--type-small);
   padding: 0 var(--space-2);
-  cursor: pointer;
 }
 .prose-issue-pagination {
   display: flex;
@@ -108,18 +93,8 @@
   gap: 8px;
   font-size: 12px;
 }
-.prose-issue-pagination .toolbar-text-button {
-  padding: 4px 6px;
-}
 .prose-issue-pagination .toolbar-text-button:disabled {
   opacity: 0.5;
-  cursor: default;
-}
-@media (prefers-reduced-motion: reduce) {
-  .writer .focus-dim,
-  .writer .section-slot[data-dimmed] .ProseMirror > * {
-    transition: none;
-  }
 }
 .writer-scroll {
   flex: 1;
@@ -130,13 +105,9 @@
   position: relative;
   z-index: var(--layer-bar);
   flex: 0 0 auto;
-  flex-wrap: nowrap;
   /* .bar.bar-main.gap-0: 40 px tall, --edge-main inset. Groups abut; each group's
      .bar-divider carries the space on both sides of a boundary. */
   min-width: 0;
-  margin: 0;
-  top: auto;
-  border-top: 0;
   border-bottom: 1px solid var(--line);
   background: var(--paper);
   container-type: inline-size;
@@ -155,11 +126,7 @@
   flex: 0 0 auto;
   margin: 0;
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
   color: var(--muted);
-  font: inherit;
 }
 .writer .format-bar .toolbar-icon:focus-visible,
 .writer .format-bar .toolbar-text-button:focus-visible,
@@ -174,21 +141,15 @@
 .writer .format-bar .toolbar-icon:active:not(:disabled) {
   transform: scale(0.99);
 }
-.writer .format-bar .toolbar-icon:disabled {
-  opacity: var(--disabled-opacity);
-}
 .writer .format-bar .toolbar-icon[aria-pressed="true"] {
   color: var(--accent);
 }
 /* Zoom, paragraph style and font read as plain text with a chevron (no box). The
    wrapper keeps its fixed width, so the bar does not move. Keyboard focus is the
-   outline from dropdown.css; hover is the shared text emphasis in styles.css. */
+   outline from styles.css; hover is the shared text emphasis in styles.css. */
 .writer .format-bar .dropdown-button {
   height: var(--control-height);
-  box-sizing: border-box;
   padding: 0 6px;
-  border: 0;
-  border-radius: 0;
   font-size: var(--type-small);
 }
 /* WS-3 (coordinator ruling on Q080, owner may reverse): "Fit n%" needs up to 50 px; the zoom trigger keeps its
@@ -200,14 +161,6 @@
 .writer .format-bar .font-family-dropdown {
   min-width: 124px;
   max-width: 220px;
-}
-/* Page setup's popover sits inside the format bar, so the rule above would also
-   strip its Paper size and Page margins boxes. Put the box back only in the Page
-   setup body: the More menu has no body wrapper, so its zoom, paragraph style and
-   font dropdowns stay borderless. */
-.writer .format-bar .toolbar-popover-body .dropdown-button {
-  height: var(--row-height);
-  border: 1px solid var(--line);
 }
 .writer .format-bar .toolbar-label {
   display: none;
@@ -224,15 +177,10 @@
   align-items: center;
 }
 .writer .toolbar-popover {
-  position: absolute;
   top: calc(100% + 6px);
-  left: 0;
-  z-index: var(--layer-popover);
   display: flex;
   flex-direction: column;
   min-width: 232px;
-  box-sizing: border-box;
-  border-radius: 0;
   /* Popover paints the surface; nested menus may spill out of a panel. */
   overflow: visible;
   color: var(--text);
@@ -242,25 +190,20 @@
   white-space: nowrap;
   outline: none;
 }
-.writer .toolbar-popover.popover-end {
-  left: auto;
-  right: 0;
-}
 .writer .toolbar-popover.popover-up {
   top: auto;
   bottom: calc(100% + 6px);
 }
 .writer .toolbar-popover.is-more {
-  flex-direction: column;
   align-items: stretch;
   gap: var(--space-1);
-  min-width: var(--more-min-width, 220px);
+  min-width: 220px;
   max-width: min(420px, 90vw);
   padding: var(--space-1);
 }
 /* WebKit does not widen More when the colour panel unfolds inside it, and the fourth colour sticks out. */
 .writer .toolbar-popover.is-more:has(.toolbar-popover .toolbar-presets) {
-  min-width: var(--more-min-width, 248px);
+  min-width: 248px;
 }
 /* A long list scrolls inside the viewport (Popover caps its height); panels
    opened from a row unfold in the list instead of floating outside it. */
@@ -326,14 +269,9 @@
   padding: 0 8px;
   margin: 0;
   border: 1px solid var(--line);
-  border-radius: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
-}
-.writer .toolbar-presets button:hover,
-.writer .toolbar-text-button:hover {
-  color: var(--text);
 }
 .writer .toolbar-presets button[aria-pressed="true"] {
   color: var(--accent);
@@ -349,7 +287,6 @@
    the page's left edge. Continuous view: it is the paper's box inset by the margins, so it starts on the
    text's left edge; the line-length width is in the document font's ch, as on the ruler. */
 .writer-slot {
-  box-sizing: border-box;
   max-width: calc(var(--slot-width, var(--page-width, 816px)) * var(--paper-zoom, 1) * var(--page-scale, 1));
   /* A7: with the page, when it stands off the middle of its pane. */
   position: relative;
@@ -380,30 +317,22 @@
   min-height: 32px;
   padding: 4px 8px;
   border: 1px solid var(--line);
-  border-radius: 0;
   background: var(--paper);
   color: var(--accent);
   font: inherit;
 }
-.footnote-overflow button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
 .writer .toolbar-number {
-  box-sizing: border-box;
   width: 38px;
   height: 26px;
   margin: 0;
   padding: 0 2px;
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
   text-align: center;
   appearance: textfield;
-  -moz-appearance: textfield;
 }
 .writer .toolbar-number::-webkit-outer-spin-button,
 .writer .toolbar-number::-webkit-inner-spin-button {
@@ -414,9 +343,6 @@
   max-width: 100%;
   --page-inset: 2px;
   padding: 2px var(--page-inset);
-}
-.is-continuous {
-  overflow: visible;
 }
 .editor-paper {
   position: relative;
@@ -432,7 +358,6 @@
   max-width: var(--line-paper-width, var(--page-width));
   height: 24px;
   margin: 0 auto;
-  box-sizing: border-box;
   border-bottom: 1px solid var(--line);
   background: var(--paper);
   color: var(--muted);
@@ -482,7 +407,6 @@
   border: 0;
   background: transparent;
   cursor: col-resize;
-  pointer-events: auto;
   touch-action: none;
 }
 .ruler-margin-marker::after {
@@ -525,27 +449,10 @@
   background: var(--accent);
   content: "";
 }
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
 .is-continuous .editor-paper {
-  box-sizing: border-box;
   margin: 0 auto;
   max-width: var(--line-paper-width, var(--page-width));
   padding: var(--page-top-gap) var(--page-margin-right) 32px var(--page-margin-left);
-}
-.editor-paper .writing-surface {
-  font-family: var(--ui-font, Futura, system-ui, sans-serif);
-  font-size: 14pt;
-  line-height: 1.5;
 }
 .editor-paper .writing-surface p {
   margin: var(--paragraph-margin, 0);
@@ -619,14 +526,6 @@
   min-height: calc(
     var(--page-count) * (var(--page-height) + var(--page-gap)) - var(--page-gap)
   );
-  box-sizing: border-box;
-}
-/* Continuous view: the column runs from margin to margin like page view and
-   the exports, so the first glyph sits on the ruler's marker (styles.css gives
-   .writing-surface 8px sides). */
-.is-continuous .editor-paper .writing-surface {
-  padding-left: 0;
-  padding-right: 0;
 }
 .is-paged .document-ruler {
   width: var(--page-width);
@@ -653,7 +552,7 @@
   z-index: 5;
   background: var(--desk);
 }
-/* Page sheets (Writer.tsx): real boxes at p * (page height + gap), drawn
+/* Page sheets (SectionBody.tsx, PagedSheet.tsx): real boxes at p * (page height + gap), drawn
    behind the text (earlier in the paper, positioned). A background gradient
    is not used because WebKit does not apply CSS zoom to its px stops. */
 .is-paged .page-sheet {
@@ -703,6 +602,16 @@
    the single editor's 43vh of paper (styles.css). Page view gives each section its own sheet as before. */
 .section-scroll .writing-surface {
   min-height: 0;
+}
+/* The stack's end stops (WriterShell.tsx): always in view, so that reaching one scrolls nothing. With the keyboard in
+   a section they are no stops, or Tab could never leave the stack. */
+.stack-end {
+  position: fixed;
+  inset: 0 auto auto 0;
+}
+.stack-end:has(+ .section-scroll:focus-within),
+.section-scroll:focus-within + .stack-end {
+  display: none;
 }
 .is-paged .page-spacer {
   display: block;
@@ -765,18 +674,9 @@
     display: none !important;
   }
 }
-.editor-paper .writing-surface {
-  counter-reset: footnote;
-}
 .footnote-reference {
-  counter-increment: footnote;
   color: var(--accent, var(--text));
   cursor: pointer;
-}
-.footnote-reference::after {
-  content: counter(footnote);
-  font-size: 0.75em;
-  vertical-align: super;
 }
 .editor-paper .writing-surface {
   font-family: var(--document-font, var(--ui-font, Futura, system-ui, sans-serif));
@@ -795,16 +695,10 @@
   vertical-align: super;
   font-size: 0.75em;
 }
-.footnote-reference::after {
-  content: none;
-}
 .footnote-reference.cite-inline {
   vertical-align: baseline;
   font-size: inherit;
   line-height: inherit;
-}
-.footnote-reference.cite-inline::after {
-  content: none;
 }
 
 .footnote-area {
@@ -814,7 +708,6 @@
 .page-footnotes,
 .page-endnotes {
   position: absolute;
-  box-sizing: border-box;
   color: var(--text);
 }
 .footnote-measure {
@@ -856,7 +749,6 @@
   line-height: 1;
   position: relative;
   top: -0.45em;
-  vertical-align: baseline;
 }
 .footnote-body {
   flex: 1 1 auto;
@@ -873,14 +765,12 @@
 }
 .footnote-input {
   flex: 1 1 auto;
-  box-sizing: border-box;
   min-width: 0;
   width: 100%;
   margin: 0;
   padding: 0;
   border: 0;
   border-bottom: 1px solid var(--accent);
-  border-radius: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -893,14 +783,10 @@
   flex: 0 0 auto;
   margin: 0;
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
   color: var(--muted);
   font-family: var(--ui-font);
   font-size: 11px;
   line-height: inherit;
-  cursor: pointer;
   opacity: 0;
 }
 .footnote-row:hover .footnote-source,
@@ -966,7 +852,6 @@
 
 /* Alt text field in popover */
 .writer .toolbar-popover .toolbar-input {
-  box-sizing: border-box;
   width: 100%;
   height: 26px;
   padding: 2px 6px;
@@ -1006,8 +891,7 @@
 .writer .toolbar-text-button.is-danger {
   color: var(--danger, #c53030);
 }
-/* Reading view parity for tables and images */
-.read-document table,
+/* Version pages: parity for tables and images */
 .read-prose table {
   border-collapse: collapse;
   table-layout: fixed;
@@ -1015,8 +899,6 @@
   margin: 1.5em 0;
   white-space: normal;
 }
-.read-document th,
-.read-document td,
 .read-prose th,
 .read-prose td {
   position: relative;
@@ -1028,35 +910,29 @@
   white-space: normal;
   line-height: 1.5;
 }
-.read-document th,
 .read-prose th {
   background: var(--surface);
   font-weight: 600;
 }
 .read-prose td > :first-child,
-.read-prose th > :first-child,
-.read-document td > :first-child,
-.read-document th > :first-child {
+.read-prose th > :first-child {
   margin-top: 0;
 }
 .read-prose td > :last-child,
-.read-prose th > :last-child,
-.read-document td > :last-child,
-.read-document th > :last-child {
+.read-prose th > :last-child {
   margin-bottom: 0;
 }
-.read-document figure.doc-image,
-.read-prose figure.doc-image {
+.read-prose figure.doc-image,
+.time-slider-preview figure.doc-image {
   margin: 1.5em 0;
   text-align: center;
 }
-.read-document figure.doc-image img,
-.read-prose figure.doc-image img {
+.read-prose figure.doc-image img,
+.time-slider-preview figure.doc-image img {
   max-width: 100%;
   height: auto;
   display: inline-block;
 }
-.read-document figure.doc-image .doc-image-alt,
 .read-prose figure.doc-image .doc-image-alt {
   display: inline-block;
   padding: 1em 1.5em;

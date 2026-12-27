@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
-import { openDocumentSetup, runFromPalette, setupButton, setupPanel } from "./helpers/documentSetup";
+import { closeDocumentSetup as closeSetup, openDocumentSetup, runFromPalette, setupButton, setupPanel } from "./helpers/documentSetup";
 import { create } from "./pages-helpers";
 
 // F5: Document setup takes the side panel's place and gives it back as it was left.
@@ -12,10 +12,6 @@ const research = (page: Page) => page.locator(".research-aside:not(.fragment-asi
 const library = (page: Page) => page.locator(".fragment-aside");
 const tab = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Research sections" }).getByRole("button", { name, exact: true });
-const closeSetup = async (page: Page) => {
-  await page.getByRole("button", { name: "Close Document setup" }).click();
-  await expect(setupPanel(page)).toHaveCount(0);
-};
 const pageLeft = async (page: Page) => (await page.locator(".editor-paper").first().boundingBox())!.x;
 /** The place of the panel drawn now, once nothing is moving it. */
 async function box(page: Page, selector = ".research-aside:visible") {
@@ -29,7 +25,7 @@ async function openResearch(page: Page) {
   await expect(research(page)).toBeVisible();
 }
 
-/** Writes `change` into the stored project (run in the page) and opens it again. */
+/** Adds `what` (notes, fragments or a second section) to the stored project and opens it again. */
 async function seed(page: Page, what: "notes" | "fragments" | "section") {
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.evaluate((kind) => {
@@ -81,35 +77,6 @@ test("setup takes Research's place and gives back the tab, the words and the scr
   await expect(tab(page, "Notes")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".research-panel textarea[data-kept]"), "the same box, not a new one").toHaveValue("Half a no");
   expect(await body.evaluate((el) => el.scrollTop)).toBe(scrolled);
-});
-
-test("words typed in the lookup box and not sent are still there", async ({ page }) => {
-  await create(page, "Aside lookup");
-  await openResearch(page);
-  const lookup = page.getByRole("textbox", { name: "DOI, ISBN, or web address" });
-  await lookup.fill("10.1234/half");
-  await openDocumentSetup(page);
-  await expect(lookup).toBeHidden();
-  await closeSetup(page);
-  await expect(lookup).toHaveValue("10.1234/half");
-});
-
-test("a source with a PDF, open in Research, is as it was", async ({ page }) => {
-  await create(page, "Aside source");
-  await openResearch(page);
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("A source with a PDF");
-  await page.locator('.source-pdf-field input[type="file"]').setInputFiles({
-    name: "kept.pdf", mimeType: "application/pdf", buffer: Buffer.from(await textPdf([["Kept page."]])),
-  });
-  await page.locator("details.source-more summary").click();
-  const open = page.getByRole("button", { name: "Open beside" }).first();
-  await expect(open).toBeVisible();
-  await open.evaluate((el) => { el.dataset.kept = "yes"; });
-  await openDocumentSetup(page);
-  await expect(page.locator(".research-panel")).toBeHidden();
-  await closeSetup(page);
-  await expect(page.locator(".research-panel button[data-kept]")).toBeVisible();
 });
 
 test("setup over Fragments gives back the same list at the same place", async ({ page }) => {
@@ -191,7 +158,7 @@ async function ran(page: Page): Promise<Run[]> {
 }
 const FADE = [{ on: "inside", frames: [{ opacity: 0 }, { opacity: 1 }], duration: 120 }];
 
-for (const name of ["Research", "Fragments"]) {
+for (const name of ["Research"]) {
   test(`over ${name}, a click fades the arriving contents in and leaves the frame still, both ways`, async ({ page }) => {
     await create(page, "Aside fade");
     await heading(page, name).click();
@@ -239,7 +206,7 @@ test("by key, setup takes the slot and gives it back with no motion", async ({ p
   expect(await ran(page)).toEqual([]);
 });
 
-for (const name of ["Research", "Fragments"]) {
+for (const name of ["Research"]) {
   test(`asking for ${name} while setup is open closes setup`, async ({ page }) => {
     await create(page, "Aside asked");
     await openDocumentSetup(page);

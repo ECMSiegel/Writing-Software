@@ -1,12 +1,11 @@
 import { createElement } from "react";
 import { Dropdown } from "../../components/Dropdown";
 import { ColourField } from "../../components/controls/ColourField";
-import { applyAppearanceControls, repaintCustomTints, type AppearanceControls } from "../../looks/controls";
+import { applyAppearanceControls, HEX, isDark, type AppearanceControls } from "../../looks/controls";
 import { applyLook, resolveLook } from "../../looks/looks";
 import { lookId } from "./look";
-import { defineSetting, onSettingsChange, readSetting } from "../store";
+import { defineSetting, onSettingsChange, parseBool, readSetting } from "../store";
 
-const HEX = /^#[0-9a-f]{6}$/i;
 const colour = (raw: unknown): string | undefined =>
   raw === "default" || (typeof raw === "string" && HEX.test(raw)) ? raw as string : undefined;
 const accentValue = (raw: unknown): string | undefined =>
@@ -45,7 +44,7 @@ export const deskColour = defineSetting<string>({
 export const pageWhiteInDark = defineSetting<boolean>({
   id: "page.whiteInDark", reach: "app", default: false,
   help: "In dark mode, the pages in Page view stay white with dark text while the rest of the app goes dark. Light mode is not affected.",
-  parse: (raw) => typeof raw === "boolean" ? raw : undefined,
+  parse: parseBool,
   label: "Keep the page white in dark mode", tab: "appearance", group: "Page and accent colours", order: 23,
   control: { kind: "toggle" },
 });
@@ -83,14 +82,10 @@ export function applyAppearanceExtras(root: HTMLElement, theme = root.dataset.th
     accent: readSetting(accent), page: readSetting(pageColour), desk: readSetting(deskColour),
     whiteInDark: readSetting(pageWhiteInDark), scale: readSetting(textScale), density: readSetting(density),
   };
-  const dark = theme === "dark" || (theme !== "light" && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches);
-  applyAppearanceControls(root, values, dark, root.style.getPropertyValue("--paper"));
+  applyAppearanceControls(root, values, isDark(theme), root.style.getPropertyValue("--paper"));
 }
 
 const apply = () => { if (typeof document !== "undefined") applyAppearanceExtras(document.documentElement); };
 apply();
 onSettingsChange(() => queueMicrotask(apply));
-if (typeof matchMedia === "function") matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => setTimeout(() => {
-  apply();
-  repaintCustomTints();
-}));
+if (typeof matchMedia === "function") matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => setTimeout(apply));

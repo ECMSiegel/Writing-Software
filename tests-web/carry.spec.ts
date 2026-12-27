@@ -1,11 +1,12 @@
-import { expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page, test } from "@playwright/test";
 import { create } from "../tests/pages-helpers";
+import { keepBusy, letBusyGo } from "./busy";
+import { openDoor } from "./door";
 import {
   addPdf, bring, closeTab, dialog, editor, exported, losePdf, notice, offered, profile, projects, saved, snapshot, type,
 } from "./carry-pages";
 
-// O9: a complete file made in one browser profile, opened in another and brought back, all through the page. A test
-// puts nothing into a profile's storage, but for the two that lose a PDF and fail a write.
+// O9: a complete file made in one browser profile, opened in another and brought back, all through the page.
 // Set PW_BROWSER=webkit for the same cases in WebKit.
 
 async function openVersion(page: Page, name: RegExp) {
@@ -59,7 +60,7 @@ test("a project goes to a second browser and back, with History joined to the wr
   await closeTab(a);
   await bring(a, second);
   await expect(dialog(a)).toContainText("This file holds newer writing than what is here.");
-  expect(await offered(a)).toEqual(["Cancel", "Keep both", "Replace"]);
+  expect(await offered(a)).toEqual(["Cancel", "Replace", "Keep both"]);
   await dialog(a).getByRole("button", { name: "Replace" }).click();
   await expect(editor(a)).toHaveText("Words. More. There. Again.");
   await expect(notice(a)).toContainText("Replaced Tides with the newer copy. What was here is kept in History as “Before replacing with a carried copy”.");
@@ -85,7 +86,7 @@ test("a project goes to a second browser and back, with History joined to the wr
   const third = await exported(a);
   await closeTab(b);
   await bring(b, third);
-  expect(await offered(b)).toEqual(["Cancel", "Keep both", "Replace"]);
+  expect(await offered(b)).toEqual(["Cancel", "Replace", "Keep both"]);
   await dialog(b).getByRole("button", { name: "Replace" }).click();
   await expect(editor(b)).toHaveText("Words.");
 
@@ -100,8 +101,12 @@ test("a project goes to a second browser and back, with History joined to the wr
   await dialog(a).getByRole("button", { name: "Keep both" }).click();
   await expect(editor(a)).toHaveText("Words. Theirs.");
   await expect(a.getByRole("button", { name: "Tides copy", exact: true }).first()).toBeVisible();
+  // The same file once more: the copy just made is it.
+  await saved(a);
+  await bring(a, fourth);
+  await expect(dialog(a)).toContainText("You already have this.");
+  await dialog(a).getByRole("button", { name: "Cancel" }).click();
   // The one here is untouched.
-  await projects(a);
   await a.locator("[data-key]", { hasText: /^Tides(?! copy)/ }).first().click();
   await expect(editor(a)).toHaveText("Words. Mine.");
 
@@ -112,8 +117,17 @@ test("a project goes to a second browser and back, with History joined to the wr
   const fifth = await exported(a);
   await closeTab(b);
   await bring(b, fifth);
-  expect(await offered(b)).toEqual(["Cancel", "Keep both", "Replace"]);
+  expect(await offered(b)).toEqual(["Cancel", "Replace", "Keep both"]);
   await dialog(b).getByRole("button", { name: "Replace" }).click();
+  await expect(editor(b)).toHaveText("Words. Theirs. Copy.");
+  // And after Replace too, though History now holds the safety copy beside what the file holds.
+  await saved(b);
+  await closeTab(b, "Tides copy");
+  await bring(b, fifth);
+  await expect(dialog(b)).toContainText("You already have this.");
+  expect(await offered(b)).toEqual(["Cancel"]);
+  await dialog(b).getByRole("button", { name: "Cancel" }).click();
+  await b.locator("[data-key]", { hasText: "Tides copy" }).first().click();
   await expect(editor(b)).toHaveText("Words. Theirs. Copy.");
   await b.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   await b.locator(".versions").getByRole("button", { name: /First draft/ }).first().click();
@@ -181,6 +195,59 @@ test("a PDF the project lost is named, in an empty browser and after Replace", a
   await expect(editor(a)).toHaveText("Words. There.");
 });
 
+/** "Tides" as it is after a trip to another browser, where a word was typed. */
+async function fromThere(browser: Browser, baseURL: string | undefined, file: Buffer): Promise<Buffer> {
+  const b = await profile(browser, baseURL);
+  await bring(b, file);
+  await expect(editor(b)).toBeVisible();
+  await type(b, " There.");
+  return exported(b);
+}
+
+test("Replace is not offered while the project is open in a tab, also when the list of tabs could not be stored", async ({ browser, baseURL }) => {
+  const a = await profile(browser, baseURL);
+  await create(a, "Tides");
+  await type(a, "Words.");
+  const second = await fromThere(browser, baseURL, await exported(a));
+  await closeTab(a);
+  await a.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === "personal-word.tabs") throw new DOMException("full", "QuotaExceededError");
+      set.call(this, key, value);
+    };
+  });
+  await a.locator("[data-key]", { hasText: "Tides" }).first().click();
+  await expect(editor(a)).toBeVisible();
+  expect(await a.evaluate(() => localStorage.getItem("personal-word.tabs"))).toBe("[]");
+  await bring(a, second);
+  await expect(dialog(a)).toContainText("“Tides” is open in a tab.");
+  expect(await offered(a)).toEqual(["Cancel", "Keep both"]);
+});
+
+for (const [button, title] of [["Keep both", "Tides copy"], ["Replace", "Tides"]]) test(`a tab that asks for the writing gets it only once ${button} is done`, async ({ browser, baseURL }) => {
+  const a = await profile(browser, baseURL);
+  await create(a, "Tides");
+  await type(a, "Words.");
+  const second = await fromThere(browser, baseURL, await exported(a));
+  await closeTab(a);
+  await bring(a, second);
+  await expect(dialog(a)).toContainText("This file holds newer writing");
+  const other = await a.context().newPage();
+  await other.goto("/");
+  await expect(other.getByRole("listitem")).toHaveCount(1);
+  const busy = await a.context().newPage();
+  await openDoor(busy);
+  await keepBusy(busy);
+  await dialog(a).getByRole("button", { name: button }).click();
+  await other.getByRole("button", { name: "Use it here", exact: true }).click();
+  await other.waitForTimeout(1500);
+  await letBusyGo(busy);
+  await expect(other.locator("main.library")).toHaveAttribute("aria-label", "Projects");
+  await other.locator("[data-key]", { hasText: title }).first().click();
+  await expect(editor(other)).toHaveText("Words. There.");
+});
+
 /** The last write of the import's transaction, the one over all six stores, fails as on a full disk. */
 const fillTheDisk = (page: Page) =>
   page.evaluate(() => {
@@ -197,11 +264,7 @@ test("the keyboard stays in the dialog when a Replace stops, and goes back when 
   await create(a, "Tides");
   await type(a, "Words.");
   const first = await exported(a);
-  const b = await profile(browser, baseURL);
-  await bring(b, first);
-  await expect(editor(b)).toBeVisible();
-  await type(b, " There.");
-  const second = await exported(b);
+  const second = await fromThere(browser, baseURL, first);
   await closeTab(a);
   // Asked for with the keyboard, and put away with it.
   const start = a.getByRole("button", { name: "Start new project" });

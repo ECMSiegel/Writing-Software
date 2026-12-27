@@ -1,18 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
+import { row } from "./helpers/sidebar";
 
 // Two projects that share section ids (the shape a copy made before T483 has, seeded
 // directly because Duplicate now mints fresh ids). The editor must still be its own per
 // project: switching tabs between the two must never save one project's words over the
-// other's (T478, built from the Opus probe P8).
+// other's.
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 const rightEditor = (page: Page) => page.getByRole("textbox", { name: "Writing editor, right pane" });
 const saved = (page: Page) => expect(page.getByText("Saved", { exact: true })).toBeVisible();
 const tab = (page: Page, name: string) =>
   page.locator(".project-tab").filter({ hasText: new RegExp(`^${name}$`) }).locator("button").first();
-const row = (page: Page, title: string) =>
-  page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
 
 const projectRow = (page: Page, title: string) =>
   page.locator(".project-row").filter({ has: page.getByRole("button", { name: title, exact: true }) });

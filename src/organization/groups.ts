@@ -17,7 +17,7 @@ export const defaultGroupTitles: Record<BuiltInGroup, string> = {
   fragments: "Fragments",
   research: "Research",
 };
-const isBuiltIn = (id: string): id is BuiltInGroup =>
+export const isBuiltIn = (id: string): id is BuiltInGroup =>
   (builtInGroups as readonly string[]).includes(id);
 
 /** Ids of the custom top-level sections, in the order they were added. */
@@ -107,8 +107,8 @@ export function renameGroup(p: Project, id: string, title: string): Project {
 
 /** Sets or clears (undefined) a built-in header's colour in this project (T12); other ids are ignored. */
 export function setHeaderColour(p: Project, id: string, colour: Swatch | undefined): Project {
-  if (!(builtInGroups as readonly string[]).includes(id)) return p;
-  const { [id as BuiltInGroup]: _old, ...rest } = p.headerColours ?? {};
+  if (!isBuiltIn(id)) return p;
+  const { [id]: _old, ...rest } = p.headerColours ?? {};
   const next = colour ? { ...rest, [id]: colour } : rest;
   const { headerColours: _gone, ...without } = p;
   return Object.keys(next).length ? { ...without, headerColours: next } : without;
@@ -157,6 +157,18 @@ export function addSectionEntry(p: Project, item: Entry, groupId = "manuscript",
   const at = afterId ? p.order.indexOf(afterId) : -1;
   const order = at < 0 ? [...p.order, item.id] : [...p.order.slice(0, at + 1), item.id, ...p.order.slice(at + 1)];
   return normalized({ ...p, entries: [...p.entries, setGroup(item, target)], order });
+}
+
+/** Gives a top-level section its whole new order; an entry of another section that is in `ids` comes with it. An id that
+ *  is no longer in the project is left out: the Mac refuses to save an order with one. */
+export function arrangeGroup(p: Project, groupId: string, ids: readonly string[]): Project {
+  const known = ids.filter((id) => p.order.includes(id));
+  const moving = new Set(known);
+  return normalized({
+    ...p,
+    entries: p.entries.map((e) => (moving.has(e.id) && groupOf(p, e) !== groupId ? setGroup(e, groupId) : e)),
+    order: [...p.order.filter((id) => !moving.has(id)), ...known],
+  });
 }
 
 /** Moves a section entry to index `to` among the entries of its own top-level section. */

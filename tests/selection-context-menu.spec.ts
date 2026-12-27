@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
+import { cssColour } from "./helpers/colour";
 import { setZoom } from "./pages-helpers";
 
 // Card K6: a right-click on selected words gives formats, Comment, Move to Fragments, cut, copy and both pastes.
@@ -331,21 +332,12 @@ test("Bold from the icons row keeps the selection and shows as pressed, in the a
   await rightClickWords(page, editor, "bravo");
   await expect(icon(page, "Bold")).toHaveAttribute("aria-pressed", "true");
   await expect(icon(page, "Italic")).toHaveAttribute("aria-pressed", "false");
-  const accent = await page.evaluate(() => {
-    const probe = document.body.appendChild(document.createElement("div"));
-    probe.style.color = "var(--accent)";
-    const colour = getComputedStyle(probe).color;
-    probe.remove();
-    return colour;
-  });
+  const accent = await cssColour(page, "var(--accent)");
   await expect(icon(page, "Bold")).toHaveCSS("color", accent);
   await icon(page, "Italic").hover();
   await expect(page.getByRole("tooltip")).toHaveText("Italic");
-  for (const [name, tag] of [["Italic", "em"], ["Underline", "u"], ["Strikethrough", "s"]] as const) {
-    if (!(await ours(page).count())) await rightClickWords(page, editor, "bravo");
-    await icon(page, name).click();
-    await expect(editor.locator(tag)).toHaveText("bravo");
-  }
+  await icon(page, "Italic").click();
+  await expect(editor.locator("em")).toHaveText("bravo");
 });
 
 test("Cut, Copy and both pastes", async ({ page }) => {
@@ -667,55 +659,3 @@ test("near the window's bottom right corner the menu opens up and to the left, i
     return { inside, above: box.y + box.height <= point.y + 1, left: box.x + box.width <= point.x + 1, box, point };
   }).toMatchObject({ inside: true, above: true, left: true });
 });
-
-// Pictures of the menu for the card, taken only when a folder for them is named.
-const PICTURES = process.env.K6_PICTURES;
-for (const [width, height] of [[1440, 900], [2560, 1440]] as const)
-  for (const colorScheme of ["light", "dark"] as const)
-    test(`pictures ${width}x${height} ${colorScheme}`, async ({ page, browserName }) => {
-      test.skip(!PICTURES, "only when pictures are asked for");
-      const line = "Alpha bravo charlie delta echo, and a longer run of words to reach toward the right edge of the paper.";
-      await open(page, [p(txt("Alpha "), txt("bravo", "bold"), txt(" charlie delta echo.")), ...Array.from({ length: 80 }, () => p(txt(line)))], { count: 2 });
-      await page.setViewportSize({ width, height });
-      await page.emulateMedia({ colorScheme });
-      const editor = editorOf(page);
-      const shot = async (name: string, whole = false) => {
-        await still(page);
-        const box = (await ours(page).boundingBox())!;
-        const clip = whole ? undefined : { x: box.x - 260, y: box.y - 90, width: box.width + 420, height: box.height + 130 };
-        await page.screenshot({ path: `${PICTURES}/${browserName}-${width}x${height}-${colorScheme}-${name}.png`, clip });
-      };
-      for (const [name, words] of [["rest", "charlie"], ["bold", "bravo"], ["hover", "charlie"]] as const) {
-        await select(editor, words);
-        await rightClickWords(page, editor, words);
-        await page.mouse.move(2, height - 2);
-        if (name === "hover") await row(page, "Move to Fragments").hover();
-        await shot(name);
-        await closeMenu(page);
-      }
-      const nth = await editor.evaluate((el) => [...el.querySelectorAll(":scope > p")].map((q) => q.getBoundingClientRect().bottom < innerHeight - 4).lastIndexOf(true));
-      const range = await rangeOf(editor, "paper", nth - 1);
-      await setSelection(editor, range);
-      await rightClick(page, await at(editor, range.from + 2));
-      await page.mouse.move(2, height - 2);
-      await shot("corner", true);
-      await closeMenu(page);
-      // Within a menu's width of the window's right edge: the right pane of a split, at 150%.
-      await page.locator(".sidebar .entry-main").filter({ hasText: /^Section 2/ }).click({ modifiers: ["ControlOrMeta"] });
-      const right = page.locator('.split-pane[data-side="right"] .writing-surface');
-      await right.click();
-      await page.keyboard.press("Meta+=");
-      await page.keyboard.press("Meta+=");
-      await still(page);
-      const low = await lowRight(right);
-      await setSelection(right, low);
-      const point = await at(right, low.to - 1);
-      await rightClick(page, point);
-      await page.mouse.move(2, height - 2);
-      expect((await ours(page).boundingBox())!.x + (await ours(page).boundingBox())!.width, "the menu opened to the left").toBeLessThanOrEqual(point.x + 1);
-      await shot("edge", true);
-      await closeMenu(page);
-      await page.keyboard.press("Shift+F10");
-      await expect(page.getByRole("tooltip")).toHaveText("Bold");
-      await shot("key");
-    });

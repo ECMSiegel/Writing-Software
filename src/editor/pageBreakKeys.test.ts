@@ -4,6 +4,8 @@ import type { Transaction } from "@tiptap/pm/state";
 import { Transform } from "@tiptap/pm/transform";
 import { documentExtensions } from "./extensions";
 import { insertPageBreak } from "./pageBreakKeys";
+import { getAction } from "../actions/registry";
+import type { AppContext } from "../actions/context";
 
 const FONT = "Georgia, serif";
 const SIZE = "20px";
@@ -143,5 +145,27 @@ describe("insertPageBreak", () => {
     const tf = after.marks.find((m) => m.type.name === "textFormat");
     expect(tf?.attrs.fontFamily).toBe(FONT);
     expect(tf?.attrs.fontSize).toBe(SIZE);
+  });
+
+  it("is not offered from the menu, toolbar or palette where the break would be nested", () => {
+    const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const wrapped = [
+      { type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [p("cell")] }] }] },
+      { type: "bulletList", content: [{ type: "listItem", content: [p("cell")] }] },
+      { type: "blockquote", content: [p("cell")] },
+    ];
+    for (const block of wrapped) {
+      const editor = new Editor({ element: null, extensions: documentExtensions(), content: { type: "doc", content: [block, p("after")] } });
+      const offered = () => getAction("insertPageBreak")!.enabled!({ editor } as unknown as AppContext);
+      const at: Record<string, number> = {};
+      editor.state.doc.descendants((node, pos) => { if (node.isText) at[node.text!] = pos + 2; });
+      editor.commands.setTextSelection(at.cell);
+      expect([block.type, offered()]).toEqual([block.type, false]);
+      // Selected from inside to outside: the break would land where the selection starts.
+      editor.commands.setTextSelection({ from: at.cell, to: at.after });
+      expect([block.type, offered()]).toEqual([block.type, false]);
+      editor.commands.setTextSelection(at.after);
+      expect([block.type, offered()]).toEqual([block.type, true]);
+    }
   });
 });

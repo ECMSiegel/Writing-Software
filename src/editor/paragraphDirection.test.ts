@@ -82,7 +82,6 @@ describe("ParagraphDirection", () => {
       extensions: documentExtensions(),
       content: content as never,
     });
-    expect(without.extensionManager.extensions.some((e) => e.name === "paragraphDirection")).toBe(false);
     expect(editor.getJSON()).toEqual(without.getJSON());
     expect(JSON.stringify(editor.getJSON())).not.toContain('"dir"');
   });

@@ -1,6 +1,7 @@
-// Shared font types (wave 9). C2, C3, C4, C6 and C7 build against these.
-
 export type FontStyle = "regular" | "bold" | "italic" | "boldItalic";
+
+export const styleOf = (bold?: boolean, italic?: boolean): FontStyle =>
+  bold ? (italic ? "boldItalic" : "bold") : italic ? "italic" : "regular";
 
 export type UserFont = {
   id: string;
@@ -13,5 +14,4 @@ export type UserFont = {
 export type FontFile = {
   bytes: Uint8Array;
   postscriptName: string;
-  collection: boolean;
 };

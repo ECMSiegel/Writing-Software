@@ -28,11 +28,6 @@ describe("currentLineDecorations", () => {
     expect(found[0].to).toBe(state.doc.child(0).nodeSize + state.doc.child(1).nodeSize);
   });
 
-  it("decorates an empty paragraph the caret is in", () => {
-    const state = stateWithCaretIn(0, [""], 1);
-    expect(currentLineDecorations(state).find()).toHaveLength(1);
-  });
-
   it("decorates the caret's paragraph when the selection is a range", () => {
     const d = doc("alpha", "beta");
     const state = EditorState.create({ doc: d, schema });

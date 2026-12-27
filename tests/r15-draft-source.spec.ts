@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create, setPageView } from "./pages-helpers";
 import { textPdf } from "../src/research/pdf/testPdfs";
 
-// L2: "Enter manually" opens an empty form. The source is stored only when something is typed.
+// "Enter manually" opens an empty form. The source is stored only when something is typed.
 
 const heading = (page: Page) => page.locator('.group-title[data-row-id="research"]');
 const sidebarRows = (page: Page) => page.locator('.sidebar [data-group="research"] .entry-main');
@@ -69,7 +69,7 @@ test("panel: Enter manually twice makes one open draft, and neither it nor a cho
   // Putting the caret in a field, adding an empty name row and picking from a list are not typing.
   await field(page, "Title").click();
   await page.getByRole("button", { name: "Add editor", exact: true }).click();
-  await expect(field(page, "Editor 1 organisation or literal name")).toBeVisible();
+  await expect(field(page, "Editor 1 family name")).toBeVisible();
   await page.getByRole("button", { name: "Source type", exact: true }).click();
   await page.getByRole("option", { name: "Thesis or dissertation", exact: true }).click();
   await page.getByRole("button", { name: "Type of work", exact: true }).click();
@@ -135,13 +135,6 @@ test("panel: every way of leaving a blank draft leaves nothing behind", async ({
   await expect(rows(page)).toHaveCount(1);
   await expect(enter(page), "its own arrow, clicked").toBeFocused();
   await nothingLeft("its own arrow, clicked");
-
-  await draft();
-  await rows(page).nth(1).locator(".source-toggle").focus();
-  await page.keyboard.press("Enter");
-  await expect(rows(page)).toHaveCount(1);
-  await expect(enter(page), "its own arrow, from the keyboard").toBeFocused();
-  await nothingLeft("its own arrow, from the keyboard");
 
   await draft();
   await rows(page).nth(1).getByRole("button", { name: "Delete source", exact: true }).click();

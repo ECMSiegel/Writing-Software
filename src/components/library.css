@@ -11,12 +11,10 @@
   display: flex;
   flex-direction: row-reverse;
   align-items: center;
-  box-sizing: border-box;
   width: 220px;
   height: var(--control-height);
   border: 1px solid var(--line);
   background: var(--paper);
-  border-radius: 0;
   clip-path: inset(2px 2px 2px calc(100% - var(--control-height)));
   transition: clip-path var(--duration-morph) var(--ease-spring);
 }
@@ -28,13 +26,9 @@
 }
 /* clip-path also clips outlines drawn outside the border box, so the accent bottom edge uses an inset shadow. */
 .library-search-field:focus-within {
-  outline: none;
   box-shadow: inset 0 -1px 0 var(--accent);
 }
 /* Closed: the clip hides the field's outline, so the magnifier shows its own ring. */
-.library-search:not([data-open]) .library-search-field {
-  outline: none;
-}
 .library-search:not([data-open]) .library-search-field > button:focus-visible {
   outline: var(--focus-ring);
   outline-offset: -2px;
@@ -51,7 +45,6 @@
   height: 100%;
   padding: 0 0 0 var(--space-2);
   border: 0;
-  border-radius: 0;
   background: transparent;
   color: inherit;
   font-size: var(--type-small);
@@ -65,8 +58,8 @@
   position: relative;
   z-index: 9;
 }
-/* The create menu grows out of its trigger: it covers the trigger (U4's
-   .popover-anchor places it at the trigger's top-left), is never narrower than
+/* The create menu grows out of its trigger: it covers the trigger
+   (.popover-anchor places it at the trigger's top-left), is never narrower than
    the trigger, and never narrower than 220px. */
 .create-project .popover {
   min-width: max(220px, 100%);

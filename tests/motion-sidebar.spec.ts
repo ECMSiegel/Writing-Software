@@ -1,22 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
+import { quiet, ran } from "./motion-helpers";
+import { create } from "./pages-helpers";
 
 // M5: the hidden sidebar forgives a slip of the mouse (300 ms wait before hiding,
 // cancelled on return, pin, tuck or unmount, re-checked when it fires).
 
-declare global {
-  interface Window {
-    __sidebarRan: string[];
-  }
-}
-
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    window.__sidebarRan = [];
+    window.__ran = [];
     document.addEventListener(
       "transitionrun",
       (event) => {
         const target = event.target as Element;
-        if (target.matches?.(".sidebar")) window.__sidebarRan.push(event.propertyName);
+        if (target.matches?.(".sidebar")) window.__ran.push(event.propertyName);
       },
       true,
     );
@@ -27,23 +23,8 @@ const shell = (page: Page) => page.locator(".sidebar-shell");
 const sidebar = (page: Page) => page.locator(".sidebar-shell .sidebar");
 const duration = (page: Page) => sidebar(page).evaluate((el) => getComputedStyle(el).transitionDuration);
 
-async function ran(page: Page) {
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))));
-  return page.evaluate(() => window.__sidebarRan.splice(0));
-}
-
-async function quiet(page: Page) {
-  await page.waitForFunction(() => document.getAnimations().length === 0);
-  await ran(page);
-}
-
 async function createAndUnpin(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Sidebar Leave");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+  await create(page, "Sidebar Leave");
   await page.getByRole("button", { name: "Unpin sidebar" }).click();
   await page.mouse.move(700, 400);
   await expect(shell(page)).not.toHaveClass(/is-revealed/);

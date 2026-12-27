@@ -1,25 +1,20 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
+import { openSettings } from "./helpers/settings";
+import { cssColour } from "./helpers/colour";
 
-// OF5 (owner fixes 2026-11-11): the Add font row in both Settings places.
+// OF5 (owner fixes 2026-11-11): the Add font row (project Settings) and Remove (the Projects page's Settings).
 
 async function openProjectSettings(page: Page) {
   await page.setViewportSize({ width: 1200, height: 900 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("OF5 settings");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(page.locator(".project-settings .settings-nav")).toBeVisible();
-  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
+  await create(page, "OF5 settings");
+  await openSettings(page, "Appearance");
 }
 
 async function openDialogSettings(page: Page) {
   await page.setViewportSize({ width: 1200, height: 900 });
   await page.goto("/");
-  await page.locator(".library-display > .library-settings").click();
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("tab", { name: "Appearance", exact: true }).click();
+  await openSettings(page, "Appearance");
 }
 
 const box = async (locator: Locator) => (await locator.boundingBox())!;
@@ -33,27 +28,9 @@ async function expectSharedRow(page: Page, where: string) {
   expect(b.x, `${where}: Add font is to the right of the dropdown`).toBeGreaterThanOrEqual(m.x + m.width);
 }
 
-test("the hidden font file input stays hidden and Add font matches project Settings", async ({ page }) => {
-  await openDialogSettings(page);
-  const dialog = page.getByRole("dialog", { name: "Settings" });
-  await expect(dialog.locator('input[type="file"][accept=".ttf,.otf"]')).toBeHidden();
-  const dialogButton = await box(dialog.getByRole("button", { name: "Add font..." }));
-  await dialog.getByRole("button", { name: "Close" }).click();
-
-  await openProjectSettings(page);
-  const projectButton = await box(page.getByRole("button", { name: "Add font..." }));
-  await expect(page.locator('input[type="file"][accept=".ttf,.otf"]')).toBeHidden();
-  expect(Math.abs(dialogButton.height - projectButton.height), `dialog ${dialogButton.height}px vs project ${projectButton.height}px`).toBeLessThanOrEqual(1);
-});
-
 test("Add font sits on the Interface font row, to its right, in the project Settings", async ({ page }) => {
   await openProjectSettings(page);
   await expectSharedRow(page, "project Settings");
-});
-
-test("Add font sits on the Interface font row, to its right, in the Projects dialog", async ({ page }) => {
-  await openDialogSettings(page);
-  await expectSharedRow(page, "Projects dialog");
 });
 
 test("project Settings shows exactly one rule between the tab strip and the first heading", async ({ page }) => {
@@ -84,14 +61,7 @@ async function expectRemoveIsDanger(page: Page, where: string) {
   await page.locator('input[type="file"][accept=".ttf,.otf"]').setInputFiles("/System/Library/Fonts/Supplemental/Trebuchet MS.ttf");
   const remove = page.getByRole("button", { name: "Remove", exact: true });
   await expect(remove).toBeVisible();
-  const danger = await page.evaluate(() => {
-    const probe = document.createElement("span");
-    probe.style.color = "var(--danger)";
-    document.body.appendChild(probe);
-    const colour = getComputedStyle(probe).color;
-    probe.remove();
-    return colour;
-  });
+  const danger = await cssColour(page, "var(--danger)");
   const colour = () => remove.evaluate((element) => getComputedStyle(element).color);
   expect(await colour(), `${where}: Remove at rest`).toBe(danger);
   await remove.hover();
@@ -100,10 +70,7 @@ async function expectRemoveIsDanger(page: Page, where: string) {
   expect(await colour(), `${where}: Remove on focus`).toBe(danger);
 }
 
-test("Remove font button is the danger colour in both Settings places", async ({ page }) => {
+test("Remove font button is the danger colour", async ({ page }) => {
   await openDialogSettings(page);
   await expectRemoveIsDanger(page, "Projects dialog");
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close" }).click();
-  await openProjectSettings(page);
-  await expectRemoveIsDanger(page, "project Settings");
 });

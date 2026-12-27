@@ -1,4 +1,4 @@
-//! The Dock icon (MY38). The page draws a tinted PNG and sends it here; the running
+//! The Dock icon. The page draws a tinted PNG and sends it here; the running
 //! application's icon image is replaced for as long as the app is open.
 
 const MAX_PNG_BYTES: usize = 4 * 1024 * 1024;

@@ -9,9 +9,7 @@ import type { ResearchData, ResearchNote, Source } from "./types";
 function PdfFrame({ bytes, name, reason }: { bytes: Uint8Array; name: string; reason: "reader" | "file" }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    const copy = new ArrayBuffer(bytes.byteLength);
-    new Uint8Array(copy).set(bytes);
-    const objectUrl = URL.createObjectURL(new Blob([copy], { type: "application/pdf" }));
+    const objectUrl = URL.createObjectURL(new Blob([bytes.slice()], { type: "application/pdf" }));
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [bytes]);
@@ -25,6 +23,11 @@ function PdfFrame({ bytes, name, reason }: { bytes: Uint8Array; name: string; re
       {url ? <iframe className="pdf-pane-frame" title={`PDF: ${name}`} src={url} /> : null}
     </div>
   );
+}
+
+/** The pane when the project holds no file for the source. It stands on the desk, as the pages do. */
+export function PdfMissing() {
+  return <div className="pdf-empty"><p role="alert">This PDF is not stored in this project.</p></div>;
 }
 
 export function PdfPane({
@@ -53,10 +56,7 @@ export function PdfPane({
     setBytes(null);
     setMissing(false);
     setUnavailable(null);
-    if (!source.pdf) {
-      setMissing(true);
-      return;
-    }
+    if (!source.pdf) return;
     void storage.readPdf(projectId, source.pdf.assetId).then((pdf) => {
       if (!disposed) setBytes(pdf.bytes);
     }).catch(() => {
@@ -67,8 +67,8 @@ export function PdfPane({
     };
   }, [projectId, source.pdf?.assetId]);
 
-  if (missing || !source.pdf) return <p role="alert">This PDF is not stored in this project.</p>;
-  if (!bytes) return <p className="pdf-pane-loading">Loading PDF…</p>;
+  if (missing || !source.pdf) return <PdfMissing />;
+  if (!bytes) return <div className="pdf-empty"><p className="pdf-pane-loading">Loading PDF…</p></div>;
   if (unavailable) return <PdfFrame bytes={bytes} name={source.pdf.name} reason={unavailable} />;
   return (
     <>

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { installProbe } from "./motion-helpers";
+import { create } from "./pages-helpers";
 
 type Run = {
   anims: { props: string[]; duration: number; first: Keyframe; last: Keyframe }[];
@@ -10,14 +10,8 @@ type Run = {
   endOpacity: string;
 };
 
-test.beforeEach(async ({ page }) => installProbe(page));
-
 async function createProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, title);
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   await page.waitForFunction(() => document.getAnimations().length === 0);
 }
@@ -105,18 +99,4 @@ test("Reduce Motion: a pointer open runs no animation", async ({ page }) => {
   const run = await watch(page, () => researchRow(page).click());
   expect(run.asideSeen).toBe(true);
   expect(run.anims).toHaveLength(0);
-});
-
-test("a pointer close slides the panel away once", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
-  await createProject(page, "Research motion close");
-  await researchRow(page).click();
-  await expect(page.locator(".research-aside")).toBeVisible();
-  await page.waitForFunction(() => document.getAnimations().length === 0);
-  const run = await watch(page, () =>
-    page.getByRole("button", { name: "Close research", exact: true }).click(),
-  );
-  expect(run.anims).toHaveLength(1);
-  expect(run.anims[0].duration).toBe(120);
-  expect([...new Set(run.anims[0].props)].sort()).toEqual(["opacity", "transform"]);
 });

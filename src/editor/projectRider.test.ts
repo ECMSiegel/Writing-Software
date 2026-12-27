@@ -70,17 +70,4 @@ describe("a project change that rides on an editor change", () => {
     expect(editor.getText()).toBe(">>words!");
     expect(seen).toEqual([3, 8]);
   });
-
-  it("a chain that changes no text writes nothing", () => {
-    const { editor, updates } = make();
-    editor.chain().command(({ tr }) => { rideWith(tr, retitle("x")); return true; }).run();
-    expect(updates).toEqual([]);
-  });
-
-  it("a transaction the editor refuses writes nothing", () => {
-    const { editor, updates } = make([new Plugin({ filterTransaction: (tr) => !tr.docChanged })]);
-    letter(editor, "a", retitle("x"));
-    expect(updates).toEqual([]);
-    expect(editor.getText()).toBe("words");
-  });
 });

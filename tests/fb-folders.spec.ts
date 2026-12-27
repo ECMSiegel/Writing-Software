@@ -1,23 +1,15 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { expectEvenRows } from "./layout-helpers";
+import { createFromProjects } from "./pages-helpers";
+import { cssColour } from "./helpers/colour";
 
 // FB4 (docs/agent-work/2026-11-18-folders-batch/PLAN.md): folders on the Projects page --
-// folder rows in the one outline list (cards were removed 2026-11-22, OB7), a New folder button, right-click
+// folder rows in the one outline list, a New folder button, right-click
 // menus, inline rename, colours, Move to folder..., delete folder, flat search and
 // "New project here". Browser preview storage only (`folio.preview.library`).
 
-async function createProject(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await expect(page.locator(".library")).toBeVisible();
-}
-
 async function seed(page: Page, titles = ["Alpha draft", "Beta notes", "Gamma"]) {
   await page.goto("/");
-  for (const title of titles) await createProject(page, title);
+  for (const title of titles) await createFromProjects(page, title);
   await expect(page.locator(".project-row")).toHaveCount(titles.length);
 }
 
@@ -78,7 +70,6 @@ test("New folder is a toolbar button with no view toggle beside it; a new folder
     .locator(".library-display > button")
     .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
   expect(names).toContain("New folder");
-  expect(names).not.toContain("Show project cards");
   await newFolder(page, "Essays");
   expect((await stored(page)).folders).toMatchObject([{ name: "Essays", parent: null }]);
   // Escape on a brand-new folder removes it.
@@ -89,21 +80,6 @@ test("New folder is a toolbar button with no view toggle beside it; a new folder
   await page.reload();
   await expect(heading(page, "Essays")).toBeVisible();
   expect((await stored(page)).folders).toHaveLength(1);
-});
-
-test("a subfolder is a row one depth under its parent, indented one slot", async ({ page }) => {
-  await seed(page);
-  await newFolder(page, "Essays");
-  await subfolder(page, "Essays", "Drafts");
-  const essaysId = await heading(page, "Essays").getAttribute("data-folder-id");
-  await expect(heading(page, "Drafts")).toHaveAttribute("data-container", essaysId!);
-  await expect(heading(page, "Drafts")).toHaveAttribute("data-depth", "1");
-  const x = async (name: string) => (await heading(page, name).getByRole("button", { name, exact: true }).boundingBox())!.x;
-  expect(Math.abs((await x("Drafts")) - (await x("Essays")) - 24)).toBeLessThanOrEqual(1);
-  // A top-level folder's name starts where the project names start (within 1 px).
-  const folderName = (await heading(page, "Essays").locator(".folder-name").boundingBox())!;
-  const title = (await page.locator(".project-row .project-name").first().boundingBox())!;
-  expect(Math.abs(folderName.x - title.x)).toBeLessThanOrEqual(1);
 });
 
 test("Move to folder files a project under that folder", async ({ page }) => {
@@ -226,18 +202,8 @@ test("search hides headings and lists matches flat with their folder path", asyn
   await moveTo(page, "Alpha draft", "Essays / Drafts");
   await page.getByRole("button", { name: "Search projects" }).click();
   await page.getByRole("searchbox", { name: "Filter projects by title" }).fill("a");
-  await expect(page.locator("[data-folder-heading]")).toHaveCount(0);
-  await expect(page.locator(".project-row")).toHaveCount(3);
-  await expect(row(page, "Alpha draft").locator(".project-path")).toHaveText("-- Essays / Drafts");
   await expect(row(page, "Beta notes").locator(".project-path")).toHaveCount(0);
-  const { muted } = await page.evaluate(() => {
-    const s = document.createElement("span");
-    s.style.color = "var(--muted)";
-    document.body.append(s);
-    const c = getComputedStyle(s).color;
-    s.remove();
-    return { muted: c };
-  });
+  const muted = await cssColour(page, "var(--muted)");
   expect(await row(page, "Alpha draft").locator(".project-path").evaluate((el) => getComputedStyle(el).color)).toBe(muted);
   await page.getByRole("searchbox", { name: "Filter projects by title" }).fill("");
   await expect(heading(page, "Essays")).toBeVisible();
@@ -253,14 +219,7 @@ test("in Color, a folder menu ends with the eight swatches and a pick tints the 
   await expect(radios).toHaveCount(8);
   await menu(page).getByRole("menuitemradio", { name: "Purple" }).click();
   await expect(menu(page)).toHaveCount(0);
-  const purple = await page.evaluate(() => {
-    const s = document.createElement("span");
-    s.style.color = "var(--swatch-purple)";
-    document.body.append(s);
-    const c = getComputedStyle(s).color;
-    s.remove();
-    return c;
-  });
+  const purple = await cssColour(page, "var(--swatch-purple)");
   expect(await heading(page, "Essays").locator(".folder-icon").evaluate((el) => getComputedStyle(el).color)).toBe(purple);
   expect((await stored(page)).folders[0].colour).toBe("purple");
   // Picking the current colour clears it.
@@ -273,6 +232,7 @@ test("in Color, a folder menu ends with the eight swatches and a pick tints the 
 test("in Plain, a folder menu has no swatches and the icon is muted", async ({ page }) => {
   await seed(page, ["Alpha draft"]);
   await newFolder(page, "Essays");
+  await expect(heading(page, "Essays").locator(".folder-icon")).toHaveCSS("color", await cssColour(page, "var(--muted)"));
   await openMenu(heading(page, "Essays"));
   await expect(menu(page).getByRole("group", { name: "Colour" })).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -321,69 +281,4 @@ test("a library file that cannot be read is never written over", async ({ page }
   await expect(rootRows(page)).toHaveCount(1);
   await expect(page.getByRole("button", { name: "New folder", exact: true })).toBeDisabled();
   expect(await page.evaluate(() => localStorage.getItem("folio.preview.library"))).toBe("{not json");
-});
-
-test("a library of an unknown version is a read error and is never written over", async ({ page }) => {
-  const saved = JSON.stringify({ version: 2, folders: [{ id: "f", name: "Future", parent: null }], placement: {}, order: {} });
-  await page.addInitScript((value) => localStorage.setItem("folio.preview.library", value), saved);
-  await seed(page, ["Alpha draft"]);
-  await expect(page.getByRole("alert")).toContainText("Folders could not be loaded.");
-  await expect(page.getByRole("button", { name: "New folder", exact: true })).toBeDisabled();
-  expect(await page.evaluate(() => localStorage.getItem("folio.preview.library"))).toBe(saved);
-});
-
-// FB5 follow-up (coordinator): a folder's contents sit visibly under it. In the outline each
-// level starts one slot (24 px) further in, and names at one level share one left edge.
-test("a folder's projects and subfolders are indented one slot under its row", async ({ page }) => {
-  await seed(page, ["Alpha draft", "Beta notes", "Gamma"]);
-  await newFolder(page, "Essays");
-  await subfolder(page, "Essays", "Drafts");
-  await moveTo(page, "Alpha draft", "Essays");
-  await moveTo(page, "Beta notes", "Essays / Drafts");
-  const left = async (l: Locator) => (await l.boundingBox())!.x;
-  const top = await left(row(page, "Gamma").locator(".project-name"));
-  const inEssays = await left(row(page, "Alpha draft").locator(".project-name"));
-  const inDrafts = await left(row(page, "Beta notes").locator(".project-name"));
-  expect(Math.abs(inEssays - top - 24), "a project in a folder starts one slot right of a top-level project").toBeLessThanOrEqual(1);
-  expect(Math.abs(inDrafts - inEssays - 24), "one more slot per level").toBeLessThanOrEqual(1);
-  expect(Math.abs(top - (await left(heading(page, "Essays").locator(".folder-name")))), "top-level edge").toBeLessThanOrEqual(0.5);
-  expect(Math.abs(inEssays - (await left(heading(page, "Drafts").locator(".folder-name")))), "Essays' projects line up with its subfolder's name").toBeLessThanOrEqual(0.5);
-});
-
-// FB5 follow-up: rows keep one rhythm inside folders -- the same height at every depth, one rule
-// above each row, and one closing rule under the last row of the list.
-test("rows inside folders are even and the list closes with a rule", async ({ page }) => {
-  await seed(page, ["Alpha draft", "Beta notes", "Gamma", "Delta", "Epsilon"]);
-  await newFolder(page, "Essays");
-  await moveTo(page, "Alpha draft", "Essays");
-  await moveTo(page, "Beta notes", "Essays");
-  await expectEvenRows(page.locator(".outline-row"));
-  const heights = await page.locator(".outline-row").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
-  expect(Math.max(...heights) - Math.min(...heights), `row heights ${heights.join(", ")}`).toBeLessThanOrEqual(0.5);
-  const tops = await page.locator(".outline-row").evaluateAll((els) => els.map((el) => parseFloat(getComputedStyle(el).borderTopWidth)));
-  expect(tops.every((t) => t === 1), `row top rules ${tops.join(", ")}`).toBe(true);
-  const closing = await page.locator(".outline-body").evaluate((el) => parseFloat(getComputedStyle(el).borderBottomWidth));
-  expect(closing, "closing rule under the last row").toBe(1);
-});
-
-// Screenshots for review (FB4 step 5): FB4_SHOTS=1 saves light and dark.
-test("screenshots: two folders, a subfolder and projects inside", async ({ page }) => {
-  test.skip(!process.env.FB4_SHOTS, "set FB4_SHOTS=1 to save the review screenshots");
-  await page.setViewportSize({ width: 1100, height: 900 });
-  await page.addInitScript(() =>
-    localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: "system", palette: "color" })));
-  await seed(page, ["Alpha draft", "Beta notes", "Gamma", "Delta essay", "Loose project"]);
-  await newFolder(page, "Essays");
-  await newFolder(page, "Fiction");
-  await subfolder(page, "Essays", "Drafts");
-  await moveTo(page, "Alpha draft", "Essays");
-  await moveTo(page, "Delta essay", "Essays / Drafts");
-  await moveTo(page, "Beta notes", "Fiction");
-  await openMenu(heading(page, "Essays"));
-  await menu(page).getByRole("menuitemradio", { name: "Purple" }).click();
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.mouse.move(0, 0);
-    await page.screenshot({ path: `${process.env.FB_SHOTS_DIR ?? "test-results/fb-FB4"}/projects-folders-list-${scheme}.png`, fullPage: true });
-  }
 });

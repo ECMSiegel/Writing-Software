@@ -15,7 +15,6 @@ export type ProseWorkerResponse = {
   revision: number;
   requestId: number;
   issues: ProseIssue[];
-  total: number;
 };
 
 /** The Prose check "Views" tab: computed for the open section's text only, never stored. */
@@ -76,8 +75,6 @@ export function createProseWorkerHandler(
           ...issue,
           from,
           to,
-          localFrom: issue.from,
-          localTo: issue.to,
           blockId: position.id,
           id: `${request.entryId}:${position.id}:${cached.generation}:${issue.kind}:${issue.from}:${issue.to}:${issue.message}`,
         });
@@ -89,7 +86,6 @@ export function createProseWorkerHandler(
       revision: request.revision,
       requestId: request.requestId,
       issues,
-      total: issues.length,
     };
   };
 }

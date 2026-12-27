@@ -1,7 +1,7 @@
-// The comment view's commands (C13): the menu, the palette, the toolbar button and a writer's own keys run these.
+// The comment view's commands: the menu, the palette, the toolbar button and a writer's own keys run these.
 import { commentCount, onWords, resolvedCount, walkOrder } from "../../comments/commentOrder";
 import { commentSpansFor } from "../../comments/commentSpans";
-import { askFocus, getCommentView, selectComment, setCommentView, setEdit, setShowResolved } from "../../comments/commentViewStore";
+import { askFocus, editOf, getCommentView, selectComment, setCommentView, setEdit, setShowResolved } from "../../comments/commentViewStore";
 import type { AppContext } from "../context";
 import { defineAction } from "../core";
 
@@ -47,16 +47,19 @@ function atCaret({ project, editor, activeEntryId }: AppContext): string | undef
   const { from, to } = editor.state.selection;
   const hidden = getCommentView().showResolved ? [] : project!.annotations?.filter((a) => a.resolved).map((a) => a.id) ?? [];
   return commentSpansFor(project!.annotations, entry.id, editor.state.doc, entry.contentRevision ?? 0)
-    .filter((s) => s.state === "attached" && s.from <= from && to <= s.to && !hidden.includes(s.id))
+    .filter((s) => s.from <= from && to <= s.to && !hidden.includes(s.id))
     .sort((a, b) => a.to - a.from - (b.to - b.from))[0]?.id;
 }
 
 defineAction({ id: "toggleCommentView", label: "Comment view", group: "View", where: "app", order: 32,
-  defaultChord: { key: "m", meta: true, alt: true, shift: true },
+  defaultChord: { key: "m", meta: true, alt: true, shift: true }, yieldsToSaved: true,
   enabled: (ctx) => !!ctx.project, checked: () => getCommentView().on,
   run: (ctx) => {
-    const on = !getCommentView().on;
+    // As the sidebar's row: from a saved version, Bibliography or Contents it comes back to the writing, with the view on.
+    const away = !ctx.writer && !!ctx.project?.entries.some((e) => e.id === ctx.activeEntryId);
+    const on = away || !getCommentView().on;
     setCommentView(on);
+    if (away) ctx.go("manuscript");
     askFocus(null);
     const n = commentCount(ctx.project!);
     say(on ? `Comment view on, ${n} ${n === 1 ? "comment" : "comments"}` : "");
@@ -74,7 +77,7 @@ defineAction({ id: "editComment", label: "Edit comment", group: "Edit", where: "
   run: (ctx) => {
     const id = atCaret(ctx)!;
     setCommentView(true);
-    if (!(id in getCommentView().edits)) setEdit(id, null);
+    if (editOf(getCommentView().edits, id) === undefined) setEdit(id, null);
     selectComment(id);
     askFocus(id);
   } });

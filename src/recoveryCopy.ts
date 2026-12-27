@@ -1,9 +1,8 @@
 import { type Project, now } from "./model";
 import { entryKeys, journalKey } from "./save-queue";
 import type { RecoveryCopy } from "./storeHomes/types";
-export type { RecoveryCopy } from "./storeHomes/types";
 
-// Keeping and removing are two calls (CONTRACTS K1): storage.keepRecoveryCopy keeps a copy and removes nothing;
+// Keeping and removing are two calls: storage.keepRecoveryCopy keeps a copy and removes nothing;
 // clearJournalIfUnchanged removes the journal, and only while it is exactly the copy it is given.
 
 export class JournalChanged extends Error {
@@ -44,15 +43,15 @@ export function collectJournal(s: Storage, id: string, keptAt = now()): Recovery
 }
 
 /** Entries an old crash left without a header, in the same form with an empty header; null when there are none. */
-export function strayEntries(s: Storage, id: string, keptAt = now()): RecoveryCopy | null {
+export function strayEntries(s: Storage, id: string): RecoveryCopy | null {
   const keys = s.getItem(journalKey(id)) === null ? entryKeys(s, id) : [];
   if (!keys.length) return null;
-  return { ...copyOf("journal", id, "", keptAt), entries: Object.fromEntries(keys.map((key) => [key, s.getItem(key)!])) };
+  return { ...copyOf("journal", id, "", now()), entries: Object.fromEntries(keys.map((key) => [key, s.getItem(key)!])) };
 }
 
 /** The saved copy, whole, in the same form. */
-export const copyOfStored = (project: Project, keptAt = now()): RecoveryCopy =>
-  copyOf("saved copy", project.id, JSON.stringify(project), keptAt);
+export const copyOfStored = (project: Project): RecoveryCopy =>
+  copyOf("saved copy", project.id, JSON.stringify(project), now());
 
 /** True while the journal in storage is exactly this copy: the same texts, and no key more. */
 export function journalUnchanged(s: Storage, copy: RecoveryCopy): boolean {

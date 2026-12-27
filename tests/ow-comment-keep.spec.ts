@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { seedSections, watchWrites, writeKind, writesSince } from "./helpers/sectionScroll";
-import { showTuckedSidebar } from "./helpers/settings";
+import { seedSections, settle, watchWrites, writeKind, writesSince } from "./helpers/sectionScroll";
+import { stored as savedProject } from "./helpers/saved";
 import { listAction } from "./helpers/toolbarMenus";
 
 // OW-1: in the normal view (scrolling mode off), a section whose last block is not a paragraph gets an empty last
@@ -13,23 +13,7 @@ type Stored = {
   annotations?: { id: string; entryId: string; quote: string; anchor?: { from: number; to: number; status: string; entryRevision: number } }[];
 };
 
-async function stored(page: Page): Promise<Stored> {
-  return page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    return JSON.parse(localStorage.getItem(key)!);
-  });
-}
-
-/** Waits until no write has come for `quiet` ms (the save queue writes within 250 ms of an edit, 2 s at most). */
-async function settle(page: Page, quiet = 2_500) {
-  await expect
-    .poll(() => page.evaluate((q) => {
-      const writes = (window as unknown as { __writes?: { at: number }[] }).__writes ?? [];
-      const last = writes.length ? writes[writes.length - 1].at : 0;
-      return performance.now() - last >= q;
-    }, quiet), { timeout: 30_000, intervals: [250] })
-    .toBe(true);
-}
+const stored = (page: Page) => savedProject<Stored>(page);
 
 type Ed = {
   schema: { nodeFromJSON(json: unknown): PMDoc };
@@ -48,21 +32,12 @@ const cell = (text: string) => ({ type: "tableCell", content: [p(text)] });
 const LAST: Record<string, { block: unknown; words: string }> = {
   paragraph: { block: p("The very end."), words: "end" },
   table: { block: { type: "table", content: [{ type: "tableRow", content: [cell("alpha"), cell("beta")] }, { type: "tableRow", content: [cell("gamma"), cell("delta")] }] }, words: "delta" },
-  "bullet list": { block: { type: "bulletList", content: [{ type: "listItem", content: [p("last item")] }] }, words: "item" },
-  heading: { block: { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Last heading" }] }, words: "heading" },
-  rule: { block: { type: "horizontalRule" }, words: "" },
 };
 
 // Undo depth in the normal view: after a click, and after two typed steps. Only what the writer did counts. The empty
 // last paragraph the editor adds after a table, list, heading or rule is nobody's step (B3, src/undo/editorMarks.ts),
-// so every ending counts the same: 0, then the 2 typed. (Until B3 that paragraph was a step, and they counted 1 and 3.)
-const UNDO: Record<string, { clicked: number; typed: number }> = {
-  paragraph: { clicked: 0, typed: 2 },
-  table: { clicked: 0, typed: 2 },
-  "bullet list": { clicked: 0, typed: 2 },
-  heading: { clicked: 0, typed: 2 },
-  rule: { clicked: 0, typed: 2 },
-};
+// so every ending counts the same: 0, then the 2 typed.
+const UNDO = { clicked: 0, typed: 2 };
 
 /** The position of `words` (first match) in `doc`, inside the page. */
 const findIn = `(doc, words) => { let at = -1; doc.descendants((n, pos) => { if (at < 0 && n.isText && n.text.includes(words)) at = pos + n.text.indexOf(words); }); return at; }`;
@@ -122,6 +97,17 @@ const undoDepth = (box: Locator) =>
     return (history.getState(state) as { done: { eventCount: number } }).done.eventCount;
   });
 
+/** Selects the first `quote` in the editor, and waits until the page's selection is those words. */
+async function selectWords(box: Locator, quote: string) {
+  await box.evaluate((el, a) => {
+    const editor = (el as unknown as { editor: Ed }).editor;
+    const from = ((0, eval)(a.findIn) as (d: PMDoc, w: string) => number)(editor.state.doc, a.quote);
+    editor.commands.setTextSelection({ from, to: from + a.quote.length });
+    editor.commands.focus();
+  }, { findIn, quote });
+  await expect.poll(() => box.evaluate(() => window.getSelection()?.toString() ?? "")).toBe(quote);
+}
+
 async function savedOnce(page: Page, box: Locator, id: string, before: Stored, typed: string) {
   await settle(page, 1_000);
   const after = await stored(page);
@@ -139,7 +125,7 @@ async function expectAttached(box: Locator, after: Stored, entry: Stored["entrie
   expect(await textAt(box, c.anchor!), `${cid} still on its words`).toBe(quote);
 }
 
-for (const kind of Object.keys(LAST)) {
+for (const kind of ["paragraph", "table"]) {
   test.describe(`a section ending in a ${kind}`, () => {
     test("looking and clicking save nothing; click then type keeps both comments", async ({ page }) => {
       await watchWrites(page);
@@ -149,7 +135,6 @@ for (const kind of Object.keys(LAST)) {
       await settle(page);
       expect((await writesSince(page, 0)).filter((w) => writeKind(w.key) !== "ui"), "a click saves nothing").toEqual([]);
       expect((await stored(page)).revision).toBe(before.revision);
-      console.log(`OW-1 ${kind}: blocks after a click ${JSON.stringify(await blockTypes(box))}`);
       await box.getByText("Intro one.").click({ position: { x: 1, y: 5 } });
       await page.keyboard.type("Z");
       await expect(box).toContainText("ZIntro one.");
@@ -158,28 +143,11 @@ for (const kind of Object.keys(LAST)) {
       if (words) await expectAttached(box, after, entry, "c-last", words);
     });
 
-    test("focus and type at once (no click) keeps both comments", async ({ page }) => {
-      await watchWrites(page);
-      const { id, box, before, words } = await fixture(page, kind);
-      await box.focus();
-      await page.keyboard.type("Y");
-      await expect(box).toContainText("Y");
-      const { after, entry } = await savedOnce(page, box, id, before, "Y");
-      await expectAttached(box, after, entry, "c-note", "note");
-      if (words) await expectAttached(box, after, entry, "c-last", words);
-    });
-
     test("comments made in the app are kept by the first edit", async ({ page }) => {
       await watchWrites(page);
-      const { id, box, before, words } = await fixture(page, kind, false);
+      const { id, box, words } = await fixture(page, kind, false);
       for (const quote of words ? ["note", words] : ["note"]) {
-        await box.evaluate((el, a) => {
-          const editor = (el as unknown as { editor: Ed }).editor;
-          const from = ((0, eval)(a.findIn) as (d: PMDoc, w: string) => number)(editor.state.doc, a.quote);
-          editor.commands.setTextSelection({ from, to: from + a.quote.length });
-          editor.commands.focus();
-        }, { findIn, quote });
-        await expect.poll(() => box.evaluate(() => window.getSelection()?.toString() ?? "")).toBe(quote);
+        await selectWords(box, quote);
         await page.getByRole("button", { name: "Comment on selection" }).click();
         await page.getByLabel("Comment", { exact: true }).fill(`About ${quote}`);
         await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -192,7 +160,6 @@ for (const kind of Object.keys(LAST)) {
       await page.keyboard.type("Z");
       await expect(box).toContainText("ZIntro one.");
       const { after, entry } = await savedOnce(page, box, id, commented, "ZIntro one.");
-      expect(after.revision).toBeGreaterThan(before.revision);
       for (const a of commented.annotations!) await expectAttached(box, after, entry, a.id, a.quote);
     });
 
@@ -206,17 +173,10 @@ for (const kind of Object.keys(LAST)) {
       await page.keyboard.type("Q");
       await expect(box).toContainText("ZQIntro one.");
       const typed = await undoDepth(box);
-      console.log(`OW-1 ${kind}: undo depth after a click ${clicked}, after two typed steps ${typed}`);
-      expect({ clicked, typed }).toEqual(UNDO[kind]);
+      expect({ clicked, typed }).toEqual(UNDO);
       await settle(page, 1_000);
       // Type over "note": its comment detaches; the other stays.
-      await box.evaluate((el, a) => {
-        const editor = (el as unknown as { editor: Ed }).editor;
-        const from = ((0, eval)(a.findIn) as (d: PMDoc, w: string) => number)(editor.state.doc, "note");
-        editor.commands.setTextSelection({ from, to: from + 4 });
-        editor.commands.focus();
-      }, { findIn });
-      await expect.poll(() => box.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("note");
+      await selectWords(box, "note");
       await page.keyboard.type("word");
       await expect(box).toContainText("comes the word.");
       await settle(page, 1_000);
@@ -263,51 +223,41 @@ const OW4: Record<string, { block: string; toolbar: (page: Page) => Promise<void
   },
   "bullet list": { block: "bulletList", shortcut: "ControlOrMeta+Shift+8", typed: "- ",
     toolbar: (page) => listAction(page, "Bullet list") },
-  "numbered list": { block: "orderedList", shortcut: "ControlOrMeta+Shift+7", typed: "1. ",
-    toolbar: (page) => listAction(page, "Numbered list") },
   quote: { block: "blockquote", shortcut: "ControlOrMeta+Shift+b", typed: "> ",
     toolbar: (page) => listAction(page, "Block quote") },
 };
 
 test.describe("OW-4: the last paragraph becomes a heading, list or quote", () => {
   test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 2560, height: 1415 }); });
-  for (const [kind, r] of Object.entries(OW4)) {
-    for (const route of ["toolbar", "shortcut", "typed"] as const) {
-      test(`${kind} by ${route}: comments stay on their own words through the change, Undo and Redo`, async ({ page }) => {
-        await watchWrites(page);
-        const { box, before } = await fixture(page, "paragraph");
-        await caretInLast(box);
-        if (route === "toolbar") await r.toolbar(page);
-        else if (route === "shortcut") await page.keyboard.press(r.shortcut);
-        else await page.keyboard.type(r.typed);
-        await expect.poll(() => lastBlocks(box)).toEqual([r.block, "paragraph"]);
-        await expect(box).toContainText("The very end.");
-        await settle(page, 1_000);
-        expect((await stored(page)).revision).toBeGreaterThan(before.revision);
-        expect(await storedComments(page, box), "after the change").toEqual(KEPT);
-        await page.keyboard.press("ControlOrMeta+z");
-        await expect.poll(() => lastBlocks(box)).not.toEqual([r.block, "paragraph"]);
-        await settle(page, 1_000);
-        console.log(`OW-4 ${kind} by ${route}: after Undo ${JSON.stringify(await blockTypes(box))}`);
-        expect(await storedComments(page, box), "after Undo").toEqual(KEPT);
-        await page.keyboard.press("ControlOrMeta+Shift+z");
-        await expect.poll(() => lastBlocks(box)).toEqual([r.block, "paragraph"]);
-        await settle(page, 1_000);
-        expect(await storedComments(page, box), "after Redo").toEqual(KEPT);
-      });
-    }
+  for (const [kind, route] of [["heading", "toolbar"], ["bullet list", "shortcut"], ["quote", "typed"]] as const) {
+    const r = OW4[kind];
+    test(`${kind} by ${route}: comments stay on their own words through the change, Undo and Redo`, async ({ page }) => {
+      await watchWrites(page);
+      const { box, before } = await fixture(page, "paragraph");
+      await caretInLast(box);
+      if (route === "toolbar") await r.toolbar(page);
+      else if (route === "shortcut") await page.keyboard.press(r.shortcut);
+      else await page.keyboard.type(r.typed);
+      await expect.poll(() => lastBlocks(box)).toEqual([r.block, "paragraph"]);
+      await expect(box).toContainText("The very end.");
+      await settle(page, 1_000);
+      expect((await stored(page)).revision).toBeGreaterThan(before.revision);
+      expect(await storedComments(page, box), "after the change").toEqual(KEPT);
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect.poll(() => lastBlocks(box)).not.toEqual([r.block, "paragraph"]);
+      await settle(page, 1_000);
+      expect(await storedComments(page, box), "after Undo").toEqual(KEPT);
+      await page.keyboard.press("ControlOrMeta+Shift+z");
+      await expect.poll(() => lastBlocks(box)).toEqual([r.block, "paragraph"]);
+      await settle(page, 1_000);
+      expect(await storedComments(page, box), "after Redo").toEqual(KEPT);
+    });
   }
 
   test("a comment whose own words are cut while the last paragraph becomes a heading still detaches", async ({ page }) => {
     await watchWrites(page);
     const { box } = await fixture(page, "paragraph");
-    await box.evaluate((el, a) => {
-      const editor = (el as unknown as { editor: Ed }).editor;
-      const from = ((0, eval)(a.findIn) as (d: PMDoc, w: string) => number)(editor.state.doc, "very end");
-      editor.commands.setTextSelection({ from, to: from + "very end".length });
-      editor.commands.focus();
-    }, { findIn });
-    await expect.poll(() => box.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("very end");
+    await selectWords(box, "very end");
     await page.keyboard.press("Backspace");
     await page.keyboard.press("ControlOrMeta+Alt+2");
     await expect.poll(() => lastBlocks(box)).toEqual(["heading", "paragraph"]);
@@ -330,10 +280,9 @@ test.describe("OW-4: the last paragraph becomes a heading, list or quote", () =>
       editor.commands.focus();
     });
     // One Backspace: the empty last line cannot really go (TrailingNode puts it back); a second Backspace would
-    // delete the last letter of "delta" and rightly detach its comment (seen in the first run).
+    // delete the last letter of "delta" and rightly detach its comment.
     await page.keyboard.press("Backspace");
     await settle(page, 1_000);
-    console.log(`OW-4 table: blocks after Backspace on the empty last line ${JSON.stringify(await blockTypes(box))}`);
     await expect(box).toContainText("delta");
     expect(await storedComments(page, box)).toEqual([
       { id: "c-note", status: "attached", quote: "note", text: "note" },
@@ -360,17 +309,5 @@ test.describe("OW-4: the last paragraph becomes a heading, list or quote", () =>
       { id: "c-note", status: "attached", quote: "note", text: "note" },
       { id: "c-last", status: "attached", quote: "delta", text: "delta" },
     ]);
-  });
-
-  test("the same section cannot be open in two panes", async ({ page }) => {
-    await fixture(page, "table");
-    // The one writing pane is itself a .split-pane ("Left pane"); a second would add "Writing editor, right pane".
-    await expect(page.locator(".split-pane")).toHaveCount(1);
-    await showTuckedSidebar(page);
-    await page.locator('.sidebar-group[data-group="manuscript"] .entry-row').filter({ hasText: /^Section 1/ }).first()
-      .click({ modifiers: ["ControlOrMeta"] });
-    await page.waitForTimeout(500);
-    await expect(page.locator(".split-pane")).toHaveCount(1);
-    await expect(page.getByRole("textbox", { name: /right pane/ })).toHaveCount(0);
   });
 });

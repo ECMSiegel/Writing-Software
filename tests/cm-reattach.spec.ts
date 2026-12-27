@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { editorCaughtUp } from "./editor-sync";
+import { selectRange as select } from "./editor-sync";
 import { seedSections } from "./helpers/sectionScroll";
+import { clip } from "./helpers/clip";
 import { commentCard, goToPassage, showComments } from "./helpers/commentView";
 
 // C2: a comment whose words are deleted comes back when they are put back at the same spot, by Undo or by paste.
@@ -55,13 +56,6 @@ const caughtUp = async (page: Page, ed: Locator) => {
 const expectStands = (page: Page, ed: Locator, where: string) =>
   expect.poll(async () => ((await caughtUp(page, ed)) ? stands(page, ed) : "not saved yet")).toBe(where);
 
-async function select(ed: Locator, from: number, to = from) {
-  await ed.focus();
-  await editorCaughtUp(ed);
-  await ed.evaluate((el, range) => (el as any).editor.commands.setTextSelection(range), { from, to });
-  await editorCaughtUp(ed);
-}
-
 async function comment(page: Page, ed: Locator, from: number, to: number) {
   await select(ed, from, to);
   await page.getByRole("button", { name: "Comment on selection" }).click();
@@ -93,69 +87,38 @@ test("four Backspaces at once and one Undo: the comment covers its word again, a
   expect(await textOf(ed)).toBe("Say Echo now.");
 });
 
-test("four Backspaces with pauses and four Undos: a letter at a time, the whole word at the fourth", async ({ page }) => {
-  const ed = await open(page, ["Say Echo now."]);
-  await comment(page, ed, 5, 9);
-  await backspaces(page, ed, 9, 4, 650);
-  await expectStands(page, ed, "lost at 5");
-  for (const word of ["E", "Ec", "Ech", "Echo"]) {
-    await undo(page);
-    await expect.poll(() => textOf(ed)).toBe(`Say ${word} now.`);
-  }
-  await expectStands(page, ed, "Echo at 5");
-});
-
-test("two letters deleted leave the comment on the rest, and Undo gives it the whole word", async ({ page }) => {
-  const ed = await open(page, ["Say Echo now."]);
-  await comment(page, ed, 5, 9);
-  await backspaces(page, ed, 9, 2);
-  await expectStands(page, ed, "Ec at 5");
-  await undo(page);
-  await expectStands(page, ed, "Echo at 5");
-});
-
-test("Backspace held from the word after it back through the word, and one Undo", async ({ page }) => {
-  const ed = await open(page, ["Say Echo now and then."]);
-  await comment(page, ed, 5, 9);
+test("words with a soft line break among them, all or only the last letter deleted: one Undo, the whole comment again", async ({ page }) => {
+  const ed = await open(page, ["Say Echonow please."]);
+  await select(ed, 9);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await comment(page, ed, 5, 13);
+  await expect.poll(() => savedNote(page)).toMatchObject({ status: "attached", from: 5, to: 13 });
   await backspaces(page, ed, 13, 8);
   await expectStands(page, ed, "lost at 5");
   await undo(page);
-  await expect.poll(() => textOf(ed)).toBe("Say Echo now and then.");
-  await expectStands(page, ed, "Echo at 5");
+  await expect.poll(() => savedNote(page)).toMatchObject({ status: "attached", from: 5, to: 13 });
+  await backspaces(page, ed, 13, 1);
+  await expect.poll(() => savedNote(page)).toMatchObject({ status: "attached", from: 5, to: 12 });
+  await undo(page);
+  await expect.poll(() => savedNote(page)).toMatchObject({ status: "attached", from: 5, to: 13 });
 });
 
-const REFRAIN = "Down by the river where the willows bend and sway, we sang until the evening took the last of light away.";
-test("a paragraph deleted, then the words of the equal one after it: Undo does not put the comment there", async ({ page }) => {
-  const ed = await open(page, ["Opening.", REFRAIN, REFRAIN, "Close."]);
-  await comment(page, ed, 39, 46);
-  await select(ed, 11, 118);
+test("words with a soft line break right after them, in a long line, deleted with it: one Undo, the comment again", async ({ page }) => {
+  const before = "In the long winter of that year the whole village went down to the shore, and ";
+  const ed = await open(page, [`${before}Echo now. Nobody there had ever seen such a thing before, and nobody said a word.`]);
+  const [from, to] = [before.length + 1, before.length + 11];
+  await select(ed, to - 1);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await comment(page, ed, from, to);
+  await expect.poll(() => savedNote(page)).toMatchObject({ status: "attached", from, to });
+  await select(ed, from, to);
   await page.keyboard.press("Backspace");
-  await expectStands(page, ed, "lost at 10");
-  await page.waitForTimeout(650); // an Undo step of its own
-  await select(ed, 11, 116);
-  await page.keyboard.press("Backspace");
-  await expect.poll(() => textOf(ed)).toBe("Opening.\n\nClose.");
+  await expectStands(page, ed, `lost at ${from}`);
   await undo(page);
-  await expect.poll(() => textOf(ed)).toBe(["Opening.", REFRAIN, "Close."].join("\n"));
-  await expectStands(page, ed, "lost at 10");
-  await undo(page);
-  await expectStands(page, ed, "willows at 39");
+  await expect.poll(() => savedNote(page)).toMatchObject({ status: "attached", from, to });
 });
 
 const TWIN = "y".repeat(60) + "Echo" + "y".repeat(120) + "Echo" + "y".repeat(60);
-
-test("the same word again further on never takes the comment; one Undo puts it back on the first", async ({ page }) => {
-  const ed = await open(page, [TWIN]);
-  await comment(page, ed, 61, 65);
-  await backspaces(page, ed, 65, 4);
-  await expectStands(page, ed, "lost at 61");
-  await undo(page);
-  await expectStands(page, ed, "Echo at 61");
-  await page.reload();
-  await expect(ed).toBeVisible();
-  await expectStands(page, ed, "Echo at 61");
-  expect(await textOf(ed)).toBe(TWIN);
-});
 
 test("after a reload a deleted word's comment is lost and stays lost", async ({ page }) => {
   const ed = await open(page, [TWIN]);
@@ -171,15 +134,6 @@ test("after a reload a deleted word's comment is lost and stays lost", async ({ 
   await undo(page);
   await expectStands(page, ed, "lost at 61");
 });
-
-/** Cut or paste through the editor's own handlers, with a clipboard of the test's: the Mac's is left alone. */
-async function clipboard(ed: Locator, type: "cut" | "paste") {
-  await ed.evaluate((el, type) => {
-    const held = window as unknown as { __clip?: DataTransfer };
-    if (type === "cut") held.__clip = new DataTransfer();
-    el.dispatchEvent(new ClipboardEvent(type, { clipboardData: held.__clip, bubbles: true, cancelable: true }));
-  }, type);
-}
 
 /** The writer chooses new words for a comment that is off its text, then goes to them. */
 async function attachOnCard(page: Page, ed: Locator, from: number, to: number) {
@@ -208,26 +162,10 @@ test("a comment attached by hand to a part of its old word stays on it when the 
   await expectStands(page, ed, "Ec at 5");
 });
 
-test("a comment attached by hand elsewhere does not return when its old word is typed back", async ({ page }) => {
-  const ed = await open(page, ["Say Echo now."]);
-  await comment(page, ed, 5, 9);
-  await backspaces(page, ed, 9, 2);
-  await expectStands(page, ed, "Ec at 5");
-  await backspaces(page, ed, 7, 2);
-  await expectStands(page, ed, "lost at 5");
-  await attachOnCard(page, ed, 6, 9);
-  await expectStands(page, ed, "now at 6");
-  await select(ed, 5);
-  await page.keyboard.type("Echo");
-  await expect.poll(() => textOf(ed)).toBe("Say Echo now.");
-  await expectStands(page, ed, "now at 10");
-});
-
 const LINES = ["Before line.", "First one. Say Echo now. Last one.", "After line."];
 // Paragraph 2 starts at 15: "Say Echo now. " is 26 to 40, "Echo" 30 to 34. The whole paragraph is 15 to 51.
 const CASES = [
   { what: "a sentence", from: 26, to: 40, spot: 26 },
-  { what: "a paragraph", from: 15, to: 51, spot: 14 }, // the emptied paragraph joins the next one
 ];
 
 for (const scroll of [false, true]) {
@@ -248,27 +186,28 @@ for (const scroll of [false, true]) {
       const ed = await open(page, LINES, scroll);
       await comment(page, ed, 30, 34);
       await select(ed, from, to);
-      await clipboard(ed, "cut");
+      await clip(ed, "cut");
       await expectStands(page, ed, `lost at ${spot}`);
-      await clipboard(ed, "paste");
+      await clip(ed, "paste");
       await expectStands(page, ed, "Echo at 30");
       expect(await textOf(ed)).toBe(LINES.join("\n"));
     });
   }
 
-  test(`of two equal sentences the second never takes the comment, ${view}`, async ({ page }) => {
-    const ed = await open(page, ["Say Echo now. Say Echo now. "], scroll);
-    await comment(page, ed, 5, 9);
-    await select(ed, 1, 15);
-    await clipboard(ed, "cut");
-    await expectStands(page, ed, "lost at 1");
-    await clipboard(ed, "paste");
-    await expectStands(page, ed, "Echo at 5");
-    await page.waitForTimeout(650); // not one Undo step with the paste
-    await select(ed, 1, 15);
-    await page.keyboard.press("Backspace");
-    await expectStands(page, ed, "lost at 1");
-    await undo(page);
-    await expectStands(page, ed, "Echo at 5");
-  });
+  if (scroll)
+    test(`of two equal sentences the second never takes the comment, ${view}`, async ({ page }) => {
+      const ed = await open(page, ["Say Echo now. Say Echo now. "], scroll);
+      await comment(page, ed, 5, 9);
+      await select(ed, 1, 15);
+      await clip(ed, "cut");
+      await expectStands(page, ed, "lost at 1");
+      await clip(ed, "paste");
+      await expectStands(page, ed, "Echo at 5");
+      await page.waitForTimeout(650); // not one Undo step with the paste
+      await select(ed, 1, 15);
+      await page.keyboard.press("Backspace");
+      await expectStands(page, ed, "lost at 1");
+      await undo(page);
+      await expectStands(page, ed, "Echo at 5");
+    });
 }

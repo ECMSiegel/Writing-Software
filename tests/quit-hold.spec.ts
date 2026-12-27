@@ -1,7 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
-// Quitting the Mac app while a slow backup runs: the page's own part, with the Mac's side stood in for. It proves
-// nothing about the Mac's store, its real quit or its window.
+// Quitting the Mac app while a slow backup runs, and leaving a project while the Mac is slow to answer: the page's own
+// part, with the Mac's side stood in for. It proves nothing about the Mac's store, its real quit or its window.
 
 type Stood = {
   /** The commands the page sent, by name. */
@@ -9,10 +10,17 @@ type Stood = {
   /** What the store holds, by project id. */
   disk: Record<string, { entries: { id: string; text: string }[] } & Record<string, unknown>>;
   full: boolean;
+  /** Recovery copies fit, so a save waits its usual moment. */
+  journals: boolean;
   /** Ends the backup that is running. */
   backedUp: () => void;
   /** What finish_quit answers with; the app never really goes. */
   refuses: string;
+  /** The command that waits until `go`. */
+  slow: string;
+  go: () => void;
+  /** The project whose readable copies cannot be written. */
+  locked: string;
   tell: (event: string, payload?: unknown) => void;
 };
 type Mac = Window & { __mac: Stood };
@@ -31,7 +39,7 @@ test.beforeEach(async ({ page }) => {
     const heard: { event: string; handler: number }[] = [];
     let next = 1;
     const m: Stood = {
-      sent: [], disk: {}, full: false, backedUp: () => {}, refuses: "",
+      sent: [], disk: {}, full: false, journals: false, backedUp: () => {}, refuses: "", slow: "", go: () => {}, locked: "",
       tell: (event, payload = null) => heard.filter((h) => h.event === event).forEach((h) => calls.get(h.handler)?.({ event, id: h.handler, payload })),
     };
     const save = ({ header, entries }: { header: { id: string; entryIds: string[] }; entries: { id: string; text: string }[] }) => {
@@ -42,18 +50,27 @@ test.beforeEach(async ({ page }) => {
     };
     const commands: Record<string, (a: any) => unknown> = {
       "plugin:event|listen": ({ event, handler }) => (heard.push({ event, handler }), handler),
-      list_projects: () => ({ projects: Object.values(m.disk).map(({ id, title, updatedAt }) => ({ id, title, updatedAt })), damaged: [] }),
+      list_projects: () => ({
+        projects: Object.values(m.disk).map(({ id, title, updatedAt, entries }) => ({
+          id, title, updatedAt, wordCount: entries.flatMap((e) => e.text.split(/\s+/).filter(Boolean)).length, sectionCount: entries.length,
+        })),
+        damaged: [],
+      }),
       load_project: ({ id }) => structuredClone(m.disk[id]),
       read_project: ({ id }) => structuredClone(m.disk[id] ?? null),
       create_project_with_assets: ({ change }) => save(change),
       save_changes: ({ change }) => save(change),
       storage_path: () => "/Projects",
       default_backup_folder: () => "/Backups",
-      list_backups: () => [], list_trash: () => [], list_versions: () => [], font_list: () => [], system_font_families: () => [], take_open_links: () => [],
+      list_backups: () => [], list_trash: () => ({ items: [], unreadable: 0 }), list_versions: () => [], font_list: () => [], system_font_families: () => [], take_open_links: () => [],
       // Only the copy made at quit is slow.
       backup_now: () => (m.sent.includes("quitting") ? new Promise<string>((done) => (m.backedUp = () => done("/Backups/1"))) : "/Backups/0"),
       finish_quit: () => {
         if (m.refuses) throw m.refuses;
+      },
+      // Without an id: every project.
+      flush_mirrors: ({ id }) => {
+        if (m.locked && (id ?? m.locked) === m.locked) throw "Database saved, but portable copy failed for “Quit”: locked.";
       },
     };
     Object.assign(window, {
@@ -65,13 +82,22 @@ test.beforeEach(async ({ page }) => {
         transformCallback: (fn: (e: unknown) => void) => (calls.set(next, fn), next++),
         unregisterCallback: (id: number) => void calls.delete(id),
         convertFileSrc: (path: string) => path,
-        invoke: async (name: string, args: unknown) => (m.sent.push(name), commands[name]?.(args) ?? null),
+        invoke: async (name: string, args: unknown) => {
+          m.sent.push(name);
+          if (m.slow === name) {
+            // The Mac read its list before the wait: what is saved meanwhile is not in it.
+            const early = name === "list_projects" ? commands[name](args) : undefined;
+            await new Promise<void>((go) => (m.go = go));
+            if (early) return early;
+          }
+          return commands[name]?.(args) ?? null;
+        },
       },
     });
     // No room for a recovery copy, as with a section too long for it: the disk is the only place left.
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key.startsWith("folio.recovery")) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+      if (key.startsWith("folio.recovery") && !m.journals) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
       return setItem.call(this, key, value);
     };
   });
@@ -189,4 +215,198 @@ test("Cmd+Q with half a comment says what is unsaved; Cancel then lets the quit 
   await mac(page, (m) => m.backedUp());
   await expect.poll(() => sent(page, "finish_quit")).toBe(1);
   expect(await inert(page)).toBe(true);
+});
+
+test("Cmd+Q names a half-written edit of a comment that Undo took away, and its card is still there", async ({ page }) => {
+  await startComment(page, "First words.");
+  await page.keyboard.press("Enter");
+  const card = page.locator(".comment-layer article:not(.comment-measure *)");
+  await expect(card).toContainText("First words.");
+  await card.click(); // chosen: its buttons show
+  await card.getByRole("button", { name: "Edit", exact: true }).click();
+  await commentBox(page).fill("First words, and more.");
+  await editor(page).click();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  await expect.poll(() => mac(page, (m) => Object.values(m.disk).flatMap((p: any) => p.annotations ?? []).length)).toBe(0);
+
+  const before = await sent(page, "backup_now");
+  await page.evaluate(() => (window as unknown as Mac).__mac.tell("folio:quit-requested"));
+  await expect(page.locator(".error-banner")).toContainText(
+    "A comment typed in “Quit” is not saved yet. Turn on Comments in that project, save or cancel the comment, then quit again.",
+  );
+  expect([await sent(page, "backup_now"), await sent(page, "finish_quit")]).toEqual([before, 0]);
+  await expect(commentBox(page)).toHaveValue("First words, and more.");
+
+  await page.locator(".comment-layer").getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(commentBox(page)).toHaveCount(0);
+  await quit(page, "folio:quit-requested");
+  await mac(page, (m) => m.backedUp());
+  await expect.poll(() => sent(page, "finish_quit")).toBe(1);
+});
+
+test("a slow \"Back up now\" keeps the keyboard: a second Enter does not turn the backups off", async ({ page }) => {
+  const dialog = await openSettings(page, "Storage");
+  await expect(dialog.getByRole("button", { name: "Turn off", exact: true })).toBeVisible();
+  await mac(page, (m) => m.sent.push("quitting")); // from here a copy is slow
+  const before = await sent(page, "backup_now");
+  await dialog.getByRole("button", { name: "Back up now", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  const working = dialog.getByRole("button", { name: "Backing up...", exact: true });
+  await expect(working).toBeVisible();
+  await page.waitForTimeout(100);
+  await expect(working).toBeFocused();
+  await page.keyboard.press("Enter");
+  await mac(page, (m) => m.backedUp());
+  await expect(dialog).toContainText("Backup created.");
+  await expect(dialog.getByRole("button", { name: "Back up now", exact: true })).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "Turn off", exact: true })).toBeVisible();
+  expect(await sent(page, "backup_now")).toBe(before + 1);
+});
+
+test("\"Back up now\" with writing that cannot be saved makes no backup and says so", async ({ page }) => {
+  await mac(page, (m) => void (m.full = true));
+  await page.keyboard.type("Unsaved.");
+  await expect(banner(page)).toContainText("database or disk is full");
+  const dialog = await openSettings(page, "Storage");
+  const before = await sent(page, "backup_now");
+  await dialog.getByRole("button", { name: "Back up now", exact: true }).click();
+  await expect(dialog).toContainText("No backup was made. Your writing in “Quit” could not be saved: database or disk is full.");
+  await expect(dialog).not.toContainText("Backup created.");
+  expect(await sent(page, "backup_now")).toBe(before);
+  // Room again: the button saves first, so the copy has the words.
+  await mac(page, (m) => void (m.full = false));
+  await dialog.getByRole("button", { name: "Back up now", exact: true }).click();
+  await expect(dialog).toContainText("Backup created.");
+  expect(await stored(page)).toContain("Unsaved.");
+});
+
+// F6: a project stays open while the next page is fetched, so words can still be typed in it. They are saved before it
+// is left; when that fails the writer stays with them. There is no recovery copy here either (see the top).
+const tab = (page: Page, name: string) => page.locator(".project-tabs").getByRole("button", { name, exact: true });
+const banner = (page: Page) => page.locator(".error-banner");
+
+/** Two projects in tabs, "Quit" on screen with the caret in it. */
+async function two(page: Page) {
+  await page.locator(".tabs-library").click();
+  await page.getByRole("button", { name: "Start new project" }).click();
+  await page.getByRole("button", { name: "Blank", exact: true }).click();
+  await page.getByLabel("Project title").fill("Other");
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await editor(page).click();
+  await page.keyboard.type("Elsewhere.");
+  await expect.poll(() => stored(page)).toContain("Elsewhere.");
+  await tab(page, "Quit").click();
+  await expect(editor(page)).toContainText("Kept.");
+  await editor(page).evaluate((el: any) => el.editor.commands.focus("end"));
+  await expect(editor(page)).toBeFocused();
+}
+
+/** Presses `leave`, types while the Mac has not answered `command`, and lets it answer. */
+async function typeWhileLeaving(page: Page, command: string, leave: () => Promise<void>, full: boolean) {
+  const before = await sent(page, command);
+  await page.evaluate((c) => void ((window as unknown as Mac).__mac.slow = c), command);
+  await leave();
+  await expect.poll(() => sent(page, command)).toBeGreaterThan(before);
+  if (full) await mac(page, (m) => void (m.full = true));
+  await editor(page).evaluate((el: any) => el.editor.commands.insertContent("Late."));
+  await mac(page, (m) => void ((m.slow = ""), m.go()));
+}
+
+const ways: [string, string, (page: Page) => Promise<void>][] = [
+  ["another project's tab", "load_project", (page) => tab(page, "Other").click()],
+  ["the Projects page", "list_projects", (page) => page.locator(".tabs-library").click()],
+  ["closing the tab", "list_projects", (page) => page.getByRole("button", { name: "Close Quit", exact: true }).click()],
+];
+for (const [name, command, leave] of ways) {
+  test(`${name}: words typed while the Mac is slow, on a full disk, keep the writer in their project`, async ({ page }) => {
+    await two(page);
+    await typeWhileLeaving(page, command, () => leave(page), true);
+    await expect(banner(page)).toContainText("database or disk is full");
+    await page.waitForTimeout(300);
+    await expect(editor(page)).toHaveText("Kept. Late.");
+    await expect(tab(page, "Quit")).toBeVisible();
+    expect(await stored(page)).not.toContain("Late.");
+    // Room again: the words are saved, and leaving works.
+    await mac(page, (m) => void (m.full = false));
+    await banner(page).getByRole("button", { name: "Retry", exact: true }).click();
+    await expect.poll(() => stored(page)).toContain("Kept. Late.");
+    await leave(page);
+    await expect(page.getByText("Kept. Late.")).toHaveCount(0);
+  });
+
+  test(`${name}: words typed while the Mac is slow are saved, and the project is left`, async ({ page }) => {
+    await two(page);
+    await typeWhileLeaving(page, command, () => leave(page), false);
+    await expect(page.getByText("Kept. Late.")).toHaveCount(0);
+    expect(await stored(page)).toContain("Kept. Late.");
+    await expect(banner(page)).toHaveCount(0);
+    // The page that comes counts them too.
+    if (command === "list_projects")
+      await expect(page.locator(".outline-row").filter({ hasText: "Quit" }).locator(".col-words")).toHaveText("2");
+  });
+}
+
+test("a word typed while the readable copies are written is counted on the Projects page", async ({ page }) => {
+  await two(page);
+  await mac(page, (m) => void (m.journals = true));
+  await typeWhileLeaving(page, "flush_mirrors", () => page.locator(".tabs-library").click(), false);
+  await expect(page.locator(".outline-row").filter({ hasText: "Quit" }).locator(".col-words")).toHaveText("2");
+});
+
+// F8: the readable copies of a project that is not on screen.
+test("Retry keeps the message about another project's readable copies until those are written", async ({ page }) => {
+  await two(page);
+  const quitId = await mac(page, (m) => Object.values(m.disk).find((p) => p.title === "Quit")!.id as string);
+  await tab(page, "Other").click();
+  await expect(editor(page)).toContainText("Elsewhere.");
+  await page.evaluate((id) => {
+    const m = (window as unknown as Mac).__mac;
+    m.locked = id;
+    m.refuses = "Database saved, but portable copy failed for “Quit”: locked.";
+  }, quitId);
+  await quit(page, "folio:quit-requested");
+  await mac(page, (m) => m.backedUp());
+  const retry = banner(page).getByRole("button", { name: "Retry", exact: true });
+  await expect(banner(page)).toContainText("for “Quit”");
+  const tries = await sent(page, "flush_mirrors");
+  await retry.click();
+  await expect.poll(() => sent(page, "flush_mirrors")).toBe(tries + 1);
+  await page.waitForTimeout(200);
+  await expect(banner(page)).toContainText("for “Quit”");
+  await mac(page, (m) => void (m.locked = ""));
+  await retry.click();
+  await expect(banner(page)).toHaveCount(0);
+});
+
+test("the message about one project's readable copies does not go when another's are written", async ({ page }) => {
+  await two(page);
+  const ids = await mac(page, (m) => Object.fromEntries(Object.values(m.disk).map((p) => [p.title as string, p.id as string])));
+  const pass = (id: string, error: string | null) =>
+    page.evaluate((payload) => (window as unknown as Mac).__mac.tell("folio:mirror-status", payload), { id, error });
+  await pass(ids.Quit, "Database saved, but portable copy failed for “Quit”: locked.");
+  await expect(banner(page)).toContainText("for “Quit”");
+  await tab(page, "Other").click();
+  await expect(editor(page)).toContainText("Elsewhere.");
+  await pass(ids.Other, null);
+  await page.waitForTimeout(200);
+  await expect(banner(page)).toContainText("for “Quit”");
+  await pass(ids.Quit, null);
+  await expect(banner(page)).toHaveCount(0);
+});
+
+test("the message about another project's readable copies can be closed, and comes back over its own project", async ({ page }) => {
+  await two(page);
+  const id = await mac(page, (m) => Object.values(m.disk).find((p) => p.title === "Quit")!.id as string);
+  const fails = () =>
+    page.evaluate((id) => (window as unknown as Mac).__mac.tell("folio:mirror-status", { id, error: "Database saved, but portable copy failed for “Quit”: locked." }), id);
+  await fails();
+  await tab(page, "Other").click();
+  await expect(editor(page)).toContainText("Elsewhere.");
+  await expect(banner(page)).toContainText("for “Quit”");
+  await banner(page).getByRole("button", { name: "Dismiss error" }).click();
+  await expect(banner(page)).toHaveCount(0);
+  await tab(page, "Quit").click();
+  await expect(editor(page)).toContainText("Kept.");
+  await fails();
+  await expect(banner(page)).toContainText("for “Quit”");
 });

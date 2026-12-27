@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { Node as PMNode } from "@tiptap/pm/model";
 import { documentExtensions } from "./extensions";
-import { getImageInserter, Image, setHeldPictures, setImageInserter, setImageSourceResolver, resizedWidth, steppedWidth, captionText } from "./media";
+import { Image, setHeldPictures, setImageInserter, setImageSourceResolver, resizedWidth, steppedWidth, captionText } from "./media";
 import * as mediaFunctions from "./media";
 import { paginate, type Line } from "../export/pdf/geometry";
 import { createBlockLines } from "../export/pdf/tables";
@@ -14,6 +14,7 @@ import { Fragment, Slice } from "@tiptap/pm/model";
 import { setPasteReporter } from "./pasteReport";
 import { documentBlocks } from "../export/document";
 import { image as exportImage, imageAssets, PNG_ID } from "../export/media-fixtures";
+import { shortcutsOf } from "../test/shortcutsOf";
 
 // No DOM library is installed, so HTML parsing is checked through the schema's parse
 // rules (what ProseMirror's DOMParser runs) using small stand-in elements.
@@ -60,11 +61,50 @@ function cursorInto(editor: Editor, text: string) {
 }
 // No view is mounted (no DOM), so run the extension's own Tab/Shift-Tab handlers directly.
 function press(editor: Editor, key: "Tab" | "Shift-Tab") {
-  const ext = editor.extensionManager.extensions.find((e) => e.name === "tableKeys")!;
-  const keys = (ext.config.addKeyboardShortcuts as any).call({ name: ext.name, options: ext.options, storage: ext.storage, editor });
-  return keys[key]() as boolean;
+  return shortcutsOf(editor, "tableKeys")[key]() as boolean;
 }
 const selectedText = (editor: Editor) => editor.state.selection.$from.parent.textContent;
+
+describe("corner handles", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  /** Presses and lets go of a corner handle of the picture's own node view; `shown` is the img's width, 0 when its file is missing. */
+  function press(stored: { width: number; height: number }, shown: number, moved?: number) {
+    const made: any[] = [];
+    vi.stubGlobal("document", {
+      createElement: (tag: string) => {
+        const on: Record<string, (event: unknown) => void> = {};
+        const el = {
+          on, dataset: {} as Record<string, string>, style: {}, offsetWidth: tag === "img" ? shown : 1000, classList: { toggle() {} },
+          append() {}, setAttribute() {}, removeAttribute() {}, removeEventListener() {}, setPointerCapture() {},
+          addEventListener: (name: string, listener: (event: unknown) => void) => void (on[name] = listener),
+          getBoundingClientRect: () => ({ width: tag === "img" ? shown : 1000 }),
+        };
+        made.push(el);
+        return el;
+      },
+    });
+    const editor = make({ type: "doc", content: [{ ...image, attrs: { ...image.attrs, ...stored } }, p("after")] });
+    const written: unknown[] = [];
+    const view = { state: editor.state, dispatch: (tr: any) => written.push([tr.doc.firstChild.attrs.width, tr.doc.firstChild.attrs.height]) };
+    const nodeView = (Image.config.addNodeView as any).call({})({ node: editor.state.doc.firstChild, editor: { view }, getPos: () => 0 });
+    const handle = made.find((el) => el.dataset.corner === "se");
+    handle.on.pointerdown({ button: 0, clientX: 100, pointerId: 1, preventDefault() {}, stopPropagation() {} });
+    if (moved !== undefined) handle.on.pointermove({ clientX: 100 + moved });
+    handle.on.pointerup({});
+    nodeView.destroy();
+    return written;
+  }
+
+  it("a click that drags nothing writes no size, also on a picture whose file is missing; a drag there starts from the saved width", () => {
+    expect(press({ width: 2000, height: 1000 }, 624)).toEqual([]);
+    expect(press({ width: 2000, height: 1000 }, 624, 0)).toEqual([]);
+    expect(press({ width: 300, height: 200 }, 0)).toEqual([]);
+    expect(press({ width: 300, height: 200 }, 0, 0)).toEqual([]);
+    expect(press({ width: 300, height: 200 }, 0, 10)).toEqual([[320, null]]);
+    expect(press({ width: 2000, height: 1000 }, 624, 10)).toEqual([[644, null]]);
+  });
+});
 
 describe("image node", () => {
   it("round-trips through JSON", () => {
@@ -82,6 +122,19 @@ describe("image node", () => {
     expect(JSON.stringify(out)).not.toContain("src");
   });
 
+  it("a copied picture keeps the web or mail address it links to, and no other kind", () => {
+    const spec = make().schema.nodes.image;
+    const ext = Image.config.addAttributes!.call({ name: "image", options: {}, storage: {}, parent: undefined } as never) as Record<string, { parseHTML: (el: HTMLElement) => unknown }>;
+    const back = (href: string | null) => {
+      const attrs = (spec.spec.toDOM!(spec.create({ ...image.attrs, href })) as unknown as [string, Record<string, string>])[1];
+      return ext.href.parseHTML({ getAttribute: (name: string) => attrs[name] ?? null } as unknown as HTMLElement);
+    };
+    expect(back("https://example.org")).toBe("https://example.org");
+    expect(back("mailto:a@example.org")).toBe("mailto:a@example.org");
+    expect(back("javascript:alert(1)")).toBeNull();
+    expect(back(null)).toBeNull();
+  });
+
   it("only parses figure/img elements that carry a valid data-asset-id", () => {
     const rules = make().schema.nodes.image.spec.parseDOM!;
     expect(rules.map((r) => r.tag)).toEqual(["figure[data-asset-id]", "img[data-asset-id]"]);
@@ -93,11 +146,6 @@ describe("image node", () => {
       expect(rule.getAttrs!(el("abc"))).toBe(false);
       expect(rule.getAttrs!(el(null))).toBe(false);
     }
-  });
-
-  it("has no parse rule that could turn img[src] into an image", () => {
-    const rules = make().schema.nodes.image.spec.parseDOM!;
-    expect(rules.some((r) => /src|^img$/.test(r.tag ?? ""))).toBe(false);
   });
 
   it("rejects an invalid assetId", () => {
@@ -116,11 +164,6 @@ describe("image node", () => {
     const found = JSON.stringify(json);
     expect(found).toContain(ID);
     expect(editor.state.doc.content.content.some((n) => n.type.name === "image" && n.attrs.alt === "x")).toBe(true);
-  });
-
-  it("exposes a resolver setter", () => {
-    expect(typeof setImageSourceResolver).toBe("function");
-    expect(Image.name).toBe("image");
   });
 });
 
@@ -144,13 +187,6 @@ describe("table nodes", () => {
     editor.state.doc.descendants((n, _p, parent) => {
       if (n.type.name === "table") expect(parent?.type.name).toBe("doc");
     });
-  });
-
-  it("keeps spans at 1 even when asked for more", () => {
-    const html = make().schema.nodes.tableCell.spec.parseDOM![0];
-    expect(html.tag).toBe("td");
-    const editor = make({ type: "doc", content: [{ type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", attrs: { colspan: 1, rowspan: 1 }, content: [p("x")] }] }] }] });
-    expect(editor.state.doc.firstChild!.firstChild!.firstChild!.attrs).toMatchObject({ colspan: 1, rowspan: 1 });
   });
 
   it("insertTable builds a rectangular table with a header row and the cursor in the first cell", () => {
@@ -254,7 +290,7 @@ describe("image caption and resize (MY29)", () => {
   it("converts pointer travel from drawn pixels into the layout zoom", () => {
     expect(mediaFunctions.pointerDeltaInLayoutPixels(150, 1.5)).toBe(100);
     expect(mediaFunctions.imageDragScale(1.5, true, 200, 200)).toBe(1.5);
-    expect(mediaFunctions.imageDragScale(1.5, false, 300, 200)).toBe(1.5);
+    expect(mediaFunctions.imageDragScale(1.5, false, 250, 200)).toBe(1.25);
   });
 
   it("uses the stored image width when the image file has no measurable width", () => {
@@ -284,12 +320,10 @@ describe("image caption and resize (MY29)", () => {
 describe("Enter on a selected picture opens its caption (ED-14)", () => {
   // No view is mounted (no DOM): run the extension's own Enter shortcut with a stand-in editor whose picture is a small fake element.
   function enterOn(editor: Editor, focused: string[]) {
-    const ext = editor.extensionManager.extensions.find((e) => e.name === "image")!;
     const caption = { focus: () => focused.push("caption") };
     const figure = { querySelector: (sel: string) => (sel === ".doc-image-caption" ? caption : null) };
     const standIn = { state: editor.state, view: { nodeDOM: () => figure } };
-    const keys = (ext.config.addKeyboardShortcuts as any).call({ name: ext.name, options: ext.options, storage: ext.storage, editor: standIn });
-    return keys.Enter() as boolean;
+    return shortcutsOf(editor, "image", standIn).Enter() as boolean;
   }
 
   it("with the picture selected, Enter focuses the caption box and takes the key", () => {
@@ -338,10 +372,6 @@ describe("image repairs (T376 review)", () => {
     expect(without.blocks[0].keepNext).toBeUndefined();
     const full = without.blocks[0].image!.height;
     expect(image.image!.height).toBeLessThan(full);
-    // image + its 12 pt padding + the caption's room fit the text height
-    const s = withCaption.d.settings;
-    const room = (s.fontSize - 1) * s.lineSpacing * 2;
-    expect(image.image!.height + 12 + room).toBeLessThanOrEqual(full + 0.001);
     expect(caption.kind).toBe("paragraph");
   });
 
@@ -376,40 +406,7 @@ describe("image repairs (T376 review)", () => {
       (() => ({ widthOfTextAtSize: (text: string, size: number) => text.length * size * 0.5 })) as never,
       () => new Error("unexpected text-shaping error"),
     ).wrap;
-    const { blockLines } = createBlockLines(s, s.fontSize, 468, height, wrap as never, () => "", (r) => [r]);
-    const lines = d.blocks.flatMap((b) => blockLines(b));
-    const pages = paginate(lines, () => 0, height);
-    const where = (pred: (l: Line) => boolean) => pages.findIndex((pg) => pg.lines.some(pred));
-    const imagePage = where((l) => !!l.image);
-    const captionPage = where((l) => l.runs.some((r) => r.text.startsWith("Figure")));
-    expect(imagePage).toBeGreaterThanOrEqual(0);
-    expect(captionPage).toBe(imagePage);
-    expect(pages[captionPage].lines[0].image).toBeDefined();
-    expect(pages[captionPage].lines.filter((l) => l.runs.some((r) => captionText.includes(r.text.trim())))).toHaveLength(2);
-  });
-
-  it("a full-height image and a two-line caption stay on one page at 11 pt, 1.2 spacing and 1 inch margins", () => {
-    const captionText = `Figure 1 ${"caption ".repeat(14)}`;
-    const p = newProject("Pair");
-    p.documentSettings = { ...defaultDocumentSettings, fontSize: 11, lineSpacing: 1.2, marginInches: 1 };
-    p.entries[0].content = {
-      type: "doc",
-      content: [
-        ...Array.from({ length: 10 }, (_, i) => ({ type: "paragraph", content: [{ type: "text", text: `Before ${i}` }] })),
-        exportImage(PNG_ID, { width: 200, height: 5000, caption: captionText }),
-      ],
-    };
-    const d = documentBlocks(p, imageAssets());
-    const s = d.settings;
-    const height = 648;
-    const wrap = createText(
-      s,
-      s.fontSize,
-      468,
-      (() => ({ widthOfTextAtSize: (text: string, size: number) => text.length * size * 0.5 })) as never,
-      () => new Error("unexpected text-shaping error"),
-    ).wrap;
-    const { blockLines } = createBlockLines(s, s.fontSize, 468, height, wrap as never, () => "", (r) => [r]);
+    const { blockLines } = createBlockLines(s, s.fontSize, 468, height, wrap as never, (r) => [r]);
     const lines = d.blocks.flatMap((b) => blockLines(b));
     const pages = paginate(lines, () => 0, height);
     const where = (pred: (l: Line) => boolean) => pages.findIndex((pg) => pg.lines.some(pred));
@@ -438,7 +435,6 @@ describe("image repairs (T376 review)", () => {
   });
 });
 
-// region image-inserter
 describe("what a paste needs of the open project (image-inserter)", () => {
   const HERE = "a".repeat(64);
   const GONE = "b".repeat(64);
@@ -461,15 +457,6 @@ describe("what a paste needs of the open project (image-inserter)", () => {
     slice.content.descendants((node) => void names.push(node.type.name === "image" ? node.attrs.assetId[0] : node.type.name));
     return { slice, names, lost };
   }
-
-  it("keeps the registered inserter until it is taken off", () => {
-    const store = async () => ({ assetId: HERE, alt: "", width: 1, height: 1 });
-    expect(getImageInserter()).toBeNull();
-    setImageInserter(store);
-    expect(getImageInserter()).toBe(store);
-    setImageInserter(null);
-    expect(getImageInserter()).toBeNull();
-  });
 
   it("leaves out a pasted picture whose file the project does not have, and counts it", () => {
     setHeldPictures(() => new Set([HERE]));

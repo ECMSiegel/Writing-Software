@@ -1,5 +1,5 @@
 import { useEffect, type MutableRefObject } from "react";
-import { installInputMode, lastInput, noteInput } from "../inputMode";
+import { installInputMode, lastInput } from "../inputMode";
 import "../components/key-instant.css";
 
 // Last input was a pointer (not a key): a pointer open animates, a key open
@@ -8,7 +8,6 @@ import "../components/key-instant.css";
 // shape of a ref; one object for the life of the app.
 const pointerInput: MutableRefObject<boolean> = {
   get current() { return lastInput() === "pointer"; },
-  set current(pointer: boolean) { noteInput(pointer ? "pointer" : "key"); },
 };
 
 export function usePointerInput(): MutableRefObject<boolean> {

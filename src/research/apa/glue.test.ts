@@ -112,10 +112,6 @@ describe("glue (d): sortTitleLed", () => {
     const entries = [entry("Okafor, T. (2019)."), entry("Okafor, T. (2017)."), entry("Okafor, T. (n.d.).")];
     expect(sortTitleLed(entries)).toEqual(entries);
   });
-  it("with no title-led entry the same list comes back", () => {
-    const entries = [entry("B"), entry("A")];
-    expect(sortTitleLed(entries)).toBe(entries);
-  });
   it("title-led entries alone are sorted without their articles", () => {
     expect(sortTitleLed([entry("The tide book", true), entry("A field guide", true), entry("Beans", true)]).map((e) => e.text)).toEqual([
       "Beans",

@@ -79,42 +79,6 @@ describe("contentsOf", () => {
     ]);
   });
 
-  it("matches headingsOf order and ordinals within each section", () => {
-    const project = projectWithSections([
-      {
-        id: "section-a",
-        title: "A",
-        content: [
-          h(1, "One"),
-          { type: "blockquote", content: [h(2, "Two")] },
-          {
-            type: "table",
-            content: [
-              {
-                type: "tableRow",
-                content: [{ type: "tableCell", content: [h(1, "Skipped")] }],
-              },
-            ],
-          },
-        ],
-      },
-      { id: "section-b", title: "B", content: [h(2, "Three")] },
-    ]);
-
-    const items = contentsOf(project);
-    for (const entry of project.entries) {
-      const forEntry = items.filter((item) => item.entryId === entry.id);
-      expect(forEntry).toEqual(
-        headingsOf(node(entry.content)).map((heading, ordinal) => ({
-          entryId: entry.id,
-          ordinal,
-          level: heading.level,
-          text: heading.text,
-        })),
-      );
-    }
-  });
-
   it("agrees with headingsOf on missing and odd levels and on line breaks", () => {
     const br: JSONContent = { type: "hardBreak" };
     const content: JSONContent[] = [

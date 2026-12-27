@@ -10,6 +10,7 @@ import { MyTemplates } from "./MyTemplates";
 import type { ShortcutOverrides } from "../shortcuts/store";
 import { UpdateBlock } from "../updates/UpdateBlock";
 import { StorageSettings, ThemeSettings } from "./GeneralSettings";
+import { AppearanceSettings } from "./AppearanceSettings";
 import { SettingRow, drawsRow } from "./SettingRow";
 import { focusByKey } from "../components/focusByKey";
 import { ShortcutsSettings } from "./ShortcutsSettings";
@@ -36,10 +37,9 @@ let landOn: string | null = null;
 let landFocus = false;
 const listeners = new Set<() => void>();
 /** Shows this tab the next time Settings is on screen (and now, if it is). */
-export function openSettingsTab(id: TabId | "sidebar"): void {
-  // The Sidebar tab is gone: a remembered or requested "sidebar" lands on Appearance > Sidebar.
-  lastTab = id === "sidebar" ? "appearance" : id;
-  landOn = id === "sidebar" ? "Sidebar" : null;
+export function openSettingsTab(id: TabId): void {
+  lastTab = id;
+  landOn = null;
   landFocus = false;
   listeners.forEach((l) => l());
 }
@@ -115,8 +115,7 @@ function SettingsGroup({ id, title, children }: { id: string; title: string; chi
   );
 }
 
-// Settings, in the Settings destination of an open project and (with no project) in the
-// dialog the Projects page opens: the same tabs, minus the ones that need a project.
+// The Settings window's contents (SettingsDialog); without a project, the tabs that need one are left out.
 export default function SettingsPage({
   project,
   mutate,
@@ -145,8 +144,8 @@ export default function SettingsPage({
   goalScope: string;
   goalDay: string;
   baselineWords: number;
-  onPatchGoal: (key: "totalWords" | "dailyWords" | "deadline", value: string) => void;
-  onPatchGoalPreference: (key: "scope" | "dayMode", value: string) => void;
+  onPatchGoal: (key: "totalWords" | "dailyWords" | "deadline", value: string) => string | void;
+  onPatchGoalPreference: (key: "scope", value: string) => void;
   customTemplates: WritingTemplate[];
   onSaveTemplate: () => void;
   onDeleteTemplate: (id: string) => void;
@@ -207,11 +206,11 @@ export default function SettingsPage({
   const content = (id: TabId): ReactNode => {
     const groups = byGroup(rowsOf(id, project));
     const section = ([group, defs]: [string, SettingDef<unknown>[]]) => {
-      const part = group === "Theme" ? "theme" : group === "Font and size" ? "font" : null;
+      const block = group === "Theme" ? <ThemeSettings appearance={appearance} onAppearance={setAppearance} /> : group === "Font and size" ? <AppearanceSettings /> : undefined;
       const ticks = groupKey(defs[0]) === "appearance:Sidebar" ? <SidebarRowsBlock project={project} mutate={mutate} onRowHidden={onRowHidden} /> : null;
       return (
         <SettingsGroup id={groupKey(defs[0])} title={group} key={group}>
-          {rows(defs, part ? <ThemeSettings part={part} appearance={appearance} onAppearance={setAppearance} /> : undefined, ticks)}
+          {rows(defs, block, ticks)}
           {groupKey(defs[0]) === "general:My setup" && myTemplates}
         </SettingsGroup>
       );
@@ -248,7 +247,6 @@ export default function SettingsPage({
         "pointer" in r && project && app && (getAction(r.pointer.actionId)?.enabled?.(app) ?? true) ? [r.pointer] : []),
       mentioned: { settings: mentioned.flatMap((entry) => entry.settings), blocks: mentioned.flatMap((entry) => entry.blocks) },
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needle, project]);
   const mentionedCount = found ? found.mentioned.settings.length + found.mentioned.blocks.length : 0;
 
@@ -311,7 +309,7 @@ export default function SettingsPage({
     folds.unfold(id);
     return true;
   };
-  // A request for "sidebar", and a link in the search results, scroll to their heading once the tab has drawn.
+  // A link in the search results scrolls to its heading once the tab has drawn.
   useEffect(() => {
     if (!landOn || needle) return;
     const wanted = landOn;
@@ -347,6 +345,10 @@ export default function SettingsPage({
             type="button"
             className="settings-text-action"
             onClick={(event) => {
+              // This result goes with the search: the keyboard moves to its tab first, or it would fall out of Settings.
+              const label = tabs.find((tab) => tab.id === b.tab)?.label;
+              event.currentTarget.closest(".settings-page")?.querySelector<HTMLElement>(`[role="tab"][data-label="${label}"]`)
+                ?.focus({ focusVisible: event.detail === 0 } as FocusOptions);
               setQuery("");
               openSettingsTab(b.tab);
               // The Shortcuts tab has no group to land on. detail is 0 for a press by key.
@@ -416,8 +418,8 @@ export default function SettingsPage({
         ) : undefined}
       >
         {needle ? undefined : project ? (
-          // The page's panel scrolls down to the footer: the stack's --space-5 gap before an empty end
-          // mark keeps that space under the last control when scrolled to the end (the dialog has its own padding).
+          // The dialog's panel, with a project open: the stack's --space-5 gap before an empty end
+          // mark keeps that space under the last control when scrolled to the end.
           <div className="stack gap-5">
             <div className="settings-panel stack gap-6">{content(tab)}</div>
             <span aria-hidden="true" />

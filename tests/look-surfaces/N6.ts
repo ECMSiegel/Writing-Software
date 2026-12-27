@@ -1,5 +1,5 @@
-// N6: the split's left footer says that scrolling through sections is paused. One row when the pane is wide,
-// wrapped when it is narrow, so no edge is shared at every width: nothing cut and nothing overlapping is.
+// N6: the split's left footer says that scrolling through sections is paused. One line at every width: in a narrow
+// pane the sentence is cut with an ellipsis, so no edge is shared at every width; nothing overlapping is.
 import { expect } from "@playwright/test";
 import { seedSections } from "../helpers/sectionScroll";
 import { showTuckedSidebar } from "../helpers/settings";
@@ -18,7 +18,8 @@ const surfaces: LookSurface[] = [
     },
     checks: [
       { kind: "apart", items: [`${left} > span`] },
-      { kind: "inside", items: [left, `${left} > span`, `${left} > span:has-text("paused while")`] },
+      // The paused sentence is cut on purpose (its whole words are in the tip); the counts never are.
+      { kind: "inside", items: [left, `${left} > span`], shortened: ".pane-footer-paused" },
     ],
   },
 ];

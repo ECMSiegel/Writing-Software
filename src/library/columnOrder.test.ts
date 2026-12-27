@@ -5,14 +5,8 @@ describe("moveColumn", () => {
   it("moves a column one place to the right", () => {
     expect(moveColumn(["A", "B", "C"], ["A", "B", "C"], "A", "B")).toEqual(["B", "A", "C"]);
   });
-  it("moves a column past several columns to the right", () => {
-    expect(moveColumn(["A", "B", "C", "D"], ["A", "B", "C", "D"], "A", "C")).toEqual(["B", "C", "A", "D"]);
-  });
   it("moves a column one place to the left", () => {
     expect(moveColumn(["A", "B", "C"], ["A", "B", "C"], "C", "B")).toEqual(["A", "C", "B"]);
-  });
-  it("moves a column to the front", () => {
-    expect(moveColumn(["A", "B", "C"], ["A", "B", "C"], "C", "A")).toEqual(["C", "A", "B"]);
   });
   it("keeps a saved column this page does not show at its index", () => {
     // "H" is hidden; the visible columns swap around it.

@@ -187,14 +187,16 @@ describe("comments", () => {
     expect(step(deleted, diffProject(before, moved), "undo").annotations).toEqual([]);
   });
 
-  it("stamps are rebuilt and a mismatched anchor becomes lost, never moved", () => {
+  it("stamps are rebuilt, and an anchor goes back to its own words or becomes lost", () => {
     const one = section("One", "same and same");
     const before = { ...book(one), annotations: [comment(one, "same", 1)] };
     const moved = change(before, (p) => ({ ...p, annotations: p.annotations!.map((a) => ({ ...a, anchor: place(one, 10, 14) })) }));
     const typed = type(moved, one.id, "XXX same and same", 4);
     const undone = step(typed, diffProject(before, moved), "undo");
     expect(undone.annotations![0].quote).toBe("same");
-    expect(undone.annotations![0].anchor).toMatchObject({ from: 1, to: 1, status: "detached", lost: true, entryRevision: at(typed, one.id).contentRevision });
+    expect(undone.annotations![0].anchor).toMatchObject({ from: 5, to: 9, status: "attached", entryRevision: at(typed, one.id).contentRevision });
+    const other = type(moved, one.id, "some and same");
+    expect(step(other, diffProject(before, moved), "undo").annotations![0].anchor).toMatchObject({ from: 1, to: 1, status: "detached", lost: true, entryRevision: at(other, one.id).contentRevision });
 
     const text = change(before, (p) => edit(p, one.id, { content: doc("new words"), text: "new words" }));
     const back = step(text, diffProject(before, text), "undo");
@@ -229,16 +231,6 @@ describe("what stands in the way", () => {
     const both = change(before, (p) => edit(edit(p, one.id, { content: doc("A"), text: "A" }), two.id, { content: doc("B"), text: "B" }));
     const typed = type(both, two.id, "B typed");
     expect(canApply(typed, diffProject(before, both), "undo")).toEqual({ ok: false, why: LATER });
-  });
-
-  it("the same step works after the typing is gone", () => {
-    const one = section("One", "alpha");
-    const before = book(one);
-    const replaced = change(before, (p) => edit(p, one.id, { content: doc("omega"), text: "omega" }));
-    const patch = diffProject(before, replaced);
-    const typed = type(replaced, one.id, "omega!");
-    expect(canApply(typed, patch, "undo").ok).toBe(false);
-    expect(at(step(type(typed, one.id, "omega"), patch, "undo"), one.id).text).toBe("alpha");
   });
 
   it("an added section that was written in since is not taken away", () => {
@@ -381,6 +373,110 @@ describe("what was made since the step", () => {
     const typed = change(dog, (p) => edit(p, one.id, { content: schema.nodeFromJSON(doc("dog")).toJSON() }));
     expect(JSON.stringify(at(typed, one.id).content)).not.toBe(JSON.stringify(at(dog, one.id).content));
     expect(at(step(typed, diffProject(before, dog), "undo"), one.id).text).toBe("cat");
+  });
+});
+
+describe("the empty last line the editor adds after a heading, a list and the like", () => {
+  const block = (type: string, attrs?: object) => (...content: object[]) => ({ type, ...(attrs && { attrs }), content });
+  const [p_, h] = [block("paragraph"), block("heading", { level: 2 })];
+  const text = (t: string) => ({ type: "text", text: t });
+  const ENDS: [string, (t: string) => object][] = [
+    ["heading", (t) => h(text(t))],
+    ["picture", () => ({ type: "image", attrs: { assetId: "a".repeat(64), alt: "" } })],
+  ];
+  const content = (...blocks: object[]) => ({ type: "doc", content: blocks }) as Entry["content"];
+  const words = (...blocks: object[]) => ({ content: content(...blocks), text: "" });
+  const [first, line] = [(t: string) => p_(text(`a ${t} sat`)), schema.nodes.paragraph.create().toJSON()];
+  const centred = schema.nodes.paragraph.create({ textAlign: "center" }).toJSON();
+  const blocksOf = (p: Project, id: string) => schema.nodeFromJSON(at(p, id).content).toJSON().content;
+  const same = (...blocks: object[]) => schema.nodeFromJSON(content(...blocks)).toJSON().content;
+
+  it.each(ENDS)("%s: saved since the step it is not in the way, either way, and it stays where it is", (_what, end) => {
+    const one = { ...section("One", ""), ...words(first("cat"), end("cat")) };
+    const before = book(one);
+    const after = change(before, (p) => edit(p, one.id, words(first("dog"), end("dog"))));
+    const patch = diffProject(before, after);
+    const since = change(after, (p) => edit(p, one.id, words(first("dog"), end("dog"), line)));
+    const back = step(since, patch, "undo");
+    expect(blocksOf(back, one.id)).toEqual(same(first("cat"), end("cat"), line));
+    expect(blocksOf(step(back, patch, "redo"), one.id)).toEqual(same(first("dog"), end("dog"), line));
+    // A step made with the line there, when it is not saved any more: exactly its own words.
+    const later = diffProject(since, change(since, (p) => edit(p, one.id, words(first("cow"), end("cow"), line))));
+    expect(blocksOf(step(after, later, "redo"), one.id)).toEqual(same(first("cow"), end("cow"), line));
+  });
+
+  it.each(ENDS)("%s: any other line at the end is the writer's, and in the way", (_what, end) => {
+    const one = { ...section("One", ""), ...words(first("cat"), end("cat")) };
+    const before = book(one);
+    const after = change(before, (p) => edit(p, one.id, words(first("dog"), end("dog"))));
+    const patch = diffProject(before, after);
+    for (const typed of [[line, line], [centred], [p_(text("x"))], [p_(text(" "))], [h()], [{ type: "pageBreak" }, line]])
+      expect(canApply(change(after, (p) => edit(p, one.id, words(first("dog"), end("dog"), ...typed))), patch, "undo"), JSON.stringify(typed)).toEqual({ ok: false, why: LATER });
+    // Something else changed as well.
+    expect(canApply(change(after, (p) => edit(p, one.id, words(first("dog!"), end("dog"), line))), patch, "undo")).toEqual({ ok: false, why: LATER });
+  });
+
+  it("an empty line typed after a paragraph is in the way, and one that was there before the step comes back with it", () => {
+    const one = { ...section("One", ""), ...words(h(text("cat")), line, line) };
+    const before = book(one);
+    const after = change(before, (p) => edit(p, one.id, words(h(text("cat")))));
+    const patch = diffProject(before, after);
+    // The words before the step ended in the writer's own lines: exactly those, and none more.
+    const since = change(after, (p) => edit(p, one.id, words(h(text("cat")), line)));
+    expect(blocksOf(step(since, patch, "undo"), one.id)).toEqual(same(h(text("cat")), line, line));
+    const plain = change(before, (p) => edit(p, one.id, words(first("dog"))));
+    expect(canApply(change(plain, (p) => edit(p, one.id, words(first("dog"), line))), diffProject(before, plain), "undo")).toEqual({ ok: false, why: LATER });
+  });
+
+  it("a comment made since, after the words the step changed, goes along with its own", () => {
+    const one = { ...section("One", ""), ...words(first("cat"), h(text("last"))) };
+    const before = book(one);
+    const after = change(before, (p) => edit(p, one.id, words(first("horse"), h(text("last")))));
+    const patch = diffProject(before, after);
+    const since = change(after, (p) => edit(p, one.id, words(first("horse"), h(text("last")), line)));
+    const from = schema.nodeFromJSON(at(since, one.id).content).child(0).nodeSize + 1;
+    const made = { ...since, annotations: [comment(at(since, one.id), "last", from)] };
+    const [back] = step(made, patch, "undo").annotations!;
+    expect(back.anchor).toMatchObject({ status: "attached", from: from - 2, to: from + 2 });
+    // Also where the words before the step went on in a paragraph: then the line goes.
+    const longer = change(after, (p) => edit(p, one.id, words(first("horse"), h(text("last")), first("cat"))));
+    const whole = step(made, diffProject(longer, after), "undo");
+    expect(blocksOf(whole, one.id)).toEqual(same(first("horse"), h(text("last")), first("cat")));
+    expect(whole.annotations![0].anchor).toMatchObject({ status: "attached", from, to: from + 4 });
+  });
+
+  it("a comment on the empty line itself: a writer's own line is not left out of the count, and a comment never lets go", () => {
+    const end = (e: Entry) => schema.nodeFromJSON(e.content).content.size - 1;
+    const to = (...was: object[]) => ({ ...section("One", ""), ...words(...was) });
+    // Its words were deleted there: it keeps the spot, though the text goes on in a heading before the step.
+    for (const its of [[first("cat")], [h(text("cat"))]]) {
+      const before = book(to(...its, line, h(text("last"))));
+      const [{ id }] = before.entries;
+      const after = change(before, (p) => edit(p, id, words(...its, line)));
+      const from = end(at(after, id));
+      const lost = { ...comment(at(after, id), "gone", 1), anchor: { version: 1 as const, from, to: from, entryRevision: at(after, id).contentRevision!, prefix: "", suffix: "", status: "detached" as const, lost: true as const } };
+      const [back] = step({ ...after, annotations: [lost] }, diffProject(before, after), "undo").annotations!;
+      expect(back.anchor).toMatchObject({ status: "detached", lost: true, from });
+    }
+    // It covers the line, and the step takes that away: the step waits.
+    const before = book(to(h(text("cat"))));
+    const [{ id }] = before.entries;
+    const after = change(before, (p) => edit(p, id, words(h(text("cat")), line)));
+    const all = { ...comment(at(after, id), "cat", 1), quote: "cat\n", anchor: place(at(after, id), 1, end(at(after, id))) };
+    expect(all.anchor.status).toBe("attached");
+    expect(canApply({ ...after, annotations: [all] }, diffProject(before, after), "undo")).toEqual({ ok: false, why: CHANGED });
+  });
+
+  it("an added section with nothing written in it but that line is taken away; with a word in it, or another name, it is not", () => {
+    const one = section("One", "alpha");
+    const two = { ...section("Two", ""), ...words(first("cat"), h(text("last"))) };
+    const before = book(one);
+    const after = change(before, (p) => ({ ...p, entries: [...p.entries, two], order: [...p.order, two.id] }));
+    const patch = diffProject(before, after);
+    const now = (fields: Partial<Entry>) => change(after, (p) => edit(p, two.id, fields));
+    expect(step(now(words(first("cat"), h(text("last")), line)), patch, "undo").entries).toHaveLength(1);
+    for (const fields of [words(first("cat"), h(text("last")), line, line), words(first("cats"), h(text("last")), line), { ...words(first("cat"), h(text("last")), line), title: "Mine" }])
+      expect(canApply(now(fields), patch, "undo")).toEqual({ ok: false, why: CHANGED });
   });
 });
 

@@ -54,8 +54,6 @@ export type FitInput = {
   held?: FitHeld | null;
   /** The page's own room on each side, drawn, when it is not 16 px at the zoom. One writing pane only. */
   pageInset?: number;
-  /** Splits: the sidebar tucks before the panel narrows. */
-  sidebarFirst?: boolean;
 };
 
 export type FitResult = {
@@ -201,7 +199,7 @@ function fitPage(input: FitInput): FitResult {
 /** A split, a PDF beside the writer, or no writing pane: the panes share what is left. */
 function fitPanes(input: FitInput): FitResult {
   const { sidebarDocked, sidebarWidth, panelWidth, panelMin, panes, pageWidth, zoom } = input;
-  const { cards = null, held = null, historyRoom = 0, sidebarFirst = false } = input;
+  const { cards = null, held = null, historyRoom = 0 } = input;
   const rowWidth = input.rowWidth - historyRoom;
   const writers = panes.filter((p) => p.writing);
 
@@ -236,22 +234,17 @@ function fitPanes(input: FitInput): FitResult {
   let sidebarRoom = sidebarDocked ? sidebarWidth : 0;
   let panel = panelWidth;
   const short = () => rowWidth - sidebarRoom - panelRoom(panel) < required;
-  const tuck = () => {
-    if (short() && sidebarDocked) {
-      tuckSidebar = true;
-      sidebarRoom = 0;
-    }
-  };
-  const narrow = () => {
-    if (short() && panel !== null) {
-      panel = Math.max(panelMin, Math.min(panel, Math.floor(rowWidth - sidebarRoom - RESIZER_ROOM - required)));
-    }
-  };
-  for (const step of sidebarFirst ? [tuck, narrow] : [narrow, tuck]) step();
+  if (short() && sidebarDocked) {
+    tuckSidebar = true;
+    sidebarRoom = 0;
+  }
+  if (short() && panel !== null) {
+    panel = Math.max(panelMin, Math.min(panel, Math.floor(rowWidth - sidebarRoom - RESIZER_ROOM - required)));
+  }
   // A third pane opens with 420 px for each: the sidebar gives a panel that room before the panel steps aside (A7).
   const full = Math.ceil(MIN_PANE_WIDTH / minShare - 1e-6);
   const free = rowWidth - panelRoom(panel);
-  if (sidebarFirst && panes.length > 2 && panel !== null && sidebarRoom && free - sidebarRoom < full && free >= full) tuckSidebar = true;
+  if (panes.length > 2 && panel !== null && sidebarRoom && free - sidebarRoom < full && free >= full) tuckSidebar = true;
   return answer(tuckSidebar, panel);
 }
 

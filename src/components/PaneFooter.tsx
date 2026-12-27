@@ -2,6 +2,11 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useCommentView } from "../comments/commentViewStore";
 import { words as countWords } from "../model";
 import { DEFAULT_FOOTER_ITEMS, type FooterItem } from "../settings/defs/footer";
+import { focusMode } from "../settings/defs/writing";
+import { useSetting } from "../settings/store";
+import { OverflowTip } from "./OverflowTip";
+
+const PAUSED = "Scrolling through sections is paused while more than one pane is open";
 
 // The words currently selected in the page (0 when nothing is selected).
 function useSelectedWords(enabled: boolean): number {
@@ -42,11 +47,12 @@ export function PaneFooter({
 }) {
   const selected = useSelectedWords(items.includes("selection"));
   const { on: commentsOn, hereCount } = useCommentView();
+  const [focused] = useSetting(focusMode);
   const shown = (item: FooterItem): ReactNode => {
     switch (item) {
       case "pages":
         return status && (
-          <span key={item} aria-label="Page count" aria-live="polite">
+          <span key={item} className="pane-footer-pages" aria-label="Page count" aria-live="polite">
             Section page {status.current} of {status.total}
           </span>
         );
@@ -55,13 +61,13 @@ export function PaneFooter({
       case "words":
         if (words === undefined) return null;
         return (
-          <span key={item} className="pane-footer-words" title={characters === undefined ? undefined : `${characters} characters`}>
-            {words.toLocaleString()} words
+          <span key={item} className="pane-footer-words" title={characters === undefined ? undefined : `${characters} ${characters === 1 ? "character" : "characters"}`}>
+            {words.toLocaleString()} {words === 1 ? "word" : "words"}
           </span>
         );
       case "characters":
         if (words === undefined || characters === undefined) return null;
-        return <span key={item}>{characters.toLocaleString()} characters</span>;
+        return <span key={item}>{characters.toLocaleString()} {characters === 1 ? "character" : "characters"}</span>;
       case "selection":
         if (words === undefined) return null;
         return selected > 0 && <span key={item}>{selected.toLocaleString()} selected</span>;
@@ -73,7 +79,7 @@ export function PaneFooter({
     }
   };
   const list = items.map((item) => shown(item));
-  // Comment view's own item (C13), after the word count. Not one of the chosen items.
+  // Comment view's own item, after the word count. Not one of the chosen items.
   if (side === "single" && commentsOn && hereCount) {
     const at = items.indexOf("words");
     list.splice(at < 0 ? list.length : at + 1, 0, <span key="comments">{hereCount === 1 ? "1 comment here" : `${hereCount.toLocaleString()} comments here`}</span>);
@@ -81,7 +87,12 @@ export function PaneFooter({
   // Just before the word count, which .pane-footer-words holds at the far end: after it, the line would push it inward.
   if (paused) {
     const at = items.indexOf("words");
-    list.splice(at < 0 ? list.length : at, 0, <span key="paused">Scrolling through sections is paused while two panes are open</span>);
+    list.splice(at < 0 ? list.length : at, 0, (
+      <OverflowTip key="paused" label={PAUSED}>
+        {/* A Tab stop, so that the tip can be had by key; not in Focus mode, where nothing but the writing asks for it. */}
+        <span className="pane-footer-paused" tabIndex={focused ? undefined : 0}>{PAUSED}</span>
+      </OverflowTip>
+    ));
   }
   return (
     <footer className="pane-footer bar bar-compact bar-main work-column" data-side={side}>

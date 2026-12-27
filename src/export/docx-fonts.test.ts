@@ -57,8 +57,7 @@ function project(runs: { text: string; fontFamily?: string; bold?: boolean }[]) 
 }
 
 // TrueType fixture bytes: the docx packer stores font data as given, so the
-// four-byte TTF magic is all the tests need. The previously used bundled Noto
-// WOFF is not TrueType and is skipped under the T270 TrueType-only rule.
+// four-byte TTF magic is all the tests need.
 const ttfBytes = new Uint8Array([0x00, 0x01, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04]);
 
 const face = (embedding: ResolvedFont["embedding"] = "installable"): ResolvedFont => ({
@@ -170,6 +169,32 @@ describe("Word export embeds applied fonts", () => {
     const out = await parts(p, source(async () => ({ ...face(), exact: false })));
     expect(out.files).toHaveLength(1);
     expect(out.table).not.toContain("embedBold");
+  });
+
+  it("names a font with an apostrophe or a comma whole, and asks for its file by that name (NOTE06)", async () => {
+    const asked: string[] = [];
+    const names = project([
+      { text: "a", fontFamily: '"O\'Hara", sans-serif' },
+      { text: "b", fontFamily: '"Foo, Bar", sans-serif' },
+    ]);
+    const out = await parts(names, source(async (family) => (asked.push(family), face())));
+    expect(asked.sort()).toEqual(["Foo, Bar", "O'Hara"]);
+    expect([...out.body.matchAll(/w:ascii="([^"]*)"/g)].map((m) => m[1].replace("&apos;", "'"))).toEqual(["O'Hara", "Foo, Bar"]);
+  });
+
+  it("takes the bold face along for a table header, which is written bold (NOTE11)", async () => {
+    const table = project([]);
+    const cell = (type: string, text: string) => ({
+      type,
+      content: [{ type: "paragraph", content: [{ type: "text", text, marks: [{ type: "textFormat", attrs: { fontFamily: "Test Face" } }] }] }],
+    });
+    table.entries[0].content = {
+      type: "doc",
+      content: [{ type: "table", content: [{ type: "tableRow", content: [cell("tableHeader", "Head")] }] }],
+    };
+    const out = await parts(table, source(async () => face()));
+    expect(out.table).toContain("w:embedRegular ");
+    expect(out.table).toContain("w:embedBold ");
   });
 
   // T270 review finding 1: only TrueType is embedded. An OTTO (CFF) face is

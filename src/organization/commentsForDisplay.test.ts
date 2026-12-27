@@ -159,6 +159,28 @@ describe("C16: a version about to be restored", () => {
     const [c] = restored([note("c", { quote: "Echo" })], ["Echo, Echo."]);
     expect(c.anchor?.status).toBe("ambiguous");
   });
+  // AR2 (K7.1): the version knows where the deleted words stood in its own text.
+  const lostAt = (from: number, revision: number) => note("c", { quote: "beta", anchor: { ...on(["alpha beta"], "beta", revision), from, to: from, status: "detached", lost: true } });
+  /** `text` typed at `from` in the project's section, as its editor sends it. */
+  const typed = (p: Project, text: string, from: number) => {
+    const tr = EditorState.create({ doc: schema.nodeFromJSON(p.entries[0].content) }).tr.insertText(text, from);
+    return withCommentRevisions(p, { ...p, entries: [{ ...p.entries[0], content: tr.doc.toJSON() }] }, { entryId: SECTION, transaction: tr });
+  };
+  it.each([["typed in since", ["More alpha "], 6], ["as it is now", ["alpha "], 5]] as const)("keeps where deleted words stood, in a section %s: put back there, the comment is on them", (_, lines, stamp) => {
+    const over = book([...lines], [], 5);
+    const annotations = restored([lostAt(7, 2)], ["alpha "], over);
+    expect(annotations[0].anchor).toMatchObject({ lost: true, from: 7, to: 7, entryRevision: stamp });
+    const now = { ...book(["alpha "], annotations, stamp), id: over.id };
+    expect(typed(now, "beta", 7).annotations![0]).toMatchObject({ quote: "beta", anchor: { status: "attached", from: 7, to: 11 } });
+    expect(typed(now, "beta", 1).annotations![0].anchor!.lost).toBe(true);
+  });
+  it("does not trust a spot that is of another revision of the version's section, or not in it", () => {
+    for (const stale of [lostAt(7, 1), lostAt(70, 2)]) {
+      const [c] = restored([stale], ["alpha "]);
+      expect(c.anchor?.status).toBe("detached");
+      expect(c.anchor?.lost).toBeUndefined();
+    }
+  });
   it("whose section is as it is now: the comment gets that section's stamp", () => {
     const [c] = restored([note("c", { quote: "Echo" })], ["Say Echo now, friend.", "A line written since."]);
     expect(c.anchor).toMatchObject({ status: "attached", entryRevision: 5 });

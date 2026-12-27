@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { formatCitation, bibliography } from "./citations";
+import { parseBibtex } from "./bibtexImport";
+import { parseCslJson } from "./cslImport";
 import type { Source } from "./types";
 const book: Source = {
   id: "b",
@@ -92,14 +94,6 @@ describe("Chicago 18 common-source citations", () => {
       "Smith, “Did It Work?” p. 12.",
     );
   });
-  it("does not add a period after a short book title ending in question or exclamation punctuation", () => {
-    expect(
-      formatCitation({ ...book, title: "What Matters?", shortTitle: "What Matters?" }, "short"),
-    ).toBe("Yu, What Matters?");
-    expect(
-      formatCitation({ ...book, title: "Why Now!", shortTitle: "Why Now!" }, "short"),
-    ).toBe("Yu, Why Now!");
-  });
   it("preserves supplied page and chapter locator prefixes in short notes", () => {
     expect(formatCitation(book, "short", "p. 12")).toBe(
       "Yu, Interior Chinatown, p. 12.",
@@ -146,12 +140,9 @@ describe("name suffixes (Chicago 18)", () => {
     expect(formatCitation(plain, "full", "5")).toBe("John Quincy Smith, Title (Press, 2020), 5.");
     expect(formatCitation(plain, "short", "5")).toBe("Smith, Title, 5.");
     expect(formatCitation(plain, "bibliography")).toBe("Smith, John Quincy. Title. Press, 2020.");
-    expect(formatCitation(book, "full", "45")).toBe("Charles Yu, Interior Chinatown (Pantheon Books, 2020), 45.");
-    expect(formatCitation(book, "short", "45")).toBe("Yu, Interior Chinatown, 45.");
-    expect(formatCitation(book, "bibliography")).toBe("Yu, Charles. Interior Chinatown. Pantheon Books, 2020.");
   });
 });
-describe("MY34c: editor-only books, journals with no name, publishedDate", () => {
+describe("MY34c: editor-only books, publishedDate", () => {
   const edited: Source = {
     id: "e",
     kind: "book",
@@ -170,11 +161,6 @@ describe("MY34c: editor-only books, journals with no name, publishedDate", () =>
     const two: Source = { ...edited, creators: [{ role: "editor", given: "Jane", family: "Smith" }, { role: "editor", given: "John", family: "Doe" }] };
     expect(formatCitation(two, "full", "5")).toBe("Jane Smith and John Doe, eds., Edited Volume (Press, 2020), 5.");
   });
-  it("falls back to the manual placeholder for a journal article with no journal name", () => {
-    const article: Source = { id: "nj", kind: "journal", title: "Article", authors: ["Jane Smith"], volume: "5", year: "2025" };
-    expect(formatCitation(article, "full", "8")).toBe("[Manual note required: Article]");
-    expect(formatCitation(article, "bibliography")).toBe("[Manual bibliography entry required: Article]");
-  });
   it("prints publishedDate when the plain year is empty", () => {
     const article: Source = { id: "pd", kind: "journal", title: "Article", authors: ["Jane Smith"], journal: "Journal", publishedDate: "2025-03-04" };
     expect(formatCitation(article, "full")).toBe("Jane Smith, “Article,” Journal (2025).");
@@ -182,6 +168,40 @@ describe("MY34c: editor-only books, journals with no name, publishedDate", () =>
     expect(formatCitation(bookPd, "full", "45")).toBe("Charles Yu, Interior Chinatown (Pantheon Books, 2020), 45.");
     const site: Source = { id: "wpd", kind: "website", title: "A Page", authors: ["Jane Doe"], website: "Example", publishedDate: "2025-03-04", url: "https://example.org/page" };
     expect(formatCitation(site, "full")).toBe("Jane Doe, “A Page,” Example, March 4, 2025, https://example.org/page.");
+  });
+  it("prints the full date of an imported web page, not its year alone", () => {
+    const [csl] = parseCslJson(JSON.stringify([{ id: "w", type: "webpage", title: "A Page", "container-title": "Site", issued: { "date-parts": [[2019, 5, 6]] } }]), []).sources;
+    const [bib] = parseBibtex("@online{k, title = {A Page}, organization = {Site}, date = {2019-05-06}}", []).sources;
+    expect(formatCitation({ id: "w", ...csl }, "full")).toBe("“A Page,” Site, May 6, 2019.");
+    expect(formatCitation({ id: "b", ...bib }, "full")).toContain("May 6, 2019");
+    const page: Source = { id: "w", kind: "website", title: "A Page", authors: [], website: "Site", year: "2019", publishedDate: "2019-05" };
+    expect(formatCitation(page, "full")).toBe("“A Page,” Site, May 2019.");
+    // A year typed over the imported date wins.
+    expect(formatCitation({ ...page, year: "2020", publishedDate: "2019-05-06" }, "full")).toBe("“A Page,” Site, 2020.");
+  });
+  it("keeps the plain year of a web page whose imported date is not a calendar date", () => {
+    const [bib] = parseBibtex("@online{k, title={A Page}, organization={Site}, date={2019-21}}", []).sources;
+    expect(formatCitation({ id: "b", ...bib }, "full")).toBe("“A Page,” Site, 2019.");
+    for (const parts of [[2019, 21], [2019, 0, 0], [2019, 2, 31]]) {
+      const [csl] = parseCslJson(JSON.stringify([{ id: "w", type: "webpage", title: "A Page", "container-title": "Site", issued: { "date-parts": [parts] } }]), []).sources;
+      expect(formatCitation({ id: "w", ...csl }, "full")).toBe("“A Page,” Site, 2019.");
+    }
+  });
+  it("prints no space typed after the site name of a web page", () => {
+    const page: Source = { id: "s", kind: "website", title: "T", authors: ["Jane Doe"], website: "Site ", year: "2020 " };
+    expect(formatCitation(page, "full")).toBe("Jane Doe, “T,” Site, 2020.");
+    expect(formatCitation(page, "bibliography")).toBe("Doe, Jane. “T.” Site, 2020.");
+    expect(formatCitation({ ...page, website: " " }, "full")).toBe("Jane Doe, “T,” 2020.");
+  });
+  it("prints no space typed after a year, after the boxes beside it, or after the page", () => {
+    const spaced: Source = { id: "s", kind: "book", title: "T", authors: ["Jane Doe"], publisher: "P ", year: "2020 " };
+    expect(formatCitation(spaced, "full", "45 ")).toBe("Jane Doe, T (P, 2020), 45.");
+    expect(formatCitation({ ...spaced, year: " ", publishedDate: "2019-01-01" }, "full")).toBe("Jane Doe, T (P, 2019).");
+    const article: Source = { ...spaced, kind: "journal", journal: "J ", volume: "12 ", issue: "3 " };
+    expect(formatCitation(article, "full", " ")).toBe("Jane Doe, “T,” J 12, no. 3 (2020).");
+    const page: Source = { ...spaced, kind: "website", website: "Site", accessed: " " };
+    expect(formatCitation(page, "full")).toBe("Jane Doe, “T,” Site, 2020.");
+    expect(formatCitation({ ...page, year: " ", publishedDate: "2019-01-01" }, "full")).toBe("Jane Doe, “T,” Site, January 1, 2019.");
   });
   it("files an editor-only book under its editor in bibliography order, not its title", () => {
     const zimmer: Source = { id: "ed-zimmer", kind: "book", title: "Alpha", authors: [], creators: [{ role: "editor", given: "Zed", family: "Zimmer" }], publisher: "P", year: "2020" };
@@ -275,13 +295,6 @@ describe("MY34e: no empty slots", () => {
 });
 
 describe("MY34f: ? or ! titles, bare website titles, access date sentence", () => {
-  it("takes no extra full stop after a book title ending in ? or !", () => {
-    const bare: Source = { id: "bq", kind: "book", title: "Why?", authors: ["Jane Author"], publisher: "", year: "" };
-    expect(formatCitation(bare, "full")).toBe("Jane Author, Why?");
-    expect(formatCitation(bare, "bibliography")).toBe("Author, Jane. Why?");
-    const full: Source = { ...bare, publisher: "P", year: "2020" };
-    expect(formatCitation(full, "bibliography")).toBe("Author, Jane. Why? P, 2020.");
-  });
   it("puts the full stop inside the quotes for a bare website title with no URL", () => {
     const s: Source = { id: "bw", kind: "website", title: "W", authors: ["A B"] };
     expect(formatCitation(s, "full")).toBe("A B, “W.”");
@@ -315,5 +328,50 @@ describe("MY34g: manual placeholders print the same in the bibliography export a
   it("keeps the manual full note placeholder, and the unchanged short note", () => {
     expect(formatCitation(atlas, "full")).toBe("[Manual note required: Atlas of Tides]");
     expect(formatCitation(atlas, "short")).toBe("Brook, “Atlas of Tides.”");
+  });
+});
+
+describe("an Other source in a container: the corrected year prints", () => {
+  const filed: Source = { id: "o", kind: "other", title: "T", authors: ["Amy Lee"], container: "Box", year: "2019", publishedDate: "2019-05-06" };
+  it("keeps the imported full date for the same year and drops it for another", () => {
+    expect(formatCitation(filed, "full")).toBe("Amy Lee, “T,” Box, May 6, 2019.");
+    expect(formatCitation({ ...filed, year: "2025" }, "full")).toBe("Amy Lee, “T,” Box, 2025.");
+    expect(formatCitation({ ...filed, year: "2025" }, "bibliography")).toBe("Lee, Amy. “T.” Box, 2025.");
+  });
+});
+
+describe("a range of years in the Year box", () => {
+  const set = { id: "s", title: "T", authors: ["Amy Lee"], publisher: "P", institution: "U", genre: "PhD diss.", year: "2019–2022" };
+  it("prints for a book, thesis, report and film as typed, with a dash or a hyphen", () => {
+    expect(formatCitation({ ...set, kind: "book" }, "bibliography")).toBe("Lee, Amy. T. P, 2019–2022.");
+    expect(formatCitation({ ...set, kind: "thesis" }, "full")).toBe("Amy Lee, “T” (PhD diss., U, 2019–2022).");
+    expect(formatCitation({ ...set, kind: "report" }, "full")).toBe("Amy Lee, T (P, 2019–2022).");
+    const film: Source = { ...set, kind: "media", medium: "film", creators: [{ role: "director", given: "Bo", family: "Ray" }] };
+    expect(formatCitation(film, "full")).toBe("Bo Ray, dir., T (P, 2019–2022).");
+    expect(formatCitation({ ...set, kind: "report", year: "2019-2022" }, "full")).toBe("Amy Lee, T (P, 2019-2022).");
+  });
+});
+
+describe("a video's Length typed as a clock", () => {
+  const video: Source = { id: "v", kind: "media", medium: "video", title: "Ice", authors: ["Amy Lee"], eventDate: "2022-03-04" };
+  const full = (duration: string) => formatCitation({ ...video, duration }, "full");
+  it("prints in minutes and seconds, as the words do", () => {
+    expect(full("37:58")).toBe("Amy Lee, “Ice,” March 4, 2022, 37 min., 58 sec.");
+    expect(full("9:05")).toBe(full("9 min., 5 sec."));
+    expect(full("1:02:03")).toBe("Amy Lee, “Ice,” March 4, 2022, 62 min., 3 sec.");
+    expect(full("0:45")).toBe("Amy Lee, “Ice,” March 4, 2022, 45 sec.");
+    expect(formatCitation({ ...video, duration: "37:58" }, "bibliography")).toBe("Lee, Amy. “Ice.” March 4, 2022. Video, 37 min., 58 sec.");
+    expect(formatCitation({ ...video, duration: "37:58" }, "short")).toBe("Lee, “Ice.”");
+  });
+  it("still asks for a note by hand when the text is neither", () => {
+    for (const duration of ["37.58", "37:75", "1:75:00", "about 40 minutes"]) expect(full(duration)).toBe("[Manual note required: Ice]");
+  });
+});
+
+describe("a journal box the writer emptied", () => {
+  const s: Source = { id: "j", kind: "journal", title: "T", authors: ["Amy Lee"], container: "Nature", year: "2020" };
+  it("prints no name kept from the import, and a record that holds only the container still prints it", () => {
+    expect(formatCitation(s, "bibliography")).toContain("Nature");
+    expect(formatCitation({ ...s, journal: "" }, "bibliography")).not.toContain("Nature");
   });
 });

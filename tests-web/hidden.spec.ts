@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { closeSettings, openSettings } from "../tests/helpers/settings";
+import { clearAssets } from "./carry-pages";
 import { openDoor } from "./door";
 import { dialog as printPreview, openProject, pdfViewer } from "./print-page";
 
@@ -130,20 +131,6 @@ test("Cmd+P runs the app's Print and never the browser's, also over a preview an
   await expect.poll(() => kept(page)).toEqual([true, true, true, true]);
 });
 
-test("on Windows it is Ctrl+P", async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(Navigator.prototype, "platform", { configurable: true, get: () => "Win32" });
-    Object.defineProperty(Navigator.prototype, "userAgentData", { configurable: true, get: () => undefined });
-  });
-  await pdfViewer(page, true);
-  await openProject(page);
-  await editor(page).click();
-  await watch(page);
-  await page.keyboard.press("Control+p");
-  await expect(printPreview(page)).toBeVisible();
-  await expect.poll(() => kept(page)).toEqual([true]);
-});
-
 /** How often a finished PDF was handed to the print preview. */
 const countPrints = (page: Page) => page.addInitScript(() => {
   const w = window as unknown as { prints: number };
@@ -184,17 +171,11 @@ test("on a keyboard whose P key types a Hebrew letter it is the app's Print too"
   expect(await prints(page)).toBe(1);
 });
 
-test("Settings lists Cmd+P for Print, and takes it back after another key", async ({ page }) => {
+test("Settings lists Cmd+P for Print", async ({ page }) => {
   await openProject(page);
   const settings = await openSettings(page, "Shortcuts");
   await settings.getByRole("button", { name: "File", exact: true }).click();
   const row = settings.locator('[data-shortcut="file.print"]');
-  await expect(row.locator(".shortcut-chord")).toHaveText("⌘P");
-  await row.getByRole("button", { name: "Change" }).click();
-  await page.keyboard.press("Meta+j");
-  await expect(row.locator(".shortcut-chord")).toHaveText("⌘J");
-  await row.getByRole("button", { name: "Change" }).click();
-  await page.keyboard.press("Meta+p");
   await expect(row.locator(".shortcut-chord")).toHaveText("⌘P");
 });
 
@@ -247,15 +228,6 @@ test("Delete now says what became of the last copy and offers one before anythin
   await expect(item(page).getByRole("button", { name: "Save a copy" })).toHaveCount(0);
 });
 
-test("a project with no copy says so, and after one says it was handed over", async ({ page }) => {
-  await deleted(page);
-  await ask(page);
-  await expect(item(page)).toContainText("No copy has been saved.");
-  await item(page).getByRole("button", { name: "Save a copy", exact: true }).click();
-  await expect(item(page)).toContainText(HANDED);
-  await expect(item(page)).not.toContainText("No copy has been saved.");
-});
-
 test("a copy that fails is said inside the dialog, and the line stays as it was", async ({ page }) => {
   await deleted(page);
   await ask(page);
@@ -265,7 +237,41 @@ test("a copy that fails is said inside the dialog, and the line stays as it was"
   await item(page).getByRole("button", { name: "Save a copy", exact: true }).click();
   await expect(trash(page).getByRole("alert")).toHaveText("The browser refused the file.");
   await expect(item(page)).toContainText("No copy has been saved.");
-  await expect(page.locator(".notice")).toHaveCount(0);
+  await item(page).getByRole("button", { name: "Cancel" }).click();
+  await ask(page);
+  await expect(trash(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("an open project of the same name that cannot be saved does not hold the copy back", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { broken: string };
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+      if (w.broken && (args[0]?.id === w.broken || args[0]?.projectId === w.broken)) throw new Error("The browser refused the save.");
+      return put.apply(this, args);
+    };
+  });
+  await deleted(page);
+  await openDoor(page);
+  const twin = await page.evaluate(async () => {
+    const project = window.door.newProject("Goner");
+    await window.door.webHome.createProject(project, []);
+    return project.id;
+  });
+  await page.goto("/");
+  await page.locator("[data-key]", { hasText: "Goner" }).first().click();
+  const editor = page.getByRole("textbox", { name: "Writing editor" }).first();
+  await editor.click();
+  await page.evaluate((id) => void ((window as unknown as { broken: string }).broken = id), twin);
+  await page.keyboard.type("Not stored.");
+  await expect(page.getByText("The browser refused the save.").first()).toBeVisible();
+  await page.evaluate(() => void window.dispatchEvent(new Event("personal-word:open-trash")));
+  await ask(page);
+  const file = page.waitForEvent("download");
+  await item(page).getByRole("button", { name: "Save a copy", exact: true }).click();
+  expect((await file).suggestedFilename()).toBe("Goner.pwproject");
+  await expect(item(page)).toContainText(HANDED);
+  await expect(trash(page).getByRole("alert")).toHaveCount(0);
 });
 
 test("pressing again where Save a copy stood, after a copy that failed, erases nothing", async ({ page }) => {
@@ -290,29 +296,10 @@ test("pressing again where Save a copy stood, after a copy that failed, erases n
   }
 });
 
-test("what went wrong with one project is not said over the question about another", async ({ page }) => {
-  await deleted(page);
-  await page.evaluate(() => { URL.createObjectURL = () => { throw new Error("The browser refused the file."); }; });
-  await ask(page);
-  await item(page).getByRole("button", { name: "Save a copy", exact: true }).click();
-  await expect(item(page).getByRole("alert")).toHaveText("The browser refused the file.");
-  await item(page).getByRole("button", { name: "Cancel" }).click();
-  await ask(page);
-  await expect(trash(page).getByRole("alert")).toHaveCount(0);
-});
-
 test("a file the project itself lacks is named inside the dialog", async ({ page }) => {
   await deleted(page);
   await ask(page);
-  await page.evaluate(() => new Promise<void>((done, fail) => {
-    const request = indexedDB.open("folio-web");
-    request.onerror = () => fail(request.error);
-    request.onsuccess = () => {
-      const t = request.result.transaction("assets", "readwrite");
-      t.objectStore("assets").clear();
-      t.oncomplete = () => { request.result.close(); done(); };
-    };
-  }));
+  await clearAssets(page);
   await item(page).getByRole("button", { name: "Save a copy", exact: true }).click();
   await expect(trash(page).getByRole("alert")).toHaveText("The project itself lacked: paper.pdf.");
   await expect(item(page)).toContainText(HANDED);

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const invokeMock = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
+vi.mock("@tauri-apps/api/core", async (original) => ({ ...(await original<typeof import("@tauri-apps/api/core")>()), invoke: invokeMock }));
 
-// Pretend to be the desktop app (the native check looks for __TAURI_INTERNALS__).
-const asDesktop = () => vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+// Pretend to be the desktop app (isTauri reads this).
+const asDesktop = () => vi.stubGlobal("isTauri", true);
 afterEach(() => {
   vi.unstubAllGlobals();
   invokeMock.mockReset();
@@ -44,7 +44,6 @@ describe("systemFontFile", () => {
     expect(file).toEqual({
       bytes: Uint8Array.from([0, 1, 0, 0, 9]),
       postscriptName: "Georgia-Regular",
-      collection: false,
     });
     expect(invokeMock).toHaveBeenCalledWith("system_font_file", {
       family: "Georgia",

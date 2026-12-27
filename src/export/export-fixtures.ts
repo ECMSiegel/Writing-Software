@@ -1,6 +1,8 @@
+import type { JSONContent } from "@tiptap/react";
 import { newProject } from "../model";
-import { defaultDocumentSettings } from "../research/types";
+import { defaultDocumentSettings, type Footnote, type ResearchData } from "../research/types";
 import type { ExportProject } from "./document";
+import { para } from "./media-fixtures";
 
 /** Synthetic export QA document; contains no user writing. */
 export function createExportFixture(): ExportProject {
@@ -92,3 +94,20 @@ export function createExportFixture(): ExportProject {
   };
   return project;
 }
+
+// The APA export tests' sample: a block quotation, two books and the notes their documents mark.
+export const quote = (...content: JSONContent[]): JSONContent => ({ type: "blockquote", content: [para(...content)] });
+export const apaSources: ResearchData["sources"] = [
+  { id: "ok", kind: "book", title: "Nurseries", authors: ["Ada Okafor"], publisher: "Example Press", year: "2019" },
+  { id: "lee", kind: "book", title: "Lanterns", authors: ["Bo Lee"], publisher: "Example Press", year: "2020" },
+];
+export const cite = (id: string, sourceId: string, extra: Partial<Footnote> = {}): Footnote => ({ id, text: "", sourceId, ...extra });
+export const apaNotes: Footnote[] = [
+  cite("c-said", "ok", { locator: "42" }),
+  { id: "n-free", text: "A free remark." },
+  cite("n-src", "lee", { text: "Also see this.", locator: "7" }),
+  cite("c-nar", "ok", { narrative: true }),
+  cite("c-a", "ok"),
+  cite("c-b", "lee"),
+  cite("c-quote", "ok", { locator: "9" }),
+];

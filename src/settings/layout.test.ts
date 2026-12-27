@@ -3,10 +3,10 @@ import { allSettings } from "./store";
 import "./registry";
 import { drawsRow } from "./SettingRow";
 import { NOT_ROWS, TABS } from "./pageConfig";
-import { GROUPS, byGroup, groupKey } from "./layout";
+import { GROUPS, MOVED_OUT, byGroup } from "./layout";
 
 // W16: the order of the groups on each Settings tab, written down as it is today.
-const drawn = () => allSettings().filter((def) => !NOT_ROWS.has(def.id) && drawsRow(def));
+const drawn = () => allSettings().filter((def) => !NOT_ROWS.has(def.id) && !MOVED_OUT.has(def.id) && drawsRow(def));
 
 describe("Settings group order", () => {
   it("every drawn row's group is listed for its tab", () => {
@@ -17,7 +17,7 @@ describe("Settings group order", () => {
     expect(GROUPS).toEqual({
       general: ["Launch", "My setup"],
       appearance: ["Theme", "Sidebar", "Dock", "Font and size", "Page and accent colours", "Caret and selection"],
-      writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check", "Page", "This document"],
+      writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check"],
       shortcuts: [],
       goals: [],
       storage: ["Recently deleted", "Backups"],
@@ -26,10 +26,5 @@ describe("Settings group order", () => {
       const names = byGroup(drawn().filter((def) => def.tab === id)).map(([name]) => name);
       expect(names, id).toEqual(GROUPS[id].filter((g) => names.includes(g)));
     }
-  });
-
-  it("a group is keyed by its tab and its name", () => {
-    const def = drawn()[0];
-    expect(groupKey(def)).toBe(`${def.tab}:${def.group}`);
   });
 });

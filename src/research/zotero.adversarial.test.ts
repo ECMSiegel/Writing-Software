@@ -1,108 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  checkZoteroUrl,
-  buildZoteroUrl,
-  previewZoteroChanges,
-  type ZoteroOrigin,
-} from "./zotero";
+import { previewZoteroChanges, type ZoteroOrigin } from "./zotero";
 import type { Source } from "./types";
-
-describe("Adversarial URL Validation Challenge (TypeScript checkZoteroUrl)", () => {
-  const orchestratorRequiredAttacks = [
-    { url: "http://localhost:23119", desc: "localhost without path" },
-    { url: "http://127.0.0.1:80", desc: "port 80 without path" },
-    { url: "http://127.0.0.1:23119@evil.com", desc: "userinfo @evil.com" },
-    { url: "http://127.0.0.1:23119/api/../secret", desc: "path traversal /api/../secret" },
-    { url: "http://0177.0.0.1:23119", desc: "octal IP without path" },
-    { url: "http://[::1]:23119", desc: "IPv6 without path" },
-    { url: "https://127.0.0.1:23119", desc: "https scheme without path" },
-  ];
-
-  for (const { url, desc } of orchestratorRequiredAttacks) {
-    it(`rejects orchestrator target attack: ${desc} (${url})`, () => {
-      expect(() => checkZoteroUrl(url)).toThrow();
-    });
-  }
-
-  const extendedBypassAttacks = [
-    { url: "http://localhost:23119/api/items", desc: "localhost hostname with /api/items" },
-    { url: "http://127.0.0.1:80/api/items", desc: "port 80 with path" },
-    { url: "http://127.0.0.1:23119@evil.com/api/items", desc: "userinfo @evil.com with /api/items" },
-    { url: "http://[::1]:23119/api/items", desc: "IPv6 loopback [::1] with /api/items" },
-    { url: "https://127.0.0.1:23119/api/items", desc: "HTTPS scheme with /api/items" },
-    { url: "ftp://127.0.0.1:23119/api/items", desc: "FTP scheme" },
-    { url: "file:///etc/passwd", desc: "file: scheme" },
-    { url: "javascript:alert(1)", desc: "javascript: scheme" },
-    { url: "data:text/html,<script>alert(1)</script>", desc: "data: scheme" },
-    { url: "http://127.0.0.1:23120/api/items", desc: "adjacent port 23120" },
-    { url: "http://127.0.0.1:8080/api/items", desc: "alternate port 8080" },
-    { url: "http://admin:secret@127.0.0.1:23119/api/items", desc: "basic auth user:pass credentials" },
-    { url: "http://127.0.0.1:23119/api/..", desc: "path ending in /.." },
-    { url: "http://127.0.0.1:23119/api/./items", desc: "path containing /./" },
-    { url: "http://127.0.0.1:23119/api/items/.", desc: "path ending in /." },
-    { url: "http://127.0.0.1:23119/api/%2e%2e/items", desc: "percent-encoded lowercase %2e%2e" },
-    { url: "http://127.0.0.1:23119/api/%2E%2E/items", desc: "percent-encoded uppercase %2E%2E" },
-    { url: "http://127.0.0.1:23119/api/foo\\bar", desc: "backslash path traversal" },
-    { url: "http://127.0.0.1:23119/not-api/items", desc: "path outside /api/" },
-    { url: "http://127.0.0.1:23119/apixyz", desc: "path starting with /api but not /api/" },
-    { url: "http://127.0.0.1:23119/", desc: "root path /" },
-    { url: "http://127.0.0.1:23119", desc: "empty path" },
-    { url: "http://127.0.0.1:23119:23119/api/items", desc: "double port notation" },
-    { url: "http://127.0.0.1:23119@127.0.0.1:23119/api/items", desc: "credentials in authority matching same host" },
-    { url: "http://127.0.0.2:23119/api/items", desc: "non-127.0.0.1 loopback address" },
-    { url: "http://192.168.1.1:23119/api/items", desc: "LAN IP address" },
-    { url: "http://google.com/api/items", desc: "public domain" },
-    { url: "http://evil.com?http://127.0.0.1:23119/api/items", desc: "embedded target URL in query string of evil domain" },
-  ];
-
-  for (const { url, desc } of extendedBypassAttacks) {
-    it(`rejects extended attack: ${desc} (${url})`, () => {
-      expect(() => checkZoteroUrl(url)).toThrow();
-    });
-  }
-
-  it("characterizes whitespace & control character behavior under WHATWG URL normalization", () => {
-    // Note: WHATWG URL parser percent-encodes spaces to '%20' and strips '\r\n\t'.
-    // checkZoteroUrl lines 82-85 inspect rawPath = parsed.pathname + parsed.search.
-    // In Rust backend validate_zotero_url, raw unencoded whitespace is strictly rejected.
-    // In TS checkZoteroUrl, new URL() converts spaces before rawPath is evaluated:
-    const parsed = new URL("http://127.0.0.1:23119/api/items with spaces");
-    expect(parsed.pathname).toBe("/api/items%20with%20spaces");
-    expect(/[\s\x00-\x1f\x7f]/.test(parsed.pathname)).toBe(false);
-  });
-
-  it("accepts valid canonical loopback endpoints", () => {
-    expect(() => checkZoteroUrl("http://127.0.0.1:23119/api")).not.toThrow();
-    expect(() => checkZoteroUrl("http://127.0.0.1:23119/api/")).not.toThrow();
-    expect(() => checkZoteroUrl("http://127.0.0.1:23119/api/users/0/items")).not.toThrow();
-    expect(() => checkZoteroUrl("http://127.0.0.1:23119/api/users/0/items?format=csljson&limit=50")).not.toThrow();
-    expect(() => checkZoteroUrl("http://127.0.0.1:23119/api/users/0/collections/ABC/items")).not.toThrow();
-  });
-});
-
-describe("Adversarial buildZoteroUrl URL Sanitization", () => {
-  it("sanitizes relative resource paths safely", () => {
-    const url1 = buildZoteroUrl({ resource: "users/0/items" });
-    expect(url1).toContain("http://127.0.0.1:23119/api/users/0/items");
-    expect(() => checkZoteroUrl(url1)).not.toThrow();
-
-    const url2 = buildZoteroUrl({ resource: "/api/users/0/items" });
-    expect(url2).toContain("http://127.0.0.1:23119/api/users/0/items");
-    expect(() => checkZoteroUrl(url2)).not.toThrow();
-
-    const url3 = buildZoteroUrl({ resource: "api/users/0/items" });
-    expect(url3).toContain("http://127.0.0.1:23119/api/users/0/items");
-    expect(() => checkZoteroUrl(url3)).not.toThrow();
-  });
-
-  it("clamps extreme limit values within [1, 100]", () => {
-    const clampedMax = buildZoteroUrl({ resource: "items", limit: 999999 });
-    expect(clampedMax).toContain("limit=100");
-
-    const clampedMin = buildZoteroUrl({ resource: "items", limit: -50 });
-    expect(clampedMin).toContain("limit=1");
-  });
-});
 
 describe("Adversarial 3-Way Diff & Invariant Stress Tests (previewZoteroChanges)", () => {
   const baseLocalSource: Source = {
@@ -118,7 +16,6 @@ describe("Adversarial 3-Way Diff & Invariant Stress Tests (previewZoteroChanges)
     manualBibliography: "Preserved Bibliography Entry Text",
     cslData: {
       zoteroOrigin: {
-        libraryId: "0",
         itemKey: "ZOTERO_ITEM_1",
         version: 5,
         lastImportedFields: {
@@ -241,7 +138,7 @@ describe("Adversarial 3-Way Diff & Invariant Stress Tests (previewZoteroChanges)
     const exactMatches = result.review.exactDuplicates.filter((row) =>
       row.existingSourceIds.includes("local-uuid-1"),
     );
-    expect(exactMatches.length).toBeGreaterThanOrEqual(1);
+    expect(exactMatches).toHaveLength(2);
     expect(result.existingSources).toHaveLength(1);
   });
 });

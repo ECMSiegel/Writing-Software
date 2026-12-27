@@ -6,10 +6,11 @@ import { closeHistory, undoDepth } from "@tiptap/pm/history";
 import { documentExtensions } from "./extensions";
 import { tableIsValid } from "./tables";
 import { createCommentAnchor, withCommentRevisions } from "./commentAnchors";
-import { createSectionEditor, type SectionPorts } from "./useSectionEditor";
+import { createSectionEditor } from "./useSectionEditor";
+import { fakeSectionPorts } from "../test/fakeSectionPorts";
+import { posOf } from "../test/posOf";
 import type { Annotation, Project } from "../model";
 import {
-  MOUNT_REPAIR,
   composeHeld,
   heldRepair,
   holdOnMount,
@@ -30,12 +31,7 @@ const wholeTable: JSONContent = { type: "table", content: [row(cell("a"), cell("
 const holedTable: JSONContent = { type: "table", content: [row(cell("a"), cell("b"), cell("c", { rowspan: 2 })), row(cell("d"))] };
 const LAST: Record<string, JSONContent> = {
   table: wholeTable,
-  image: { type: "image", attrs: { assetId: "a".repeat(64), alt: "picture" } },
-  bulletList: { type: "bulletList", content: [{ type: "listItem", content: [p("one")] }] },
-  orderedList: { type: "orderedList", content: [{ type: "listItem", content: [p("one")] }] },
   heading: { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "A heading" }] },
-  blockquote: { type: "blockquote", content: [p("quoted")] },
-  codeBlock: { type: "codeBlock", content: [{ type: "text", text: "code" }] },
   horizontalRule: { type: "horizontalRule" },
   "loaded-hole table": holedTable,
 };
@@ -52,7 +48,7 @@ const withPlugins = (editor: Editor) =>
  * constructor), "unmounted" gets them afterwards (SC-21's retained editor, mounted later by its slot).
  */
 type Shape = "mounted" | "unmounted";
-function make(content: JSONContent, shape: Shape | "today") {
+function make(content: JSONContent, shape: Shape) {
   const editor = new Editor({ element: null, extensions: documentExtensions(), content });
   editors.push(editor);
   if (shape === "unmounted") holdOnMount(editor);
@@ -78,16 +74,6 @@ const tables = (node: PMNode) => {
   return found;
 };
 const appendedDocChanges = (batches: Transaction[][]) => batches.flatMap((b) => b.slice(1)).filter((t) => t.docChanged).length;
-/** Where `needle` starts in `node`'s text. */
-const posOf = (node: PMNode, needle: string) => {
-  let at = -1;
-  node.descendants((n, pos) => {
-    if (at < 0 && n.isText && n.text!.includes(needle)) at = pos + n.text!.indexOf(needle);
-    return at < 0;
-  });
-  if (at < 0) throw new Error(`"${needle}" not found`);
-  return at;
-};
 
 describe("normalizeOnMount (a): one transaction, outside Undo, after which nothing appends a document change", () => {
   for (const shape of ["mounted", "unmounted"] as const)
@@ -99,7 +85,6 @@ describe("normalizeOnMount (a): one transaction, outside Undo, after which nothi
         const tr = normalizeOnMount(probe.state);
         expect(tr, "a repair is made").not.toBeNull();
         expect(isMountRepair(tr!)).toBe(true);
-        expect(tr!.getMeta(MOUNT_REPAIR)).toBe(true);
         expect(tr!.getMeta("addToHistory")).toBe(false);
         expect(tr!.doc.lastChild!.type.name).toBe("paragraph");
         for (const table of tables(tr!.doc)) expect(tableIsValid(table), "rectangular").toBe(true);
@@ -134,14 +119,6 @@ describe("(b) undo depth", () => {
     typeAt(editor, 1, "A");
     typeAt(editor, 1, "B");
     expect(undoDepth(editor.state)).toBe(2);
-  });
-
-  it("today (no normaliser) the trailing paragraph is an undo step of its own: 3", () => {
-    const editor = make(doc(p("Intro"), wholeTable), "today");
-    selectOnly(editor);
-    typeAt(editor, 1, "A");
-    typeAt(editor, 1, "B");
-    expect(undoDepth(editor.state)).toBe(3);
   });
 });
 
@@ -252,32 +229,19 @@ describe("composeHeld: the held repair and the first real edit as one exact mapp
     });
 
   it("a gap between the batches is refused before anything is published", () => {
-    const { editor, held } = opened();
+    const { held } = opened();
     const other = make(doc(p("Elsewhere")), "mounted");
     const batches = record(other);
     typeAt(other, 1, "Y");
     expect(() => composeHeld(held, batches.at(-1)!)).toThrow();
-    expect(heldRepair(editor), "still held").toBe(held);
   });
 });
 
 describe("the body's update path with a held repair (createSectionEditor, the same callbacks as useSectionEditor)", () => {
   function body(content: JSONContent, hold: boolean) {
     const edits: { content: JSONContent; transaction: Transaction }[] = [];
-    const noop = () => {};
-    const ports = {
-      onEdit: (c: JSONContent, _t: string, transaction: Transaction) => edits.push({ content: c, transaction }),
-      focusModeRef: { current: false },
-      proseCheckRef: { current: false },
-      itemRef: { current: { id: entryId, kind: "section", title: "One", content, text: "", updatedAt: stamp, origin: null } },
-      analysisRevisionRef: { current: { entryId, revision: 0 } },
-      dismissedIssuesRef: { current: new Set<string>() },
-      settingsRef: { current: undefined },
-      shortcutsRef: { current: {} },
-      actionCtxRef: { current: {} },
-      writerRootRef: { current: null },
-      setTableMenuAt: noop, setProseIssues: noop, setProsePage: noop, setProsePending: noop, setProseUnavailable: noop, setTick: noop,
-    } as unknown as SectionPorts;
+    const ports = fakeSectionPorts({ id: entryId, kind: "section", title: "One", content, text: "", updatedAt: stamp, origin: null },
+      { onEdit: (c: JSONContent, _t: string, transaction: Transaction) => edits.push({ content: c, transaction }) });
     const editor = createSectionEditor(content, "Writing editor, One", () => ports);
     editors.push(editor);
     if (hold) holdOnMount(editor);

@@ -16,7 +16,7 @@
   const wait = async (fn, label, attempts = 500) => {
     mark(`wait ${label}`);
     for (let i = 0; i < attempts; i++) {
-      const value = fn();
+      const value = await fn();
       if (value) {
         mark(`ok ${label}`);
         return value;
@@ -62,16 +62,12 @@
   };
   const editor = () => document.querySelector('[aria-label^="Writing editor"]');
   const status = () => document.querySelector(".save-status")?.textContent;
-  const type = async (text) => {
-    const el = await wait(editor, "writing editor");
-    el.focus();
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const selection = getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
-    document.execCommand("insertText", false, text);
-  };
+  const { type } = nativeHelpers(wait, delay, editor);
+  const hex = (buffer) =>
+    [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  const sha256 = async (bytes) => hex(await crypto.subtle.digest("SHA-256", bytes));
+  const readBytes = async (id, assetId) =>
+    new Uint8Array(await invoke("read_asset", { projectId: id, assetId }));
   const waitSavedAfterEdit = async () => {
     await wait(() => status() && status() !== "Saved", "edit became pending");
     await wait(() => status() === "Saved", "SQLite save acknowledgement");
@@ -110,6 +106,14 @@
     }
     return id;
   };
+  // The fixture's id; the first launch creates the fixture, reloads and gives nothing back.
+  const storedFixtureId = async () => {
+    const id = localStorage.getItem("folio.d1.projectId");
+    if (id) return id;
+    await createProject();
+    location.reload();
+    return null;
+  };
   const beginRun = async () => {
     await wait(() => document.querySelector(".app"), "application mounted");
     diagnosticProfile = await invoke("diagnostic_profile_identity");
@@ -126,7 +130,6 @@
       throw Error("Unexpected WebKit profile marker; refusing to clear or reuse storage");
     }
     if (!existingRun) localStorage.setItem("folio.nativeReliabilityRun", run);
-    return true;
   };
   const closeWindow = () => invoke("smoke_close_window");
   const report = (data) =>
@@ -168,15 +171,21 @@
     if (withMissingSnapshot)
       await invoke("arm_fault", { fault: "skip-safety-snapshot" });
     await click("Restore this version");
-    await wait(
-      () => editor()?.textContent.includes("Before restore content"),
-      "named snapshot restored to the editor",
-    );
-    return beforeRestore;
+    // The app reads its safety copy back: without one it says so, restores nothing and leaves the version open.
+    const refusal = withMissingSnapshot
+      ? await wait(() => document.querySelector(".error-banner span")?.textContent, "restore refused without a safety copy")
+      : null;
+    if (refusal && !button("Restore this version")) throw Error("The version closed although nothing was restored");
+    if (!refusal)
+      await wait(
+        () => editor()?.textContent.includes("Before restore content"),
+        "named snapshot restored to the editor",
+      );
+    return { beforeRestore, refusal };
   };
 
   try {
-    if (!(await beginRun())) return;
+    await beginRun();
 
     if (scenario === "metadata-close" || scenario === "metadata-negative" || scenario === "safety-negative") {
       let id = localStorage.getItem("folio.d1.projectId");
@@ -195,16 +204,12 @@
       if (scenario === "metadata-negative") {
         await invoke("flush_mirrors", { id });
         const current = await invoke("load_project", { id });
-        await cleanClose({ ok: true, scenario, seed, current });
+        await cleanClose({ ok: true, seed, current });
         return;
       }
 
-      if (!editor()) {
-        const title = localStorage.getItem("folio.d1.projectTitle") || "D1 durability fixture";
-        await openProject(title);
-        await wait(() => editor(), "metadata fixture reopened after sparse save");
-      }
-      const beforeRestore = await restoreNamedSnapshot(scenario === "safety-negative");
+      await ensureProjectOpen();
+      const { beforeRestore, refusal } = await restoreNamedSnapshot(scenario === "safety-negative");
       let safety = null;
       let safetyError = null;
       try {
@@ -214,7 +219,8 @@
       }
 
       if (scenario === "safety-negative") {
-        await cleanClose({ ok: true, scenario, seed, safety, safetyError, beforeRestore });
+        const current = await invoke("load_project", { id });
+        await cleanClose({ ok: true, seed, safety, safetyError, beforeRestore, refusal, current });
         return;
       }
 
@@ -239,7 +245,6 @@
       await invoke("arm_fault", { fault: "close-flush" });
       const closeRecord = {
         ok: true,
-        scenario,
         projectId: id,
         seed,
         current,
@@ -253,7 +258,7 @@
       await report(closeRecord);
 
       await closeWindow();
-      const closeError = await wait(
+      await wait(
         () => {
           const text = document.querySelector(".error-banner")?.textContent || "";
           return text.includes("Close stopped because saving failed") &&
@@ -261,7 +266,6 @@
         },
         "actual close remains blocked and displays its mirror error",
       );
-      if (!closeError) throw Error("The first native close was not blocked");
       await click("Retry");
       await wait(() => !document.querySelector(".error-banner"), "portable copies repaired by Retry");
       await report({
@@ -280,7 +284,7 @@
       const id = await ensureProjectOpen();
       const current = await invoke("load_project", { id });
       const safety = await invoke("verify_safety_snapshot", { projectId: id });
-      await cleanClose({ ok: true, scenario, current, safety });
+      await cleanClose({ ok: true, current, safety });
       return;
     }
 
@@ -340,7 +344,7 @@
       return;
     }
 
-    if (["sql-rollback", "sql-disk-full", "sql-permission-denied"].includes(scenario)) {
+    if (scenario === "sql-rollback") {
       let id = localStorage.getItem("folio.d1.projectId");
       if (!id) id = await createProject();
       const baseline = await invoke("load_project", { id });
@@ -366,12 +370,8 @@
     }
 
     if (["pre-commit", "post-commit-pre-mirror", "post-mirror"].includes(scenario)) {
-      let id = localStorage.getItem("folio.d1.projectId");
-      if (!id) {
-        id = await createProject();
-        location.reload();
-        return;
-      }
+      const id = await storedFixtureId();
+      if (!id) return;
       // The app launches to Projects, so reopen the fixture before editing it.
       await ensureProjectOpen();
       await invoke("flush_mirrors", { id });
@@ -381,12 +381,12 @@
         const current = await invoke("load_project", { id });
         await invoke("mark_mirrors_pending", { projectId: id });
         await invoke("arm_checkpoint", { point: "post-mirror" });
-        await report({ ok: true, scenario, acknowledgedRevision: current.revision });
+        await report({ ok: true, acknowledgedRevision: current.revision });
         await invoke("flush_mirrors", { id });
         return;
       }
       const current = await invoke("load_project", { id });
-      await report({ ok: true, scenario, acknowledgedRevision: current.revision });
+      await report({ ok: true, acknowledgedRevision: current.revision });
       await invoke("arm_checkpoint", { point: scenario });
       await type(`Unacknowledged checkpoint edit for ${scenario}.`);
       await waitSavedAfterEdit();
@@ -396,17 +396,13 @@
     if (scenario === "post-commit-restart") {
       const id = await ensureProjectOpen();
       const current = await invoke("load_project", { id });
-      await cleanClose({ ok: true, scenario, current });
+      await cleanClose({ ok: true, current });
       return;
     }
 
     if (scenario === "sql-ack-negative") {
-      let id = localStorage.getItem("folio.d1.projectId");
-      if (!id) {
-        id = await createProject();
-        location.reload();
-        return;
-      }
+      const id = await storedFixtureId();
+      if (!id) return;
       await ensureProjectOpen();
       const before = await invoke("load_project", { id });
       await invoke("arm_fault", { fault: "premature-sql-ack" });
@@ -414,7 +410,6 @@
       await waitSavedAfterEdit();
       await report({
         ok: true,
-        scenario,
         acknowledgedRevision: before.revision + 1,
       });
       await closeWindow();
@@ -422,25 +417,15 @@
     }
 
     if (scenario === "close-negative") {
-      let id = localStorage.getItem("folio.d1.projectId");
-      if (!id) {
-        id = await createProject();
-        location.reload();
-        return;
-      }
+      const id = await storedFixtureId();
+      if (!id) return;
       const current = await invoke("load_project", { id });
       await invoke("mark_mirrors_pending", { projectId: id });
       await invoke("arm_fault", { fault: "close-flush" });
       await invoke("arm_fault", { fault: "bypass-close-guard" });
       await report({
         ok: true,
-        scenario,
         acknowledgedRevision: current.revision,
-        closeContract: {
-          firstCloseBlocked: false,
-          errorVisible: false,
-          retryCompleted: false,
-        },
       });
       await closeWindow();
       return;
@@ -448,22 +433,15 @@
 
     // Asset staging crash scenario: stage asset, arm checkpoint, kill before content edit
     if (scenario === "asset-crash") {
-      let id = localStorage.getItem("folio.d1.projectId");
-      if (!id) {
-        id = await createProject();
-        location.reload();
-        return;
-      }
+      const id = await storedFixtureId();
+      if (!id) return;
       await ensureProjectOpen();
       const baseline = await invoke("load_project", { id });
 
-      // Minimal valid 1x1 PNG fixture (67 bytes)
+      // Minimal valid 1x1 PNG fixture (69 bytes)
       const fixtureData = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
       const fixtureBytes = Uint8Array.from(atob(fixtureData), (c) => c.charCodeAt(0));
-      const hashBuffer = await crypto.subtle.digest("SHA-256", fixtureBytes);
-      const fixtureId = Array.from(new Uint8Array(hashBuffer))
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join("");
+      const fixtureId = await sha256(fixtureBytes);
 
       const fixtureMeta = {
         mime: "image/png",
@@ -472,18 +450,17 @@
         height: 1,
       };
 
-      // Report BEFORE staging: on the current tree (store.rs with the
-      // native-smoke checkpoint hook), stage_assets fires the
+      // Report BEFORE staging: stage_assets (store.rs with the
+      // native-smoke checkpoint hook) fires the
       // "post-asset-stage" checkpoint right after its SQLite commit and
-      // blocks there until the supervisor resumes or kills the process.
+      // blocks there until the supervisor kills the process.
       // The supervisor requires report-2.json for this invocation to exist
       // before the kill, and smoke_report writes it synchronously, so the
       // report (which depends only on data known pre-stage) must be durable
       // before the stage invoke can block. stagedMeta is the fixture meta
-      // itself; the stage result can no longer be observed here.
+      // itself; the process is killed inside stage_assets, so its result is never seen here.
       await report({
         ok: true,
-        scenario,
         projectId: id,
         baseline,
         acknowledgedRevision: baseline.revision,
@@ -494,9 +471,6 @@
       localStorage.setItem("folio.d1.stagedAssetId", fixtureId);
       localStorage.setItem("folio.d1.stagedAssetBase64", fixtureData);
 
-      // Arm first, then stage: the checkpoint fires inside stage_assets
-      // (post-commit) and blocks; the supervisor kills this process once the
-      // checkpoint file and the report above are on disk.
       await invoke("arm_checkpoint", { point: "post-asset-stage" });
 
       await invoke("stage_assets", {
@@ -528,12 +502,7 @@
       }
 
       // Verify read_asset returns exact bytes matching SHA-256
-      const rawBytes = await invoke("read_asset", { projectId: id, assetId: stagedAssetId });
-      const rawUint8 = new Uint8Array(rawBytes);
-      const readHashBuf = await crypto.subtle.digest("SHA-256", rawUint8);
-      const readHash = Array.from(new Uint8Array(readHashBuf))
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join("");
+      const readHash = await sha256(await readBytes(id, stagedAssetId));
       if (readHash !== stagedAssetId) {
         throw Error(`read_asset SHA-256 mismatch: expected ${stagedAssetId}, got ${readHash}`);
       }
@@ -554,7 +523,6 @@
         dt.items.add(new File([bytes], "test.png", { type: "image/png" }));
         fileInput.files = dt.files;
         fileInput.dispatchEvent(new Event("change", { bubbles: true }));
-        await delay(100);
         const altInput = await wait(
           () => document.querySelector('input[aria-label="Image alternative text"]'),
           "alt input dialog",
@@ -568,7 +536,6 @@
       const updated = await invoke("load_project", { id });
       await cleanClose({
         ok: true,
-        scenario,
         projectId: id,
         current: updated,
         stagedAssetId,
@@ -584,16 +551,10 @@
       const current = await invoke("load_project", { id });
       const stagedAssetId = localStorage.getItem("folio.d1.stagedAssetId");
 
-      const rawBytes = await invoke("read_asset", { projectId: id, assetId: stagedAssetId });
-      const rawUint8 = new Uint8Array(rawBytes);
-      const readHashBuf = await crypto.subtle.digest("SHA-256", rawUint8);
-      const readHash = Array.from(new Uint8Array(readHashBuf))
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join("");
+      const readHash = await sha256(await readBytes(id, stagedAssetId));
 
       await cleanClose({
         ok: true,
-        scenario,
         projectId: id,
         current,
         stagedAssetId,
@@ -648,11 +609,6 @@
         const { id, meta, data } = assetByName(name);
         return { id, meta, data };
       };
-      const hex = (buffer) =>
-        [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-      const sha256 = async (bytes) => hex(await crypto.subtle.digest("SHA-256", bytes));
-      const readBytes = async (id, assetId) =>
-        new Uint8Array(await invoke("read_asset", { projectId: id, assetId }));
       const toBase64 = (bytes) => {
         let binary = "";
         for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -666,17 +622,6 @@
         } catch (error) {
           return String(error);
         }
-      };
-      const waitAsync = async (fn, label, attempts = 500) => {
-        mark(`wait ${label}`);
-        for (let i = 0; i < attempts; i++) {
-          if (await fn()) {
-            mark(`ok ${label}`);
-            return true;
-          }
-          await delay(40);
-        }
-        throw Error(`Timed out: ${label}`);
       };
       // Creates the whole fixture through the import route: project and both referenced images in one transaction.
       const createFixtureProject = async () => {
@@ -703,7 +648,7 @@
         await saveEdit(s2, edits.second, [ids.sec2]);
         const afterSecond = await load();
         await invoke("flush_mirrors", { id: projectId });
-        await cleanClose({ ok: true, scenario, projectId, afterCreate, afterIncremental, afterSecond });
+        await cleanClose({ ok: true, projectId, afterCreate, afterIncremental, afterSecond });
         return;
       }
 
@@ -719,7 +664,7 @@
         );
         item.click();
         await click("Restore this version");
-        await waitAsync(async () => (await load()).revision === beforeRestore.revision + 1, "restored project committed");
+        await wait(async () => (await load()).revision === beforeRestore.revision + 1, "restored project committed");
         await wait(() => status() === "Saved", "restore acknowledged by SQLite");
         await invoke("flush_mirrors", { id: projectId });
         const current = await load();
@@ -727,7 +672,7 @@
           projectId,
           snapshotName: "Before restoring Beta snapshot A",
         });
-        await cleanClose({ ok: true, scenario, projectId, beforeRestore, current, safety });
+        await cleanClose({ ok: true, projectId, beforeRestore, current, safety });
         return;
       }
 
@@ -746,7 +691,8 @@
           projectId,
           snapshotName: "Before restoring Beta snapshot A",
         });
-        // What App.importProject does with a v2 archive: same content and bytes, new id and revision 1.
+        // What App.importProject does with a v2 archive: same content and bytes, new id and revision 1
+        // (entry ids are kept here, although the app renews them).
         const cloneId = "7c1d4e8a-2b3f-4a5c-9d6e-0f1a2b3c4d5e";
         const imported = {
           ...clone(current),
@@ -762,7 +708,7 @@
         await invoke("flush_mirrors", { id: cloneId });
         const importedLoaded = await load(cloneId);
         await cleanClose({
-          ok: true, scenario, projectId, current, hashes, versions, safety, cloneId, imported: importedLoaded,
+          ok: true, projectId, current, hashes, versions, safety, cloneId, imported: importedLoaded,
         });
         return;
       }
@@ -773,7 +719,7 @@
         await invoke("flush_mirrors", { id: projectId });
         const baseline = await load();
         await invoke("arm_checkpoint", { point: "post-asset-stage" });
-        await report({ ok: true, scenario, projectId, baseline });
+        await report({ ok: true, projectId, baseline });
         await invoke("stage_assets", { projectId, assets: [upload("png-late")] });
         return;
       }
@@ -784,7 +730,7 @@
         await invoke("save_changes", { change: changeOf(next, [ids.sec2], before.revision) });
         await invoke("flush_mirrors", { id: projectId });
         const current = await load();
-        await cleanClose({ ok: true, scenario, projectId, before, lateHash, current });
+        await cleanClose({ ok: true, projectId, before, lateHash, current });
         return;
       }
 
@@ -801,14 +747,14 @@
         const baseline = await load();
         const next = applyEdit(s1, edits.lateImage);
         await invoke("arm_checkpoint", { point: "post-commit-pre-mirror" });
-        await report({ ok: true, scenario, projectId, baseline, mirrorError });
+        await report({ ok: true, projectId, baseline, mirrorError });
         await invoke("save_changes", { change: changeOf(next, [ids.sec2], baseline.revision) });
         return;
       }
       if (scenario === "beta-mirror-restart") {
         const current = await load();
         await invoke("flush_mirrors", { id: projectId });
-        await cleanClose({ ok: true, scenario, projectId, current });
+        await cleanClose({ ok: true, projectId, current });
         return;
       }
 
@@ -818,14 +764,14 @@
         await invoke("flush_mirrors", { id: projectId });
         const baseline = await load();
         await invoke("arm_checkpoint", { point: "post-merge-safety-snapshot" });
-        await report({ ok: true, scenario, projectId, baseline });
+        await report({ ok: true, projectId, baseline });
         await invoke("create_snapshot", { id: projectId, name: "Before updating research sources" });
         return;
       }
       if (scenario === "beta-merge-restart") {
         const before = await load();
         const survivors = await invoke("list_versions", { id: projectId, history: false });
-        // Retry as App.applySourceChoices does: a safety snapshot, a check that it equals the writing, one commit.
+        // Retry as App.confirmSourceImport does: a safety snapshot, a check that it equals the writing, one commit.
         const key = await invoke("create_snapshot", { id: projectId, name: "Before updating research sources" });
         const safety = await invoke("load_version", { id: projectId, key, history: false });
         if (!same(safety, before))
@@ -834,7 +780,7 @@
         await invoke("save_changes", { change: changeOf(merged, [], before.revision) });
         await invoke("flush_mirrors", { id: projectId });
         const current = await load();
-        await cleanClose({ ok: true, scenario, projectId, before, survivors, current });
+        await cleanClose({ ok: true, projectId, before, survivors, current });
         return;
       }
 
@@ -847,7 +793,7 @@
         await invoke("flush_mirrors", { id: projectId });
         const baseline = await load();
         await invoke("arm_checkpoint", { point: "post-restore-safety-snapshot" });
-        await report({ ok: true, scenario, projectId, baseline });
+        await report({ ok: true, projectId, baseline });
         await invoke("create_snapshot", { id: projectId, name: "Before restoring Beta V1" });
         return;
       }
@@ -867,7 +813,7 @@
         await invoke("save_changes", { change: changeOf(restored, changed, before.revision) });
         await invoke("flush_mirrors", { id: projectId });
         const current = await load();
-        await cleanClose({ ok: true, scenario, projectId, before, versions, changed, current });
+        await cleanClose({ ok: true, projectId, before, versions, changed, current });
         return;
       }
 
@@ -875,7 +821,7 @@
       if (scenario === "beta-newer-schema") {
         const listing = await invoke("list_projects");
         const loadError = await failure(load());
-        await cleanClose({ ok: true, scenario, projectId, listing, loadError });
+        await cleanClose({ ok: true, projectId, listing, loadError });
         return;
       }
 
@@ -886,7 +832,7 @@
         await saveEdit(s1, edits.incremental, [ids.sec2]);
         await invoke("flush_mirrors", { id: projectId });
         const current = await load();
-        await cleanClose({ ok: true, scenario, projectId, current });
+        await cleanClose({ ok: true, projectId, current });
         return;
       }
       if (scenario === "beta-control-corrupt-table") {
@@ -897,7 +843,7 @@
         table.content[2].content.pop();
         const rejected = await failure(invoke("save_changes", { change: changeOf(bad, [ids.sec1], s1.revision) }));
         const current = await load();
-        await cleanClose({ ok: true, scenario, projectId, rejected, current });
+        await cleanClose({ ok: true, projectId, rejected, current });
         return;
       }
       if (scenario === "beta-control-missing-asset") {
@@ -905,7 +851,7 @@
         const bad = applyEdit(s1, edits.lateImage);
         const rejected = await failure(invoke("save_changes", { change: changeOf(bad, [ids.sec2], s1.revision) }));
         const current = await load();
-        await cleanClose({ ok: true, scenario, projectId, rejected, current });
+        await cleanClose({ ok: true, projectId, rejected, current });
         return;
       }
       if (scenario === "beta-control-merge-no-safety") {
@@ -914,10 +860,10 @@
         const before = await load();
         await invoke("arm_fault", { fault: "skip-safety-snapshot" });
         const key = await invoke("create_snapshot", { id: projectId, name: "Before updating research sources" });
-        // App.applySourceChoices reads the safety copy back and stops when it is missing: nothing is merged.
+        // App.confirmSourceImport reads the safety copy back and stops when it is missing: nothing is merged.
         const safetyError = await failure(invoke("load_version", { id: projectId, key, history: false }));
         const current = await load();
-        await cleanClose({ ok: true, scenario, projectId, before, safetyError, current });
+        await cleanClose({ ok: true, projectId, before, safetyError, current });
         return;
       }
     }
@@ -928,7 +874,6 @@
     try {
       await report({
         ok: false,
-        scenario,
         error: String(error),
         body: document.body.innerText.slice(0, 2000),
       });

@@ -18,8 +18,8 @@ export type PageEdge = { side: Side; page: number };
 type Rules = string | undefined | LayoutTraits;
 
 /** A first page that shows nothing (a title page, or "Different first page") takes no header or footer. */
-export function edgeEditability(settings: DocumentSettings, templateId: Rules, _side: Side, pageIndex: number): "edit" | "first-page-off" {
-  return pageHeaderBand(settings, templateId, pageIndex) ? "edit" : "first-page-off";
+export function edgeEditability(settings: DocumentSettings, templateId: Rules, pageIndex: number): boolean {
+  return !!pageHeaderBand(settings, templateId, pageIndex);
 }
 
 const openers = new Map<Editor, (side: Side) => void>();
@@ -67,7 +67,7 @@ type Props = {
  */
 export function PageEdges({ pages, geometry, settings, templateId, layout, editor, editing, onEditing, onDocumentSettingsChange, notify }: Props) {
   const rules = layout ?? templateId;
-  const editable = (side: Side, page: number) => edgeEditability(settings, rules, side, page) === "edit";
+  const editable = (page: number) => edgeEditability(settings, rules, page);
   const refuse = (side: Side) =>
     notify(settings.pageFirstDifferent ? `Different first page is on, so page 1 has no ${side}.` : `This title page has no ${side}.`);
 
@@ -77,7 +77,7 @@ export function PageEdges({ pages, geometry, settings, templateId, layout, edito
     const view = paper.closest(".writer-scroll")!.getBoundingClientRect();
     const scale = reportsUnzoomedRects() ? totalZoom(paper) : 1;
     const sheets = paper.querySelectorAll(".page-sheet");
-    const open = Array.from({ length: pages }, (_, page) => page).filter((page) => editable(side, page));
+    const open = Array.from({ length: pages }, (_, page) => page).filter((page) => editable(page));
     const page = open.find((n) => {
       const box = sheets[n]?.getBoundingClientRect();
       return box && box.bottom * scale > view.top && box.top * scale < view.bottom;
@@ -89,9 +89,10 @@ export function PageEdges({ pages, geometry, settings, templateId, layout, edito
     onEditing({ side, page });
   };
   const back = useRef<Caret | null>(null);
-  const done = () => {
+  /** `stay`: a caret from before the double-click that is in another section is not given back. */
+  const done = (stay: boolean) => {
     const caret = back.current;
-    if (caret && !caret.editor.isDestroyed) giveBack(caret);
+    if (caret && !caret.editor.isDestroyed && !(stay && caret.editor !== editor)) giveBack(caret);
     else editor.view.focus();
   };
 
@@ -130,7 +131,7 @@ export function PageEdges({ pages, geometry, settings, templateId, layout, edito
       return;
     }
     const { side, page, left, top } = press;
-    if (!editable(side, page)) return refuse(side);
+    if (!editable(page)) return refuse(side);
     // The page as it stood at the first press, so the margin is under the pointer again; taking the keyboard brings
     // the field into view if that place does not show it.
     scroller.scrollTo({ left, top, behavior: "instant" });
@@ -177,7 +178,7 @@ export function PageEdges({ pages, geometry, settings, templateId, layout, edito
           );
         }),
       )}
-      {editing && editing.page < pages && editable(editing.side, editing.page) && (
+      {editing && editing.page < pages && editable(editing.page) && (
         <EdgeField
           key={`${editing.side} ${editing.page}`}
           {...editing}
@@ -193,7 +194,7 @@ export function PageEdges({ pages, geometry, settings, templateId, layout, edito
 function EdgeField({ side, page, pages, geometry, settings, rules, onEditing, onDocumentSettingsChange, onDone }: PageEdge & {
   pages: number;
   rules: Rules;
-  onDone: () => void;
+  onDone: (stay: boolean) => void;
 } & Pick<Props, "geometry" | "settings" | "onEditing" | "onDocumentSettingsChange">) {
   const input = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
@@ -240,12 +241,14 @@ function EdgeField({ side, page, pages, geometry, settings, rules, onEditing, on
           value={value}
           onChange={(event) => onDocumentSettingsChange({ [key]: event.target.value })}
           onKeyDown={(event) => {
+            // With Scroll through sections on, Tab goes back to this section's writing too: the stop before the field is in the section above.
+            const back = event.key === "Tab" && !event.ctrlKey && !!event.currentTarget.closest(".section-scroll");
             // 229: WebKit's Enter that ends a composed word.
-            if (event.nativeEvent.isComposing || event.keyCode === 229 || (event.key !== "Enter" && event.key !== "Escape")) return;
+            if (event.nativeEvent.isComposing || event.keyCode === 229 || (event.key !== "Enter" && event.key !== "Escape" && !back)) return;
             event.preventDefault();
             event.stopPropagation();
             onEditing(null);
-            onDone();
+            onDone(back);
           }}
           // The window losing focus blurs too, and leaves the field the active one.
           onBlur={() => { if (document.activeElement !== input.current) onEditing(null); }}

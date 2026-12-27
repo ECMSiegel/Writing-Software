@@ -7,6 +7,9 @@ import type { FootnoteNote } from "./FootnoteArea";
 import type { PageLayout, paperGeometry } from "./formatting";
 import { useFootnoteLayout } from "./useFootnoteLayout";
 
+/** The notes of the sections that have left the page. Redo may put one into a section drawn again: it is no new note there. */
+const notesSeen = new Set<string>();
+
 /** The section's notes: which are referenced, how they are numbered and laid out, and which one is being edited. */
 export function useSectionNotes({
   editor,
@@ -99,13 +102,16 @@ export function useSectionNotes({
   useEffect(() => {
     knownNotes.current = null;
     pendingNotes.current = [];
+    return () => knownNotes.current?.forEach((id) => notesSeen.add(id));
   }, [itemId]);
   useEffect(() => {
+    // Without an editor the notes are not known yet: none of them may pass for new when it arrives (a kept body).
+    if (!editor) return;
     const ids = new Set(referencedIds);
     const known = knownNotes.current;
     if (known) {
       for (const id of ids) {
-        if (!known.has(id) && !pendingNotes.current.includes(id))
+        if (!known.has(id) && !notesSeen.has(id) && !pendingNotes.current.includes(id))
           pendingNotes.current.push(id);
       }
     }
@@ -117,12 +123,12 @@ export function useSectionNotes({
       return !note || (note.text === "" && !note.sourced);
     });
     const ready = pendingNotes.current.find((id) =>
-      notes.some((item) => item.id === id && item.editable),
+      notes.some((item) => item.id === id),
     );
     if (!ready) return;
     pendingNotes.current = pendingNotes.current.filter((id) => id !== ready);
     setEditingNote(ready);
-  }, [referencedKey, notesKey]);
+  }, [editor, referencedKey, notesKey]);
   useEffect(() => {
     if (editingNote && !notes.some((item) => item.id === editingNote))
       setEditingNote(null);

@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { createProject } from "./pages-helpers";
 
 // Layout-primitives helpers (plan T0, docs/agent-work/2026-11-12-layout-primitives/PLAN.md).
 // They measure relationships (shared edges, even rows, slot sizes), not recorded pixel numbers.
@@ -9,7 +10,7 @@ export type Ink = { left: number; right: number; top: number; bottom: number };
 type Many = Locator | Locator[];
 
 /** Waits until the page has no running animations (popover reveal, item stagger, morphs). */
-async function settled(page: Page) {
+export async function settled(page: Page) {
   await page.waitForFunction(() =>
     document.getAnimations().every((a) => a.playState !== "running" && a.playState !== "pending"),
   );
@@ -115,14 +116,8 @@ export async function expectSlots(locators: Many, w: number, h: number) {
  * Returns the writing editor.
  */
 export async function openProjectWithEntry(page: Page, title: string): Promise<Locator> {
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await createProject(page, title);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await expect(editor).toBeVisible();
   await editor.fill("The opening paragraph of the first section.");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
   return editor;

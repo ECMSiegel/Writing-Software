@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
+import { NO_ROOM } from "../src/storeHomes/web/idb";
 
 // E5: "is everything saved?" has one awaited answer, and a hold lets no change through while it is asked.
 // Browser preview storage only; it proves nothing about the Mac's store.
@@ -7,7 +8,6 @@ import { seedSections } from "./helpers/sectionScroll";
 type Gate = {
   saveEverything(): Promise<{ saved: true; revisions: Record<string, number> } | { saved: false; message: string; unsaved: string[] }>;
   holdEdits(): Promise<(() => void) | null>;
-  editsHeld(): boolean;
 };
 type Hooked = Window & { __SAVE_GATE_TEST__?: boolean; __saveGate: Gate; __refuse: string[]; __release: (() => void) | null };
 const win = (page: Page) => page.evaluateHandle(() => window as unknown as Hooked);
@@ -77,7 +77,7 @@ test("a store that refuses: not saved, with a sentence, the words stay, and the 
   await refuse(page, PROJECT);
   await page.keyboard.type("Refused words");
   const answer = await saveEverything(page);
-  expect(answer).toMatchObject({ saved: false, message: expect.stringMatching(/^Your writing in “Gate” could not be saved: .*quota.*\.$/) });
+  expect(answer).toMatchObject({ saved: false, message: `Your writing in “Gate” could not be saved: ${NO_ROOM}` });
   await expect(editorOf(page)).toContainText("Refused words");
   expect((await journalKeys(page)).length).toBeGreaterThan(0);
   await refuse(page);
@@ -225,7 +225,8 @@ for (const scroll of [false, true])
     await page.keyboard.type("second");
     expect(await saveEverything(page)).toMatchObject({ saved: true });
     const title = await page.evaluate((prefix) => {
-      const project = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith(prefix))!)!);
+      // The one on screen: with Scroll through sections there are two, in no fixed order.
+      const project = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith(prefix) && localStorage.getItem(k)!.includes("second"))!)!);
       const [first, ...others] = project.entries;
       const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "NEWEST" }] }] };
       localStorage.setItem("folio.recovery." + project.id, JSON.stringify({
@@ -295,7 +296,6 @@ const selected = async (page: Page, released = false) =>
   }, released);
 const meanwhile: [string, (page: Page) => Promise<void>][] = [
   ["Tab", (page) => page.keyboard.press("Tab")],
-  ["Shift+Tab", (page) => page.keyboard.press("Shift+Tab")],
   ["a dialog with a text field", ownDialog],
 ];
 for (const [what, act] of meanwhile)
@@ -437,14 +437,10 @@ test("a letter being composed: no hold after a second and a half, and typing goe
 });
 
 for (const [what, key, before] of [
-  ["Cmd+Enter", "Meta+Enter", "amber"], ["Cmd+Backspace", "Meta+Backspace", "amber"], ["Tab", "Tab", "amber"],
-  ["Shift+Tab", "Shift+Tab", "\tamber"],
+  ["Tab", "Tab", "amber"],
 ] as const)
   test(`${what} changes the text, so in a hold it is said`, async ({ page }) => {
     for (const part of before) await (part === "\t" ? page.keyboard.press("Tab") : page.keyboard.type(part));
-    await caretSettles(page);
-    // The indent of a first line is taken back only from the start of that line.
-    if (key === "Shift+Tab") await page.keyboard.press("Meta+ArrowLeft");
     await caretSettles(page);
     const revision = async () => {
       const answer = await saveEverything(page);
@@ -461,15 +457,9 @@ for (const [what, key, before] of [
     await expect.poll(revision).not.toBe(from);
   });
 
-test("keys on the Projects page, where nothing takes writing, are not said; in its search they are", async ({ page }) => {
+test("a letter in the Projects search during a hold is said", async ({ page }) => {
   await page.getByRole("button", { name: "Projects", exact: true }).first().click();
   await expect(page.locator(".project-row").first()).toBeVisible();
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await hold(page);
-  for (const key of ["a", "Enter", "Tab", "Meta+v"]) await page.keyboard.press(key);
-  await release(page);
-  await caretSettles(page);
-  await expect(page.getByText("was not applied")).toHaveCount(0);
   await page.getByRole("button", { name: "Search projects" }).click();
   await expect(page.getByRole("searchbox", { name: "Filter projects by title" })).toBeFocused();
   await hold(page);

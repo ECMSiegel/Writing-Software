@@ -80,10 +80,7 @@
   color: var(--accent);
   padding: 0;
 }
-/* Restore this section: the default button padding indented it from the help text
-   below, so it has none and sits on the same left edge. The comparison is a .stack.gap-3
-   (RevisionComparison.tsx), so the button keeps its own width instead of stretching. */
-/* The stack drops the help text's own bottom margin, so the comparison keeps that space below it. */
+/* The padding separates the comparison from the saved version's page sheet below it (VersionPages.tsx). */
 .revision-comparison {
   padding-bottom: var(--space-5);
 }
@@ -94,17 +91,6 @@
 .revision-oversized > button,
 .revision-selected-passage > button {
   align-self: flex-start;
-}
-.revision-comparison .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
 }
 /* A saved version: the sheets always fit the pane (PagedSheet scales them down), so it never scrolls sideways. */
 .manuscript-read.is-page-view {
@@ -131,19 +117,13 @@
 .find-hit {
   width: 100%;
   text-align: start;
-  background: none;
-  border: 0;
-  border-radius: 0;
   color: var(--muted);
-  font: inherit;
-  cursor: pointer;
 }
 .find-hit:hover,
 .find-hit:focus-visible {
   color: var(--text);
 }
 .find-hit-snippet {
-  display: block;
   color: var(--muted);
   overflow: hidden;
   white-space: nowrap;

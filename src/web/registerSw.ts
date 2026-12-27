@@ -1,4 +1,5 @@
 // The browser version's worker (web/sw/sw.template.js) and the way onto a new version (CONTRACTS K2, K3.5).
+import { atWork } from "../app/atWork";
 import { wordsOf } from "../save-queue";
 import { handOver, WORK_MS, type Given } from "./handoff";
 
@@ -11,21 +12,36 @@ let registration: ServiceWorkerRegistration | undefined;
 let tell: ((text: string) => void) | undefined;
 /** Another version has taken over since this page was loaded. */
 let old = false;
+/** The app is on this page. It alone can hold unsaved words, so then the page is never loaded anew by itself. */
+let app = false;
 const COPY_FAILED = "folio.web.copyFailed";
 let leave = () => location.reload();
+
+/** A page with no app loses nothing by going to the new version; a copy it is still making goes first. */
+const loadAnew = (): unknown => !app && (atWork() ? setTimeout(loadAnew, 1000) : leave());
+
+/** Asked as the app is about to be shown. False: a newer version has taken over, and this page is on its way to it. */
+export function mayShowApp(): boolean {
+  app ||= !old;
+  return app;
+}
 
 /** As the page starts, the gate page too. `takeOff` takes the app off the page and loads it anew. */
 export function watchUpdates(takeOff: () => void): void {
   leave = takeOff;
   const workers = navigator.serviceWorker;
   let from = workers?.controller;
-  // It reloads nothing: only an update still being waited for does (applyUpdate). This one may come late, with the
-  // writer typing again.
+  // A page fetched past the worker (Shift and Reload) has none in charge of it: then the one that is there counts.
+  if (!from) workers?.getRegistration().then((found) => (from ??= found?.active ?? null), () => {});
+  // The app is not reloaded from here: only an update still being waited for does that (applyUpdate). This one may
+  // come late, with the writer typing again.
   workers?.addEventListener("controllerchange", () => {
-    // From none: the first worker, which holds this very version.
-    if (from) {
+    // From none, or the same: the first worker, which holds this very version.
+    if (from && from !== workers.controller) {
       old = true;
       tell?.(READY);
+      // Not at once, as after a wipe (wipe.ts): the tab that asked for the update gets the writer's lock back first.
+      setTimeout(loadAnew, 3000);
     }
     from = workers.controller;
   });
@@ -48,9 +64,10 @@ export async function registerServiceWorker(say: (text: string) => void, told: (
     }
   };
   tell = say;
-  // A part of this version that is no longer anywhere. With no network a reload would only lose the page.
-  addEventListener("vite:preloadError", () => {
-    if (navigator.onLine) say("Reload to get the newest version.");
+  // A part of this version that is no longer anywhere. With no network a reload would only lose the page, unless a
+  // newer version has taken over and is kept here (the worker that switches itself off keeps none).
+  addEventListener("vite:preloadError", async () => {
+    if (navigator.onLine || (old && (await caches.keys()).length)) say("Reload to get the newest version.");
   });
   const workers = navigator.serviceWorker;
   const found = (registration = await workers?.register("/sw.js").catch(() => undefined));
@@ -60,13 +77,14 @@ export async function registerServiceWorker(say: (text: string) => void, told: (
   found.active?.postMessage("REGISTERED");
   const watch = () => {
     // Asked here and not at the event: Safari may put the first worker in charge before it says that it is installed.
-    const { controller } = workers;
+    // The active one, not the one in charge: a page fetched past the worker has none.
+    const { active } = found;
     const next = found.installing;
     // Its first change is one of two: installed, or given up.
     next?.addEventListener("statechange", () => {
       if (next.state === "redundant") return failed();
       localStorage.removeItem(COPY_FAILED);
-      if (controller) say(READY);
+      if (active) say(READY);
     }, { once: true });
   };
   watch();

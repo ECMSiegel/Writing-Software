@@ -20,12 +20,21 @@ const VERSION = 1;
 export type StoreName =
   | "projects" | "entries" | "blobs" | "history" | "snapshots" | "assets" | "library" | "meta" | "setAsideJournals";
 
-const NO_ROOM = "This browser has no room left to save. Save a copy of your project, then free some space.";
+// Names only what works while a save is refused: a copy of the whole project, and a move to Recently deleted of the
+// project being written, both need what is not saved yet to be saved first.
+export const NO_ROOM =
+  "This browser has no room left to save. Free some space on this computer, then try again. " +
+  "Until then, export an open project's manuscript as Word or PDF, and copy its unsaved fragments, research notes and " +
+  "comments somewhere safe.";
 
 let opened: Promise<IDBDatabase> | null = null;
 const forget = () => {
   opened = null;
 };
+
+/** True for the error below, which every full browser is told as. */
+export const isNoRoom = (error: unknown): boolean =>
+  (error as { cause?: { name?: unknown } } | null)?.cause?.name === "QuotaExceededError";
 
 /** A full disk in plain words; any other error as it is. */
 function plain(error: unknown): unknown {

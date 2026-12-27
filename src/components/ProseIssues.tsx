@@ -43,7 +43,7 @@ export function ProseIssues({
     list.current = el;
     return scrollFadeRef(el);
   }, []);
-  // Reopened, the list returns to where it was once its rows are drawn (there and back, TB-7).
+  // Reopened, the list returns to where it was once its rows are drawn (there and back).
   const restored = useRef(false);
   useLayoutEffect(() => {
     if (restored.current || off || !list.current || pending || rows.length === 0) return;
@@ -78,7 +78,7 @@ type ProseIssuesProps = Parameters<typeof ProseIssues>[0];
     comes back to the same place. In memory only: nothing is saved. */
 const listScroll = new WeakMap<Editor, number>();
 
-/** The Prose check panel body: the issue list ("Checks", as it always was) and the language views ("Views"). */
+/** The Prose check panel body: the issue list ("Checks") and the language views ("Views"). */
 export function ProsePanel({ editor, ...issueProps }: ProseIssuesProps & { editor: Editor }) {
   const [tab, setTab] = useState("checks");
   return <Tabs tabs={[{ id: "checks", label: "Checks" }, { id: "views", label: "Views" }]} value={tab} onChange={setTab} label="Prose check">

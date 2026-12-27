@@ -1,29 +1,19 @@
-// Scrollspy line navigation for the sidebar's Manuscript rows.
+// Scrollspy line navigation for the sidebar's rail.
 // Reference: https://kit.cuedesign.space/components/scrollspy-line-navigation
 // Source repo: https://github.com/aloksivastava1025-prog/cue-foundations (README: MIT)
 // owner: free to use (owner statement 2026-10-28: both are free to use). Adapted for Writing Software:
 // the one-third-viewport rule and the "last section at the bottom" rule are kept; the scripted
 // scroll, the fixed page-level placement, the tooltip and the viewport hiding are dropped (the
-// lines live inside the sidebar rows). No new packages.
+// lines are a rail of their own, SpyRail). No new packages.
 //
-// Wave 5 A3: lines on every Manuscript, Fragments and Research row, magnified by pointer
-// proximity (useSpyDock, the formatting bar's dock curve) and filled by scroll progress.
-// Which element scrolls the editor (measured 2026-11-01, Chromium 1280x800, step 2 of A3,
-// node_modules/.cache/personal-word-beta/ui5-a3/scroller-probe.log): `.writer-scroll` in
-// continuous view, in page view and in each split pane; `.editor-viewport.is-paged` never
-// scrolls (its scrollHeight equals its clientHeight). A single pane also sits inside
-// `.split-pane[data-side="left"]`, so the focused pane's scroller is
-// `.split-pane[data-side=<focused>] .writer-scroll`.
+// `.writer-scroll` is what scrolls the editor in every layout.
 import { useEffect, useRef, type RefObject } from "react";
 import { DOCK_PEAK, dockScale } from "./dock";
 import { prefersReducedMotion } from "../motion";
 
-/** Pointer distance (px) at which a line stops growing: about two and a half rows. */
-export const SPY_RADIUS = 84;
-
 /** 0..1 magnification of a line `dyPx` from the pointer: 1 at 0, 0 at or beyond `radius`,
  *  the dock's cosine falloff rescaled from 1..DOCK_PEAK. */
-export function spyMagnify(dyPx: number, radius = SPY_RADIUS): number {
+export function spyMagnify(dyPx: number, radius: number): number {
   return (dockScale(dyPx, radius) - 1) / (DOCK_PEAK - 1);
 }
 
@@ -94,12 +84,12 @@ export function useWriteProgress(
     let frame = 0;
     let observed: Element | null = null;
     let sidebar: Element | null = null;
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => schedule()) : null;
-    const mo = typeof MutationObserver === "function" ? new MutationObserver(() => schedule()) : null;
+    const ro = new ResizeObserver(() => schedule());
+    const mo = new MutationObserver(() => schedule());
     const measure = () => {
       frame = 0;
       const bar = document.querySelector(".sidebar");
-      if (mo && bar && bar !== sidebar) {
+      if (bar && bar !== sidebar) {
         mo.disconnect();
         mo.observe(bar, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-state", "data-progress"] });
         sidebar = bar;
@@ -107,7 +97,7 @@ export function useWriteProgress(
       const el = latest.current();
       if (!el) return;
       const content = el.firstElementChild;
-      if (ro && content !== observed) {
+      if (content !== observed) {
         if (observed) ro.unobserve(observed);
         if (content) ro.observe(content);
         observed = content;
@@ -125,8 +115,8 @@ export function useWriteProgress(
       remeasure.current = () => {};
       document.removeEventListener("scroll", schedule, { capture: true });
       if (frame) cancelAnimationFrame(frame);
-      ro?.disconnect();
-      mo?.disconnect();
+      ro.disconnect();
+      mo.disconnect();
     };
   }, [enabled]);
   // A render may switch the entry or the focused pane: measure again on the next frame.
@@ -152,8 +142,7 @@ function keyboardMagnify(rowDistance: number): number {
 }
 
 /** The rail line a focused element stands for: the line itself, or the row button with its id. */
-function lineFor(container: HTMLElement, target: HTMLElement | null): HTMLElement | null {
-  if (!target) return null;
+function lineFor(container: HTMLElement, target: HTMLElement): HTMLElement | null {
   if (target.matches(LINES)) return target;
   const id = target.matches(".entry-main[data-row-id]") ? target.getAttribute("data-row-id") : null;
   if (!id) return null;

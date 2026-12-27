@@ -56,16 +56,3 @@ test("control: a cut focus ring is reported; a label with no ring in the same bo
   expect((await inside(page, ["#probe-text"])).join("\n")).toContain('text cut: "A name far too long"');
   expect(await inside(page, ["#probe-text"], { shortened: "#probe-text" })).toEqual([]);
 });
-
-test("control: a height rule under the Color palette only is reported by the Color run", async ({ page }) => {
-  const rule = ':root[data-palette="color"] .sidebar-groups .group-heading { min-height: 40px; }';
-  const found = await openSidebar(page);
-  await page.addStyleTag({ content: rule });
-  expect(await checkSurface(page, found)).toEqual([]);
-  await page.addInitScript(() => localStorage.setItem("folio.workspace.appearance", JSON.stringify({ palette: "color" })));
-  await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
-  await page.addStyleTag({ content: rule });
-  await expect(page.locator(".sidebar-groups .group-heading").first()).toBeVisible();
-  expect((await checkSurface(page, found)).join("\n")).toMatch(/\[rows\].*40 px high/);
-});

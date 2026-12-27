@@ -1,5 +1,5 @@
 // The one rule for "does what was typed find this?", for the command palette, Settings search and
-// Find, so a word is read the same way everywhere.
+// the Shortcuts search, so a word is read the same way everywhere.
 
 /** Accents, Hebrew and Arabic points, the Arabic stretch mark and unseen characters (direction marks,
  *  soft hyphen). Not every combining mark: in Hindi and its neighbours the vowels are marks. */

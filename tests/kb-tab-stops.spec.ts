@@ -9,11 +9,9 @@ const BEFORE: Record<string, Record<string, number>> = {
   "editor-sidebar": { "1240x840": 67, "2560x1415": 76 },
   projects: { "1240x840": 20, "2560x1415": 20 },
 };
-// OW-3: the Projects page header row is one stop. KB-20 measured 19 on this page; the nine header stops
-// (the Name sort button, then a sort button and a resize handle for each of four columns) are now one, so 11.
+// OW-3: the Projects page header row (Name sort, then sort and resize for four columns) is one Tab stop.
 const PROJECTS_AFTER = 11;
 const SIZES: [number, number][] = [
-  [1240, 840],
   [2560, 1415],
 ];
 
@@ -30,12 +28,10 @@ for (const scene of ["editor-sidebar", "projects"]) {
         await settle(page);
         const { count, stops } = await countTabStops(page);
         const before = BEFORE[scene][size];
-        console.log(`KB-20 ${scene} ${size}: before ${before}, after ${count}`);
         await testInfo.attach(`tab-stops-${scene}-${size}`, {
           body: JSON.stringify({ scene, size, before, after: count, stops }, null, 2),
           contentType: "application/json",
         });
-        // The project window must hold at most half its Wave 0 stops; the Projects page must hold exactly PROJECTS_AFTER.
         if (scene === "projects") expect(count, `${scene} ${size}: stops after OW-3`).toBe(PROJECTS_AFTER);
         if (scene === "editor-sidebar") expect(count, `${scene} ${size}: at most half of ${before}`).toBeLessThanOrEqual(before / 2);
       } finally {

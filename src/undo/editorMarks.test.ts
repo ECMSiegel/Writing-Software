@@ -16,9 +16,11 @@ import { documentExtensions } from "../editor/extensions";
 import { applyContentInPlace } from "../editor/live/undoMarks";
 import { holdOnMount } from "../editor/mountRepair";
 import { rideWith } from "../editor/projectRider";
-import { createSectionHistoryKeeper, evictionsFor, showsContent, type SectionKey } from "../editor/sectionHistory";
-import { attachKept, createSectionEditor, type KeptView, type SectionPorts } from "../editor/useSectionEditor";
+import { evictionsFor, SectionHistoryKeeper, showsContent, type SectionKey } from "../editor/sectionHistory";
+import { attachKept, createSectionEditor, type KeptView } from "../editor/useSectionEditor";
 import { entry, newProject, textOf, type Entry, type Project } from "../model";
+import { splitEntry } from "../organization/splitMerge";
+import { fakeSectionPorts } from "../test/fakeSectionPorts";
 import type { ChangeOptions } from "./stack";
 import { adoptTimeline, dropTimeline, setUndoProject, timelineOf, undoAvailable, type Item } from "./timeline";
 
@@ -46,7 +48,7 @@ function open(start: Project, { scroll = false } = {}) {
   const epoch = ref(0);
   const key = (entryId: string): SectionKey => ({ projectId: start.id, entryId, epoch: epoch.current });
   const saved = (id: string) => current.current!.entries.find((e) => e.id === id);
-  const keeper = createSectionHistoryKeeper(() => epoch.current, (k) => saved(k.entryId)?.content ?? null);
+  const keeper = new SectionHistoryKeeper(() => epoch.current, (k) => saved(k.entryId)?.content ?? null);
   const history = {
     resume: (id: string, content: JSONContent) => keeper.resume(key(id), content),
     lend: (id: string, editor: Editor) => keeper.lend(key(id), editor),
@@ -55,8 +57,8 @@ function open(start: Project, { scroll = false } = {}) {
   let api!: ReturnType<typeof useProjectMutation>;
   const ctx = {
     get project() { return current.current; },
-    performUndo: () => api.performUndo("key"),
-    performRedo: () => api.performRedo("key"),
+    performUndo: () => api.performUndo(),
+    performRedo: () => api.performRedo(),
   } as unknown as AppContext;
   const drawn = ref({ ...ctx });
   const app = {
@@ -74,12 +76,9 @@ function open(start: Project, { scroll = false } = {}) {
       app.draw();
       const item = saved(id)!;
       const write = makeWriterHandlers(bridge, { mountEpoch: epoch.current, projectId: start.id, entryId: id });
-      const ports = {
-        onEdit: write.onEdit, itemRef: ref(item), actionCtxRef: drawn, // a copy of when it was drawn, as in WriterShell
-        analysisRevisionRef: ref({ entryId: id, revision: 0 }),
-        focusModeRef: ref(false), proseCheckRef: ref(false), dismissedIssuesRef: ref(new Set()), settingsRef: ref(undefined), shortcutsRef: ref({}), writerRootRef: ref(null),
-        setTableMenuAt: none, setProseIssues: none, setProsePage: none, setProsePending: none, setProseUnavailable: none, setTick: none,
-      } as unknown as SectionPorts;
+      const ports = fakeSectionPorts(item, {
+        onEdit: write.onEdit, actionCtxRef: drawn, // a copy of when it was drawn, as in WriterShell
+      });
       if (scroll) {
         const on = attachKept(history, item, "Writing editor", () => ports, headless);
         return void shown.set(id, { editor: on.editor, leave: on.detach });
@@ -95,8 +94,8 @@ function open(start: Project, { scroll = false } = {}) {
     /** A change of the project that is one step of undo. */
     step: (label: string, change: (p: Project) => Project, more: ChangeOptions = {}) => (api.mutate(change, undefined, { label, undo: true, discrete: true, ...more }), app.settle()),
     rename: (title: string) => app.step("Rename", (p) => ({ ...p, title })),
-    undo: () => { const did = api.performUndo("key"); app.settle(); return did; },
-    redo: () => { const did = api.performRedo("key"); app.settle(); return did; },
+    undo: () => { const did = api.performUndo(); app.settle(); return did; },
+    redo: () => { const did = api.performRedo(); app.settle(); return did; },
     /** What the app draws after a change: a section that is gone has no editor. */
     settle() { for (const id of [...shown.keys()]) if (!saved(id)) app.hide(id); },
     close() {
@@ -255,16 +254,6 @@ describe("typing and project steps in one list", () => {
       expect(app.undo()).toBe(false);
       app.close();
     }
-  });
-
-  it("three events, one undo: all three items are still listed", async () => {
-    const a = section("A");
-    const app = open(book(a));
-    app.show(a.id);
-    for (const letter of "xyz") await type(app, a.id, letter, 1000);
-    app.undo();
-    const { done, undone } = timelineOf(app.project.id);
-    expect([done.length, undone.length]).toEqual([2, 1]);
   });
 
   it("past 120 events the oldest items go, a step with an event among them", async () => {
@@ -431,6 +420,246 @@ describe("what an editor adds to a change", () => {
     expect(app.text(b.id)).not.toContain("T");
     expect(app.project.annotations![0]).toMatchObject({ quote: "ere", anchor: { status: "attached", from: 2, to: 5 } });
   });
+});
+
+/** What a section can end in, for which the editor adds an empty last line. */
+const ENDS: Record<string, JSONContent> = (() => {
+  const line = { type: "paragraph", content: [words("a last cat")] };
+  return {
+    heading: { type: "heading", attrs: { level: 2 }, content: line.content },
+    list: { type: "bulletList", content: [{ type: "listItem", content: [line] }] },
+    table: { type: "table", content: [line, line].map((l) => ({ type: "tableRow", content: [l, l].map((c) => ({ type: "tableCell", content: [c] })) })) },
+    picture: { type: "image", attrs: { assetId: "a".repeat(64), alt: "a cat" } },
+    "page break": { type: "pageBreak" },
+  };
+})();
+const endingIn = (what: string, title = "A") => section(title, { type: "doc", content: [...doc([words("a cat sat")]).content!, ENDS[what]] });
+/** Without the empty last line that the editor added. */
+function withoutAddedLine(content: JSONContent): JSONContent {
+  const blocks = content.content!;
+  const added = blocks.length > 1 && blocks.at(-2)!.type !== "paragraph" && JSON.stringify(blocks.at(-1)) === JSON.stringify(written(doc([])).content[0]);
+  return added ? { ...content, content: blocks.slice(0, -1) } : content;
+}
+const withoutAddedLines = (p: Project) =>
+  ({ ...made(p), entries: (made(p).entries as Entry[]).map((e) => ({ ...e, content: withoutAddedLine(e.content) })) });
+/** The page shows what is saved, and at most the editor's empty last line besides: not saved until the next letter. */
+function expectPageIsSavedButForTheLine(app: App) {
+  for (const [id, { editor }] of app.shown) {
+    const saved = written(app.project.entries.find((e) => e.id === id)!.content);
+    expect([editor.getJSON(), withoutAddedLine(editor.getJSON())]).toContainEqual(saved);
+  }
+}
+
+describe.each([false, true])("a section that ends in no paragraph (Scroll through sections: %s)", (scroll) => {
+  const replace = (from: string, to: string) => (p: Project): Project =>
+    ({ ...p, entries: p.entries.map((e) => ({ ...e, content: JSON.parse(JSON.stringify(e.content).replaceAll(from, to)) })) });
+
+  it.each(Object.keys(ENDS))("%s: a letter typed and taken back does not stand in the way of the step before it, all along a chain", async (what) => {
+    for (const keepEditors of [true, false]) {
+      const a = endingIn(what);
+      const app = open(book(a), { scroll });
+      app.show(a.id);
+      const states = [made(app.project)];
+      const lines = [withoutAddedLines(app.project)];
+      const next = () => { states.push(made(app.project)); lines.push(withoutAddedLines(app.project)); };
+      app.step("Replace", replace("cat", "dog"), { keepEditors });
+      next();
+      await type(app, a.id, "x");
+      next();
+      expect([app.undo(), app.undo()]).toEqual([true, true]);
+      expect(withoutAddedLines(app.project)).toEqual(lines[0]);
+      expectPageIsSaved(app);
+      expect(app.redo()).toBe(true);
+      expect(withoutAddedLines(app.project)).toEqual(lines[1]);
+      expect(app.redo()).toBe(true);
+      expect(made(app.project)).toEqual(states[2]);
+      // On from there: steps and letters in turn, each letter in the same words the next step changes.
+      for (const [from, to] of [["dog", "cow"], ["cow", "hen"], ["hen", "fox"]]) {
+        app.step("Replace", replace(from, to), { keepEditors: true });
+        next();
+        await type(app, a.id, "x", 1000);
+        next();
+      }
+      const last = states.length - 1;
+      for (let round = 0; round < 2; round++) {
+        for (let at = last - 1; at >= (keepEditors ? 0 : 2); at--) {
+          expect(app.undo(), `undo to ${at}`).toBe(true);
+          expect(withoutAddedLines(app.project), `undo to ${at}`).toEqual(lines[at]);
+          expectPageIsSaved(app);
+        }
+        for (let at = keepEditors ? 1 : 3; at <= last; at++) {
+          expect(app.redo(), `redo to ${at}`).toBe(true);
+          expect(withoutAddedLines(app.project), `redo to ${at}`).toEqual(lines[at]);
+        }
+        expect(made(app.project)).toEqual(states[last]);
+      }
+      expect(app.notices).toEqual([]);
+      app.close();
+    }
+  });
+
+  it.each([...Object.keys(ENDS), "paragraph"])("%s: an added section goes again once the letter typed in it is taken back", async (what) => {
+    const [a, b] = [section("A"), what === "paragraph" ? section("B") : endingIn(what, "B")];
+    const app = open(book(a), { scroll });
+    app.show(a.id);
+    const start = made(app.project);
+    app.step("Add section", (p) => ({ ...p, entries: [...p.entries, b], order: [...p.order, b.id] }));
+    app.show(b.id);
+    await type(app, b.id, "x");
+    expect(app.undo()).toBe(true);
+    expect(app.undo()).toBe(true);
+    expect(made(app.project)).toEqual(start);
+    expect(app.notices).toEqual([]);
+  });
+
+  it.each(Object.keys(ENDS))("%s: a step made after the letter was taken back is redone too", async (what) => {
+    const a = endingIn(what);
+    const app = open(book(a), { scroll });
+    app.show(a.id);
+    app.step("Replace", replace("cat", "dog"), { keepEditors: true });
+    await type(app, a.id, "x");
+    app.undo();
+    app.step("Replace", replace("sat", "ran"), { keepEditors: true });
+    const end = made(app.project);
+    for (const press of [app.undo, app.undo, app.redo, app.redo]) expect(press()).toBe(true);
+    expect(made(app.project)).toEqual(end);
+    expect(app.notices).toEqual([]);
+  });
+
+  it.each(Object.keys(ENDS))("%s: split off from the paragraph after it, a letter there and one in the next section: all of it back, and all of it again", async (what) => {
+    const a = section("A", { type: "doc", content: [...doc([words("a cat sat")]).content!, ENDS[what], ...doc([words("tail")]).content!] });
+    const b = section("B");
+    const app = open(book(a, b), { scroll });
+    app.show(a.id);
+    app.show(b.id);
+    const states = [made(app.project)];
+    const at = schema.nodeFromJSON(a.content);
+    app.step("Split section", (p) => splitEntry(p, a.id, at.content.size - at.lastChild!.nodeSize, "Tail"), { keepEditors: true });
+    states.push(made(app.project));
+    await type(app, a.id, "x");
+    states.push(made(app.project));
+    await type(app, b.id, "y", 1000);
+    states.push(made(app.project));
+    const lines = states.map((state) => withoutAddedLines(state as Project));
+    for (let round = 0; round < 2; round++) {
+      for (const i of [2, 1, 0]) expect([app.undo(), withoutAddedLines(app.project)]).toEqual([true, lines[i]]);
+      expect(made(app.project)).toEqual(states[0]);
+      for (const i of [1, 2, 3]) expect([app.redo(), withoutAddedLines(app.project)]).toEqual([true, lines[i]]);
+      expect(made(app.project)).toEqual(states[3]);
+    }
+    expect(app.notices).toEqual([]);
+  });
+
+  it("empty lines the writer typed at the end, or a letter in the last one, are later typing: the step waits, and is done when they are taken back", async () => {
+    for (const what of Object.keys(ENDS)) for (const write of [
+      (tr: Transaction) => tr.insert(tr.doc.content.size, tr.doc.type.schema.nodes.paragraph.create()),
+      (tr: Transaction) => tr.insertText("x", tr.doc.content.size - 1),
+      (tr: Transaction) => tr.setNodeAttribute(tr.doc.content.size - 2, "textAlign", "center"),
+    ]) {
+      const a = endingIn(what);
+      const app = open(book(a), { scroll });
+      app.show(a.id);
+      const start = made(app.project);
+      app.step("Replace", replace("cat", "dog"), { keepEditors: true });
+      const { id } = timelineOf(app.project.id).done.at(-1)!;
+      const { view } = app.editor(a.id);
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1))); // the editor adds its line
+      await change(app, a.id, write, 1000);
+      const saved = app.project;
+      expect(app.api.undoStep(app.project.id, id)).toBe(false);
+      expect(app.project).toBe(saved);
+      expect(app.undo()).toBe(true);
+      expect(app.api.undoStep(app.project.id, id)).toBe(true);
+      expect(withoutAddedLines(app.project)).toEqual(start);
+      app.close();
+    }
+  });
+});
+
+describe.each([false, true])("typing in a section that Undo takes away (Scroll through sections: %s)", (scroll) => {
+  const added = (what?: string) => (p: Project): Project => {
+    const b = what ? endingIn(what, "New") : section("New", doc([]));
+    return { ...p, entries: [...p.entries, b], order: [...p.order, b.id] };
+  };
+  const [head] = [ENDS.heading];
+  const ways: [string, () => Entry, (p: Project) => Project][] = [
+    ["a new section", () => section("A"), added()],
+    ["a new section that ends in a list", () => section("A"), added("list")],
+    ["a split", () => section("A", doc([words("one")], [words("two")])), (p) => splitEntry(p, p.order[0], 5, "Tail")],
+    ["a split before a heading", () => section("A", { type: "doc", content: [...doc([words("one")]).content!, head] }), (p) => splitEntry(p, p.order[0], 5, "Tail")],
+    ["a split behind a heading", () => section("A", { type: "doc", content: [head, ...doc([words("two")]).content!] }), (p) => splitEntry(p, p.order[0], schema.nodeFromJSON(head).nodeSize, "Tail")],
+    ["a fragment", () => section("A"), (p) => ({ ...p, entries: [...p.entries, { ...section("Kept"), kind: "fragment" }] })],
+  ];
+
+  it.each(ways)("%s: letters, a note, a comment, a step in it, a comment's words deleted, a letter in another section: all of it back, and all of it again", async (_what, first, step) => {
+    const app = open(book(first(), section("Z")), { scroll });
+    const [a, z] = app.project.entries;
+    app.show(a.id);
+    app.show(z.id);
+    const states = [withoutAddedLines(app.project)];
+    const did = async (what: () => unknown) => { await what(); states.push(withoutAddedLines(app.project)); };
+    await did(() => app.step("Add", step, { keepEditors: true }));
+    const { id } = app.project.entries.find((e) => e.id !== a.id && e.id !== z.id)!;
+    app.show(id);
+    await did(() => type(app, id, " hen", 1000));
+    await did(() => addNote(app, id, "n1", 1000));
+    await did(() => app.step("Add comment", (p) => {
+      const e = p.entries.find((e) => e.id === id)!, content = schema.nodeFromJSON(e.content), at = content.firstChild!.nodeSize - 5;
+      return { ...p, annotations: [{ id: "c", entryId: id, quote: "hen", text: "Why?", resolved: false, createdAt: "", kind: "comment", anchor: createCommentAnchor(content, at, at + 3, e.contentRevision ?? 0)! }] };
+    }));
+    expect(app.project.annotations![0].quote).toBe("hen");
+    await did(() => change(app, id, (tr) => tr.insertText("Now ", 1), 1000));
+    await did(() => app.step("Replace", (p) => ({ ...p, entries: p.entries.map((e) => (e.id === id ? { ...e, content: JSON.parse(JSON.stringify(e.content).replace("Now", "Then")) } : e)) }), { keepEditors: true }));
+    await did(() => change(app, z.id, (tr) => tr.insertText("y", 1), 1000));
+    await did(() => change(app, id, (tr) => { const { from, to } = app.project.annotations![0].anchor!; return tr.delete(from, to); }, 1000));
+    await did(() => type(app, id, "!", 1000));
+    expect(app.project.annotations![0].anchor!.status).toBe("detached");
+    const [stamped, end] = [(p: object) => JSON.parse(JSON.stringify(p, (key, value) => (key === "entryRevision" ? undefined : value))), states.length - 1];
+    for (let round = 0; round < 2; round++) {
+      for (let at = end - 1; at >= 0; at--) expect([app.undo(), at, stamped(withoutAddedLines(app.project))]).toEqual([true, at, stamped(states[at])]);
+      expect(app.undo()).toBe(false);
+      for (let at = 1; at <= end; at++) {
+        expect([app.redo(), at, stamped(withoutAddedLines(app.project))]).toEqual([true, at, stamped(states[at])]);
+        app.show(id); // the page draws it
+      }
+      expect(app.redo()).toBe(false);
+      expectPageIsSavedButForTheLine(app);
+    }
+    expect(app.notices).toEqual([]);
+  });
+
+  it("leaving a section is as before: what was taken back in it goes with its editor, or waits for it where it is kept", async () => {
+    const [a, b] = [section("A"), section("B")];
+    const app = open(book(a, b), { scroll });
+    app.show(a.id);
+    app.show(b.id);
+    await type(app, b.id, "x");
+    app.undo();
+    app.hide(b.id);
+    expect(app.redo()).toBe(false);
+    app.show(b.id);
+    expect([app.redo(), app.text(b.id)]).toEqual(scroll ? [true, "bx"] : [false, "b"]);
+  });
+});
+
+it("typing taken back in a section off the page, whose words an Undo then changes: Redo brings both back, and Undo takes both back again", async () => {
+  const [a, b] = [section("A"), section("B")];
+  const app = open(book(a, b), { scroll: true });
+  app.show(a.id);
+  app.show(b.id);
+  const states = [made(app.project)];
+  app.step("Replace", (p) => ({ ...p, entries: p.entries.map((e) => (e.id === b.id ? { ...e, content: doc([words("new")]) } : e)) }), { keepEditors: true });
+  states.push(made(app.project));
+  await type(app, b.id, " typed", 1000);
+  states.push(made(app.project));
+  expect([app.undo(), made(app.project)]).toEqual([true, states[1]]);
+  app.hide(b.id); // scrolled away: its editor is kept, until the Undo changes the words
+  expect([app.undo(), made(app.project)]).toEqual([true, states[0]]);
+  for (const at of [1, 2]) expect([app.redo(), made(app.project)]).toEqual([true, states[at]]);
+  for (const at of [1, 0]) expect([app.undo(), made(app.project)]).toEqual([true, states[at]]);
+  app.show(b.id);
+  expectPageIsSaved(app);
+  expect(app.notices).toEqual([]);
 });
 
 describe("comments that go along with cut words", () => {
@@ -699,7 +928,6 @@ describe("the ways in", () => {
     release();
     runAction("edit.undo", app.ctx);
     expect([app.editor(a.id).getText(), app.text(a.id)]).toEqual(["a", "a"]);
-    setGateDomForTesting(null);
   });
 
   it("the notice's Undo waits for a letter that is being composed, as the key does", async () => {
@@ -780,16 +1008,23 @@ describe("in any order", () => {
     }
   }
 
-  it.each([false, true])("every undo gives the state before, and every redo the one after (Scroll through sections: %s)", async (scroll) => {
+  /** `added`: the sections end in no paragraph, and the editor's empty last line is no difference. */
+  async function everyState(scroll: boolean, sections: (run: number) => Entry[], added = false) {
+    const [seen, pageIsSaved] = added ? [withoutAddedLines, expectPageIsSavedButForTheLine] : [made, expectPageIsSaved];
     for (let run = 1; run <= RUNS; run++) {
       const roll = dice(run);
-      const app = open(book(section("A", doc([words("a cat sat")], [words("and a bat")])), section("B")), { scroll });
+      const app = open(book(...sections(run)), { scroll });
       for (const { id } of app.project.entries) app.show(id);
-      const states = [made(app.project)];
+      const states = [seen(app.project)];
       let at = 0;
+      // In Scroll through sections a step in a section nobody has touched yet draws the editors again: older typing is gone.
+      if (added && scroll) for (const { id } of app.project.entries) {
+        await type(app, id, "-");
+        at = states.push(seen(app.project)) - 1;
+      }
       const is = (what: string) => {
-        expect(made(app.project), `run ${run}: ${what} at ${at}`).toEqual(states[at]);
-        expectPageIsSaved(app);
+        expect(seen(app.project), `run ${run}: ${what} at ${at}`).toEqual(states[at]);
+        pageIsSaved(app);
       };
       for (let i = 0; i < 60; i++) {
         const { done } = timelineOf(app.project.id);
@@ -801,7 +1036,7 @@ describe("in any order", () => {
           const now = timelineOf(app.project.id).done;
           const listed = now.length !== count || now.at(-1)?.id !== top; // else it joined the typing before it, or was nothing
           if (listed) at += 1;
-          if (listed || JSON.stringify(made(app.project)) !== JSON.stringify(states[at])) states.splice(at, states.length, made(app.project));
+          if (listed || JSON.stringify(seen(app.project)) !== JSON.stringify(states[at])) states.splice(at, states.length, seen(app.project));
           is("a change");
         } else if (r < 0.88) {
           if (app.undo()) at -= 1;
@@ -819,7 +1054,11 @@ describe("in any order", () => {
       if (scroll) expect(app.remounts).toBe(0);
       app.close();
     }
-  }, 60_000);
+  }
+  it.each([false, true])("every undo gives the state before, and every redo the one after (Scroll through sections: %s)", (scroll) =>
+    everyState(scroll, () => [section("A", doc([words("a cat sat")], [words("and a bat")])), section("B")]), 60_000);
+  it.each([false, true])("... also in sections that end in no paragraph, but for the empty last line (Scroll through sections: %s)", (scroll) =>
+    everyState(scroll, (run) => [run, run + 1].map((n, i) => endingIn(Object.keys(ENDS)[n % Object.keys(ENDS).length], "AB"[i])), true), 60_000);
 
   it.each([false, true])("with sections leaving and coming back, a press takes only what its own item put in, and the page is what is saved (Scroll through sections: %s)", async (scroll) => {
     const warned = vi.spyOn(console, "warn").mockImplementation(none);

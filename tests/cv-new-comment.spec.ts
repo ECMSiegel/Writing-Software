@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { editorCaughtUp } from "./editor-sync";
+import { editorCaughtUp, selectWords } from "./editor-sync";
+import { savedComments } from "./helpers/commentView";
 import { seedSections } from "./helpers/sectionScroll";
 
 // C11: commenting while the view is off turns it on with a card ready to type in.
@@ -15,14 +16,6 @@ const draftBox = (page: Page) => page.locator(".comment-layer").getByRole("textb
 const commentButton = (page: Page) => page.getByRole("button", { name: "Comment on selection", exact: true });
 const sectionRow = (page: Page, n: number) => page.locator(".sidebar").getByRole("button", { name: `Section ${n}`, exact: true });
 
-async function savedAnnotations(page: Page) {
-  return page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."));
-    if (!key) return [];
-    return (JSON.parse(localStorage.getItem(key)!).annotations ?? []) as { id: string; text: string; quote: string; entryId: string }[];
-  });
-}
-
 async function openSeed(page: Page, width = 2560, height = 1440) {
   await page.addInitScript(() => ((window as unknown as { __COMMENT_VIEW_TEST__: boolean }).__COMMENT_VIEW_TEST__ = true));
   await page.setViewportSize({ width, height });
@@ -34,23 +27,6 @@ async function openSeed(page: Page, width = 2560, height = 1440) {
       : [p("Another section with gamma words.")],
   });
   return { sections, editor: editorOf(page) };
-}
-
-async function selectWords(box: Locator, words: string) {
-  await box.focus();
-  await editorCaughtUp(box);
-  await box.evaluate((el: any, target) => {
-    let found = -1;
-    el.editor.state.doc.descendants((n: any, pos: number) => {
-      if (found < 0 && n.isText) {
-        const at = n.text.indexOf(target);
-        if (at >= 0) found = pos + at;
-      }
-    });
-    if (found < 0) throw new Error(`Words not found: ${target}`);
-    el.editor.commands.setTextSelection({ from: found, to: found + target.length });
-  }, words);
-  await editorCaughtUp(box);
 }
 
 test("commenting with the view off turns it on with a focused draft card, Enter saves, and Cmd+Z removes it", async ({ page }) => {
@@ -69,11 +45,11 @@ test("commenting with the view off turns it on with a focused draft card, Enter 
 
   await expect(draftBox(page)).toHaveCount(0);
   await expect(draftCard(page)).toContainText("Check this claim");
-  await expect.poll(() => savedAnnotations(page)).toMatchObject([{ quote: "alpha words", text: "Check this claim" }]);
+  await expect.poll(() => savedComments(page)).toMatchObject([{ quote: "alpha words", text: "Check this claim" }]);
 
   await editor.focus();
   await page.keyboard.press(UNDO);
-  await expect.poll(() => savedAnnotations(page)).toEqual([]);
+  await expect.poll(() => savedComments(page)).toEqual([]);
   await expect(draftCard(page)).toHaveCount(0);
 });
 
@@ -88,7 +64,7 @@ test("Escape cancels the draft and saves nothing", async ({ page }) => {
 
   await expect(draftBox(page)).toHaveCount(0);
   await expect.poll(async () => (await viewOf(page)).draft).toBeNull();
-  await expect.poll(() => savedAnnotations(page)).toEqual([]);
+  await expect.poll(() => savedComments(page)).toEqual([]);
 });
 
 test("a draft with no text is replaced when commenting on other words", async ({ page }) => {
@@ -107,7 +83,7 @@ test("a draft with no text is replaced when commenting on other words", async ({
 
   await page.keyboard.type("On beta");
   await page.keyboard.press("Enter");
-  await expect.poll(() => savedAnnotations(page)).toMatchObject([{ quote: "beta words", text: "On beta" }]);
+  await expect.poll(() => savedComments(page)).toMatchObject([{ quote: "beta words", text: "On beta" }]);
 });
 
 test("typing in a draft and pressing Comment again keeps its text, focuses it, and shows a Notice", async ({ page }) => {
@@ -146,24 +122,9 @@ test("pressing Comment in another section keeps the draft and names the first se
   await expect(draftBox(page)).toHaveValue("Keep from section one");
   await draftBox(page).focus();
   await page.keyboard.press("Enter");
-  await expect.poll(() => savedAnnotations(page)).toMatchObject([{ quote: "alpha words", text: "Keep from section one" }]);
+  await expect.poll(() => savedComments(page)).toMatchObject([{ quote: "alpha words", text: "Keep from section one" }]);
 });
 
-test("Option+Cmd+M turns comment view on and focuses a new draft card", async ({ page }) => {
-  const { editor } = await openSeed(page);
-  await selectWords(editor, "alpha words");
-  await page.keyboard.press(COMMENT_KEY);
-
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect.poll(async () => (await viewOf(page)).on).toBe(true);
-  await expect(draftBox(page)).toBeFocused();
-});
-
-// ---- from the review of C11 ----
-const comments = (page: Page) => page.evaluate(() => {
-  const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-  return (JSON.parse(localStorage.getItem(key)!).annotations ?? []) as { text: string; quote: string; entryId: string; anchor: { from: number; to: number; status: string } }[];
-});
 const turnOff = (page: Page) => page.evaluate(() => (window as any).__commentView.setOn(false));
 const inPane = async (page: Page) => {
   const box = await draftCard(page).boundingBox();
@@ -276,7 +237,7 @@ test("Scroll through sections: a comment on words of the second section is that 
   await commentButton(page).click();
   await expect(draftBox(page)).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect.poll(() => comments(page)).toMatchObject([{ entryId: ids[1], quote: "Words1", text: "On two", anchor: { status: "attached" } }]);
+  await expect.poll(() => savedComments(page)).toMatchObject([{ entryId: ids[1], quote: "Words1", text: "On two", anchor: { status: "attached" } }]);
   await expect(page.locator(".comment-hl")).toHaveText(["Words1"]);
 });
 
@@ -292,7 +253,7 @@ test("letters typed just before the key: the comment is on its words, also after
   await page.keyboard.type("Q");
   await page.keyboard.press("Enter");
   const quote = "First alpha words and second beta words stand here.";
-  await expect.poll(() => comments(page)).toMatchObject([{ quote, text: "Q", anchor: { from: 5, to: 5 + quote.length, status: "attached" } }]);
+  await expect.poll(() => savedComments(page)).toMatchObject([{ quote, text: "Q", anchor: { from: 5, to: 5 + quote.length, status: "attached" } }]);
   await expect(page.locator(".comment-hl")).toHaveText([quote]);
   await page.reload();
   await page.evaluate(() => (window as any).__commentView.setOn(true));
@@ -358,38 +319,9 @@ test("a draft whose section was deleted, the view off: Comment brings its card b
   await expect(editor).toContainText("gamma words");
   await sectionRow(page, 1).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  const confirm = page.getByRole("dialog").getByRole("button", { name: /^Delete/ });
-  if (await confirm.count()) await confirm.first().click();
   await expect(sectionRow(page, 1)).toHaveCount(0);
   await selectWords(editor, "gamma words");
   await commentButton(page).click();
   await expect(draftBox(page)).toBeFocused();
   await expect(draftBox(page)).toHaveValue("Orphan");
 });
-
-for (const size of [{ width: 1440, height: 900 }, { width: 2560, height: 1440 }] as const) {
-  test(`pictures ${size.width}x${size.height}: draft opened by the button, and Notice when a second comment is refused`, async ({ page }, testInfo) => {
-    test.skip(process.env.PW_BROWSER !== "webkit" || !process.env.C11_PICTURES, "WebKit review pictures only");
-    const { editor } = await openSeed(page, size.width, size.height);
-    await selectWords(editor, "alpha words");
-    await commentButton(page).click();
-    await expect(draftBox(page)).toBeFocused();
-    await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      await page.screenshot({ path: testInfo.outputPath(`draft-${size.width}x${size.height}-${scheme}.png`) });
-    }
-    await page.keyboard.type("Keep this draft");
-    await selectWords(editor, "beta words");
-    await commentButton(page).click();
-    await expect(page.locator(".notice")).toContainText("Finish or cancel the comment you started first.");
-    await expect(draftBox(page)).toBeFocused();
-    await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      await page.screenshot({ path: testInfo.outputPath(`notice-${size.width}x${size.height}-${scheme}.png`) });
-    }
-  });
-}

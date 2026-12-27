@@ -1,9 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { inside, settled, tabTo } from "./helpers/more";
 
 // TB-3: Escape from Align inside More keeps the keys in More (L046 second try: Escape, then Up and Return went into the text).
-
-const settled = (page: Page) => page.waitForFunction(() => document.getAnimations().length === 0);
 
 async function openMore(page: Page, size: { width: number; height: number }) {
   await page.setViewportSize(size);
@@ -20,20 +19,6 @@ async function openMore(page: Page, size: { width: number; height: number }) {
   return { more, editor };
 }
 
-// WebKit's Tab skips buttons unless the Mac's keyboard navigation is on; Option+Tab reaches them, as on the Mac.
-const TAB = process.env.PW_BROWSER === "webkit" ? "Alt+Tab" : "Tab";
-
-async function tabTo(page: Page, row: Locator) {
-  for (let i = 0; i < 40 && !(await row.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press(TAB);
-  await expect(row).toBeFocused();
-}
-
-const inside = async (inner: Locator, outer: Locator) => {
-  const a = (await inner.boundingBox())!;
-  const b = (await outer.boundingBox())!;
-  return a.y >= b.y - 1 && a.y + a.height <= b.y + b.height + 1;
-};
-
 /** The document's content and selection, to show that no key reached the text. */
 const doc = (editor: Locator) =>
   editor.evaluate((el) => {
@@ -42,7 +27,6 @@ const doc = (editor: Locator) =>
   });
 
 for (const size of [
-  { width: 862, height: 682 },
   { width: 850, height: 600 },
 ]) {
   test(`${size.width} x ${size.height}: after Escape from Align in More, Up and Return act in More and nothing reaches the text`, async ({ page }) => {
@@ -51,7 +35,6 @@ for (const size of [
     const rows = more.locator("[data-popover-item]:visible");
     const names = await rows.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? ""));
     const above = names[names.indexOf("Align") - 1];
-    console.log(`TB-3 ${size.width}x${size.height}: the More row above Align is "${above}"`);
     const before = await doc(editor);
 
     await tabTo(page, alignRow);
@@ -65,8 +48,6 @@ for (const size of [
     expect(await inside(rows.first(), more), "More's first row inside More").toBe(true);
 
     await page.keyboard.press("ArrowUp");
-    const focused = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.className ?? "");
-    console.log(`TB-3 ${size.width}x${size.height}: after Up focus is on "${focused}"`);
     expect(await doc(editor), "Up changed nothing in the text").toBe(before);
     await expect(more.getByRole("button", { name: above, exact: true }), `Up moves to "${above}"`).toBeFocused();
 

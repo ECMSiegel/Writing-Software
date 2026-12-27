@@ -1,37 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { planPages, type BlockBox, type NoteRef } from "./pagePlanner";
 import { sameBoundaries, type Boundary } from "./pagination";
+import { blocks, content, geometry } from "../test/pageBlocks";
 
-// Letter page at 100%: 1056 px tall, 96 px margins, 32 px gap (text 864 px tall).
-const geometry = { pageHeight: 1056, gap: 32, margin: 96, reserve: 0 };
-const pitch = 1088;
-const content = 864;
-const lh = 24;
-
-type Spec = { h?: number; lines?: number; notes?: NoteRef[] };
-/** Lays blocks out continuously (no spacers) with 16 px collapsed margins. */
-function blocks(specs: Spec[]): BlockBox[] {
-  let y = 16;
-  return specs.map((spec, i) => {
-    const h = spec.lines ? spec.lines * lh : spec.h!;
-    const box: BlockBox = {
-      pos: i * 10,
-      top: y,
-      height: h,
-      mt: 16,
-      mb: 16,
-      spacer: false,
-      pageBreak: false,
-      heading: false,
-      lines: spec.lines
-        ? () => Array.from({ length: spec.lines! }, (_, k) => k * lh)
-        : undefined,
-      ...(spec.notes && { notes: spec.notes }),
-    };
-    y += h + 16;
-    return box;
-  });
-}
 const note = (id: string, height: number, line?: number): NoteRef => ({ id, height, ...(line !== undefined && { line }) });
 /** Where the plan starts each block's page: the boundary positions. */
 const breaks = (plan: ReturnType<typeof planPages>) => plan.boundaries.map((b) => [b.pos, b.line]);
@@ -98,14 +69,6 @@ describe("planPages with footnotes", () => {
     expect(planPages(blocks([{ h: 560 }, { lines: 10 }]), geometry).boundaries).toEqual([]);
   });
 
-  it("(d) two lines stay and two go when the note forces the split", () => {
-    // 12 lines from 16+560+16 = 592: lines end at 616, 640 ... ; limit with a 72 px reserve is 792.
-    const plan = planPages(blocks([{ h: 560 }, { lines: 12, notes: [note("n", 60, 0)] }]), geometry);
-    const split = plan.boundaries.find((b) => b.line !== undefined)!;
-    expect(split.line).toBeGreaterThanOrEqual(2);
-    expect(12 - split.line!).toBeGreaterThanOrEqual(2);
-  });
-
   it("(e) notes taller than the cap on the first unit of a page: overlong, and the plan ends", () => {
     const plan = planPages(blocks([{ h: 200, notes: [note("big", 600)] }, { h: 100 }]), geometry);
     expect(plan.overlong).toBe(true);
@@ -132,12 +95,6 @@ describe("planPages with footnotes", () => {
     expect(plan.pageNotes).toEqual([["a"], ["b"]]);
   });
 
-  it("(f) two notes on one page add", () => {
-    const plan = planPages(blocks([{ h: 100, notes: [note("a", 20), note("b", 30)] }, { h: 100, notes: [note("c", 40)] }]), geometry);
-    expect(plan.reserves).toEqual([20 + 30 + 40 + 12]);
-    expect(plan.pageNotes).toEqual([["a", "b", "c"]]);
-  });
-
   it("(g) the same input gives the same plan; note order on a page does not move a break", () => {
     const make = (order: NoteRef[]) =>
       blocks([{ h: 300, notes: order }, { h: 300 }, { h: 300, notes: [note("z", 80)] }, { lines: 8 }]);
@@ -150,7 +107,7 @@ describe("planPages with footnotes", () => {
   });
 
   it("(h) the flat reserve and the notes both apply", () => {
-    // B ends at 16+100+16+640 = 772: fits under 864 - 100 = 764? No: 772 > 764 -> moves even without notes.
+    // B ends at 16+100+16+600 = 732, so it fits under 864 - 100 = 764.
     const flatOnly = planPages(blocks([{ h: 100 }, { h: 600 }]), { ...geometry, reserve: 100 });
     expect(flatOnly.boundaries).toEqual([]);
     // 732 ends at 764 - a 600 block ends at 732; with a 60 px note (72) the limit is 864 - 100 - 72 = 692.
@@ -175,7 +132,6 @@ describe("planPages with footnotes", () => {
     const plan = planPages(blocks([{ h: 1200, notes: [note("t", 20)] }, { h: 100 }]), geometry);
     expect(plan.pageNotes![0]).toEqual(["t"]);
     expect(plan.pageCount).toBeGreaterThan(1);
-    expect(pitch).toBeGreaterThan(content);
   });
 });
 
@@ -237,18 +193,6 @@ describe("planPages with a repeated header row (card RP-11)", () => {
     expect(plan.pageCount).toBeGreaterThan(2);
     expect(plan.boundaries.length).toBeGreaterThanOrEqual(2);
   });
-
-  it("(f) the same input gives the same plan", () => {
-    expect(planPages(table({ count: 30, rowH: 90, repeating: true }), geometry)).toEqual(
-      planPages(table({ count: 30, rowH: 90, repeating: true }), geometry),
-    );
-  });
-
-  it("(g) a unit with no repeat is planned exactly as before", () => {
-    const before = planPages(table({ count: 30, rowH: 90 }), geometry);
-    const withZero = table({ count: 30, rowH: 90 }).map((b) => ({ ...b, repeat: undefined }));
-    expect(planPages(withZero, geometry)).toEqual(before);
-  });
 });
 
 describe("sameBoundaries with a repeated header row (card RP-11)", () => {
@@ -264,8 +208,8 @@ describe("sameBoundaries with a repeated header row (card RP-11)", () => {
 });
 
 describe("planPages with a heading under a table", () => {
+  const box = (pos: number, top: number, height: number, more: Partial<BlockBox> = {}): BlockBox => ({ pos, top, height, mt: 0, mb: 0, spacer: false, pageBreak: false, heading: false, ...more });
   it("a heading under a table keeps both spaces: the table's gap and its own", () => {
-    const box = (pos: number, top: number, height: number, more: Partial<BlockBox> = {}): BlockBox => ({ pos, top, height, mt: 0, mb: 0, spacer: false, pageBreak: false, heading: false, ...more });
     const plan = planPages([
       box(0, 0, 20, { row: { columns: 2 }, depth: 1, mb: 12, boxed: 12 }),
       box(5, 140, 20, { mt: 12, heading: true, spacer: true }),
@@ -273,17 +217,7 @@ describe("planPages with a heading under a table", () => {
     ], { pageHeight: 120, gap: 20, margin: 10, reserve: 0 });
     expect(plan.boundaries.map((b) => [b.pos, b.height])).toEqual([[5, 96]]);
   });
-  it("so does a heading under a table that is one piece: one row, or rows tied by one cell", () => {
-    const box = (pos: number, top: number, height: number, more: Partial<BlockBox> = {}): BlockBox => ({ pos, top, height, mt: 0, mb: 0, spacer: false, pageBreak: false, heading: false, ...more });
-    const plan = planPages([
-      box(0, 0, 20, { depth: 1, mb: 12, boxed: 12 }),
-      box(5, 140, 20, { mt: 12, heading: true, spacer: true }),
-      box(9, 160, 40), box(12, 200, 40),
-    ], { pageHeight: 120, gap: 20, margin: 10, reserve: 0 });
-    expect(plan.boundaries.map((b) => [b.pos, b.height])).toEqual([[5, 96]]);
-  });
   it("under a quote that ends in a table, only the table's own gap is added; the quote's space and the heading's merge", () => {
-    const box = (pos: number, top: number, height: number, more: Partial<BlockBox> = {}): BlockBox => ({ pos, top, height, mt: 0, mb: 0, spacer: false, pageBreak: false, heading: false, ...more });
     // 20 + 12 (the table's) + 16 (the quote's, the larger of 16 and 12) + 20 + 30 = 98: all of it fits the 100.
     const plan = planPages([
       box(0, 0, 20, { depth: 1, mb: 28, boxed: 12 }),

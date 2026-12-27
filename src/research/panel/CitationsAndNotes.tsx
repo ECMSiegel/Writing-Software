@@ -26,7 +26,7 @@ export function CitationsAndNotes() {
     <>
       <div className="menu-rule" role="separator" />
       <FoldSection id="citations" title="Citations and notes" open={!collapsed.citations} onOpenChange={() => toggleCollapsed("citations")}>
-        <div className="stack gap-1">
+        <div className="stack gap-1 field-list">
           <ChoiceRow def={citationStyleSetting} />
           <ChoiceRow def={notePlacement} />
           <ChoiceRow def={noteNumbering} />

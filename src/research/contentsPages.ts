@@ -3,7 +3,7 @@ import type { JSONContent } from "@tiptap/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultPageLayout, paperGeometry } from "../editor/formatting";
 import { planPages, type PageGeometry } from "../editor/pagePlanner";
-import { measureStatic, unpaginateStatic } from "../editor/staticPagination";
+import { measureStatic, scaleOf, unpaginateStatic } from "../editor/staticPagination";
 import { pageNumberLabel } from "../export/pageLabel";
 import { projectLayout } from "../layoutTraits";
 import type { Project } from "../model";
@@ -51,13 +51,6 @@ function wordsOf(node: Node): string {
   if (node.nodeType === 3) return node.textContent ?? "";
   if (node.nodeType !== 1 || (node as Element).getAttribute("data-footnote-id") !== null) return "";
   return Array.from(node.childNodes, wordsOf).join("");
-}
-
-/** Client px per px of the sheet: a narrow window zooms it, and engines differ on whether rects are zoomed. */
-function scaleOf(surface: HTMLElement): number {
-  const zoom = parseFloat(surface.closest?.<HTMLElement>(".editor-paper")?.style.zoom ?? "") || 1;
-  const ratio = surface.offsetWidth ? surface.getBoundingClientRect().width / surface.offsetWidth : 1;
-  return Math.abs(ratio - zoom) <= Math.abs(ratio - 1) ? zoom : 1;
 }
 
 /** The sheet planned again with each note's room kept on the page of its mark, by the planner the editor's Page view uses. */

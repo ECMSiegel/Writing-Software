@@ -1,7 +1,7 @@
 // Interface font and added fonts in Settings.
 import { FilePicker } from "../components/controls/FilePicker";
 import type { JSX } from "react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Dropdown } from "../components/Dropdown";
 import { addUserFont, removeUserFont } from "../fonts/store";
 import { fontValue } from "../fonts/names";
@@ -11,7 +11,6 @@ export function AppearanceSettings(): JSX.Element | null {
   const userFonts = useUserFonts();
   const systemFamilies = useSystemFamilies();
   const current = useInterfaceFont();
-  const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const options = useMemo(() => {
     const seen = new Set<string>();
@@ -37,10 +36,6 @@ export function AppearanceSettings(): JSX.Element | null {
     }
     await refreshFonts();
   };
-  const chooseFiles = async () => {
-    setError("");
-    input.current?.click();
-  };
   const removeFamily = async (family: string) => {
     setError("");
     try {
@@ -54,8 +49,9 @@ export function AppearanceSettings(): JSX.Element | null {
     <span className="settings-label">Interface font</span>
     <div className="appearance-fonts__row">
       <Dropdown label="Interface font" value={current} options={options} onChange={setInterfaceFont} className="appearance-fonts__menu" />
-      <button className="settings-text-action" type="button" onClick={() => void chooseFiles()}>Add font...</button>
-      <FilePicker label="Font files" accept=".ttf,.otf" multiple inputRef={input} onFiles={(files) => void addFiles(files)}>{() => null}</FilePicker>
+      <FilePicker label="Font files" accept=".ttf,.otf" multiple onFiles={(files) => void addFiles(files)}>
+        {(open) => <button className="settings-text-action" type="button" onClick={() => { setError(""); open(); }}>Add font...</button>}
+      </FilePicker>
     </div>
     {userFonts.length > 0 && <ul className="appearance-fonts__list">{Array.from(new Set(userFonts.map(({ family }) => family))).map((family) => {
       const styleLabels = { regular: "Regular", bold: "Bold", italic: "Italic", boldItalic: "Bold italic" };

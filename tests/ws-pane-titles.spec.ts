@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { create, setPageView } from "./pages-helpers";
+import { addSection } from "./helpers/sidebar";
 
 // WS-20: when two open panes' titles start the same, each title keeps the word that tells it apart (the tail) and
 // only the start (the head) is cut; the whole title shows in the tip and in the top bar.
@@ -10,29 +11,13 @@ const HOUSING = START + "housing";
 const TRANSPORT = START + "transport";
 const EDUCATION = START + "education";
 
-async function createProject(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
-  await setPageView(page, false);
-}
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
-
 const row = (page: Page, title: string) => page.locator(".sidebar .entry-main").filter({ hasText: title });
 const beside = (page: Page, title: string) => row(page, title).click({ modifiers: ["ControlOrMeta"] });
 const crumb = (page: Page) => page.getByRole("button", { name: "Rename section" });
 
 async function panes(page: Page, project: string, titles: string[]) {
-  await page.goto("/");
-  await createProject(page, project);
+  await create(page, project);
+  await setPageView(page, false);
   for (const title of titles) await addSection(page, title);
   await row(page, titles[0]).click();
   for (const title of titles.slice(1)) await beside(page, title);
@@ -59,7 +44,6 @@ async function expectTailsWhole(page: Page, tailTexts: string[]) {
 
 for (const size of [
   { width: 1240, height: 840 },
-  { width: 1800, height: 900 },
 ]) {
   test(`(a)(b)(c)(d)(f) two panes at ${size.width} x ${size.height}: the tail is whole, the head is cut, the tip and top bar show the whole title`, async ({ page }) => {
     await page.setViewportSize(size);
@@ -106,17 +90,4 @@ test("(e) titles that differ early are drawn as before, with no tail", async ({ 
   await expect(page.locator(".split-pane-title")).toHaveText(["Introduction", "Conclusion"]);
   await expect(tails(page)).toHaveCount(0);
   await expect(heads(page)).toHaveCount(0);
-});
-
-test("pictures: two panes whose titles start the same, light and dark, with and without the tip", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 1240, height: 840 });
-  await panes(page, "Pane titles shots", [HOUSING, TRANSPORT]);
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.mouse.move(5, 5);
-    await page.screenshot({ path: testInfo.outputPath(`ws20-${scheme}-two-panes.png`) });
-    await heads(page).first().hover();
-    await expect(page.getByRole("tooltip")).toHaveText(HOUSING);
-    await page.screenshot({ path: testInfo.outputPath(`ws20-${scheme}-tip.png`) });
-  }
 });

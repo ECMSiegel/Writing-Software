@@ -1,16 +1,17 @@
-/** Bringing a complete project file back (card O9). When anything is in doubt, both are kept. */
-import { appStorage, readTabs } from "../app/sessionState";
-import { holdEdits, saveEverything, STILL_TYPING } from "../app/saveGate";
+/** Bringing a complete project file back. When anything is in doubt, both are kept. */
+import { appStorage } from "../app/sessionState";
+import { holdEdits, isOpenInTab, saveEverything, STILL_TYPING } from "../app/saveGate";
 import { type Project, projectOrigin } from "../model";
 import { collectJournal, strayEntries } from "../recoveryCopy";
 import { wordsOf } from "../save-queue";
 import { storage } from "../storage";
 import { home } from "../storeHomes/home";
-import { sameProject } from "../tableRepair";
+import { sameJson } from "../undo/patch";
 import { bundleFingerprint, readStoredBundle, type StoredBundle } from "./bundle";
 import { versionFingerprint } from "./fingerprint";
 import { type Here, mapIds, pairIds } from "./idmap";
 import { classify, type Local, type Match } from "./matchOrigin";
+import { lackedWords } from "./saveCopy";
 import { readSync, writeSync } from "./sync";
 import { type Unpacked, unpackCarryFile } from "./unpack";
 
@@ -31,9 +32,6 @@ export type BringBackUi = { ask(question: Question): void; tell(text: string): v
 
 /** An empty header is a journal too: `hasJournal` would not see it. */
 const journaled = (id: string) => !!(collectJournal(appStorage(), id) ?? strayEntries(appStorage(), id));
-const inTabs = (id: string) => readTabs<{ id: string }>().some((tab) => tab.id === id);
-const lacked = ({ missing }: Unpacked) =>
-  missing.length ? `The project itself lacked: ${missing.map((m) => m.name).join(", ")}.` : "";
 
 /**
  * What a project here is compared as. A replace that failed after its safety copy leaves that copy, which holds
@@ -60,7 +58,7 @@ async function look(file: Unpacked): Promise<{ match: Match; titles: Map<string,
     const stored: Project | null = await home().loadRaw(id).catch(() => null);
     if (memory?.originId !== originId && (!stored || projectOrigin(stored) !== originId)) continue;
     const fingerprint = await readStoredBundle(id).then((bundle) => comparedAs(bundle, file)).catch(() => null);
-    locals.push({ id, revision: stored?.revision ?? null, fingerprint, memory, hasJournal: journaled(id), isOpen: inTabs(id) });
+    locals.push({ id, revision: stored?.revision ?? null, fingerprint, memory, hasJournal: journaled(id), isOpen: isOpenInTab(id) });
     titles.set(id, title);
   }
   return { match: classify(file, locals, { canReplace: home().kind !== "preview" }), titles };
@@ -85,7 +83,7 @@ async function keep(file: Unpacked, title: string): Promise<string> {
     throw new Error(`Nothing was imported. ${wordsOf(e)}`);
   });
   // Without this a file made here later has no `basedOn`, and where it came from could never be offered Replace.
-  writeSync(bundle.project.id, { originId: file.manifest.originId, revision, receivedFp: file.fingerprint });
+  writeSync(bundle.project.id, { originId: file.manifest.originId, revision, receivedFp: file.fingerprint, asReceived: revision });
   return bundle.project.id;
 }
 
@@ -104,12 +102,12 @@ async function replace(file: Unpacked, id: string): Promise<void> {
     const key = await home().snapshot(id, SAFETY);
     const safety = await home().version(id, key, false);
     const before = await home().loadRaw(id);
-    if (!before || !sameProject(safety, before))
+    if (!before || !sameJson(safety, before))
       throw new Stop("The safety copy did not read back the same, so nothing was replaced.");
 
     const here = await read(id);
     // The revision that was compared with the file, not only the one in the safety copy: a save may lie between.
-    if (here.project.revision !== readSync(id)?.revision || journaled(id) || inTabs(id)) throw new Stop(CHANGED);
+    if (here.project.revision !== readSync(id)?.revision || journaled(id) || isOpenInTab(id)) throw new Stop(CHANGED);
     const pairs = pairIds(file, here);
     if (!pairs) throw new Stop(CHANGED);
     const bundle = mapIds(file, {
@@ -117,7 +115,7 @@ async function replace(file: Unpacked, id: string): Promise<void> {
       localVersions: here.versions, pairs,
     });
     const { revision } = await storage.importComplete(bundle);
-    writeSync(id, { originId: file.manifest.originId, revision, receivedFp: file.fingerprint });
+    writeSync(id, { originId: file.manifest.originId, revision, receivedFp: file.fingerprint, asReceived: revision });
   } catch (e) {
     const said = wordsOf(e);
     throw e instanceof Stop || said.includes("Nothing was replaced") ? e : new Error(`Nothing was replaced. ${said}`);
@@ -136,15 +134,15 @@ export async function bringBack(source: File, open: (id: string) => Promise<void
         () => "",
         (e) => `“${title}” is among your projects, but it could not be opened: ${wordsOf(e)}`,
       );
-      const said = [done, lacked(file), failed].filter(Boolean).join(" ");
+      const said = [done, lackedWords(file.missing.map((m) => m.name)).trim(), failed].filter(Boolean).join(" ");
       if (said) ui.tell(said);
     };
     const keepBoth = async (title: string) => show(await keep(file, title), title);
     if (match.kind === "unrelated") return await keepBoth(file.project.title);
 
-    const question: Question = { title: file.project.title, body: "You already have this.", missing: [], actions: [] };
+    // What the file lacks is named for a match too: the project here lacks the same.
+    const question: Question = { title: file.project.title, body: "You already have this.", missing: file.missing, actions: [] };
     if (match.kind !== "same") {
-      question.missing = file.missing;
       question.body = "This file and what is here differ. Keep both adds the file as a second project and leaves this one as it is.";
       question.actions = [{ label: "Keep both", primary: true, run: () => keepBoth(`${file.project.title} copy`) }];
       // Replace is offered only where History can be kept joined to the writing.
@@ -153,7 +151,8 @@ export async function bringBack(source: File, open: (id: string) => Promise<void
         const title = titles.get(id)!;
         question.body = "This file holds newer writing than what is here. Replace puts it in place of what is here, which stays in " +
           "History. Keep both adds it as a second project.";
-        question.actions.push({
+        // Before "Keep both": the filled button stands last.
+        question.actions.unshift({
           label: "Replace",
           run: async () => {
             await replace(file, id);

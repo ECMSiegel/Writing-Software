@@ -4,7 +4,7 @@ import { working } from "../app/atWork";
 import { ChoiceList, type ChoiceRow } from "../app/ProjectDialogs";
 import { saveEverything } from "../app/saveGate";
 import { describeLastCopy, readLastCopy } from "../carry/lastCopy";
-import { saveCompleteCopy } from "../carry/saveCopy";
+import { lackedWords, saveCompleteCopy } from "../carry/saveCopy";
 import type { SaveResult } from "../native/saveFile";
 import { wordsOf } from "../save-queue";
 import { storage } from "../storage";
@@ -33,7 +33,7 @@ async function readRows(): Promise<Row[]> {
     const revision = !all.saved && all.unsaved.includes(id) ? -1 : await home().loadRaw(id).then((p) => p?.revision ?? null, () => null);
     rows.push({ id, title, revision, aside: false });
   }
-  for (const { id, title, revision } of await home().listAside())
+  for (const { id, title, revision } of (await home().listAside()).items)
     rows.push({ id, title, revision: revision ?? null, aside: true });
   return rows;
 }
@@ -77,8 +77,7 @@ export function CopyList({ onResult, extra = [], busy = false, version = 0 }: {
       if (!all.saved && all.unsaved.includes(id))
         return onResult("Your latest changes are not saved yet, so the copy would miss them: " + all.message);
       const { result, missing } = await saveCompleteCopy({ id, title, record: true });
-      const lacked = missing.length ? ` The project itself lacked: ${missing.join(", ")}.` : "";
-      onResult(result.outcome === "cancelled" ? "" : copyWords(result) + lacked);
+      onResult(result.outcome === "cancelled" ? "" : copyWords(result) + lackedWords(missing));
     }).catch((e) => onResult("A copy could not be made: " + wordsOf(e)));
     copying.current = false;
     setMade((n) => n + 1);

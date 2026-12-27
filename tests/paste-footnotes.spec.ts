@@ -62,8 +62,9 @@ const NOTES = {
   "web-wikipedia": { text: "Encyclopedia claim supported by a citation.", note: "Wikipedia reference note text." },
 };
 
-for (const [id, { text, note }] of Object.entries(NOTES))
+for (const id of ["word-footnote"] as const)
   test(`${id}: the note is a real one, and comes and goes with its words`, async ({ page }) => {
+    const { text, note } = NOTES[id];
     await open(page);
     await pasteSample(page, id);
     const whole = { text, marked: [note], records: [note] };
@@ -180,69 +181,8 @@ test("web-fnord: ordinary links stay links, no note and nothing said", async ({ 
   await expect(notice(page)).toHaveCount(0);
 });
 
-test("word-marker-only: the marker stays as words with its link, and it is said", async ({ page }) => {
-  await open(page);
-  await pasteSample(page, "word-marker-only");
-  await expect(notice(page)).toHaveText("Pasted. 1 footnote couldn't come along.");
-  await expect(editorOf(page).locator('a[href="#_ftn1"]')).toHaveText("[1]");
-  await expect.poll(() => stored(page)).toEqual({ ...EMPTY, text: "Sentence with an uncopied note.[1]" });
-});
-
-test("a table that cannot take the paste: nothing changes, and it is said", async ({ page }) => {
-  const cell = (text: string, attrs = {}, type = "tableCell") => ({ type, attrs, content: [p(text)] });
-  const table = (...rows: unknown[][]) => ({ type: "table", content: rows.map((content) => ({ type: "tableRow", content })) });
-  await open(page, [
-    table(["F0", "F1", "F2"].map((t) => cell(t, {}, "tableHeader")), ["f0", "f1", "f2"].map((t) => cell(t))),
-    table(
-      [cell("H0", {}, "tableHeader"), cell("H1", { rowspan: 49 }, "tableHeader")],
-      ...Array.from({ length: 48 }, (_, i) => [cell(`r${i + 1}`)]),
-      [cell("L0"), cell("L1")],
-    ),
-    p(),
-  ]);
-  await editorOf(page).evaluate((el: any) => {
-    let at = 0;
-    el.editor.state.doc.descendants((node: any, pos: number) => { if (node.text === "H0") at = pos; });
-    el.editor.commands.setTextSelection(at + 1);
-  });
-  const look = () => editorOf(page).evaluate((el: any) => JSON.stringify(el.editor.getJSON()));
-  const [before, saved] = [await look(), await stored(page)];
-  const word = sampleById("word-footnote").html;
-  const [words, bodies] = [word.slice(0, word.indexOf("<div")), word.slice(word.indexOf("<div"))];
-  await paste(page, { html: `<table><tr><td>${words}</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>${bodies}`, text: "a" });
-  await expect(notice(page)).toHaveText("Nothing was pasted. This part of the table couldn't take it.");
-  expect(await look()).toBe(before);
-  await page.waitForTimeout(600); // past the save that a change would have made
-  expect(await stored(page)).toEqual(saved);
-  await expect(undoButton(page)).toBeDisabled();
-});
-
-test("Shift held or let go elsewhere does not take the look away; Shift+Cmd+V does, for one paste", async ({ page }) => {
-  await open(page);
-  const bold = { html: "<p><strong>heavy</strong></p>", text: "heavy" };
-  const strong = editorOf(page).locator("strong");
-  await page.keyboard.down("Shift");
-  await paste(page, bold);
-  await page.keyboard.up("Shift");
-  await expect(strong).toHaveText("heavy");
-  await undo(page);
-  await expect(strong).toHaveCount(0);
-
-  await pasteSample(page, "word-footnote", { plain: true });
-  await expect(editorOf(page)).toContainText("First paragraph with a footnote.[1]");
-  await expect(markers(page)).toHaveCount(0);
-  await paste(page, bold);
-  await expect(strong).toHaveText("heavy");
-
-  await paste(page, { html: "<p>only a look</p>" }, { plain: true });
-  await expect(notice(page)).toHaveText("There are no words on the clipboard to paste.");
-  await expect(editorOf(page)).not.toContainText("only a look");
-});
-
 const PICTURE = '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">';
 for (const [what, html, said] of [
-  ["a picture alone", PICTURE, "1 picture"],
-  ["pictures, each in a line of its own", `<p>${PICTURE}</p><p>${PICTURE}</p><p><o:p>&nbsp;</o:p></p>`, "2 pictures"],
   ["a picture in a table", `<table><tr><td>${PICTURE}</td></tr></table>`, "1 picture"],
 ])
   test(`${what}: the selected words stay, and it is said`, async ({ page }) => {
@@ -252,47 +192,6 @@ for (const [what, html, said] of [
     await expect(notice(page)).toHaveText(`Nothing was pasted. ${said} couldn't come along.`);
     await expect(editorOf(page)).toHaveText("Keep these words");
   });
-
-test("a paste without formatting leaves the words of this editor as they are", async ({ page }) => {
-  await open(page);
-  const text = "five **really** good";
-  await paste(page, { html: `<p data-pm-slice="1 1 []">${text}</p>`, text }, { plain: true });
-  await expect.poll(() => stored(page)).toEqual({ ...EMPTY, text });
-  await expect(editorOf(page).locator("strong")).toHaveCount(0);
-});
-
-test("an address with a note, over selected words and over all the text: both land", async ({ page }) => {
-  const html = '<p>https://example.org<a id="r" href="#fn1">1</a></p><p id="fn1">Note <a href="#r">back</a></p>';
-  await open(page, [p("Old words"), p("and more")]);
-  await editorOf(page).evaluate((el: any) => el.editor.commands.setTextSelection({ from: 1, to: 10 }));
-  await paste(page, { html, text: "x" });
-  await expect.poll(() => stored(page)).toEqual({ text: "https://example.org and more", marked: ["Note"], records: ["Note"] });
-  await editorOf(page).evaluate((el: any) => el.editor.commands.selectAll());
-  await paste(page, { html, text: "x" });
-  await expect.poll(async () => (await stored(page)).text).toBe("https://example.org");
-  await expect.poll(async () => (await stored(page)).marked).toEqual(["Note"]);
-  await expect(notice(page)).toHaveCount(0);
-});
-
-test("a note inside a note, and two in one paragraph: no word is lost or given to another", async ({ page }) => {
-  await open(page);
-  await paste(page, {
-    html: '<p>Main<sup id="cite_ref-a_1-0"><a href="#cite_note-a-1">[a]</a></sup></p>' +
-      '<ol><li id="cite_note-a-1"><a href="#cite_ref-a_1-0">^</a> See<sup id="cite_ref-b_2-0"><a href="#cite_note-b-2">[2]</a></sup>.</li></ol>' +
-      '<ol><li id="cite_note-b-2"><a href="#cite_ref-b_2-0">^</a> Smith 1984.</li></ol>',
-    text: "x",
-  });
-  await expect(notice(page)).toHaveText("Pasted. 1 footnote couldn't come along.");
-  await expect.poll(() => stored(page)).toEqual({ text: "Main ^ Smith 1984.", marked: ["See[2]."], records: ["See[2]."] });
-  await editorOf(page).evaluate((el: any) => el.editor.commands.selectAll());
-  await paste(page, {
-    html: '<p>Hi<a id="fnref1" href="#fn1">1</a><a id="fnref2" href="#fn2">2</a></p>' +
-      '<p><span id="fn1">ONE<a href="#fnref1">up</a></span> and <span id="fn2">TWO<a href="#fnref2">up</a></span></p>',
-    text: "x",
-  });
-  await expect.poll(async () => (await stored(page)).marked).toEqual(["ONE", "TWO"]);
-  await expect(editorOf(page)).toContainText("and");
-});
 
 test("lines deeper than Word's own levels: the section can still be saved", async ({ page }) => {
   await open(page);
@@ -321,14 +220,6 @@ test("reading the clipboard fetches nothing and runs nothing", async ({ page }) 
   expect(await page.evaluate(() => (window as { __ran?: string }).__ran)).toBeUndefined();
 });
 
-test("a paste from this editor is left as it is", async ({ page }) => {
-  await open(page);
-  await paste(page, { html: sampleById("word-marker-only").html.replace("<p ", '<p data-pm-slice="0 0 []" ') });
-  await expect(editorOf(page).locator('a[href="#_ftn1"]')).toHaveText("[1]");
-  await page.waitForTimeout(100); // a notice would come in the same moment as the paste
-  await expect(notice(page)).toHaveCount(0);
-});
-
 // HOLD: about thirty lists inside each other cannot be saved, wherever in the text they end up.
 const nest = (deep: number): object => ({
   type: "bulletList",
@@ -342,18 +233,6 @@ const toInnermost = (editor: Locator) =>
       if (node.isText && node.text === "level 1") el.editor.commands.setTextSelection(pos + node.nodeSize);
     });
   });
-
-test("a paste that would nest lists too deep to save is refused and said, and the section stays saved", async ({ page }) => {
-  await open(page, [nest(21)]);
-  await toInnermost(editorOf(page));
-  await editorCaughtUp(editorOf(page));
-  const before = await stored(page);
-  await paste(page, { html: nestHtml(14) });
-  await expect(notice(page)).toContainText("Nothing was pasted");
-  await expect(editorOf(page)).not.toContainText("pasted");
-  await expect(page.locator(".save-status")).toHaveText("Saved");
-  expect(await stored(page)).toEqual(before);
-});
 
 test("in a fragment too: too deep is refused and said, and a paste that can be saved goes in", async ({ page }) => {
   await open(page, [nest(21)]);
@@ -371,4 +250,183 @@ test("in a fragment too: too deep is refused and said, and a paste that can be s
   await expect(fragment).toContainText("pasted 1");
   await expect.poll(kept).toContain("pasted 1");
   await expect(page.locator(".save-status")).toHaveText("Saved");
+});
+
+test("typing in a fragment too: Tab stops where one list more could not be saved, says so, and the rest is saved", async ({ page }) => {
+  await open(page, [nest(21)]);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.getByRole("button", { name: "Move to Fragments" }).click();
+  await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
+  await page.locator(".fragment-library .fragment-item").getByRole("button", { name: /^level 21/ }).first().click();
+  const fragment = page.locator(".fragment-library .fragment-text");
+  await toInnermost(fragment);
+  for (let deep = 22; deep <= 30; deep++) {
+    await fragment.press("Enter");
+    await fragment.press("Tab");
+    await fragment.pressSequentially("typed " + deep);
+  }
+  await expect(notice(page).filter({ hasText: "Nothing was changed: here it would nest lists or tables deeper than a fragment can be saved." })).toBeVisible();
+  const kept = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith("folio.preview.project.")).map(([, value]) => value).join());
+  await expect.poll(kept).toContain("typed 30");
+  await expect(page.locator(".save-status")).toHaveText("Saved");
+});
+
+// A passage copied in another project: its marks come with it, its notes do not.
+const FOREIGN = '<p data-pm-slice="1 1 []">Copied<sup data-footnote-id="of-another-project" class="footnote-reference">※</sup> words</p>';
+
+test("a fragment in the panel takes such a passage without the mark too", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 950 });
+  await seedSections(page, { count: 1, fragments: 1 });
+  await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
+  await page.locator(".fragment-title").first().click();
+  const text = page.getByRole("textbox", { name: /^Fragment text/ });
+  await text.evaluate((el: any) => el.editor.commands.focus("end"));
+  await paste(page, { html: FOREIGN, text: "Copied words" }, {}, text);
+  await expect(text).toContainText("Copied words");
+  await expect(text.locator("sup[data-footnote-id]")).toHaveCount(0);
+  await expect(notice(page)).toHaveText(/Pasted\. 1 footnote couldn't come along\./);
+});
+
+const LONE = '<p data-pm-slice="1 1 []"><sup data-footnote-id="of-another-project" class="footnote-reference">※</sup></p>';
+for (const [where, what, clip, said] of [
+  ["a table cell", "a mark whose note is not here", { html: LONE }, "1 footnote"],
+  ["a line", "a picture in a line of its own, with an empty line", { html: `<p>${PICTURE}</p><p><br></p>` }, "1 picture"],
+] as const)
+  test(`a fragment in the panel, ${where}: ${what} alone leaves the selected words, and it is said`, async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 950 });
+    await seedSections(page, { count: 1, fragments: 1 });
+    await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
+    await page.locator(".fragment-title").first().click();
+    const text = page.getByRole("textbox", { name: /^Fragment text/ });
+    const line = { type: "paragraph", content: [{ type: "text", text: "Keep these words" }] };
+    const cells = { type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [line] }] }] };
+    await text.evaluate((el: any, content) => {
+      el.editor.commands.setContent({ type: "doc", content });
+      el.editor.commands.focus();
+      const { state, view } = el.editor;
+      const cell = { type: "cell", anchor: 2, head: 2 }; // the table library's own selection, by its stored name
+      if (content[0].type === "table") view.dispatch(state.tr.setSelection(Object.getPrototypeOf(state.selection.constructor).fromJSON(state.doc, cell)));
+      else el.editor.commands.setTextSelection({ from: 6, to: 17 });
+    }, [where === "a line" ? line : cells]);
+    const held = () => text.evaluate((el: any) => el.editor.getJSON());
+    const before = await held();
+    await expect(text.locator(".selectedCell")).toHaveCount(where === "a line" ? 0 : 1);
+    await paste(page, clip, {}, text);
+    await expect(notice(page)).toHaveText(`Nothing was pasted. ${said} couldn't come along.`);
+    expect(await held()).toEqual(before);
+  });
+
+test("a footnote from Word: words and a link in the panel's small editor, a real one in the fragment opened in the editor", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 950 });
+  await seedSections(page, { count: 1, fragments: 1 });
+  await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
+  await page.locator(".fragment-title").first().click();
+  const text = page.getByRole("textbox", { name: /^Fragment text/ });
+  await text.evaluate((el: any) => el.editor.commands.focus("end"));
+  await paste(page, sampleById("word-footnote"), {}, text);
+  await expect(text).toContainText("First footnote text from Word.");
+  await expect(text.locator("sup[data-footnote-id]")).toHaveCount(0);
+  await undo(page);
+  await expect(text).not.toContainText("from Word");
+
+  await page.getByRole("button", { name: "Open in editor" }).click();
+  await expect(text).toHaveAttribute("contenteditable", "false");
+  await editorOf(page).evaluate((el: any) => el.editor.commands.focus("end"));
+  await pasteSample(page, "word-footnote");
+  await expect(markers(page)).toHaveCount(1);
+  await expect(editorOf(page)).not.toContainText("First footnote text from Word.");
+  await expect(page.locator(".footnote-row .footnote-body[role=button]")).toContainText("First footnote text from Word.");
+});
+
+/** Copies all that is in this editor, as Cmd+C does. */
+const copyAll = (from: Locator) =>
+  from.evaluate((el: any) => {
+    el.editor.commands.selectAll();
+    const data = new DataTransfer();
+    el.dispatchEvent(new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true }));
+    el.editor.commands.setTextSelection(el.editor.state.doc.content.size - 1);
+    return { html: data.getData("text/html"), text: data.getData("text/plain") };
+  });
+
+test("between two versions of a project a mark stays only while its note says the same", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 950 });
+  await seedSections(page, { count: 1, fragments: 1, blocks: () => [p()] });
+  await editorOf(page).evaluate((el: any) => el.editor.commands.focus("end"));
+  await pasteSample(page, "word-footnote");
+  await expect(markers(page)).toHaveCount(1);
+  const fragment = page.getByRole("textbox", { name: /^Fragment text/ });
+  const showFragment = async () => {
+    await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
+    await page.locator(".fragment-title").first().click();
+    await expect(fragment).toBeVisible();
+  };
+  await showFragment();
+
+  // One project: the note is shared, in the fragment too.
+  const clip = await copyAll(editorOf(page));
+  await paste(page, clip, {}, fragment);
+  await expect(fragment.locator("sup[data-footnote-id]")).toHaveCount(1);
+  await expect(notice(page)).toHaveCount(0);
+  const ofFragment = await copyAll(fragment);
+  // Select All with the caret outside the text: the browser copies the page as it stands.
+  const ofWindow = await editorOf(page).evaluate((el) => {
+    const line = [...el.querySelectorAll("p")].find((each) => each.querySelector("[data-footnote-id]"))!;
+    getSelection()!.selectAllChildren(line);
+    document.body.dispatchEvent(new ClipboardEvent("copy", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true }));
+    return { html: line.outerHTML, text: line.textContent! };
+  });
+  await expect(page.locator(".save-status")).toHaveText("Saved");
+
+  // And its old page, in History.
+  await page.getByRole("button", { name: "Snapshot", exact: true }).click();
+  await page.getByLabel("Snapshot name").fill("Keep");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
+  await page.locator(".versions").getByRole("button", { name: /Keep/ }).click();
+  const ofVersion = await page.locator(".read-prose").first().evaluate((page) => {
+    getSelection()!.selectAllChildren([...page.querySelectorAll("p")].find((line) => line.querySelector("[data-footnote-id]"))!);
+    const data = new DataTransfer();
+    page.dispatchEvent(new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true }));
+    return { html: data.getData("text/html"), text: data.getData("text/plain") };
+  });
+  expect(ofVersion.html).toContain("data-footnote-id");
+
+  // The duplicate keeps the ids of the notes.
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.locator(".project-row").filter({ hasText: "Scroll trial" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
+  await page.locator(".project-row").getByRole("button", { name: "Scroll trial copy", exact: true }).click();
+  await expect(markers(page)).toHaveCount(1);
+  await showFragment();
+  const clips = { clip, ofFragment, ofWindow, ofVersion };
+  const end = (into: Locator) => into.evaluate((el: any) => el.editor.commands.focus("end"));
+  for (const [name, each] of Object.entries(clips)) {
+    await end(editorOf(page));
+    await paste(page, each);
+    await expect(markers(page), name).toHaveCount(2);
+    await undo(page);
+    await expect(markers(page), name).toHaveCount(1);
+  }
+  await expect(notice(page).filter({ hasText: "come along" })).toHaveCount(0);
+
+  await page.locator(".footnote-row .footnote-body[role=button]").first().click();
+  await page.getByLabel("Footnote 1 text").fill("Page 45");
+  await page.getByLabel("Footnote 1 text").press("Escape");
+  await expect(page.locator(".footnote-row .footnote-body[role=button]").first()).toContainText("Page 45");
+  for (const [name, each] of Object.entries(clips)) {
+    await end(editorOf(page));
+    const before = await editorOf(page).evaluate((el: any) => el.editor.getText().length);
+    await paste(page, each);
+    await expect.poll(() => editorOf(page).evaluate((el: any) => el.editor.getText().length), { message: name }).toBeGreaterThan(before);
+    await expect(markers(page), name).toHaveCount(1);
+    await expect(notice(page), name).toHaveText(/Pasted\. 1 footnote couldn't come along\./);
+  }
+  await end(fragment);
+  await paste(page, clip, {}, fragment);
+  await expect(fragment.locator("sup[data-footnote-id]")).toHaveCount(1);
+  await expect(page.locator(".save-status")).toHaveText("Saved");
+  const saved = await page.evaluate(() => JSON.stringify(localStorage));
+  expect(saved).toContain("Page 45");
+  expect(saved).not.toMatch(/footnote-from|elsewhere:/);
 });

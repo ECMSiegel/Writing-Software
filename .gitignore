@@ -4,6 +4,7 @@ dist-web*/
 src-tauri/target/
 test-results/
 playwright-report/
+__pycache__/
 *.tsbuildinfo
 .DS_Store
 src-tauri/gen/

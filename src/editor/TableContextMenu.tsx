@@ -6,6 +6,25 @@ import { Popover, PopoverItem } from "../components/Popover";
 /** Window margin the menu keeps on every side (same as ContextMenu). */
 const MARGIN = 8;
 
+type Command =
+  | "addRowAfter" | "deleteRow" | "addColumnAfter" | "deleteColumn"
+  | "mergeCells" | "splitCell" | "toggleHeaderRow" | "deleteTable";
+
+/**
+ * The table commands, in order, for this menu and the toolbar's Table controls panel. The menu greys a `checked` one
+ * that the editor refuses now; the panel has no `menuOnly` one and greys none.
+ */
+export const TABLE_COMMANDS: { name: Command; label: string; checked?: true; menuOnly?: true; danger?: true }[] = [
+  { name: "addRowAfter", label: "Add row below", checked: true },
+  { name: "deleteRow", label: "Delete row" },
+  { name: "addColumnAfter", label: "Add column after", checked: true },
+  { name: "deleteColumn", label: "Delete column" },
+  { name: "mergeCells", label: "Merge cells", checked: true, menuOnly: true },
+  { name: "splitCell", label: "Split cell", checked: true, menuOnly: true },
+  { name: "toggleHeaderRow", label: "Toggle header row" },
+  { name: "deleteTable", label: "Delete table", danger: true },
+];
+
 export function TableContextMenu({
   editor,
   at,
@@ -49,11 +68,6 @@ export function TableContextMenu({
 
   const canAddRow = editor.can().addRowAfter();
 
-  const run = (command: () => void) => {
-    command();
-    close();
-  };
-
   return (
     <span
       ref={anchor}
@@ -88,93 +102,21 @@ export function TableContextMenu({
           close();
         }}
       >
-        <PopoverItem
-          role="menuitem"
-          disabled={!canAddRow}
-          autoFocus={canAddRow}
-          onClick={() =>
-            run(() => {
-              editor.chain().focus().addRowAfter().run();
-            })
-          }
-        >
-          Add row below
-        </PopoverItem>
-        <PopoverItem
-          role="menuitem"
-          autoFocus={!canAddRow /* focus goes to the first item that is enabled */}
-          onClick={() =>
-            run(() => {
-              editor.chain().focus().deleteRow().run();
-            })
-          }
-        >
-          Delete row
-        </PopoverItem>
-        <PopoverItem
-          role="menuitem"
-          disabled={!editor.can().addColumnAfter()}
-          onClick={() =>
-            run(() => {
-              editor.chain().focus().addColumnAfter().run();
-            })
-          }
-        >
-          Add column after
-        </PopoverItem>
-        <PopoverItem
-          role="menuitem"
-          onClick={() =>
-            run(() => {
-              editor.chain().focus().deleteColumn().run();
-            })
-          }
-        >
-          Delete column
-        </PopoverItem>
-        <PopoverItem
-          role="menuitem"
-          disabled={!editor.can().mergeCells()}
-          onClick={() =>
-            run(() => {
-              editor.chain().focus().mergeCells().run();
-            })
-          }
-        >
-          Merge cells
-        </PopoverItem>
-        <PopoverItem
-          role="menuitem"
-          disabled={!editor.can().splitCell()}
-          onClick={() =>
-            run(() => {
-              editor.chain().focus().splitCell().run();
-            })
-          }
-        >
-          Split cell
-        </PopoverItem>
-        <PopoverItem
-          role="menuitem"
-          onClick={() =>
-            run(() => {
-              editor.chain().focus().toggleHeaderRow().run();
-            })
-          }
-        >
-          Toggle header row
-        </PopoverItem>
-        <PopoverItem
-          role="menuitem"
-          className="is-danger"
-          onClick={() =>
-            run(() => {
-              editor.chain().focus().deleteTable().run();
-            })
-          }
-        >
-          Delete table
-        </PopoverItem>
+        {TABLE_COMMANDS.map(({ name, label, checked, danger }, index) => (
+          <PopoverItem
+            key={name}
+            role="menuitem"
+            className={danger ? "is-danger" : undefined}
+            disabled={checked && !editor.can()[name]()}
+            autoFocus={index === (canAddRow ? 0 : 1) /* focus goes to the first item that is enabled */}
+            onClick={() => {
+              editor.chain().focus()[name]().run();
+              close();
+            }}
+          >
+            {label}
+          </PopoverItem>
+        ))}
       </Popover>
     </span>
   );

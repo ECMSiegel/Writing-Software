@@ -14,6 +14,7 @@ const models = [
 describe("caret scroll geometry", () => {
   for (const m of models) {
     for (const z of [0.5, 0.75, 0.843, 1, 1.5]) {
+      if (m.unzoomed && z === 1) continue;
       for (const ruler of [true, false]) {
         it(`${m.name}, zoom ${z}, ruler ${ruler ? "on" : "off"}: caret ends in view, clear of the ruler`, () => {
           const rulerDrawn = ruler ? 24 * z : 0;

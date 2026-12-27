@@ -40,7 +40,7 @@ function FragmentAsideBody({
   setDestination,
   split,
 }: {
-  appendFragment: (fragment: Entry, target: string, open?: boolean) => void;
+  appendFragment: (fragment: Entry, target: string) => void;
   asideWidth: number;
   currentRef: MutableRefObject<Project | null>;
   insertFragment: (fragment: Entry) => void;
@@ -55,7 +55,6 @@ function FragmentAsideBody({
   split: Split | null;
 }) {
   const live = usePanelLifetime();
-  const current = currentRef;
   return (
     <>
       <header className="bar">
@@ -86,7 +85,7 @@ function FragmentAsideBody({
           item?.id,
         ].filter((id): id is string => !!id)}
         onEdit={(id, content, text, transaction) =>
-          !live() || current.current?.id !== project.id ? undefined : mutate((p) => ({
+          !live() || currentRef.current?.id !== project.id ? undefined : mutate((p) => ({
             ...p,
             entries: p.entries.map((e) =>
               e.id === id
@@ -98,7 +97,7 @@ function FragmentAsideBody({
         onInsert={insertFragment}
         sections={sections.map((e) => ({ id: e.id, title: e.title }))}
         onAppend={(fragment, sectionId) =>
-          appendFragment(fragment, sectionId, false)
+          appendFragment(fragment, sectionId)
         }
         onDelete={remove}
       />

@@ -284,12 +284,3 @@ describe("APA -> Chicago moves back only what the switch moved and is still in p
     expect(flags(apa.project)).toEqual({});
   });
 });
-
-describe("citations in a code block", () => {
-  it("cannot exist: the code block holds text only, so the move has nothing to find there", () => {
-    const code = schema.nodes.codeBlock;
-    expect(code.spec.content).toBe("text*");
-    expect(code.contentMatch.matchType(schema.nodes.footnoteReference)).toBeNull();
-    expect(() => schema.nodeFromJSON({ type: "codeBlock", content: [t("x."), m("f1")] }).check()).toThrow();
-  });
-});

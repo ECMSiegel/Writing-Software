@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { importDocx, p, r } from "./docxTestKit";
+import { blocksOf, p, r, textIn } from "./docxTestKit";
 
 const st = (id: string, name: string, body = "", extra = "", type = "paragraph") =>
   `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${name}"/>${extra}${body}</w:style>`;
 const para = (style: string, ...runs: string[]) => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr>${runs.join("")}</w:p>`;
 const run = (text: string, rPr: string) => r(text, rPr);
 
-const blocksOf = async (parts: Parameters<typeof importDocx>[0]) => (await importDocx(parts)).project.entries[0].content.content ?? [];
-const textIn = (n: any): string => (n?.type === "text" ? n.text : (n?.content ?? []).map(textIn).join(""));
 const markTypes = (n: any) => (n.marks ?? []).map((m: any) => m.type);
 
 describe("headings from Word styles (WD-17)", () => {
@@ -92,11 +90,6 @@ describe("bold, italic, underline and strike from Word styles (WD-17)", () => {
     const b = await blocksOf({ body: p(r("a", "<w:b/>"), r("b")) });
     expect(markTypes(b[0].content![0])).toEqual(["bold"]);
     expect(markTypes(b[0].content![1])).toEqual([]);
-  });
-
-  it("every word still arrives", async () => {
-    const b = await blocksOf({ body: para("Title", r("T one")) + para("Emph", r("two three")), styles: styles + st("Title", "Title") });
-    expect(b.map(textIn).join(" ").split(/\s+/)).toEqual(["T", "one", "two", "three"]);
   });
 });
 

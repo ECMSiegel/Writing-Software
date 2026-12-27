@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
-import JSZip from "jszip";
 import type { JSONContent } from "@tiptap/react";
+import { exportDocx } from "../export/docx";
 import { previewDocx } from "./docxImport";
 import { newProject, validateProject, textOf } from "../model";
-import { r } from "./docxTestKit";
+import { importDocx, PNG_1x1, r } from "./docxTestKit";
 
-const PNG = Uint8Array.from(
-  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="),
-  (c) => c.charCodeAt(0),
-);
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const link = (id: string, target: string) =>
   `<Relationship Id="${id}" Type="${REL}/hyperlink" Target="${target}" TargetMode="External"/>`;
@@ -18,28 +14,21 @@ const drawingRun = (n: number, docPrInner = "", blipPrefix = "a") =>
   `<w:r><w:drawing><wp:inline><wp:extent cx="95250" cy="95250"/><wp:docPr id="${n}" name="Picture ${n}" descr="pic${n}">${docPrInner}</wp:docPr>` +
   `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><${blipPrefix}:blip r:embed="rId2"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
 
-async function blocksOf(body: string): Promise<{ blocks: JSONContent[]; warnings: string[] }> {
-  const zip = new JSZip();
-  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-  const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-  zip.file("[Content_Types].xml", `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
-  zip.file("_rels/.rels", `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`);
-  zip.file(
-    "word/_rels/document.xml.rels",
-    `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="${REL}/image" Target="media/a.png"/>` +
-      link("rId5", "https://example.com/") +
-      link("rId6", "mailto:me@example.com") +
-      link("rId7", "javascript:alert(1)") +
-      link("rId8", "ftp://example.com/file") +
-      `</Relationships>`,
-  );
-  zip.file("word/media/a.png", PNG);
-  zip.file(
-    "word/document.xml",
-    `${head}<w:document xmlns:w="${W}" xmlns:r="${REL}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:b="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}</w:body></w:document>`,
-  );
-  const draft = await previewDocx(await zip.generateAsync({ type: "arraybuffer" }), "t.docx");
-  return { blocks: draft.project.entries[0].content.content ?? [], warnings: draft.warnings ?? [] };
+async function blocksOf(body: string, picture = "media/a.png", prefixed = false): Promise<{ blocks: JSONContent[]; warnings: string[] }> {
+  const rels =
+    `<Relationship Id="rId2" Type="${REL}/image" Target="${picture}"/>` +
+    link("rId5", "https://example.com/") +
+    link("rId6", "mailto:me@example.com") +
+    link("rId7", "javascript:alert(1)") +
+    link("rId8", "ftp://example.com/file") +
+    link("rId9", "https://example.com/#a");
+  const prefixedRels = `<r:Relationships xmlns:r="http://schemas.openxmlformats.org/package/2006/relationships">${rels.replaceAll("<", "<r:")}</r:Relationships>`;
+  const draft = await importDocx({
+    body,
+    rels,
+    extra: { "word/media/a.png": PNG_1x1, ...(prefixed && { "word/_rels/document.xml.rels": prefixedRels }) },
+  });
+  return { blocks: draft.project.entries[0].content.content ?? [], warnings: draft.warnings };
 }
 const images = (blocks: JSONContent[]) => blocks.filter((n) => n.type === "image");
 
@@ -86,9 +75,48 @@ describe("A picture that is a link keeps its link (WD-20)", () => {
     expect(() => validateProject(withHref({ url: "x" }))).toThrow();
   });
 
-  it("(f) a picture inside a link whose blip uses another namespace prefix still imports, with its link", async () => {
-    const { blocks } = await blocksOf(`<w:p>${r("see ")}<w:hyperlink r:id="rId5">${drawingRun(1, "", "b")}</w:hyperlink></w:p>`);
+  it("(f) a picture inside a link whose blip or whose list of addresses uses another namespace prefix still imports, with its link", async () => {
+    for (const [prefix, prefixedRels] of [["b", false], ["a", true]] as const) {
+      const { blocks } = await blocksOf(`<w:p>${r("see ")}<w:hyperlink r:id="rId5">${drawingRun(1, "", prefix)}</w:hyperlink></w:p>`, "media/a.png", prefixedRels);
+      expect(images(blocks)).toHaveLength(1);
+      expect(images(blocks)[0].attrs?.href).toBe("https://example.com/");
+    }
+  });
+
+  it("(g) a picture whose address starts with \"/\" is found from the top of the file", async () => {
+    const { blocks, warnings } = await blocksOf(`<w:p>${drawingRun(1)}</w:p>`, "/word/media/a.png");
     expect(images(blocks)).toHaveLength(1);
-    expect(images(blocks)[0].attrs?.href).toBe("https://example.com/");
+    expect(warnings).toEqual([]);
+  });
+});
+
+// Word keeps what follows "#" on the link itself (w:anchor), not in the address it names.
+describe("a web link keeps what follows its #", () => {
+  const linksIn = (blocks: JSONContent[]) =>
+    blocks.flatMap((b) => (b.content ?? []).map((n) => n.marks?.find((m) => m.type === "link")?.attrs?.href ?? null));
+  const hyperlink = (attrs: string, inner = r("words")) => `<w:p><w:hyperlink ${attrs}>${inner}</w:hyperlink></w:p>`;
+
+  it("on words and on a picture", async () => {
+    const { blocks } = await blocksOf(hyperlink('r:id="rId5" w:anchor="/page/7"') + hyperlink('r:id="rId5" w:anchor="top"', drawingRun(1)));
+    expect(linksIn(blocks)[0]).toBe("https://example.com/#/page/7");
+    expect(images(blocks)[0].attrs?.href).toBe("https://example.com/#top");
+  });
+
+  it("a link inside the document stays plain words, and an address that has its own # is not given a second", async () => {
+    const { blocks, warnings } = await blocksOf(hyperlink('w:anchor="_Toc1"') + hyperlink('r:id="rId9" w:anchor="b"') + hyperlink('r:id="rId5" w:anchor=""'));
+    expect(linksIn(blocks)).toEqual([null, "https://example.com/#a", "https://example.com/"]);
+    expect(warnings.filter((w) => /plain text/.test(w))).toEqual([]);
+  });
+
+  it("through our own Word export and back", async () => {
+    const hrefs = ["https://e.org/p?q=1#sec-2", "https://site.example/#/page/7", "https://e.org/p?q=1"];
+    const project = newProject("Links");
+    project.entries[0].content = {
+      type: "doc",
+      content: hrefs.map((href) => ({ type: "paragraph", content: [{ type: "text", text: "words", marks: [{ type: "link", attrs: { href } }] }] })),
+    };
+    project.entries[0].text = textOf(project.entries[0].content);
+    const back = await previewDocx(await (await exportDocx(project)).arrayBuffer(), "links.docx");
+    expect(linksIn(back.project.entries.flatMap((e) => e.content.content ?? []))).toEqual(expect.arrayContaining(hrefs));
   });
 });

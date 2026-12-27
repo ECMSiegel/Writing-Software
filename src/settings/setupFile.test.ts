@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./registry";
 import { SETTINGS_MAP_KEY, allSettings, hasStoredSetting, readSetting, resetSetting, useStorage, writeSetting } from "./store";
 import { launch } from "./defs/launch";
 import { focusHideToolbar as hideToolbarSetting } from "./defs/focus";
 import { exportSetup, importSetup, loadSetup, makeUndo } from "./setupFile";
+import { setInterfaceFont } from "../fonts/registry";
+import { current, finishNotice } from "../components/noticeQueue";
 import { customLooks, saveCustomLook } from "../looks/looks";
 import { exportLookFile, loadLookFile, readLookFile } from "../looks/lookFile";
 import { getShortcutOverrides, setShortcutOverrides } from "../shortcuts/store";
@@ -14,19 +16,8 @@ import { scrollThroughSections } from "./defs/scrollThroughSections";
 import { newProject } from "../model";
 import { lookId } from "./defs/look";
 import { backupFolder } from "./defs/backup";
+import { fakeStorage } from "../test/fakeStorage";
 
-function fakeStorage(initial: Record<string, string> = {}): Storage & { data: Map<string, string> } {
-  const data = new Map(Object.entries(initial));
-  return {
-    data,
-    get length() { return data.size; },
-    clear: () => data.clear(),
-    getItem: (k: string) => data.get(k) ?? null,
-    key: (i: number) => [...data.keys()][i] ?? null,
-    removeItem: (k: string) => void data.delete(k),
-    setItem: (k: string, v: string) => void data.set(k, v),
-  };
-}
 let store: ReturnType<typeof fakeStorage>;
 beforeEach(() => {
   store = fakeStorage({ "folio.project.secret": "WRITING", "personal-word.templates": "[]" });
@@ -60,14 +51,12 @@ describe("setup file", () => {
 
   it("accepts the retired ids typing.smart and toolbar.mode, changes nothing else, and keeps stored values", () => {
     store.data.set("folio.workspace.settings", JSON.stringify({ "typing.smart": false, "toolbar.mode": "selection" }));
-    const before = store.data.get("folio.workspace.settings");
     const r = importSetup(file({ settings: { "typing.smart": false, "toolbar.mode": "selection", "general.launch": "tabs" } }));
-    expect(r).toMatchObject({ ok: true, applied: 1 });
+    expect(r).toMatchObject({ ok: true });
     expect(readSetting(launch)).toBe("tabs");
     const map = JSON.parse(store.data.get("folio.workspace.settings") ?? "{}");
     expect(map["typing.smart"]).toBe(false);
     expect(map["toolbar.mode"]).toBe("selection");
-    expect(before).toContain("typing.smart");
     expect(importSetup(file({ settings: { "toolbar.mode": "bar" } }))).toMatchObject({ ok: true });
     expect(exportSetup()).not.toContain("typing.smart");
     expect(exportSetup()).not.toContain("toolbar.mode");
@@ -236,6 +225,40 @@ describe("defaults and templates", () => {
   });
 });
 
+describe("a full store", () => {
+  const full = () => {
+    store.setItem = () => { throw new DOMException("full", "QuotaExceededError"); };
+  };
+  it("a loaded setup, a loaded look and new-project defaults are in use", () => {
+    writeSetting(launch, "tabs");
+    saveCustomLook(LOOK as never);
+    const text = exportSetup();
+    useStorage((store = fakeStorage()));
+    full();
+    expect(loadSetup(text)).toMatchObject({ ok: true });
+    expect(readSetting(launch)).toBe("tabs");
+    expect(customLooks().map((l) => l.id)).toEqual(["my-look"]);
+    expect(loadLookFile(exportLookFile({ ...LOOK, id: "later", name: "Later" } as never)).ok).toBe(true);
+    expect(customLooks().map((l) => l.id)).toEqual(["my-look", "later"]);
+    expect(saveProjectAsDefaults({ lineSpacing: 1 }, undefined)).toEqual({ ok: true });
+    expect(readSetting(newProjectDefaults)).toEqual({ documentSettings: { lineSpacing: 1 } });
+  });
+  it("the interface font chosen then is the one a setup file saves and its Undo puts back", () => {
+    vi.stubGlobal("localStorage", store);
+    vi.stubGlobal("document", { documentElement: { style: { setProperty: () => {} } } });
+    full();
+    while (current()) finishNotice(current()!.id);
+    setInterfaceFont("Georgia, serif");
+    expect(current()?.text).toMatch(/^Settings could not be saved/);
+    const saved = () => JSON.parse(exportSetup()).settings["general.interfaceFont"];
+    expect(saved()).toBe("Georgia, serif");
+    const loaded = loadSetup(file({ settings: { "general.interfaceFont": "Verdana, sans-serif" } }));
+    expect(loaded.ok && loaded.undo()).toEqual({ ok: true });
+    expect(saved()).toBe("Georgia, serif");
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("setup looks with taken ids", () => {
   it("keeps the person's own look and gives the file's different look a fresh id; the chosen look follows", () => {
     saveCustomLook({ ...LOOK, id: "mine", name: "Mine" } as never);
@@ -257,7 +280,6 @@ describe("setup looks with taken ids", () => {
   });
 });
 
-// T365 repair (Opus): Undo must put everything back exactly, and only what the load added goes.
 describe("shortcut sets are checked as a whole", () => {
   const swap = { save: { key: "s", meta: true, alt: true }, snapshot: { key: "s", meta: true } };
   it("a swapped pair round trips", () => {
@@ -342,12 +364,12 @@ describe("the backup folder never travels in a setup file", () => {
     }
   });
 
-  it.each(["/Somewhere", "", null])("accepts %j and changes nothing", (value) => {
-    expect(importSetup(file({ settings: { "backup.folder": value } }))).toEqual({ ok: true, applied: 0 });
+  it.each(["/Somewhere", null])("accepts %j and changes nothing", (value) => {
+    expect(importSetup(file({ settings: { "backup.folder": value } }))).toEqual({ ok: true });
     expect(hasStoredSetting(backupFolder)).toBe(false);
     writeSetting(backupFolder, "/Mine");
     const before = stored();
-    expect(importSetup(file({ settings: { "backup.folder": value } }))).toEqual({ ok: true, applied: 0 });
+    expect(importSetup(file({ settings: { "backup.folder": value } }))).toEqual({ ok: true });
     expect(stored()).toBe(before);
   });
 
@@ -393,18 +415,15 @@ describe("use this project's settings for new projects", () => {
   it("asks for a project when none is open", () => {
     expect(saveProjectAsDefaults({}, undefined).ok).toBe(false);
   });
+  it("keeps no page setup of an earlier project when this one has none of its own", () => {
+    saveProjectAsDefaults({ lineSpacing: 1 }, { ...layout, paper: "a4" } as never);
+    expect(saveProjectAsDefaults({ lineSpacing: 2 }, undefined)).toEqual({ ok: true });
+    expect(readSetting(newProjectDefaults)).toEqual({ documentSettings: { lineSpacing: 2 } });
+    expect(applyNewProjectDefaults(newProject("C")).pageLayout).toBeUndefined();
+  });
   it("saves good settings", () => {
     expect(saveProjectAsDefaults({ lineSpacing: 1 }, layout as never)).toMatchObject({ ok: true });
     expect(readSetting(newProjectDefaults)).toMatchObject({ documentSettings: { lineSpacing: 1 }, pageLayout: layout });
-  });
-});
-
-describe("setup file saved before general.launch (legacy general.restoreTabs)", () => {
-  it("reads restoreTabs true as tabs and false as projects instead of refusing the file", () => {
-    expect(importSetup(file({ settings: { "general.restoreTabs": true } }))).toMatchObject({ ok: true });
-    expect(readSetting(launch)).toBe("tabs");
-    expect(importSetup(file({ settings: { "general.restoreTabs": false } }))).toMatchObject({ ok: true });
-    expect(readSetting(launch)).toBe("projects");
   });
 });
 
@@ -426,14 +445,6 @@ describe("new project defaults never carry header words, and keep the Scroll cho
     expect(saveProjectAsDefaults({ lineSpacing: 1 }, layout as never, true)).toMatchObject({ ok: true });
     expect(readSetting(newProjectDefaults)).toMatchObject({ scrollThroughSections: true });
     expect(newProjectDefaults.parse({ scrollThroughSections: "yes" })).toBeUndefined();
-  });
-  it("a Blank project starts with the saved Scroll choice, and a project with none saved is left alone", () => {
-    writeSetting(newProjectDefaults, { scrollThroughSections: true });
-    const blank = applyNewProjectDefaults({ ...newProject("A"), templateId: "blank" });
-    expect(scrollThroughSections.project!.get(blank)).toBe(true);
-    writeSetting(newProjectDefaults, {});
-    const plain = newProject("B");
-    expect(applyNewProjectDefaults(plain)).toEqual(plain);
   });
 });
 

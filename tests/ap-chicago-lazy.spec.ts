@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import JSZip from "jszip";
-import { chooseCitationStyle } from "./helpers/research";
+import { chooseCitationStyle, citeBook } from "./helpers/research";
+import { create } from "./pages-helpers";
 
 // AP-22: a Chicago project never fetches the APA code. The page records every request while a Chicago project is
 // opened, typed in, cited, read, listed (Bibliography page) and exported to Word; none of them names the engine, the
@@ -11,37 +12,9 @@ const APA_URL = /apaEngine|apaWorker|citeproc/;
 // Present in the engine and the worker only (citeproc's bibliography call); a property name, so minifying keeps it.
 const ENGINE_CODE = "makeBibliography";
 
-async function create(page: Page, title: string, template: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: template, exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
-
-async function openResearch(page: Page) {
-  const panel = page.locator(".research-panel");
-  if (!(await panel.isVisible())) await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(panel).toBeVisible();
-}
-
-async function citeBook(page: Page, author: string, title: string, year: string) {
-  await openResearch(page);
-  const manual = page.getByRole("button", { name: "Enter manually" });
-  if (!(await manual.isVisible())) await page.getByRole("button", { name: "Add sources" }).click();
-  await manual.click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByLabel("Authors", { exact: true }).fill(author);
-  await page.getByLabel("Year", { exact: true }).fill(year);
-  await page.getByRole("button", { name: "Cite here", exact: true }).click();
-}
-
-const chooseStyle = (page: Page, style: "APA 7" | "Chicago") => chooseCitationStyle(page, style);
-
 const side = (page: Page) => page.getByRole("complementary", { name: "Project sidebar" });
 
-test("a Chicago project never fetches the APA engine; switching to APA does", async ({ page }, testInfo) => {
+test("a Chicago project never fetches the APA engine; switching to APA does", async ({ page }) => {
   const urls: string[] = [];
   page.on("request", (request) => urls.push(request.url()));
   const matching = () => urls.filter((url) => APA_URL.test(url));
@@ -77,7 +50,6 @@ test("a Chicago project never fetches the APA engine; switching to APA does", as
   // The recording works (the app's own scripts are in it) and holds nothing of the APA engine, by name or by content.
   const scripts = urls.filter((url) => /\.js(\?|$)/.test(url));
   expect(scripts.length).toBeGreaterThan(0);
-  testInfo.annotations.push({ type: "chicago-requests", description: `${urls.length} requests, ${scripts.length} scripts` });
   expect(matching()).toEqual([]);
   for (const url of scripts) {
     const body = await (await page.request.get(url)).text();
@@ -86,12 +58,9 @@ test("a Chicago project never fetches the APA engine; switching to APA does", as
 
   // The same project switched to APA fetches the engine (in a worker, or on the main thread if the worker fails).
   await page.locator(".sidebar .entry-main").first().click();
-  await chooseStyle(page, "APA 7");
+  await chooseCitationStyle(page, "APA 7");
   await side(page).getByRole("button", { name: "References", exact: true }).click();
   await expect(page.getByRole("heading", { name: "References", level: 1 })).toBeVisible();
   await expect(page.locator(".bibliography-entries p, .bibliography-page > p").first()).toContainText("Okafor, T.", { timeout: 10000 });
   await expect.poll(matching).not.toEqual([]);
-  testInfo.annotations.push({ type: "apa-requests", description: matching().join(" , ") });
-  console.log("AP-22 APA requests after the switch:", matching().map((url) => url.replace(/^https?:\/\/[^/]+/, "")).join(" , "));
-  expect(matching().length).toBeGreaterThanOrEqual(1);
 });

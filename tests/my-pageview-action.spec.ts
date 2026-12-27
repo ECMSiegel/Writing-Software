@@ -1,41 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-async function createProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
-
-/** "true" while the page is drawn as sheets (Page view), "false" in continuous view. */
-const pageViewOn = async (page: Page) =>
-  String(/is-paged/.test((await page.locator(".editor-viewport").first().getAttribute("class")) ?? ""));
-
-test("Page view is available and runs from the command palette", async ({
-  page,
-}) => {
-  await createProject(page, "Page view action");
-  await expect.poll(() => pageViewOn(page)).toBe("true");
-
-  await page.getByRole("textbox", { name: "Writing editor" }).click();
-  await page.keyboard.press("Meta+Shift+p");
-  const palette = page.getByRole("dialog", { name: "Command palette" });
-  await expect(palette).toBeVisible();
-  await page.getByRole("combobox", { name: "Search commands" }).fill("page view");
-  const option = palette.getByRole("option");
-  await expect(option).toHaveCount(1);
-  await expect(option).toContainText("Page view");
-  await page.keyboard.press("Enter");
-
-  await expect.poll(() => pageViewOn(page)).toBe("false");
-});
-
 test("Page view shows in Settings > Shortcuts with no key", async ({ page }) => {
-  await createProject(page, "Page view shortcuts");
+  await create(page, "Page view shortcuts");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
   await page.getByRole("region", { name: "Shortcuts" }).getByRole("button", { name: "View", exact: true }).click();

@@ -1,8 +1,3 @@
-/* The customise list sits in the normal control column beside its label. */
-.toolbar-customise {
-  flex: 1 1 0;
-  min-width: 0;
-}
 /* The Insert icon's ink sits 0.67 px left of its button's middle (design-system.md, Optical alignment). */
 .format-bar .toolbar-icon[aria-label="Insert"] {
   --optical-x: 0.5px;

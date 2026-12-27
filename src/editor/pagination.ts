@@ -1,10 +1,11 @@
 // Vertical page view: one ProseMirror flow drawn as stacked pages. The plugin
-// measures top-level blocks and inserts a spacer widget before the first block
+// measures page units and inserts a spacer widget before the first one
 // of each new page, so the editor keeps one DOM, one undo history and normal
 // caret movement. Geometry comes from CSS variables on `.editor-paper`.
 import { Extension } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { onFacesChange } from "../fonts/registry";
 import { arrowAcrossGap, clickHeaderCopy, clickSpacer, deleteAcrossBreak, noteSelection } from "./pageKeys";
 import { firstCharBelow, resetMarginCache } from "./pageMeasure";
 import { planPages } from "./pagePlanner";
@@ -58,7 +59,7 @@ export function sameNotes(a: NotePlan, b: NotePlan) {
   );
 }
 
-/** The heights of the notes each view's footnote layout last measured, by note id (card RP-15). */
+/** The heights of the notes each view's footnote layout last measured, by note id. */
 const noteHeights = new WeakMap<EditorView, Map<string, number>>();
 
 /**
@@ -71,7 +72,7 @@ export function setNoteHeights(view: EditorView, heights: Map<string, number> | 
   else noteHeights.delete(view);
 }
 
-/** Measures the editor's top-level blocks and plans its pages. */
+/** Measures the editor's page units and plans its pages. */
 export function computeBoundaries(view: EditorView): {
   boundaries: Boundary[];
   pageCount: number;
@@ -185,7 +186,7 @@ const clean = new WeakMap<EditorView, PaginationState["dirty"]>();
  * `fresh` drops cached margins after a layout or document-setting change.
  */
 export function paginate(view: EditorView, fresh = false): boolean {
-  if ((view as EditorView & { isDestroyed?: boolean }).isDestroyed) return false;
+  if (view.isDestroyed) return false;
   if (fresh) {
     resetMarginCache();
     rewrap.add(view);
@@ -312,10 +313,12 @@ export const Pagination = Extension.create({
             }
           });
           observer.observe(view.dom);
-          document.fonts?.ready.then(() => {
+          const remeasure = () => {
             rewrap.add(view);
             schedule();
-          });
+          };
+          document.fonts?.ready.then(remeasure);
+          const stopFaces = onFacesChange(remeasure);
           schedule();
           return {
             update(view, prev) {
@@ -325,6 +328,7 @@ export const Pagination = Extension.create({
             },
             destroy() {
               observer.disconnect();
+              stopFaces();
               cancelAnimationFrame(frame);
             },
           };

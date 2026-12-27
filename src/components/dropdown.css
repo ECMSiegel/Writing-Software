@@ -13,24 +13,15 @@
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
   border: 0;
-  border-radius: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
   text-align: left;
   white-space: nowrap;
 }
-.dropdown-button:hover:not(:disabled),
-.dropdown-button[aria-expanded="true"] {
-  color: var(--text);
-}
 .dropdown-button:active:not(:disabled) {
   transform: scale(0.99);
   transition: transform var(--duration-press) var(--ease-out);
-}
-.dropdown-button:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
 }
 .dropdown-button svg {
   color: var(--muted);
@@ -46,8 +37,6 @@
   min-width: max(100%, 150px);
   max-width: min(320px, calc(100vw - 16px));
   max-height: calc(100vh - 16px);
-  background: var(--elevation-raised);
-  box-shadow: var(--shadow-raised);
   font-family: var(--ui-font);
   font-size: var(--type-small);
 }
@@ -59,13 +48,6 @@
   overflow-wrap: anywhere;
   cursor: default;
   color: var(--text);
-}
-/* Cover style (Projects Sort): width is the wider of the trigger and the longest row, with no
-   150 px floor, so a short trigger does not leave the menu hanging past it. */
-.dropdown-menu.dropdown-menu-cover {
-  min-width: 100%;
-  /* Row text starts where the trigger's text does: the trigger pads by --space-2, the menu has a 1 px border. */
-  --edge: calc(var(--space-2) - 1px);
 }
 .dropdown-option[aria-disabled="true"] {
   opacity: 0.4;

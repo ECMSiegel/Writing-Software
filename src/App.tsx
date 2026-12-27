@@ -12,8 +12,10 @@ import {
   type Version,
 } from "./model";
 import { working } from "./app/atWork";
+import { whileMounted } from "./app/whileMounted";
 import { makeCarryFile } from "./app/carryFile";
 import { sameShown, useProjectActions } from "./app/useProjectActions";
+import { canonical } from "./carry/fingerprint";
 import { saveFile } from "./native/saveFile";
 import { desktop, storage } from "./storage";
 import {
@@ -25,19 +27,20 @@ import {
   type SaveStatus,
   wordsOf,
 } from "./save-queue";
-import { keepStrayEntries, recoveryChoice, setAsideFromLibrary, trashedJournal, trashedNotice, type Stopped } from "./app/recoveryChoices";
+import { keepStrayEntries, recoveryChoice, setAsideFromLibrary, stoppedChoice, trashedJournal, trashedNotice, type Stopped } from "./app/recoveryChoices";
 import "./components/split.css";
 import "./components/pane-footer.css";
 import { PaneFooter } from "./components/PaneFooter";
 import { useSidebarSpy } from "./app/useSidebarSpy";
 import { useFloatLayout } from "./app/useFloatLayout";
-import { FLOAT_GAP, type Room } from "./components/floating";
+import { FLOAT_GAP, SIDEBAR_MAX, type Room } from "./components/floating";
 import { emptyResearch } from "./research/types";
 import { rideWith, type ProjectRider } from "./editor/projectRider";
 import {
   activeOf,
   closePane,
   openBeside,
+  pdfHolderIds,
   prune,
   select,
   setDivider,
@@ -56,7 +59,8 @@ import { makePdfUploads } from "./app/pdfUploads";
 import { makeHistoryProps } from "./app/historyProps";
 import { makeSidebarHandlers } from "./app/sidebarHandlers";
 import { ErrorBanner } from "./app/ErrorBanner";
-import { ImportDialogs } from "./app/ImportDialogs";
+import { useMirrorError } from "./app/useMirrorError";
+import { ImportDialogs, type PendingSourceImport } from "./app/ImportDialogs";
 import { CitationCardFloat } from "./app/CitationCardFloat";
 import { LibraryHome } from "./app/LibraryHome";
 import { useEntryActions } from "./app/useEntryActions";
@@ -65,12 +69,13 @@ import { useSectionScroll, type KeptHistory } from "./app/useSectionScroll";
 import { useSectionJumps, type PendingReveal } from "./app/useSectionJumps";
 import { useContents } from "./app/useContents";
 import { makeCommentJump, resolvePendingJump } from "./app/commentJump";
-import { hasTypedComment, selectComment, setDeletedOpen, useCommentView } from "./comments/commentViewStore";
+import { selectComment, setDeletedOpen, useCommentView } from "./comments/commentViewStore";
+import { asksToStay } from "./web/leaving";
 import { claimSlot, type MountToken } from "./app/mountRegistry";
 import type { ScrollProps } from "./editor/WriterShell";
 import { WritingGoals } from "./components/WritingGoals";
 import { createProjectIndex } from "./derived/projectIndex";
-import { footnoteLocations } from "./derived/footnoteLocations";
+import { footnotePlace } from "./derived/footnoteLocations";
 import { removeFootnoteMarkers, removeTextOnlyFootnote } from "./research/removeFootnote";
 import { addSectionEntry, moveEntryToGroup, renameGroup } from "./organization/groups";
 import { ProjectSidebar } from "./components/ProjectSidebar";
@@ -80,15 +85,16 @@ import {
   applyAppearance,
   nextTheme,
 } from "./appearance";
-import { setShortcutOverrides, useShortcutOverrides, type ShortcutOverrides } from "./shortcuts/store";
+import { setShortcutOverrides, useShortcutOverrides } from "./shortcuts/store";
 import { trashInOrder } from "./actions/trashOrder";
 import { projectSelectionLabels } from "./actions/defs/projectSelection";
-import { restoreProject, setAsideProject } from "./native/trash";
+import { setAsideProject } from "./native/trash";
+import { trashUndo } from "./app/trashUndo";
 import { AppContextProvider, type AppContext, type WriterCommands } from "./actions/context";
 import type { NoticeAction } from "./components/Notice";
 import NoticeSlot from "./components/NoticeSlot";
 import { clearNotice, current as noticeNow, dropUndo, postNotice, subscribe as onNotices, type UndoFor } from "./components/noticeQueue";
-import { adoptTimeline, dropTimeline, redoAvailable, setUndoProject, undoAvailable } from "./undo/timeline";
+import { adoptTimeline, dropTimeline, setUndoProject } from "./undo/timeline";
 import { OverlayHost } from "./app/OverlayHost";
 import { CommandPalette } from "./components/CommandPalette";
 import { landEditor, requestArrival } from "./editor/arrival";
@@ -98,7 +104,6 @@ import type { SourceFieldUpdate } from "./research/CslImportPreview";
 import type { CslImportResult } from "./research/cslImport";
 import { mergeSourceFields, validateSourceMergeUpdates } from "./research/sourceMerge";
 import { applyZoteroOutcome } from "./research/zoteroApply";
-import type { ZoteroImportResult } from "./research/zotero";
 import { ProjectTabs } from "./components/ProjectTabs";
 import { AsideHost, slotOccupant } from "./app/AsideHost";
 import { closeDocumentSetup, useDocumentSetup } from "./app/useDocumentSetup";
@@ -108,19 +113,20 @@ import { usePanels, useStepAside, type Panel } from "./app/panelRequest";
 import { clampAside, useDividerDrag } from "./app/asideResizer";
 import { CARD_NEED } from "./app/workspaceFit";
 import { commentsForDisplay } from "./organization/healComments";
-import { exportSettings } from "./research/documentSettingsDefaults";
+import { templateFromProject } from "./templates/buildProject";
 import type { WritingTemplate } from "./templates";
 import type { ManuscriptPreview } from "./import/manuscript";
-import type { ImportDraft } from "./import/ImportPreview";
-import { ProjectDialogs, type NameDialog, type ChoiceDialog } from "./app/ProjectDialogs";
+import type { ImportDraft } from "./import/importLimits";
+import { frameOpen, framesUp, onFramesChange, ProjectDialogs, type NameDialog, type ChoiceDialog } from "./app/ProjectDialogs";
 import "./organization/organization.css";
 import "./history/history.css";
 import SettingsPage, { openSettingsTab } from "./settings/SettingsPage";
 import { SettingsDialog } from "./settings/SettingsDialog";
-import { bindProject, readSetting, useSetting } from "./settings/store";
+import { bindProject, readSetting, settingsStorage, useSetting } from "./settings/store";
 import { appearance as appearanceSetting } from "./settings/defs/appearance";
 import { launch as launchSetting } from "./settings/defs/launch";
 import { footerItems } from "./settings/defs/footer";
+import { ADD_TEMPLATE_EVENT } from "./settings/SetupBlock";
 import { Topbar } from "./app/Topbar";
 import { markSetAside } from "./app/setAside";
 import { sidebarFloating as floatingSetting, sidebarHover as hoverSetting } from "./settings/defs/sidebar";
@@ -141,13 +147,11 @@ import type { PaneName } from "./app/panes";
 import { useCitations } from "./app/useCitations";
 import { showBibliography } from "./research/showBibliography";
 import { sidebarCollections } from "./organization/sidebarCollections";
-import { researchPdfHolderIds, standalonePdfSource } from "./research/pdfHolders";
+import { standalonePdfSource } from "./research/pdfHolders";
 import { selectFootnoteMarker } from "./editor/selectFootnoteMarker";
 import { useProjectSwapMotion } from "./research/pageMotion";
 import { useFragmentActions } from "./app/useFragmentActions";
 
-/** The sidebar's resize clamp (ProjectSidebar.tsx): C3 renders min(prefs.width, floatFit.width). */
-const SIDEBAR_MAX = 520;
 const ONE_PAGE = { current: 1, total: 1 };
 export default function App() {
   const [editorEpoch, setEditorEpoch] = useState(0);
@@ -167,7 +171,7 @@ export default function App() {
   const { destination, request, shown, setDestination: go, closePanel, resetPanels } = usePanels();
   const [researchEpoch, setResearchEpoch] = useState(0);
   const [researchTab, setResearchTab] = useState<
-    "sources" | "notes" | "footnotes"
+    "sources" | "notes"
   >("sources");
   const [focusFootnote, setFocusFootnote] = useState<string>();
   const [focusSource, setFocusSource] = useState<string>();
@@ -225,20 +229,17 @@ export default function App() {
   const paneEditors = useRef<Record<string, Editor | null>>({});
   const focusedEntry = useRef("");
   const paneTokens = useRef(new Map<string, MountToken>()); // SC-7: which mount registered each entry's editor
-  const registerEditor = useCallback(
-    (id: string, editor: Editor | null, token?: MountToken) => {
-      if (!claimSlot(paneEditors.current, paneTokens.current, id, editor, token)) return;
-      // Back to its place, or to the caret after an undo. In Scroll through sections the window places the view (SC-10).
-      if (editor && current.current)
-        landEditor(editor, current.current.id, id, {
-          jump: [pendingJump, pendingFootnote, pendingReveal].some((ref) => ref.current?.entryId === id),
-          returns: sectionScrollRef.current?.state !== "on",
-          focused: id === focusedEntry.current,
-        });
-      if (id === focusedEntry.current) editorReady(editor, id);
-    },
-    [editorReady],
-  );
+  const registerEditor = (id: string, editor: Editor | null, token?: MountToken) => {
+    if (!claimSlot(paneEditors.current, paneTokens.current, id, editor, token)) return;
+    // Back to its place, or to the caret after an undo. In Scroll through sections the window places the view (SC-10).
+    if (editor && current.current)
+      landEditor(editor, current.current.id, id, {
+        jump: [pendingJump, pendingFootnote, pendingReveal].some((ref) => ref.current?.entryId === id),
+        returns: sectionScrollRef.current?.state !== "on",
+        focused: id === focusedEntry.current,
+      });
+    if (id === focusedEntry.current) editorReady(editor, id);
+  };
   // The open writers' commands, so the palette can run editor actions. The focused pane's are used.
   const paneWriters = useRef<Record<string, WriterCommands | null>>({});
   // One callback per entry, kept so a Writer is not told its callback changed on every render.
@@ -260,14 +261,14 @@ export default function App() {
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
   const [hoverReveal] = useSetting(hoverSetting);
-  // Floating sidebar and research (wave 5 C2): a preference plus, when it is on,
-  // the measured room beside the document column (C1's useMarginFit). C3 draws it.
+  // Floating sidebar and research: a preference plus, when it is on,
+  // the measured room beside the document column (useMarginFit).
   const [floating] = useSetting(floatingSetting);
   // Measured from .workspace, not .app: a pinned panel would otherwise inflate the
-  // margin. See decision "Floating fit: measure from .workspace, pass sidebar max".
+  // margin.
   const workspaceRef = useRef<HTMLElement | null>(null);
   const appRef = useRef<HTMLDivElement | null>(null); // the row the workspace fit measures (WS-1)
-  const [dock, setDock] = useState(() => ({ pinned: readSidebarPreferences(localStorage).pinned, width: readSidebarPreferences(localStorage).width }));
+  const [dock, setDock] = useState(() => ({ pinned: readSidebarPreferences(settingsStorage).pinned, width: readSidebarPreferences(settingsStorage).width }));
   const [customTemplates, setTemplates] = useState<WritingTemplate[]>(
     () => readTemplates<WritingTemplate>(),
   );
@@ -291,20 +292,20 @@ export default function App() {
       setCustomTemplates((items) => [...items, (e as CustomEvent<WritingTemplate>).detail]);
       e.preventDefault();
     };
-    window.addEventListener("personal-word:add-template", add);
-    return () => window.removeEventListener("personal-word:add-template", add);
+    window.addEventListener(ADD_TEMPLATE_EVENT, add);
+    return () => window.removeEventListener(ADD_TEMPLATE_EVENT, add);
   }, []);
   const [appearance, setAppearance] = useSetting(appearanceSetting);
   const [project, setProject] = useState<Project | null>(null);
   const { stoodAside, stepAside, bringBack } = useStepAside(project?.id);
   const docSetup = useDocumentSetup(project?.id);
   // Asking for a panel shows it, also when it had stepped aside or Document setup had its place.
-  const setDestination = useCallback<typeof go>((to) => {
+  const setDestination: typeof go = (to) => {
     go(to);
     if (typeof to !== "string" || !isAside(to)) return;
     bringBack();
     closeDocumentSetup(false);
-  }, [bringBack]);
+  };
   // Header tints follow the open project (T12): its own built-in header colours, else the
   // app-wide legacy value, which nothing writes any more.
   const headerColours = project?.headerColours;
@@ -316,9 +317,8 @@ export default function App() {
     applyAppearance(document.documentElement, { ...appearance, sections: effectiveSections });
   }, [appearance, effectiveSections]);
   const projectIndex = useRef(createProjectIndex());
-  const projectSummary = useMemo(() => project ? projectIndex.current.update(null, project) : null, [project]);
+  const projectSummary = useMemo(() => project ? projectIndex.current.update(project) : null, [project]);
   const shortcuts = useShortcutOverrides();
-  const changeShortcuts = (next: ShortcutOverrides) => setShortcutOverrides(next);
   const [focusMode, setFocusMode] = useSetting(focusModeSetting);
   const [proseCheck, setProseCheck] = useSetting(proseCheckSetting);
   const current = useRef<Project | null>(null);
@@ -330,7 +330,7 @@ export default function App() {
   const [importPreview, setImportPreview] = useState<ImportDraft | ManuscriptPreview | null>(null);
   const [importBusy, setImportBusy] = useState<{ filename: string } | null>(null);
   const importAbort = useRef<AbortController | null>(null);
-  const [cslImportPreview, setCslImportPreview] = useState<(CslImportResult & { projectId: string; zotero?: ZoteroImportResult["zotero"] }) | null>(null);
+  const [cslImportPreview, setCslImportPreview] = useState<PendingSourceImport | null>(null);
   const [choice, setChoice] = useState<ChoiceDialog | null>(null);
   const [active, setActive] = useState("");
   const activeRef = useRef("");
@@ -342,7 +342,7 @@ export default function App() {
   const asideWidth = clampAside(storedAsideWidth);
   const [error, setError] = useState("");
   const { resolveAsset, onInsertImage } = useProjectAssets(current, project, setError);
-  const [mirrorError, setMirrorError] = useState("");
+  const { mirrorError, written } = useMirrorError(current);
   const notice = useSyncExternalStore(onNotices, noticeNow);
   const setNotice = (text: string, action?: NoticeAction, opts?: { undoFor?: UndoFor; first?: boolean }) =>
     text ? postNotice({ text, action, ...opts }) : clearNotice();
@@ -362,7 +362,7 @@ export default function App() {
   const [queue] = useState(
     () => new SaveQueue((p) => storage.save(p), appStorage(), setStatus),
   );
-  const { apply, mutate, performUndo, performRedo, undoStep, notifyUndo } = useProjectMutation({
+  const { apply, mutate, performUndo, performRedo, notifyUndo } = useProjectMutation({
     current, queue, setProject, setActive, setSplit, setNotice,
     remountEditors, sectionScrollRef, keptHistory, splitRef, activeRef, structuralSelect, paneEditors,
     pendingJump, pendingContentChange,
@@ -376,15 +376,18 @@ export default function App() {
     }
   }, []);
   const { attachPdf, uploadPdf } = makePdfUploads({ run, current, mutate });
-  // Commits pending edits, then writes project.json and the text copies immediately.
   useLayoutEffect(() => {
     bindProject(project, mutate, snapshotNow, setNotice); // every render: snapshotNow is declared further down (no deps array)
   });
-  const saveAll = useCallback(async () => {
+  // Commits pending edits, then writes project.json and the text copies immediately.
+  // `all`: every project's copies, for Retry -- its message may be about one that is not on screen (F8).
+  const saveAll = async (all = false) => {
     await queue.flush();
-    if (current.current) await storage.flushMirrors(current.current.id);
-    setMirrorError("");
-  }, [queue]);
+    const id = current.current?.id;
+    if (!all && !id) return;
+    await storage.flushMirrors(all ? undefined : id);
+    written(all ? undefined : id);
+  };
   // What saveEverything() asks (K2): this queue, about every open tab.
   useLayoutEffect(() => registerSaveSource({
     queue,
@@ -402,7 +405,7 @@ export default function App() {
         } catch (e) {
           // It cannot make a project on its own and there is none stored: a row that hands over its words instead.
           if (!(e instanceof DamagedJournal)) throw e;
-          e.message = `“${p.title}” is not among your projects. Export keeps a copy of what was not saved in it.`;
+          e.said = `“${p.title}” is not among your projects. Export keeps a copy of what was not saved in it.`;
           scan.damaged.push(e);
         }
     setLibrary(projects);
@@ -431,7 +434,7 @@ export default function App() {
       const savedSplit = loadSplit(
         p.id,
         p.entries.map((e) => e.id),
-        researchPdfHolderIds(p),
+        pdfHolderIds(p.research),
       );
       const restoredSplit = linkedSection && savedSplit ? select(savedSplit, linkedSection.id) : savedSplit;
       setSplit(restoredSplit);
@@ -444,11 +447,6 @@ export default function App() {
               : (p.order[0] ?? p.entries[0]?.id ?? "")),
       );
       resetPanels(linkedSection || location?.destination === "settings" ? "manuscript" : (location?.destination ?? "manuscript"), location?.panel);
-      setTabs((tabs) =>
-        tabs.some((t) => t.id === p.id)
-          ? tabs.map((t) => (t.id === p.id ? { id: p.id, title: p.title } : t))
-          : [...tabs, { id: p.id, title: p.title }],
-      );
       setVersions(null);
       setPreview(null);
       setQuery("");
@@ -464,6 +462,12 @@ export default function App() {
     async (id: string, sectionId: string | null = null, before?: Stopped): Promise<void> => {
       if (opening.current) return;
       opening.current = true;
+      const stop = (s: Stopped, say: (text: string) => void) => {
+        setChoice(stoppedChoice(s));
+        if (!s.kept.length) say(s.why);
+      };
+      // F6: the writer can type on in the project on screen until the moment it is left.
+      const leave = async () => current.current?.id === id || queue.safeToLeave(current.current?.id);
       try {
         await queue.flush();
         let saved: Project | null = null;
@@ -478,11 +482,13 @@ export default function App() {
         const settle = async (w: Project, fromJournal: boolean) => {
           const fixed = damaged && saved ? await storage.settle(saved, w, damaged, appStorage()) : null;
           if (!fixed) return false;
+          setNotice((fromJournal ? "Recovered pending edits from the local journal. " : "") + fixed.notice);
+          await leave();
           queue.open(id, fixed.project);
           enter(fixed.project, false, sectionId);
-          setNotice((fromJournal ? "Recovered pending edits from the local journal. " : "") + fixed.notice);
           return true;
         };
+        if (!before) await leave();
         // OW-7: queue.open cleans unsafe font values in place; `saved` stays exactly as stored for the kept original.
         const disk = damaged ? structuredClone(saved) : saved;
         const tables = damaged ? storage.repairable : undefined;
@@ -494,25 +500,19 @@ export default function App() {
           // E4: see src/app/recoveryChoices.ts. Both copies are kept before either choice does anything.
           const ask = saved && disk && recoveryChoice(e, {
             saved, disk, refusal: damaged, journal: appStorage(), before, download,
-            opened: ({ project, notice }) => {
+            opened: async ({ project, notice }) => {
+              await leave();
               queue.open(id, project);
               enter(project, false, sectionId);
               setChoice(null);
               setNotice(notice.text, notice.action);
             },
-            stopped: (s) => open(id, sectionId, s).catch((err) => {
-              setChoice(null);
-              setError(`${s.why} ${String(err)}`);
-            }),
+            stopped: (s) => open(id, sectionId, s).catch((err) => stop({ ...s, why: `${s.why} ${wordsOf(err)}` }, setError)),
           });
           if (ask) return setChoice(ask);
           throw saved ? e : failure;
         }
-        if (before) {
-          setChoice(null);
-          setNotice(`${before.why} Open the project again.`);
-          return;
-        }
+        if (before) return stop({ ...before, why: `${before.why} Open the project again.` }, setNotice);
         if (!p) throw failure;
         if (damaged && (await settle(p, p !== disk))) return;
         const strays = keepStrayEntries(id); // read before the writer can type; kept while they do
@@ -544,8 +544,7 @@ export default function App() {
     };
     window.addEventListener("blur", before);
     const unload = (e: BeforeUnloadEvent) => {
-      // The browser version asks about a typed comment too. Whoever holds the page has settled that before it leaves.
-      if (status.state !== "saved" || (import.meta.env.VITE_FOLIO_HOME === "web" && !editsHeld() && hasTypedComment())) {
+      if (status.state !== "saved" || (import.meta.env.VITE_FOLIO_HOME === "web" && asksToStay())) {
         e.preventDefault();
       }
     };
@@ -564,56 +563,17 @@ export default function App() {
   }));
   useEffect(() => {
     if (!desktop) return;
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
-      const window = getCurrentWindow();
-      const off = await window.onCloseRequested(async (event) => {
+    return whileMounted(import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+      getCurrentWindow().onCloseRequested(async (event) => {
         event.preventDefault();
         await quit("Close stopped because saving failed. ");
-      });
-      if (disposed) off();
-      else unlisten = off;
-    });
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
+      }),
+    ));
   }, [quit]);
   useEffect(() => {
     if (!desktop) return;
-    let disposed = false;
-    let off: (() => void) | undefined;
-    void import("@tauri-apps/api/event").then(async ({ listen }) => {
-      const unlisten = await listen("folio:quit-requested", () => void quit());
-      if (disposed) unlisten();
-      else off = unlisten;
-    });
-    return () => {
-      disposed = true;
-      off?.();
-    };
+    return whileMounted(import("@tauri-apps/api/event").then(({ listen }) => listen("folio:quit-requested", () => void quit())));
   }, [quit]);
-  useEffect(() => {
-    if (!desktop) return;
-    let disposed = false;
-    let off: (() => void) | undefined;
-    void import("@tauri-apps/api/event").then(async ({ listen }) => {
-      const unlisten = await listen<{ id: string; error: string | null }>(
-        "folio:mirror-status",
-        ({ payload }) => {
-          if (payload.id === current.current?.id)
-            setMirrorError(payload.error ?? "");
-        },
-      );
-      if (disposed) unlisten();
-      else off = unlisten;
-    });
-    return () => {
-      disposed = true;
-      off?.();
-    };
-  }, []);
   /** HS9: a section goes into top-level section `group` (default Manuscript), below `after` when given. */
   const add = (kind: Entry["kind"], group?: string, after?: string) =>
     setNameDialog({
@@ -643,14 +603,14 @@ export default function App() {
       value: "",
       action: (name) => snapshotNow(name),
     });
-  useGlobalKeys({ shortcuts, getCtx: () => appCtx(), editorRef, current });
+  useGlobalKeys({ shortcuts, getCtx: () => appCtx(), current });
   useTabSync({ project, active, destination, request, locations, setTabs });
   useEffect(() => {
     if (project && destination === "bibliography" && !showBibliography(project))
       setDestination("manuscript");
   }, [project, destination]);
   const item = project?.entries.find((e) => e.id === active);
-  const { bibliography, footnoteNumbers, inlineCitations, citationContext, peekNote, insertFootnote, writerFootnotes } =
+  const { bibliography, bibliographyEmpty, footnoteNumbers, inlineCitations, citationContext, cardContext, peekNote, insertFootnote, citationsIn } =
     useCitations({ project, projectSummary, destination: shown, editorRef, latestProject: current });
   useEffect(() => {
     if (project) saveSplit(project.id, split);
@@ -660,7 +620,7 @@ export default function App() {
   useEffect(() => {
     if (!project || !split) return;
     const ids = project.entries.map((e) => e.id);
-    const pruned = prune(split, ids, split.panes.some((pane) => pane.kind === "pdf") ? researchPdfHolderIds(project) : []);
+    const pruned = prune(split, ids, split.panes.some((pane) => pane.kind === "pdf") ? pdfHolderIds(project.research) : []);
     if (pruned === split) return;
     const survivor = survivingEntry(split, pruned, (id) => !ids.includes(id));
     splitRef.current = pruned;
@@ -680,7 +640,6 @@ export default function App() {
     if (open) changeSplit(select(open, id));
     else setActive(id);
   };
-  // Closes one pane; the others keep their documents, undo history and scroll position.
   // A divider moved: its two neighbours trade width. With two panes the first divider also sets the
   // global ratio, which seeds the next split that opens.
   const resizePanes = (index: number, position: number) => {
@@ -695,6 +654,7 @@ export default function App() {
   // After entries vanish: the entry still open in the panes that survive ("" with no split).
   const survivingEntry = (open: Split | null, pruned: Split | null, gone: (id: string) => boolean) =>
     !open ? "" : pruned ? activeOf(pruned) : open.panes.flatMap((pane) => (pane.kind === "entry" && !gone(pane.id) ? [pane.id] : []))[0] ?? "";
+  // Closes one pane; the others keep their documents, undo history and scroll position.
   const closeSplitPane = (index: number) => {
     if (!split) return;
     const closed = closePane(split, index);
@@ -722,7 +682,7 @@ export default function App() {
         : "manuscript",
     );
   };
-  // The live editor showing this entry in either pane, else null. Writes to an
+  // The live editor showing this entry in any pane, else null. Writes to an
   // open entry must go through it, or its next save overwrites them.
   const editorFor = (entryId: string): Editor | null => {
     // Same resolution as the render: a split that does not draw all its panes
@@ -735,9 +695,9 @@ export default function App() {
     return editor && !editor.isDestroyed ? editor : null;
   };
   // Research "Go to": show the footnote's section beside or in place of the
-  // focused pane (as a sidebar click does), then select its marker. Research stays open.
-  const goToFootnote = (footnoteId: string) => {
-    const where = current.current && footnoteLocations(current.current).get(footnoteId);
+  // focused pane (as a sidebar click does), then select its marker. Research stays open. `entryId`: the section a check read it in.
+  const goToFootnote = (footnoteId: string, entryId?: string) => {
+    const where = current.current && footnotePlace(current.current, footnoteId, entryId);
     if (!where) return;
     pendingJump.current = null;
     pendingFootnote.current = null;
@@ -780,9 +740,8 @@ export default function App() {
     !!item &&
     destination !== "bibliography" &&
     destination !== "contents";
-  // Rename, delete, reorder and header actions: see src/app/useEntryActions.ts.
   const {
-    rename, remove, removeMany, reorder, addTopSection, renameTopSection, colourHeader,
+    rename, remove, removeMany, reorder, arrange, addTopSection, renameTopSection, colourHeader,
     deleteTopSection, deleteSource, reorderFragment, reorderResearch,
   } = useEntryActions({
     current, queue, mutate, notifyUndo, run, setNotice, setNameDialog, sectionScrollRef,
@@ -821,17 +780,12 @@ export default function App() {
     try {
       const copies: string[] = [];
       const dated = await setAsideOne(id, copies);
-      await refreshLibrary();
-      setNotice(trashedNotice(dated ? "Moved to Recently deleted" : "Moved to Recently deleted, but the deletion date could not be saved.", copies), {
-        label: "Undo",
-        run: async () => {
-          setNotice("");
-          await restoreProject(id);
-          await refreshLibrary();
-        },
-      });
+      // The project has moved: a list that cannot be read now must not take the notice and its Undo (as for several).
+      await refreshLibrary().catch((e) => setError(wordsOf(e)));
+      const said = dated ? "Moved to Recently deleted" : "Moved to Recently deleted, but the deletion date could not be saved.";
+      setNotice(trashedNotice(said, copies), trashUndo([id], refreshLibrary, setError));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(wordsOf(e));
     }
   };
   // A selection: one notice and one Undo that restores every project set aside before any failure.
@@ -846,37 +800,18 @@ export default function App() {
         if (!(await setAsideOne(id, copies))) undated = true;
         done.push(id);
       } catch (e) {
-        failure = e instanceof Error ? e.message : String(e);
+        failure = wordsOf(e);
         break;
       }
     }
     try {
       await refreshLibrary();
     } catch (e) {
-      failure ||= e instanceof Error ? e.message : String(e);
+      failure ||= wordsOf(e);
     }
     if (done.length) {
-      setNotice(trashedNotice(undated ? projectSelectionLabels.trashedUndated(done.length) : projectSelectionLabels.trashed(done.length), copies), {
-        label: "Undo",
-        // Each project in its own try: one that cannot come back stays in the Trash and the rest still do.
-        run: async () => {
-          setNotice("");
-          let failed = 0;
-          for (const id of done) {
-            try {
-              await restoreProject(id);
-            } catch {
-              failed += 1;
-            }
-          }
-          try {
-            await refreshLibrary();
-          } catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
-          }
-          if (failed) setError(projectSelectionLabels.notRestored(failed));
-        },
-      });
+      const said = undated ? projectSelectionLabels.trashedUndated(done.length) : projectSelectionLabels.trashed(done.length);
+      setNotice(trashedNotice(said, copies), trashUndo(done, refreshLibrary, setError));
     }
     if (failure) setError(failure);
   };
@@ -900,14 +835,25 @@ export default function App() {
       if (result.outcome === "saved") setNotice("Export saved.");
     });
   const { exportCompleteProject, importProject } = makeCarryFile({ queue, current, project, setNotice, enter });
+  /** Reads the list for the Projects page, then leaves the project on screen. */
+  const listAndLeave = async (leave: () => void) => {
+    await queue.flush(); // typed while the readable copies were written
+    const before = current.current?.revision;
+    await refreshLibrary();
+    await queue.safeToLeave(current.current?.id); // typed while the list was read (F6)
+    const typed = current.current?.revision !== before;
+    leave();
+    if (typed) await refreshLibrary(); // that list was too early for those words
+  };
   const goLibrary = () =>
     void run(async () => {
       await saveAll();
-      await refreshLibrary();
-      setUndoProject(null);
-      current.current = null;
-      setProject(null);
-      resetPanels("manuscript");
+      await listAndLeave(() => {
+        setUndoProject(null);
+        current.current = null;
+        setProject(null);
+        resetPanels("manuscript");
+      });
     });
   const confirmSourceImport = async (selectedSources: CslImportResult["sources"], updates: SourceFieldUpdate[]) => {
     const before = current.current;
@@ -919,26 +865,22 @@ export default function App() {
     if (!selectedSources.length && !updates.length && !zoteroMarks) return;
     if (selectedSources.some((source) => !result.sources.includes(source)))
       throw new Error("Choose only sources from this import preview.");
-    const signature = (value: unknown) => JSON.stringify(value, (_key, item) =>
-      item && typeof item === "object" && !Array.isArray(item)
-        ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]])) : item);
-    const original = signature(before);
+    const original = canonical(before);
     const unchanged = () => {
-      if (!current.current || signature(current.current) !== original)
+      if (!current.current || canonical(current.current) !== original)
         throw new Error("The project changed. Review this source import again.");
     };
-    const research = before.research ?? { sources: [], notes: [], footnotes: [] };
+    const research = before.research ?? emptyResearch();
     validateSourceMergeUpdates(research.sources, updates);
     const replacements = new Map<string, ReturnType<typeof mergeSourceFields>>();
     for (const update of updates) {
       const candidate = result.sources[update.candidateIndex];
-      const targets = research.sources.filter((source) => source.id === update.existingSourceId);
-      const source = targets[0];
+      const source = research.sources.find((source) => source.id === update.existingSourceId);
       const shown = result.existingSources.find((source) => source.id === update.existingSourceId);
       const exact = result.review.exactDuplicates.find((row) => row.candidateIndex === update.candidateIndex);
       const possible = result.review.possibleMatches.find((row) => row.candidateIndex === update.candidateIndex);
       const allowed = exact?.existingSourceIds ?? possible?.matches.map((row) => row.existingSourceId) ?? [];
-      if (!candidate || !source || !shown || !allowed.includes(source.id) || signature(source) !== signature(shown))
+      if (!candidate || !source || !shown || !allowed.includes(source.id) || canonical(source) !== canonical(shown))
         throw new Error("A source changed or no longer matches this preview. Review the import again.");
       replacements.set(source.id, mergeSourceFields(source, candidate, update.fields));
     }
@@ -971,21 +913,8 @@ export default function App() {
       label: "Template name",
       value: "",
       action: (name) => {
-        const p = current.current!;
-        setCustomTemplates((items) => [
-          ...items,
-          {
-            id: crypto.randomUUID(),
-            name,
-            description: "Your saved section structure and document settings.",
-            custom: true,
-            settings: exportSettings(p.documentSettings),
-            sections: p.order.map((id) => ({
-              title: p.entries.find((e) => e.id === id)!.title,
-              content: { type: "doc", content: [{ type: "paragraph" }] },
-            })),
-          },
-        ]);
+        const template = templateFromProject(name, current.current!);
+        setCustomTemplates((items) => [...items, template]);
       },
     });
   const insertResearchNote = (note: { kind: string; text: string; sourceId?: string; locator?: string }) => {
@@ -1014,7 +943,7 @@ export default function App() {
       .map((id) => project.entries.find((e) => e.id === id)!)
       .filter(Boolean) ?? [];
   const { goalScope, goalDay, goalBaseline, scopedWords, goals, hasGoals, patchGoal, patchGoalPreference } =
-    useGoals({ project, projectSummary, mutate, setNotice, setError });
+    useGoals({ project, projectSummary, mutate, setNotice });
   const goalsNode = <WritingGoals goals={goals} />;
   const paneFooter = (entry: Entry, side: PaneName, first: boolean) => (
     <PaneFooter
@@ -1031,10 +960,10 @@ export default function App() {
   const renderWriter = (entry: Entry, pane?: { index: number; count: number }, scroll?: ScrollProps) =>
     renderPaneWriter({
       entry, pane, project, current, editorEpoch, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo,
-      extract, callbacksFor, shortcuts, focusMode, proseCheck, setFocusMode, setProseCheck, resolveAsset,
-      onInsertImage, footnoteNumbers, inlineCitations, peekNote, writerFootnotes, focusedEntryId, splitOn, splitToolbar, cardFits, openCard,
+      extract, callbacksFor, shortcuts, focusMode, proseCheck, setFocusMode, setProseCheck,
+      onInsertImage, citationsIn, focusedEntryId, splitOn, splitToolbar, cardFits, openCard,
       setDestination, setFullResearch, setFocusFootnote, setFocusSource, setResearchEpoch, setResearchTab,
-      setNameDialog, setPageStatus, scroll, pausedHistory: sectionScroll.pausedHistory, paneStatus: sectionScroll.paneStatus,
+      setNameDialog, setPageStatus, scroll, pausedHistory: sectionScroll.pausedHistory,
     });
   // Split view panes, resolved from the split state; a pane whose entry is missing falls back to one pane.
   const splitSources = (content: PaneContent) =>
@@ -1082,9 +1011,9 @@ export default function App() {
   const panelWidth = workspace.panelWidth ?? asideWidth;
   const pointerInput = usePointerInput();
   const { newFragmentId, extract, appendFragment, insertFragment } = useFragmentActions({
-    mutate, current, editorFor, openEntry, active, setNotice, notifyUndo, pointerInput,
+    mutate, current, editorFor, active, setNotice, notifyUndo, pointerInput,
   });
-  const sectionScroll = useSectionScroll({ project, item, settingsOpen, writing, preview: !!preview, split, splitOn, editorEpoch, setActive: openEntry, setPageStatus,
+  const sectionScroll = useSectionScroll({ project, item, settingsOpen, writing, preview: !!preview, split, splitOn, editorEpoch, setActive: openEntry,
     bridge: { current, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo }, registerEditor, editors: paneEditors, kept: keptHistory });
   sectionScrollRef.current = sectionScroll;
   const visitSection = useSectionJumps(project, pendingReveal, sectionScroll, openEntry, editorFor);
@@ -1109,10 +1038,10 @@ export default function App() {
     setFullResearch(false);
     setCardEpoch((n) => n + 1);
   };
-  const historyProps = makeHistoryProps({ versions, history, showVersions, setVersions, snapshot, run, project, current, setPreview, setPreviewName, setPreviewAt, restoreVersion });
+  const historyProps = makeHistoryProps({ versions, history, showVersions, setVersions, snapshot, run, project, current, setPreview, setPreviewName, setPreviewAt, restoreVersion, resolveAsset });
   // Command palette (E3w). A modal that is up (or opens) keeps the palette shut:
   // the palette sits below .modal-backdrop in z-order.
-  const modalOpen = !!(nameDialog || choice || importBusy || importPreview || cslImportPreview || preview);
+  const modalOpen = useSyncExternalStore(onFramesChange, frameOpen) || !!preview;
   useEffect(() => {
     if (modalOpen) setPaletteOpen(false);
   }, [modalOpen]);
@@ -1126,8 +1055,9 @@ export default function App() {
     if (id === "history") showVersions();
   };
   const goTo = (id: string) => {
-    if (id === "bibliography") setDestination("bibliography");
-    else goToDestination(id);
+    if (id !== "bibliography") return goToDestination(id);
+    setPreview(null); // as its row does; the source open in Research stays open
+    setDestination(id);
   };
   const snapshotNow = async (name: string, opts?: { quiet?: boolean }) => {
     const id = current.current!.id; // taken before the wait: the copy is of the project it was asked for
@@ -1137,16 +1067,18 @@ export default function App() {
     if (!opts?.quiet) setNotice(`Snapshot “${name}” saved.`);
     if (versions) setVersions(await storage.versions(current.current!.id, history));
   };
+  const covered = () => framesUp() > (settingsOpen ? 1 : 0); // by a dialog other than Settings, which goes by itself
+  // A number half typed in Settings is kept, as when its field is left.
+  const leaveSettings = () => void (settingsOpen && (document.activeElement as HTMLElement | null)?.blur(), setSettingsOpen(false));
   const appCommands = {
     save: () => void run(saveAll),
     // A personalword://open link. Only ids in the saved project list open (a project in the Trash,
     // or one whose journal outlived it, is never brought back); busy screens refuse with a notice.
     openProjectLink: readyForLinks
       ? async (projectId: string, sectionId: string | null) => {
-          if (modalOpen || importBusy || busy || versions || preview)
-            return setNotice("Finish what is open first -- then open the link again.");
-          if (opening.current)
-            return setNotice("Another project is opening -- open the link again in a moment.");
+          if (covered() || preview || busy || versions) return setNotice("Finish what is open first -- then open the link again.");
+          if (opening.current) return setNotice("Another project is opening -- open the link again in a moment.");
+          leaveSettings();
           // The project already on screen: no reload, so its undo history and unsaved typing stay.
           if (current.current?.id === projectId) {
             if (!sectionId) return;
@@ -1165,10 +1097,15 @@ export default function App() {
           });
         }
       : undefined,
+    openRestored: async (id: string) => {
+      if (covered()) return false;
+      leaveSettings();
+      await run(() => open(id));
+      return current.current?.id === id;
+    },
     trashProject,
     toggleSidebar: () => window.dispatchEvent(new Event("personal-word:toggle-sidebar")),
-    findInProject: () =>
-      document.querySelector<HTMLInputElement>('[aria-label="Search project"]')?.focus(),
+    findInProject: () => window.dispatchEvent(new Event("personal-word:find-in-project")),
     newSection: () => { if (current.current) add("section"); },
     newFragment: () => add("fragment"),
     addHeader: addTopSection,
@@ -1216,9 +1153,7 @@ export default function App() {
     get writer() { return paneWriters.current[focusedEntry.current] ?? undefined; },
     onProjects: !project,
     mutate: (change, opts) => mutate(change, undefined, opts),
-    performUndo, performRedo, undoStep,
-    undoAvailable: () => undoAvailable(current.current?.id),
-    redoAvailable: () => redoAvailable(current.current?.id),
+    performUndo, performRedo,
     select: (entryId) => { selectEntry(entryId, false, false); if (structuralSelect.current) sectionScroll.afterStructure(entryId, "keep"); structuralSelect.current = false; },
     go: goTo,
     canGo: (id) => id !== "bibliography" || (!!project && showBibliography(project)),
@@ -1264,7 +1199,7 @@ export default function App() {
       storagePath={path}
       onShowPath={setNotice}
       shortcuts={shortcuts}
-      onShortcuts={changeShortcuts}
+      onShortcuts={setShortcutOverrides}
       onRowHidden={(id) => {
         if (isAside(id)) closePanel(id as Panel); // on screen or not: a hidden row's panel must not come back
         else if (destination === id) setDestination("manuscript");
@@ -1292,14 +1227,18 @@ export default function App() {
         onClose={(id) =>
           void run(async () => {
             await queue.flush();
-            setTabs((t) => t.filter((x) => x.id !== id));
-            dropTimeline(id);
-            if (project?.id === id) {
-              await refreshLibrary();
-              setUndoProject(null);
-              current.current = null;
-              setProject(null);
-            }
+            const leave = () => {
+              setTabs((t) => t.filter((x) => x.id !== id));
+              dropTimeline(id);
+              if (current.current?.id === id) {
+                setUndoProject(null);
+                current.current = null;
+                setProject(null);
+              }
+            };
+            if (current.current?.id === id) return listAndLeave(leave);
+            await queue.safeToLeave(id);
+            leave();
           })
         }
       />
@@ -1353,22 +1292,16 @@ export default function App() {
               onGoToFootnote={goToFootnote}
               newFragmentId={newFragmentId}
               project={project}
-              activeDestination={destination === "history" && versions ? destination : shown} cardOpen={cardFace} stoodAside={stoodAside && isAside(shown) ? shown : undefined}
+              activeDestination={destination === "history" && versions ? destination : shown} versionShown={!!preview} cardOpen={cardFace} stoodAside={stoodAside && isAside(shown) ? shown : undefined}
               openIds={openIds}
-              {...makeSidebarHandlers({ project, setPreview, selectEntry, revealSection: sectionScroll.state === "on" ? sectionScroll.openSection : null, setSettingsOpen, openCard: () => openCard(undefined, document.querySelector('.group-title[data-row-id="research"]') ?? undefined), setDestination, setFocusSource, setFullResearch, setResearchTab, setFocusFootnote, setResearchEpoch, snapshot, mutate })}
+              {...makeSidebarHandlers({ project, setPreview, selectEntry, revealSection: sectionScroll.state === "on" ? sectionScroll.openSection : null, setSettingsOpen, openCard: () => openCard(undefined, document.querySelector('.group-title[data-row-id="research"]') ?? undefined), setDestination, setFocusSource, setFullResearch, setResearchTab, setFocusFootnote, setResearchEpoch, mutate })}
               spyProgress={spyProgress}
               activeResearchId={shown === "research" ? focusSource : undefined}
-              groupOrder={project.sidebarOrder}
               hiddenGroups={project.sidebarHidden ?? []}
               onGroupOrder={(sidebarOrder) =>
                 mutate((p) => ({ ...p, sidebarOrder }), undefined, { label: "Reorder sidebar groups", undo: true, discrete: true })
               }
-              onBottomOrder={(bottomOrder) =>
-                mutate((p) => ({ ...p, bottomOrder }), undefined, {
-                  label: "Reorder sidebar features",
-                  undo: true,
-                })
-              }
+              onBottomOrder={(bottomOrder) => mutate((p) => ({ ...p, bottomOrder }), undefined, { label: "Reorder sidebar features", undo: true })}
               collectionItems={sidebarCollections(project)}
               active={viewing ? sectionScroll.viewId : active}
               query={query}
@@ -1390,14 +1323,14 @@ export default function App() {
               onDelete={remove}
               onDeleteMany={removeMany}
               onDeleteSource={deleteSource}
-              onReorder={reorder}
+              onReorder={reorder} onArrange={arrange}
               onAddGroup={addTopSection}
               onRenameGroup={renameTopSection}
               onResetGroupName={(id) => mutate((p) => renameGroup(p, id, ""), undefined, { label: "Reset header name", undo: true, discrete: true })}
               headerColours={appearance.palette === "color" ? effectiveSections : undefined}
               onHeaderColour={colourHeader}
               onDeleteGroup={deleteTopSection}
-              onMoveToGroup={(entryId, groupId) => mutate((p) => moveEntryToGroup(p, entryId, groupId), undefined, { label: "Move section", undo: true })}
+              onMoveToGroup={(entryId, groupId) => mutate((p) => moveEntryToGroup(p, entryId, groupId), undefined, { label: "Move section", undo: true, group: groupId })}
               onReorderFragment={reorderFragment}
               onReorderResearch={reorderResearch}
               onVersions={() => showVersions()}
@@ -1432,7 +1365,7 @@ export default function App() {
                 restoreEntry={restoreEntry}
                 setPreview={setPreview}
                 destination={destination}
-                bibliography={bibliography}
+                bibliography={bibliography} bibliographyEmpty={bibliographyEmpty}
                 contents={contents}
                 mutate={mutate}
                 footnoteNumbers={footnoteNumbers}
@@ -1477,7 +1410,7 @@ export default function App() {
                 mutate={mutate}
                 onInsertFootnote={editorRef.current ? insertFootnote : undefined}
                 cardFootnote={cardFootnote}
-                citationContext={citationContext}
+                citationContext={cardContext}
                 width={floatFitRaw.right.width}
                 setFocusSource={setFocusSource}
                 setFocusFootnote={setFocusFootnote}
@@ -1507,10 +1440,10 @@ export default function App() {
               appendFragment={appendFragment}
               asideRef={researchAside}
               attachPdf={attachPdf}
-              bibliography={bibliography}
+              bibliography={bibliography} bibliographyEmpty={bibliographyEmpty}
               citationContext={citationContext}
               currentRef={current}
-              deleteTextOnlyFootnote={deleteTextOnlyFootnote}
+              deleteSource={deleteSource} deleteTextOnlyFootnote={deleteTextOnlyFootnote}
               focusFootnote={focusFootnote}
               focusSource={focusSource}
               goToFootnote={goToFootnote}
@@ -1538,7 +1471,7 @@ export default function App() {
           </>
         )}
         {(error || status.state === "error" || mirrorError) && (
-          <ErrorBanner error={error} status={status} mirrorError={mirrorError} run={run} saveAll={saveAll} refreshLibrary={refreshLibrary} setError={setError} />
+          <ErrorBanner error={error} status={status} mirrorError={mirrorError} run={run} saveAll={saveAll} refreshLibrary={refreshLibrary} dismiss={() => { setError(""); written(); }} />
         )}
         <NoticeSlot style={noticeClear(panelWidth) ? { right: `calc(${noticeClear(panelWidth)}px + var(--space-4))` } : undefined} />
         <CommandPalette

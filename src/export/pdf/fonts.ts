@@ -10,6 +10,7 @@ import {
   type PdfFontStyle,
 } from "../fonts";
 import type { ExportFontSource } from "../fontSource";
+import { styleOf } from "../../fonts/types";
 import { primaryFamily } from "../../fonts/names";
 
 export type PdfFontBytes = Partial<Record<PdfFontKey, Uint8Array>>;
@@ -21,18 +22,14 @@ export async function loadFonts(
   injectedFontBytes: PdfFontBytes | undefined,
   fontSource: ExportFontSource,
   docBlocks: Block[],
+  /** The document's typeface, when its licence keeps it out of the PDF. */
+  refusedFont?: string,
 ) {
-  const styleFor = (r: Inline): PdfFontStyle =>
-    r.bold
-      ? r.italic
-        ? "boldItalic"
-        : "bold"
-      : r.italic
-        ? "italic"
-        : "regular";
+  const styleFor = (r: Inline): PdfFontStyle => styleOf(r.bold, r.italic);
   // Parsed font files: what each one holds.
   const parsed = new Map<PdfFontKey, ReturnType<typeof fontkit.create>>();
   const customKeys = new Map<string, PdfFontKey>();
+  const refused = new Set(refusedFont ? [refusedFont] : []); // families whose licence keeps them out of a PDF
   const embeddedFonts = new Map<PdfFontKey, PDFFont>();
   const bytesOf = (key: PdfFontKey) =>
     injectedFontBytes?.[key] ??
@@ -72,6 +69,7 @@ export async function loadFonts(
         request.bold,
         request.italic,
       );
+      if (resolved?.embedding === "restricted") refused.add(request.family);
       if (!resolved || resolved.embedding === "restricted") continue;
       const key = `custom:${customKeys.size}` as PdfFontKey;
       const font = fontkit.create(resolved.bytes);
@@ -83,11 +81,12 @@ export async function loadFonts(
       // Keep the existing bundled-font output when a font cannot be loaded.
     }
   }
+  // The web version has no other engine to choose.
+  const otherWays = "export it as DOCX" +
+    (import.meta.env.VITE_FOLIO_HOME === "web" ? "." : ", or choose Typst under PDF engine in Settings > Writing.");
   const shapeError = () =>
     new Error(
-      "PDF export currently supports Latin, Greek, and Cyrillic text. This text needs script shaping or a font glyph the bundled fonts do not provide; export it as DOCX" +
-        // The web version has no other engine to choose.
-        (import.meta.env.VITE_FOLIO_HOME === "web" ? "." : ", or choose Typst under PDF engine in Settings > Writing."),
+      `PDF export currently supports Latin, Greek, and Cyrillic text. This text needs script shaping or a font glyph the bundled fonts do not provide; ${otherWays}`,
     );
   // A bundled file, read the first time a letter is looked for in it.
   const fontOf = (key: PdfFontKey) => {
@@ -97,7 +96,7 @@ export async function loadFonts(
   };
   // The file a character is drawn from: the chosen family's, else Arimo's, then Tinos's (Mono lacks several
   // hundred letters), in the run's style or the nearest one that face has.
-  const keyFor = (character: string, r: Inline): PdfFontKey => {
+  const keyFor = (character: string, r: Inline, useCustomFont: boolean): PdfFontKey => {
     const cp = character.codePointAt(0)!;
     for (const face of [family, "sans", "serif"] as const)
       for (const shard of shards) {
@@ -116,6 +115,9 @@ export async function loadFonts(
           }
         return key;
       }
+    const asked = r.fontFamily ? primaryFamily(r.fontFamily) : refusedFont;
+    if (useCustomFont && asked && refused.has(asked))
+      throw new Error(`${asked}'s licence does not allow embedding, and the fonts used in its place do not have all of its letters. Choose another font for this text, ${otherWays}`);
     throw shapeError();
   };
   const segment = (r: Inline, useCustomFont = true): Inline[] => {
@@ -144,7 +146,7 @@ export async function loadFonts(
         else chunks.push({ ...r, text: character, fontFamily: requestedKey });
         continue;
       }
-      const actualKey = keyFor(character, r);
+      const actualKey = keyFor(character, r, useCustomFont);
       const previous = chunks.at(-1);
       if (previous?.fontFamily === actualKey) previous.text += character;
       else chunks.push({ ...r, text: character, fontFamily: actualKey });
@@ -174,29 +176,31 @@ export async function loadFonts(
     if (!embedded) throw shapeError();
     return embedded;
   };
-  return { segment, shapeError, embeddedFonts, font, embedUsed };
+  return { segment, shapeError, font, embedUsed };
 }
-
-export { pdfTypefaceVerdict } from "./typeface";
 
 /** The run in the document font, unless it has a font of its own or nothing to draw. */
 export const inFamily = (run: Inline, family: string): Inline =>
   run.fontFamily || run.lineBreak || !run.text ? run : { ...run, fontFamily: family };
 
-/** Gives every run of these blocks without its own font the document font. */
-export function withDocumentFont(blocks: Block[], family: string): Block[] {
+/** The same blocks, table cells included, with every run changed. */
+export function mapRuns(blocks: Block[], change: (run: Inline, block: Block) => Inline): Block[] {
   return blocks.map((block) => ({
     ...block,
-    runs: block.runs.map((run) => inFamily(run, family)),
+    runs: block.runs.map((run) => change(run, block)),
     ...(block.table
       ? {
           table: {
             ...block.table,
             rows: block.table.rows.map((row) =>
-              row.map((cell) => ({ ...cell, blocks: withDocumentFont(cell.blocks, family) })),
+              row.map((cell) => ({ ...cell, blocks: mapRuns(cell.blocks, change) })),
             ),
           },
         }
       : {}),
   }));
 }
+
+/** Gives every run of these blocks without its own font the document font. */
+export const withDocumentFont = (blocks: Block[], family: string): Block[] =>
+  mapRuns(blocks, (run) => inFamily(run, family));

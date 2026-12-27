@@ -50,13 +50,13 @@ export function makeHighlight(
 export function addHighlight(research: ResearchData, highlight: PdfHighlight): ResearchData | null {
   const all = Array.isArray(research.highlights) ? research.highlights : [];
   if (all.length >= MAX_HIGHLIGHTS_PER_PROJECT) return null;
-  if (all.filter((h) => h?.assetId === highlight.assetId).length >= MAX_HIGHLIGHTS_PER_PDF) return null;
+  if (all.filter((h) => h.assetId === highlight.assetId).length >= MAX_HIGHLIGHTS_PER_PDF) return null;
   return { ...research, highlights: [...all, highlight] };
 }
 
 export function removeHighlight(research: ResearchData, id: string): ResearchData {
   const all = Array.isArray(research.highlights) ? research.highlights : [];
-  return { ...research, highlights: all.filter((h) => h?.id !== id) };
+  return { ...research, highlights: all.filter((h) => h.id !== id) };
 }
 
 /**

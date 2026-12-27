@@ -15,23 +15,19 @@ const draw = (extra: Record<string, unknown> = {}) =>
   renderToStaticMarkup(
     createElement(BibliographyPage, {
       items: [],
+      emptyText: "None yet.",
       onChange: () => {},
       type: TYPE,
       layout: defaultPageLayout,
       pageSettings: exportSettings(undefined),
       templateId: undefined,
       revision: "r1",
+      title: "Bibliography",
       ...extra,
     }),
   );
 
 describe("BibliographyPage title", () => {
-  it("no prop gives today's strings", () => {
-    const out = draw();
-    expect(out).toContain("<h1>Bibliography</h1>");
-    expect(out).toContain('aria-label="Bibliography"');
-    expect(out).toContain("Bibliography order");
-  });
   it('title="References" changes the heading, the aria-label and the order control label', () => {
     const out = draw({ title: "References" });
     expect(out).toContain("<h1>References</h1>");

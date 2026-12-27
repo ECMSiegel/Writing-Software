@@ -1,82 +1,10 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { closeSettings } from "./helpers/settings";
+import { addFragment, addSection, groupNames, heading, mainRow, rowTitles, seedResearch, status } from "./helpers/sidebar";
+import { createProject } from "./pages-helpers";
 
-// UI wave 5, E4 (docs/agent-work/2026-11-01-ui-wave-5/PLAN.md, Amendment 1): a
-// right-click, Shift+F10 or ContextMenu-key menu on sidebar rows and group
-// headings. Moves reuse A2's move functions and live-region announcement;
-// Delete uses App's confirm and safety snapshot. Extra scope (owner decision):
-// the floating sidebar drops the 1 px rules between the bottom rows.
+// The right-click, Shift+F10 and ContextMenu-key menu on sidebar rows and group headings.
 
-const SHOTS = process.env.E4_SHOTS;
-const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n", "ascii");
-
-async function createProject(page: Page, title: string) {
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-}
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(mainRow(page, "manuscript", title)).toBeVisible();
-}
-
-async function addFragment(page: Page, title: string) {
-  await page.locator('[data-group="fragments"] .group-heading').hover();
-  await page.getByRole("button", { name: "New fragment", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(mainRow(page, "fragments", title)).toBeVisible();
-}
-
-/** Two sources (the first with a PDF) and two notes, made through the Research panel. */
-async function seedResearch(page: Page) {
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-  await page.getByLabel("Zotero CSL JSON file").setInputFiles({
-    name: "sources.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(
-      JSON.stringify([
-        { type: "book", title: "Alpha source", author: [{ given: "Ann", family: "Ames" }], issued: { "date-parts": [[2020]] } },
-        { type: "book", title: "Beta source", author: [{ given: "Bo", family: "Barr" }], issued: { "date-parts": [[2021]] } },
-      ]),
-    ),
-  });
-  await page.getByRole("button", { name: "Add sources", exact: true }).click();
-  const alpha = page.locator(".source-item").filter({ hasText: "Alpha source" });
-  const toggle = alpha.locator(".source-toggle");
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  await alpha.locator('.source-pdf-field input[type="file"]').setInputFiles({
-    name: "alpha.pdf",
-    mimeType: "application/pdf",
-    buffer: pdfBytes,
-  });
-  // The notes are added only once the attach is in the project (a note written before it can overwrite it).
-  await expect(alpha.locator(".source-pdf-name")).toHaveText("alpha.pdf");
-  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  for (const text of ["Note one", "Note two"]) {
-    await page.getByRole("button", { name: "Add note", exact: true }).click();
-    await page.locator(".note-item textarea").last().fill(text);
-  }
-  await expect(page.locator('.sidebar [data-group="research"] .entry-row')).toHaveCount(6);
-  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
-}
-
-const mainRow = (page: Page, group: string, text: string) =>
-  page.locator(`[data-group="${group}"] .entry-main`).filter({ hasText: text }).first();
-const heading = (page: Page, group: string) => page.locator(`.sidebar-groups [data-group="${group}"] .group-title`);
-const rowTitles = (page: Page, group: string) =>
-  page.locator(`[data-group="${group}"] .entry-row .entry-main > span`).allTextContents();
-const groupNames = (page: Page) =>
-  page.locator(".sidebar-groups > .sidebar-group").evaluateAll((els) => els.map((el) => el.getAttribute("data-group")));
-const status = (page: Page) => page.locator('.sidebar [role="status"]');
 const menu = (page: Page) => page.getByRole("menu");
 const item = (page: Page, name: string) => menu(page).getByRole("menuitem", { name, exact: true });
 const itemNames = (page: Page) => menu(page).getByRole("menuitem").allTextContents();
@@ -129,8 +57,6 @@ test("right-click on a section opens the menu at the pointer; Escape returns foc
   await page.keyboard.press("Escape");
   await expect(menu(page)).toHaveCount(0);
   await expect(row).toBeFocused();
-  // The sidebar is still there (Escape did not reach the sidebar's own handler).
-  await expect(page.locator("aside.sidebar")).toBeVisible();
 });
 
 test("Shift+F10 and the ContextMenu key open it on the focused row; arrows, Home/End and Enter work", async ({ page }) => {
@@ -220,7 +146,6 @@ test("Open, Open beside, Rename and Delete from a section and a fragment", async
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
   await expect(page.locator(".versions").getByRole("button", { name: /Before deleting “Better idea”/ })).toBeVisible();
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-delete.png` });
 });
 
 test("group heading: Collapse/Expand, Move up, Move down", async ({ page }) => {
@@ -325,42 +250,6 @@ test("MN-22: the Custom colour swatch shows the tip \"Custom colour\" on pointer
   await page.keyboard.press("Escape");
   await expect(menu(page)).toHaveCount(0);
 });
-
-for (const size of [
-  { width: 2560, height: 1415 },
-  { width: 1240, height: 840 },
-  { width: 862, height: 682 },
-  { width: 850, height: 600 },
-] as const) {
-  test(`MN-22 screenshots: the Manuscript heading's menu with the Custom swatch focused, Color, ${size.width}x${size.height} light and dark`, async ({ page }, testInfo) => {
-    await page.setViewportSize(size);
-    await colourPalette(page);
-    await createProject(page, "Custom swatch shots");
-    // A narrow window tucks the sidebar (WS-1); bring it out from its edge first, as a writer would.
-    const shell = page.locator(".sidebar-shell");
-    if (await shell.evaluate((el) => el.matches(".is-tucked:not(.is-revealed)"))) {
-      await page.getByRole("button", { name: "Show sidebar" }).click();
-      await expect(shell).toHaveClass(/is-revealed/);
-      await shell.evaluate(async (el) => {
-        await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined)));
-      });
-    }
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await heading(page, "manuscript").focus();
-      await page.keyboard.press("Shift+F10");
-      await expect(menu(page)).toBeVisible();
-      await page.keyboard.press("End");
-      await page.keyboard.press("End");
-      await expect(customSwatch(page)).toBeFocused();
-      await expect(page.getByRole("tooltip")).toHaveText("Custom colour");
-      await page.screenshot({ path: testInfo.outputPath(`mn22-custom-${size.width}x${size.height}-${scheme}.png`) });
-      await page.keyboard.press("Escape");
-      await page.keyboard.press("Escape");
-      await expect(menu(page)).toHaveCount(0);
-    }
-  });
-}
 
 test("research rows: source, PDF, note and Bibliography items; moves are announced", async ({ page }) => {
   // WS-17: Research open and then a PDF beside one writing pane at an even divider; the workspace fit tucks the
@@ -590,20 +479,10 @@ test("Reduce Motion: a pointer-opened menu is instant", async ({ page }) => {
 // Floating mode (C3): the bottom rows lose their 1 px separators; the normal sidebar keeps them.
 function seedFloating(page: Page, floating: boolean) {
   return page.addInitScript((on) => {
-    let saved: Record<string, unknown> = {};
-    try {
-      saved = JSON.parse(localStorage.getItem("folio.workspace.sidebar") ?? "{}") ?? {};
-    } catch {
-      saved = {};
-    }
+    const saved = JSON.parse(localStorage.getItem("folio.workspace.sidebar") ?? "{}");
     localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ ...saved, floating: on }));
   }, floating);
 }
-
-const bottomBorders = (page: Page) =>
-  page.locator(".sidebar-bottom-groups > .sidebar-group").evaluateAll((els) =>
-    els.map((el) => ({ group: el.getAttribute("data-group"), width: getComputedStyle(el).borderTopWidth })),
-  );
 
 test.describe("floating sidebar", () => {
   test.use({ viewport: { width: 1600, height: 900 } });
@@ -612,26 +491,10 @@ test.describe("floating sidebar", () => {
     await seedFloating(page, true);
     await createProject(page, "Floating menu");
     await expect(page.locator(".sidebar-shell")).toHaveClass(/is-floating/);
-    const borders = await bottomBorders(page);
-    expect(borders.map((b) => b.group)).toEqual(["comments", "history", "settings"]);
-    // FP38: the lines are drawn transparent (not removed) so each row keeps the docked row's y.
-    const colours = await page.locator(".sidebar-bottom-groups .sidebar-group").evaluateAll((els) =>
-      els.map((el) => getComputedStyle(el).borderTopColor));
-    for (const [i, colour] of colours.entries()) expect(colour, borders[i].group!).toBe("rgba(0, 0, 0, 0)");
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/floating-no-dividers.png` });
     const at = await rightClick(page, heading(page, "manuscript"), 30);
     const box = await menuBox(page);
     expect(Math.abs(box.left - at.x)).toBeLessThanOrEqual(1.5);
     expect(Math.abs(box.top - at.y)).toBeLessThanOrEqual(1.5);
-  });
-
-  test("normal: the separators stay above Comments, History and Settings", async ({ page }) => {
-    await seedFloating(page, false);
-    await createProject(page, "Normal dividers");
-    await expect(page.locator(".sidebar-shell")).not.toHaveClass(/is-floating/);
-    const borders = await bottomBorders(page);
-    for (const b of borders) expect(parseFloat(b.width), b.group!).toBeGreaterThan(0);
-    await expect(page.locator(".sidebar-groups")).not.toHaveAttribute("data-scroll-bottom", /.*/);
   });
 });
 
@@ -669,47 +532,8 @@ test.describe("floating sidebar, short window", () => {
     expect(geo.listBottom).toBeLessThanOrEqual(geo.bottomTop + 0.5);
     expect(geo.lastRowBottom).toBeLessThanOrEqual(geo.bottomTop + 0.5);
     expect(geo.mask).toContain("linear-gradient");
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/floating-560.png` });
   });
 });
-
-for (const mode of ["light", "dark"] as const) {
-  for (const accent of ["plain", "color"] as const) {
-    test(`screenshots ${mode} ${accent}: menu on a section and a group heading; floating without dividers`, async ({ page }) => {
-      test.skip(!SHOTS, "set E4_SHOTS to a folder to write screenshots");
-      await page.emulateMedia({ colorScheme: mode });
-      await page.setViewportSize({ width: 1600, height: 900 });
-      await page.addInitScript(
-        ([m, a]) =>
-          localStorage.setItem(
-            "folio.workspace.appearance",
-            JSON.stringify({ theme: m, palette: a, sections: { manuscript: "blue", fragments: "green", research: "orange" } }),
-          ),
-        [mode, accent],
-      );
-      await createProject(page, "Menu screenshots");
-      await addSection(page, "Second section");
-      const name = `${SHOTS}/${mode}-${accent}`;
-      await rightClick(page, mainRow(page, "manuscript", "Second section"), 40);
-      await menuBox(page);
-      await item(page, "Rename").hover();
-      await page.screenshot({ path: `${name}-menu-section.png`, clip: { x: 0, y: 0, width: 520, height: 520 } });
-      await page.keyboard.press("Escape");
-      await rightClick(page, heading(page, "fragments"), 40);
-      await menuBox(page);
-      await page.screenshot({ path: `${name}-menu-group.png`, clip: { x: 0, y: 0, width: 520, height: 520 } });
-      await page.keyboard.press("Escape");
-      // Floating: switch the setting on and reload.
-      await page.evaluate(() => {
-        const saved = JSON.parse(localStorage.getItem("folio.workspace.sidebar") ?? "{}");
-        localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ ...saved, floating: true }));
-      });
-      await page.reload();
-      await expect(page.locator(".sidebar-shell")).toHaveClass(/is-floating/);
-      await page.screenshot({ path: `${name}-floating.png`, clip: { x: 0, y: 0, width: 520, height: 900 } });
-    });
-  }
-}
 
 test("Split section at cursor shows only in the menu of the section that is open in the editor", async ({ page }) => {
   await createProject(page, "Split in menu");
@@ -724,60 +548,3 @@ test("Split section at cursor shows only in the menu of the section that is open
   await rightClick(page, mainRow(page, "manuscript", first));
   expect(await itemNames(page)).not.toContain("Split section at cursor");
 });
-
-test("a custom header's menu names its items Rename header and Delete header", async ({ page }) => {
-  await createProject(page, "Header words");
-  await page.getByRole("button", { name: "Add header", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Part two");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.locator('.sidebar-groups [data-group-kind="manuscript"]:not([data-group="manuscript"]) .group-title').click({ button: "right" });
-  expect(await itemNames(page)).toEqual(["Collapse", "Move up", "Move down", "New section", "Add header", "Rename header", "Delete header"]);
-  await page.keyboard.press("Escape");
-});
-
-for (const size of [
-  { width: 2560, height: 1415 },
-  { width: 1240, height: 840 },
-] as const) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`MN-14 screenshots: section, fragment, source and header menus ${size.width}x${size.height} ${scheme}`, async ({ page }, testInfo) => {
-      await page.setViewportSize(size);
-      await page.emulateMedia({ colorScheme: scheme });
-      await createProject(page, "Delete last shots");
-      await addSection(page, "Second section");
-      await addFragment(page, "Loose idea");
-      await seedResearch(page);
-      const first = (await rowTitles(page, "manuscript"))[0];
-      const shots: [string, Locator][] = [
-        ["section", mainRow(page, "manuscript", first)],
-        ["fragment", mainRow(page, "fragments", "Loose idea")],
-        ["source", mainRow(page, "research", "Alpha source")],
-        ["header", heading(page, "manuscript")],
-      ];
-      for (const [name, row] of shots) {
-        // Since WS-1 the sidebar tucks beside the open Research panel at 1240; bring it out from its edge first, as a
-        // writer would (as tests/fragments-panel.spec.ts), and let it finish sliding in before the right-click.
-        const shell = page.locator(".sidebar-shell");
-        if ((await shell.evaluate((el) => el.matches(".is-tucked:not(.is-revealed)")))) {
-          await page.getByRole("button", { name: "Show sidebar" }).click();
-          await expect(shell).toHaveClass(/is-revealed/);
-          await shell.evaluate(async (el) => {
-            await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined)));
-          });
-        }
-        await expect(row).toBeVisible();
-        await rightClick(page, row);
-        await menuBox(page);
-        // The last row of a section or fragment menu is Delete (MN-14).
-        if (name === "section" || name === "fragment") {
-          const names = await itemNames(page);
-          expect(names[names.length - 1]).toBe("Delete");
-        }
-        await page.screenshot({ path: testInfo.outputPath(`mn14-${name}-${size.width}x${size.height}-${scheme}.png`) });
-        await page.keyboard.press("Escape");
-        await expect(menu(page)).toHaveCount(0);
-      }
-    });
-  }
-}

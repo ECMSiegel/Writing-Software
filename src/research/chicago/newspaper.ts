@@ -2,7 +2,7 @@ import type { Source } from "../types";
 import type { CitationMode, CitationPart, KindModule } from "./types";
 import { authors } from "./names";
 import { periodicalKindOf, sectionOf } from "./fields";
-import { endPeriod, formatDate, link, parseDate, quote, shortTitle } from "./text";
+import { endPeriod, formatDate, link, parseDate, quote, shortTitle, stopAfter } from "./text";
 const newspaperCitation = (
   s: Source,
   mode: CitationMode,
@@ -34,7 +34,7 @@ const newspaperCitation = (
         ]
       : [
           { text: container, italic: true },
-          { text: `. ${quote(title, ".")} ${where}.${web ? ` ${web}.` : ""}` },
+          { text: `${stopAfter(container)} ${quote(title, ".")} ${where}.${web ? ` ${web}.` : ""}` },
         ];
   }
   return [

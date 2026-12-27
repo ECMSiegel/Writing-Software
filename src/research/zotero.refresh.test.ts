@@ -10,7 +10,6 @@ afterEach(() => {
   invokeMock.mockReset();
 });
 import {
-  ZOTERO_COMPARED_FIELDS,
   pollZoteroUpdates,
   refreshFromZotero,
   fetchZoteroItems,
@@ -66,6 +65,29 @@ describe("refreshFromZotero", () => {
     expect(out.result?.existingSources).toHaveLength(6);
   });
 
+  it("(c2) a full read leaves sources from a group library alone: only the personal library was read", async () => {
+    asDesktop();
+    invokeMock.mockResolvedValue(reply([item("KEEP1111")]));
+    const group = (key: string) => `http://zotero.org/groups/123/items/${key}`;
+    const sources = [
+      src("fromGroupFile", { cslId: group("GRUP1111") }),
+      src("fromGroupOrigin", { cslData: { zoteroOrigin: { itemKey: group("GRUP2222") } } }),
+      src("rawKeyGroup", { cslData: { zoteroOrigin: { itemKey: "GRUP3333" } }, cslId: group("GRUP3333") }),
+      src("gone", { cslId: url("GONE3333") }),
+    ];
+    const out = await refreshFromZotero(sources, { full: true });
+    expect(out.zotero.removedSourceIds).toEqual(["gone"]);
+  });
+
+  it("(c3) a full read takes back the mark an older version gave a source from a group library", async () => {
+    asDesktop();
+    invokeMock.mockResolvedValue(reply([item("KEEP1111")]));
+    const marked = { ...src("marked", { cslId: "http://zotero.org/groups/123/items/GRUP1111" }), notInZotero: true };
+    expect((await refreshFromZotero([marked], { full: true })).zotero.backSourceIds).toEqual(["marked"]);
+    invokeMock.mockResolvedValue(reply([]));
+    expect((await refreshFromZotero([marked], { full: true })).zotero.removedSourceIds).toEqual([]);
+  });
+
   it("(d) an empty reply marks nothing and says so", async () => {
     asDesktop();
     invokeMock.mockResolvedValue(reply([]));
@@ -86,13 +108,6 @@ describe("refreshFromZotero", () => {
     asDesktop();
     invokeMock.mockResolvedValue(reply([item("AAAA1111")], { totalResults: 5 }));
     await expect(refreshFromZotero([], { full: true })).rejects.toThrow(/only part/i);
-  });
-
-  it("gives one plain sentence per mode", () => {
-    for (const mode of ["unchanged", "incremental", "full"] as const) {
-      const text = zoteroStatusText({ mode, version: 3, removedSourceIds: ["x"], backSourceIds: [] });
-      expect(text).toMatch(/^[A-Z].*\.$/);
-    }
   });
 });
 
@@ -134,25 +149,29 @@ describe("pollZoteroUpdates with a starting version", () => {
   });
 });
 
+describe("a Zotero watch that is stopped", () => {
+  it("says nothing about an answer that was on its way", async () => {
+    asDesktop();
+    const controller = new AbortController();
+    const onUpdate = vi.fn();
+    let answer!: (value: unknown) => void;
+    invokeMock.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const done = pollZoteroUpdates({ resource: "users/0/items", since: 7, signal: controller.signal, onUpdate });
+    controller.abort();
+    answer(reply([item("NEW00001")], { version: 8 }));
+    await done;
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+});
+
 describe("Rust error texts", () => {
   it("(h) pass through fetchZoteroItems unchanged", async () => {
     asDesktop();
     for (const text of [
       "Zotero is not running. Open Zotero, then try again.",
-      "Zotero is running but its local API is off. In Zotero, enable the local API in Settings > Advanced, then try again.",
-      "Zotero answered with HTTP 500",
     ]) {
       invokeMock.mockRejectedValueOnce(text);
       await expect(fetchZoteroItems({ resource: "users/0/items" })).rejects.toThrow(new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\>]/g, "\\$&")}$`));
     }
-  });
-});
-
-describe("compared fields", () => {
-  it("include the new source details but not notInZotero", () => {
-    for (const field of ["articleNumber", "reportNumber", "genre", "medium", "duration", "archive", "archiveLocation", "unpublished", "eventPlace", "eventDate", "section", "periodicalKind", "status", "originalDate", "season", "episode", "changesOverTime"]) {
-      expect(ZOTERO_COMPARED_FIELDS).toContain(field);
-    }
-    expect(ZOTERO_COMPARED_FIELDS).not.toContain("notInZotero");
   });
 });

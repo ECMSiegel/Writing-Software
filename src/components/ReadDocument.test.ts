@@ -155,6 +155,13 @@ describe("ReadDocument node rendering", () => {
     expect(html).toContain('style="width:180px"');
   });
 
+  it("draws the links an import keeps as links: mail, and a web address in capitals (NOTE14)", () => {
+    const link = (href: string) => ({ type: "paragraph", content: [{ type: "text", text: "x", marks: [{ type: "link", attrs: { href } }] }] });
+    const hrefs = ["mailto:ann@example.org", "HTTP://EXAMPLE.ORG/a", "https://example.org", "javascript:alert(1)", "file:///etc"];
+    const html = render({ type: "doc", content: hrefs.map(link) });
+    expect([...html.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1])).toEqual(hrefs.slice(0, 3));
+  });
+
   it("draws raised and lowered words as the editor does", () => {
     const word = (text: string, type: string) => ({ type: "text", text, marks: [{ type }] });
     const html = render({ type: "doc", content: [{ type: "paragraph", content: [word("2", "superscript"), word("3", "subscript")] }] });

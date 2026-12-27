@@ -44,7 +44,7 @@ export function usePaneScale({
   /** Changes whenever a setting may have moved words on the page (pageVars.ts). */
   layoutKey: string;
   /** In the mode: the section window's scroll. */
-  scrollBy?: (dy: number) => void;
+  scrollBy?: (dy: number, of?: string) => void;
 }) {
   useEffect(() => {
     // A pane narrower than the page scales the paper down (CSS zoom) instead
@@ -120,17 +120,12 @@ export function usePaneScale({
     // and use only scrollers that hold this Writer's pages (in split view the
     // other pane's scroll must not move this pane's page number).
     if (layout.mode !== "pages") return;
-    // WS-5: the page under the middle of the view (W8).
     const read = (scroller: Element) => {
       const element = viewport.current;
       if (!element) return;
       const padding = parseFloat(getComputedStyle(element).paddingTop) || 0;
       // The viewport itself is not zoomed, so its box is in screen px.
-      const offset =
-        scroller === element
-          ? element.scrollTop - padding
-          : scroller.getBoundingClientRect().top -
-            (element.getBoundingClientRect().top + padding);
+      const offset = scroller.getBoundingClientRect().top - (element.getBoundingClientRect().top + padding);
       const pitch =
         (geometry.height + geometry.gap) * (layout.zoom / 100) * fitScale;
       setCurrentPage(pageAtMiddle(offset, scroller.clientHeight, pitch, sheets));

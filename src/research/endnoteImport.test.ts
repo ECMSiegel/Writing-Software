@@ -47,12 +47,12 @@ describe("EndNote XML import", () => {
     expect(parseEndnoteXml(xml, []).sources.map((source) => source.title)).toEqual(["Broken", "Good"]);
   });
 
-  it("reads secondary authors as editors only for a book section or conference paper", () => {
+  it("reads secondary authors as editors, but not for the types whose Secondary Author is somebody else", () => {
     const record = (type: string) => `<record><ref-type name="${type}">1</ref-type><contributors><authors><author>Smith, Jane</author></authors><secondary-authors><author>Series, Sam</author></secondary-authors></contributors><titles><title>T ${type}</title></titles></record>`;
-    const sources = parseEndnoteXml(`<xml>${["Book", "Edited Book", "Book Section", "Conference Paper", "Conference Proceedings"].map(record).join("")}</xml>`, []).sources;
+    const sources = parseEndnoteXml(`<xml>${["Book", "Edited Book", "Book Section", "Conference Paper", "Conference Proceedings", "Encyclopedia", "Electronic Book", "Conference Proceeding", "Ancient Text", "Blog", "Music", "Press Release", "My Own Type", "Report", "Interview", "Equation", "Multimedia Application"].map(record).join("")}</xml>`, []).sources;
     const editors = sources.map((source) => (source.creators ?? []).filter((creator) => creator.role === "editor").map((creator) => creator.family));
     // Edited Book: its authors are the editors, and the series editor is dropped.
-    expect(editors).toEqual([[], ["Smith"], ["Series"], ["Series"], ["Series"]]);
+    expect(editors).toEqual([[], ["Smith"], ...Array(11).fill(["Series"]), [], [], [], []]);
   });
 
   describe("hostile input scales linearly", () => {

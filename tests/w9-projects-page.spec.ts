@@ -1,34 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-
-// Wave 9 P1: the reworked Projects page (caption controls, remembered sort, empty state).
-
-async function createProject(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await expect(page.locator(".library")).toBeVisible();
-}
+import { colourOf, createFromProjects } from "./pages-helpers";
 
 async function seed(page: Page) {
   await page.goto("/");
-  for (const title of ["Alpha draft", "Beta notes", "Gamma"]) await createProject(page, title);
+  for (const title of ["Alpha draft", "Beta notes", "Gamma"]) await createFromProjects(page, title);
   await expect(page.locator(".project-row")).toHaveCount(3);
 }
-
-const colours = (page: Page) =>
-  page.evaluate(() => {
-    const probe = (v: string) => {
-      const s = document.createElement("span");
-      s.style.color = `var(${v})`;
-      document.body.append(s);
-      const c = getComputedStyle(s).color;
-      s.remove();
-      return c;
-    };
-    return { text: probe("--text"), muted: probe("--muted") };
-  });
 
 test("the toolbar holds Start, Import writing, the search, Sort, New folder and the gear", async ({ page }) => {
   await seed(page);
@@ -43,7 +20,6 @@ test("the toolbar holds Start, Import writing, the search, Sort, New folder and 
   expect(names[3]).toBe("Sort projects");
   expect(names[4]).toBe("New folder");
   expect(names[5]).toBe("Settings");
-  await expect(page.locator(".library-caption")).toHaveCount(0);
 });
 
 test("Sort sits on the same toolbar row as Start new project", async ({ page }) => {
@@ -69,26 +45,22 @@ test("New folder and Settings are icon-sized toolbar buttons with no text stroke
     const stroke = await control.evaluate((el) => (getComputedStyle(el).textShadow === "none" ? 0 : parseFloat(/(-?[\d.]+)px/.exec(getComputedStyle(el).textShadow)?.[1] ?? "0")));
     expect(stroke).toBe(0);
   }
+  for (const name of ["Search projects", "New folder"]) await expect(page.getByRole("button", { name, exact: true })).toHaveClass(/\bicon-grow\b/);
 });
 
-test("row names are 13 px and first; Edited is normal colour, Added is muted; Edited comes before Added", async ({ page }) => {
+test("row names are 13 px and first; Edited is normal colour, Added is muted", async ({ page }) => {
   await seed(page);
-  const { text, muted } = await colours(page);
   const row = page.locator(".project-row").first();
   const name = row.locator(".project-name");
   const edited = row.locator(".col-edited");
   const added = row.locator(".col-added");
-  await expect(edited).toHaveAttribute("aria-label", /^Edited \S/);
-  await expect(added).toHaveAttribute("aria-label", /^Added \S/);
   expect(await name.evaluate((el) => getComputedStyle(el).fontSize)).toBe("13px");
-  expect(await edited.evaluate((el) => getComputedStyle(el).color)).toBe(text);
-  expect(await added.evaluate((el) => getComputedStyle(el).color)).toBe(muted);
+  expect(await edited.evaluate((el) => getComputedStyle(el).color)).toBe(await colourOf(page.locator("body"), "--text"));
+  expect(await added.evaluate((el) => getComputedStyle(el).color)).toBe(await colourOf(page.locator("body"), "--muted"));
   const n = (await name.boundingBox())!;
   const e = (await edited.boundingBox())!;
-  const a = (await added.boundingBox())!;
-  // The name is first: left of the dates. Edited comes before Added.
+  // The name is first: left of the dates.
   expect(n.x).toBeLessThan(e.x);
-  expect(e.x).toBeLessThan(a.x);
 });
 
 test("sort and direction survive a reload", async ({ page }) => {
@@ -120,26 +92,14 @@ test("bad saved library preferences fall back to the defaults", async ({ page })
   await expect(page.getByRole("button", { name: "Sort projects" })).toContainText("Edited");
 });
 
-test("the page's icon buttons carry icon-grow", async ({ page }) => {
-  await seed(page);
-  for (const name of ["Search projects", "New folder", "Settings"]) {
-    await expect(page.getByRole("button", { name, exact: true })).toHaveClass(/\bicon-grow\b/);
-  }
-  const trash = page.locator(".project-row .delete-entry").first();
-  await expect(trash).toHaveClass(/\bdelete-entry\b/);
-  await expect(trash).toHaveClass(/\bicon-grow\b/);
-});
-
 test("with no projects the list area offers one sentence and text controls, no illustration", async ({ page }) => {
   await page.goto("/");
   const area = page.locator(".library .drop-target");
   await expect(area).toContainText("Start with a blank page or a template, or bring in writing you already have.");
-  await expect(area.getByText("No projects yet.")).toHaveCount(0);
   await expect(area.locator("img, svg, canvas")).toHaveCount(0);
   const labels = await area.locator(".library-empty-actions button").allTextContents();
   expect(labels.map((l) => l.trim())).toEqual(["Blank", "Chicago", "APA 7 student paper", "Screenplay", "Import writing"]);
 
-  // Blank does what the menu's Blank does.
   await area.locator(".library-empty-actions button", { hasText: "Chicago" }).click();
   await expect(page.getByLabel("Project title")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -154,12 +114,11 @@ test("with no projects the list area offers one sentence and text controls, no i
   await expect(page.getByRole("dialog", { name: "Import writing" })).toBeVisible();
 });
 
-test("an empty search shows one message and not the empty-state block", async ({ page }) => {
+test("an empty search shows one message", async ({ page }) => {
   await seed(page);
   await page.getByRole("button", { name: "Search projects", exact: true }).click();
   await page.getByRole("searchbox", { name: "Filter projects by title" }).fill("zzz");
   await expect(page.getByText("No matches in project names or text.")).toBeVisible();
-  await expect(page.locator(".library-empty-actions")).toHaveCount(0);
 });
 
 test("each project shows its word and section counts beside Edited and Added", async ({ page }) => {

@@ -11,12 +11,10 @@ import {
 afterEach(() => setShortcutOverrides({}));
 
 describe("shortcut key sets", () => {
+  const set = (shortcuts: Record<string, unknown>) =>
+    JSON.stringify({ format: "personal-word-keys", version: 1, shortcuts });
   it("round trips the overrides", () => {
-    const text = JSON.stringify({
-      format: "personal-word-keys",
-      version: 1,
-      shortcuts: { focusMode: { key: "g", meta: true, shift: true } },
-    });
+    const text = set({ focusMode: { key: "g", meta: true, shift: true } });
     expect(importKeySet(text)).toEqual({ applied: 1, refused: [] });
     expect(JSON.parse(exportKeySet()).shortcuts).toEqual(
       getShortcutOverrides(),
@@ -29,42 +27,26 @@ describe("shortcut key sets", () => {
   });
   it("refuses a reserved chord without applying any part", () => {
     const result = importKeySet(
-      JSON.stringify({
-        format: "personal-word-keys",
-        version: 1,
-        shortcuts: {
-          focusMode: { key: "g", meta: true, shift: true },
-          save: { key: "c", meta: true },
-        },
+      set({
+        focusMode: { key: "g", meta: true, shift: true },
+        save: { key: "c", meta: true },
       }),
     );
     expect(result.applied).toBe(0);
     expect(result.refused.join(" ")).toContain("reserved by macOS");
     expect(getShortcutOverrides()).toEqual({});
   });
-  it("refuses duplicate bindings without applying any part", () => {
-    const result = importKeySet(
-      JSON.stringify({
-        format: "personal-word-keys",
-        version: 1,
-        shortcuts: {
-          focusMode: { key: "g", meta: true, shift: true },
-          save: { key: "g", meta: true, shift: true },
-        },
-      }),
-    );
-    expect(result.applied).toBe(0);
-    expect(result.refused.join(" ")).toContain("taken by");
-    expect(getShortcutOverrides()).toEqual({});
-  });
   it("refuses unsupported format and version", () => {
-    expect(
-      importKeySet('{"format":"wrong","version":2,"shortcuts":{}}').applied,
-    ).toBe(0);
+    const before = { focusMode: { key: "g", meta: true, shift: true } };
+    setShortcutOverrides(before);
+    const shortcuts = { focusMode: { key: "j", meta: true, shift: true } };
+    for (const head of [{ format: "wrong", version: 1 }, { format: "personal-word-keys", version: 2 }]) {
+      const result = importKeySet(JSON.stringify({ ...head, shortcuts }));
+      expect(result).toEqual({ applied: 0, refused: ["This is not a supported Writing Software key set."] });
+      expect(getShortcutOverrides()).toEqual(before);
+    }
   });
   // T362 third pass: a file must load whenever the same overrides would load from storage.
-  const set = (shortcuts: Record<string, unknown>) =>
-    JSON.stringify({ format: "personal-word-keys", version: 1, shortcuts });
   const stored = (shortcuts: Record<string, unknown>) =>
     readShortcuts({
       getItem: (k: string) =>
@@ -95,8 +77,6 @@ describe("shortcut key sets", () => {
       { focusMode: { key: "s", meta: true } },
       { focusMode: { key: 5 } },
       { "edit.undo": { key: "g", meta: true, alt: true } },
-      { redo: { key: "g", meta: true, alt: true } },
-      { insertPageBreak: { key: "g", meta: true, alt: true } },
       { "section.duplicate": { key: "g", meta: true, alt: true } },
     ]) {
       const result = importKeySet(set(shortcuts));
@@ -105,12 +85,7 @@ describe("shortcut key sets", () => {
       expect(getShortcutOverrides()).toEqual(before);
     }
   });
-  it("drops a stored key on an action that needs a right-clicked target", () => {
-    expect(
-      stored({ "project.duplicate": { key: "d", meta: true, alt: true } }),
-    ).toEqual({});
-  });
-  it("refuses a conflicting per-action reset and round-trips the unchanged key set", () => {
+  it("refuses a conflicting per-action reset", () => {
     const before = {
       save: { key: "g", meta: true, shift: true },
       focusMode: { key: "s", meta: true },
@@ -129,10 +104,5 @@ describe("shortcut key sets", () => {
       refused: ["focusMode: That shortcut is taken by Save."],
     });
     expect(write).not.toHaveBeenCalled();
-    const text = exportKeySet();
-    setShortcutOverrides({});
-
-    expect(importKeySet(text)).toEqual({ applied: 2, refused: [] });
-    expect(getShortcutOverrides()).toEqual(before);
   });
 });

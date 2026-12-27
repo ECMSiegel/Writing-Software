@@ -26,17 +26,6 @@ describe("citationStyle seam", () => {
     expect(listTitle(data)).toBe("Bibliography");
     expect(listTitle()).toBe("Bibliography");
   });
-  it("noteParts equals footnoteParts for the export fixture's note", () => {
-    expect(noteParts(note, data)).toEqual(footnoteParts(note, data));
-    expect(noteParts(note, data, "full", "42")).toEqual(footnoteParts(note, data, "full", "42"));
-    expect(noteParts(note, data, "short")).toEqual(footnoteParts(note, data, "short"));
-  });
-  it("noteParts equals footnoteParts for an Ibid. form", () => {
-    const ibid = noteParts(note, data, "ibid", "45");
-    expect(ibid).toEqual(footnoteParts(note, data, "ibid", "45"));
-    expect(ibid.map((p) => p.text).join("")).toContain("Ibid., 45.");
-    expect(noteParts(note, data, "ibid", "")).toEqual(footnoteParts(note, data, "ibid", ""));
-  });
   it("under APA a source note with no text is an in-text mark and everything else a footnote", () => {
     const apa = { ...data, citationStyle: "apa" as const };
     expect(markKind({ id: "x", text: "", sourceId: "s" }, apa)).toBe("inline");

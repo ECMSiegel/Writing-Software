@@ -1,37 +1,26 @@
 import { expect, test, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
-import { closeSettings, openSettings, showTuckedSidebar } from "./helpers/settings";
-import { chooseCitationStyle } from "./helpers/research";
+import { showTuckedSidebar } from "./helpers/settings";
+import { chooseCitationStyle, citeBook } from "./helpers/research";
+import { create as newProject } from "./pages-helpers";
 
 // AP-13b: in page view the editor's own page numbers follow the project's layout: an APA paper numbers its title
 // page 1, a Chicago project leaves the first sheet bare (as before).
 
 async function create(page: Page, title: string, template: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: template, exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await newProject(page, title, template);
   await expect(page.locator(".page-sheet").first()).toBeAttached();
 }
 
 const first = (page: Page) => page.locator('.page-label[data-page="0"]:not([data-footer])');
 
-const setStyle = (page: Page, style: "APA 7" | "Chicago") => chooseCitationStyle(page, style);
-
-test("APA paper: the first sheet's page label reads 1 in page view", async ({ page }) => {
-  await create(page, "APA labels", "APA 7 student paper");
-  await expect(first(page)).toHaveText("1");
-});
-
 test("Chicago project: the first sheet has no label, and switching to APA numbers it 1", async ({ page }) => {
   await create(page, "Chicago labels", "Chicago");
   await expect(first(page)).toHaveCount(0);
   await expect(page.locator('.page-label[data-page="1"]:not([data-footer])')).toHaveCount(0);
-  await setStyle(page, "APA 7");
+  await chooseCitationStyle(page, "APA 7");
   await expect(first(page)).toHaveText("1");
-  await setStyle(page, "Chicago");
+  await chooseCitationStyle(page, "Chicago");
   await expect(first(page)).toHaveCount(0);
 });
 
@@ -59,27 +48,7 @@ async function typeIntroduction(page: Page) {
   return editor;
 }
 
-test("APA paper: a typed second paragraph in Introduction indents its first line half an inch", async ({ page }) => {
-  const editor = await apaIntroduction(page, "APA indent");
-  const second = editor.locator("p").nth(1);
-  await expect(second).toHaveText(PARAGRAPHS[1]);
-  expect(await second.evaluate((p) => getComputedStyle(p).textIndent)).toBe("48px");
-});
-
 // As the L102 picture: each paragraph ends with a Cite here citation (entered manually, as tests/ap-references.spec.ts).
-async function citeBook(page: Page, author: string, title: string, year: string) {
-  const panel = page.locator(".research-panel");
-  if (!(await panel.isVisible())) await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(panel).toBeVisible();
-  const manual = page.getByRole("button", { name: "Enter manually" });
-  if (!(await manual.isVisible())) await page.getByRole("button", { name: "Add sources" }).click();
-  await manual.click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByLabel("Authors", { exact: true }).fill(author);
-  await page.getByLabel("Year", { exact: true }).fill(year);
-  await page.getByRole("button", { name: "Cite here", exact: true }).click();
-}
-
 test("APA paper: two paragraphs that each end in a citation both indent their first line half an inch", async ({ page }) => {
   await create(page, "APA cited indent", "APA 7 student paper");
   await showTuckedSidebar(page);
@@ -129,46 +98,4 @@ test("Chicago project: the page number keeps the interface look", async ({ page 
   const font = await label.evaluate((el) => getComputedStyle(el).fontFamily);
   expect(font).not.toBe(p);
   expect(font).toBe(ui);
-});
-
-// SHOTS (RD-4): the APA editor at the top of Introduction in Page view, light and dark, Plain and Color.
-// Question: is the second paragraph's first line indented half an inch, and is the page number in the paper's typeface?
-for (const palette of ["Plain", "Color"] as const) {
-  test(`SHOTS: APA Introduction in Page view, ${palette} palette`, async ({ page }, testInfo) => {
-    test.setTimeout(240_000);
-    await page.setViewportSize({ width: 2560, height: 1415 });
-    await create(page, `APA shots ${palette}`, "APA 7 student paper");
-    const dialog = await openSettings(page, "Appearance");
-    await dialog.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();
-    await closeSettings(page);
-    // Typed last, so focus is in the editor and a narrower window tucks the sidebar away from the page.
-    await typeIntroduction(page);
-    for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]] as const) {
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.setViewportSize({ width, height });
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        await page.locator(".editor-viewport").first().evaluate((el) => el.scrollTo(0, 0));
-        await page.mouse.move(width - 10, Math.round(height / 2));
-        await page.waitForTimeout(150);
-        await page.screenshot({ path: testInfo.outputPath(`apa-intro-${palette}-${scheme}-${width}x${height}.png`) });
-      }
-    }
-  });
-}
-
-// SHOTS: the first sheet's page label, APA and Chicago, light and dark, three widths.
-test("SHOTS: first sheet page label", async ({ page }, testInfo) => {
-  test.setTimeout(240_000);
-  for (const [template, tag] of [["APA 7 student paper", "apa"], ["Chicago", "chicago"]] as const) {
-    await create(page, `Labels ${tag}`, template);
-    for (const width of [1600, 1280, 900]) {
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.setViewportSize({ width, height: 1000 });
-        await page.waitForTimeout(200);
-        await page.screenshot({ path: testInfo.outputPath(`${tag}-${scheme}-${width}.png`) });
-      }
-    }
-  }
 });

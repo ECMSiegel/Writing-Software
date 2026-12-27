@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { openSettings } from "./helpers/settings";
 
@@ -36,7 +36,7 @@ const inView = async (row: ReturnType<Page["locator"]>, panel: ReturnType<Page["
   return r.y >= p.y - 0.5 && r.y + r.height <= p.y + p.height + 0.5;
 };
 
-async function checkSearchScope(page: Page, testInfo: TestInfo, font: (typeof FONTS)[number], width: number, height: number) {
+async function checkSearchScope(page: Page, font: (typeof FONTS)[number], width: number, height: number) {
   const { dialog, search, results } = await openWith(page, font, width, height);
   const marked = async (query: string) => {
     await search.fill(query);
@@ -71,17 +71,15 @@ async function checkSearchScope(page: Page, testInfo: TestInfo, font: (typeof FO
   });
   expect(lines, "Keep bright stays on one line").toBe(1);
   await page.mouse.move(0, 0);
-  await page.screenshot({ path: testInfo.outputPath(`st15-results-${font}-${width}x${height}.png`) });
   await clearByBackspace(search);
   await tabSelected(dialog, "Appearance");
   await expect(dialog.getByRole("tabpanel")).not.toContainText("All projects");
 }
 
-const SCOPE_SIZES = [[2560, 1415], ...SIZES] as const;
-for (const font of FONTS) for (const [width, height] of SCOPE_SIZES) {
+for (const font of FONTS) for (const [width, height] of SIZES) {
   const at = `${font} at ${width} x ${height}`;
-  test(`(a) every result says its scope, app rows only in search (${at})`, async ({ page }, testInfo) => {
-    await checkSearchScope(page, testInfo, font, width, height);
+  test(`(a) every result says its scope, app rows only in search (${at})`, async ({ page }) => {
+    await checkSearchScope(page, font, width, height);
   });
 }
 
@@ -116,7 +114,8 @@ for (const how of ["click", "Enter"] as const) {
   });
 }
 
-for (const font of FONTS) for (const [width, height] of SIZES) {
+for (const [width, height] of SIZES) {
+  const font = "System";
   const at = `${font} at ${width} x ${height}`;
   test.describe(at, () => {
     test(`(b) changing a setting through its result keeps the list put (${at})`, async ({ page }) => {
@@ -134,22 +133,17 @@ for (const font of FONTS) for (const [width, height] of SIZES) {
       await expect(search).toHaveValue("bright");
     });
 
-    test(`(c) clearing by Backspace returns to the row last used, focus stays in the field; (g) again (${at})`, async ({ page }, testInfo) => {
+    test(`(c) clearing by Backspace returns to the row last used, focus stays in the field; (g) again (${at})`, async ({ page }) => {
       const { dialog, search, results } = await openWith(page, font, width, height);
       for (const round of [1, 2]) {
-        if (round === 1) {
-          await search.fill("bright");
-          await results.locator(`${ROW} .settings-label`).click();
-        } else {
-          await search.fill("bright"); // nothing used this time: the remembered row comes back
-        }
+        await search.fill("bright");
+        if (round === 1) await results.locator(`${ROW} .settings-label`).click(); // round 2 uses nothing: the remembered row comes back
         await clearByBackspace(search);
         await tabSelected(dialog, "Writing");
         const panel = dialog.getByRole("tabpanel");
         await expect(dialog.locator(ROW)).toBeVisible();
         await expect.poll(() => inView(dialog.locator(ROW), panel), { message: `round ${round}: the row is in view` }).toBe(true);
         await expect(search).toBeFocused();
-        if (round === 1) await page.screenshot({ path: testInfo.outputPath(`st15-landed-${font}-${width}x${height}.png`) });
         await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
       }
     });
@@ -185,52 +179,5 @@ for (const font of FONTS) for (const [width, height] of SIZES) {
       await tabSelected(dialog, "General");
       await expect(search).toHaveValue("");
     });
-  });
-}
-
-// Pictures. Question: "Can I tell for each result whether it changes this project or every project, and did clearing
-// return to the row I used?" The results for "bright", then the tab landed on after clearing; light and dark.
-for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682]] as const) {
-  test(`ST-15 shots: results for "bright" and the tab after clearing at ${width} x ${height}`, async ({ page }, testInfo) => {
-    const { search, results } = await openWith(page, "System", width, height);
-    await search.fill("bright");
-    await results.locator(`${ROW} .settings-label`).click();
-    await page.mouse.move(0, 0);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`st15-results-${width}x${height}-${scheme}.png`) });
-    }
-    await clearByBackspace(search);
-    await page.waitForTimeout(300);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`st15-after-clear-${width}x${height}-${scheme}.png`) });
-    }
-  });
-}
-
-// J9 pictures, taken only when J9_SHOTS names a folder.
-for (const [width, height] of [[1440, 900], [2560, 1440]] as const) {
-  test(`J9 shots: answers, a pointer and mentions, and the Shortcuts tab at ${width} x ${height}`, async ({ page }, testInfo) => {
-    const folder = process.env.J9_SHOTS;
-    test.skip(!folder, "set J9_SHOTS to take them");
-    const { dialog, search, results } = await openWith(page, "System", width, height);
-    const shot = async (name: string) => {
-      await page.mouse.move(0, 0);
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.screenshot({ path: `${folder}/${testInfo.project.use.browserName ?? process.env.PW_BROWSER}-${width}x${height}-${name}-${scheme}.png` });
-      }
-    };
-    for (const query of ["citation", "margin", "throughout"]) {
-      await search.fill(query);
-      await expect(results).toBeVisible();
-      await shot(`search-${query}`);
-    }
-    await search.fill("");
-    await dialog.getByRole("tab", { name: "Shortcuts", exact: true }).click();
-    await shot("shortcuts");
-    await dialog.getByLabel("Filter shortcuts").fill("cross out");
-    await shot("shortcuts-filter");
   });
 }

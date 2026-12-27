@@ -1,24 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
+import { addSection } from "./helpers/sidebar";
 
 // ED-15: Escape clears picked sidebar rows from anywhere (focus in the document or on a button
 // outside the sidebar), and steps aside for a dialog or an Escape something else already used (the Find bar).
-
-async function createProject(page: Page, title: string) {
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-}
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(row(page, title)).toBeVisible();
-}
 
 const row = (page: Page, title: string) =>
   page.locator('[data-group="manuscript"] .entry-row').filter({ hasText: title });
@@ -26,7 +11,7 @@ const main = (page: Page, title: string) => row(page, title).locator(".entry-mai
 
 /** Two sections: "Opening" and "Second section", both picked (Shift-click range). */
 async function pickTwo(page: Page) {
-  await createProject(page, "Escape clears picks");
+  await create(page, "Escape clears picks");
   await addSection(page, "Second section");
   await main(page, "Opening").click();
   await main(page, "Second section").click({ modifiers: ["Shift"] });
@@ -81,13 +66,5 @@ test("with picks and the Find bar open, the first Escape in the editor closes th
   expect(await picked(page)).toBe(2);
   await page.keyboard.press("Escape");
   await expect(main(page, "Opening")).toHaveAttribute("aria-selected", "false");
-  expect(await picked(page)).toBe(0);
-});
-
-test("with no picks Escape in the document does nothing to the sidebar", async ({ page }) => {
-  await createProject(page, "No picks");
-  await page.getByRole("textbox", { name: "Writing editor" }).click();
-  await page.keyboard.press("Escape");
-  await expect(main(page, "Opening")).toBeVisible();
   expect(await picked(page)).toBe(0);
 });

@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { mkdir, readFile, writeFile, appendFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
 import { setPageView } from "./pages-helpers";
+import { TITLE, buildDemoProject, customHeader, editor, groupTitle, openRow, row, sidebar } from "./helpers/readmeDemo";
 import { openList } from "./helpers/settings";
 import { chooseSetup, closeDocumentSetup, openDocumentSetup } from "./helpers/documentSetup";
 
@@ -17,76 +17,6 @@ const OUT = "docs/evidence/readme/gallery";
 const CACHE = "node_modules/.cache/personal-word-beta";
 const STATE = `${CACHE}/T495-state.json`;
 const PROBLEMS = `${CACHE}/T495-problems.log`;
-const TITLE = "The Erie Canal and the Making of New York";
-const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
-const sidebar = (page: Page) => page.locator(".sidebar");
-const groupTitle = (page: Page, name: string) =>
-  page.locator(".group-title").filter({ hasText: new RegExp(`^${name}$`) });
-const customHeader = (page: Page) =>
-  page.locator('.sidebar-groups [data-group-kind="manuscript"]:not([data-group="manuscript"])');
-
-const PROSE: Record<string, string[]> = {
-  Introduction: [
-    "In the autumn of 1825 a cannon was fired at Buffalo, and the sound was passed from gun to gun down the length of the Hudson until it reached New York harbor, some eighty minutes later. The signal announced that the Erie Canal was open. A ditch four feet deep and forty feet wide now joined Lake Erie to the Atlantic, and with it the farms of the interior to the wharves of Manhattan.",
-    "This paper argues that the canal did more than lower the price of moving wheat. It changed which city the country looked to for credit, for news and for newcomers. Before 1825 New York was one port among several on the coast. Within a generation it was the first city of the continent, and the canal was the road it had been waiting for.",
-    "The argument proceeds in four parts. The first describes how a state with no engineering school and little money built the longest canal in the world. The second follows the towns that grew up along the towpath. The third turns to the labor and the debts behind the project, and the last asks what the canal left New York when the railroads arrived.",
-  ],
-  "Building the Ditch": [
-    "Digging began at Rome on the Fourth of July, 1817. The state had no trained canal engineers, so the first surveyors were judges and lawyers who learned the work by doing it, and the first miles taught them more than any book could. They invented a stump puller that let a few men clear trees from the right of way in a day, and they mixed a cement that hardened under water from local limestone.",
-    "Most of the labor was done by hand, by farmers working through the slack months and, increasingly, by Irish immigrants who lived in camps beside the line. The hardest stretches were the swamps near Montezuma, where fever emptied the camps each summer, and the rock ridge at Lockport, where a flight of five double locks lifted boats sixty feet up the escarpment.",
-    "Governor DeWitt Clinton, who had staked his career on the project, was mocked by opponents who called it Clinton's Ditch. The state borrowed the money itself after Congress and the banks of Philadelphia declined to help. When the last section opened, the whole canal ran three hundred and sixty-three miles from Albany to Buffalo and had cost about seven million dollars.",
-  ],
-  "Towns on the Towpath": [
-    "Where the canal went, towns appeared. Rochester, a mill village of a few hundred in 1815, had more than nine thousand people by 1830 because its flour could now reach the seaboard. Syracuse grew around the salt works that shipped by water, and Buffalo, a burned village at the end of a lake, became a grain port overnight.",
-    "Freight that had cost a hundred dollars a ton by wagon cost under ten by canal boat, and the trip from Buffalo to Albany shrank from weeks to about a week. Farmers sold into a larger market, and manufactured goods flowed back west. The canal also carried people: by one traveler's count the packet boats were crowded every day of the season.",
-    "Life on the towpath had a rhythm of its own. Boys walked beside the mules for a few dollars a month, boat captains competed for the right of way at each lock, and a low bridge was a danger that every passenger learned to respect. The canal's own culture of songs, slang and rivalries spread far beyond the water.",
-  ],
-  Conclusion: [
-    "The canal paid for itself within a decade. Tolls retired the state's debt ahead of schedule, and the surplus financed a widening of the channel that had to be started almost as soon as the first one was finished. For New York City the result was decisive: by 1840 more than half the nation's foreign trade passed through its harbor.",
-    "The railroads soon took the passengers and then much of the freight, yet the canal route remained the best grade across the Appalachian barrier, and the rail lines followed it. The towns it made are still where it put them. The canal's lasting lesson may be that a public work, built carefully and paid for honestly, can change where a country's center of gravity lies.",
-  ],
-  "Immigration and Labor": [
-    "Between 1817 and 1825 thousands of laborers, many of them newly arrived from Ireland, worked on the canal for about eighty cents a day and a ration of whiskey. When the work was done, many stayed in the new towns along the line and became their first large working class.",
-    "Their story is harder to document than the engineers', because few of them wrote anything down. Payrolls, church registers and the occasional newspaper complaint are what remains, and they are used here with care.",
-  ],
-  "Taxes and Tolls": [
-    "The state's decision to borrow rather than wait for federal help tied the canal to the credit of New York. Bonds sold in London and in the new money market on Wall Street funded the work, and the tolls that followed repaid them.",
-    "That arrangement made the canal an unusual thing in its day: a public project that was expected to earn its keep, and did.",
-  ],
-};
-
-const SOURCES = [
-  {
-    id: "ellison-1927",
-    type: "book",
-    title: "The Long Ditch: Building the Erie Canal",
-    author: [{ given: "Margaret", family: "Ellison" }],
-    publisher: "Hudson River Press",
-    "publisher-place": "Albany",
-    issued: { "date-parts": [[1927]] },
-  },
-  {
-    id: "lindqvist-1961",
-    type: "article-journal",
-    title: "Tolls and Debt: Financing the Erie Canal",
-    author: [{ given: "Anders", family: "Lindqvist" }],
-    "container-title": "Journal of Early Republic Economics",
-    volume: "14",
-    issue: "2",
-    page: "112-139",
-    issued: { "date-parts": [[1961]] },
-  },
-  {
-    id: "state-1826",
-    type: "book",
-    title: "Report of the Canal Commissioners of the State of New York",
-    author: [{ literal: "New York State Canal Commission" }],
-    publisher: "E. and E. Hosford",
-    "publisher-place": "Albany",
-    issued: { "date-parts": [[1826]] },
-  },
-];
-
 const OTHER_PROJECTS = [
   "Harbor Stories",
   "Lecture Notes: American History",
@@ -95,8 +25,6 @@ const OTHER_PROJECTS = [
   "Grant Application Draft",
   "Old Harbor Draft",
 ];
-
-// ---------------------------------------------------------------- helpers
 
 async function settle(page: Page) {
   await page.waitForFunction(() =>
@@ -173,36 +101,6 @@ async function finish(group: string) {
   throw new Error(`${group}: ${copy.length} sub-shot(s) failed\n${copy.join("\n")}`);
 }
 
-async function addNamed(page: Page, button: string, title: string) {
-  await page.getByRole("button", { name: button, exact: true }).first().click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
-
-async function write(page: Page, paragraphs: string[]) {
-  await editor(page).click();
-  for (const [i, text] of paragraphs.entries()) {
-    if (i) await page.keyboard.press("Enter");
-    await page.keyboard.insertText(text);
-  }
-}
-
-async function endOfText(page: Page) {
-  const last = editor(page).locator("p").last();
-  const box = (await last.boundingBox())!;
-  await page.mouse.click(box.x + box.width - 2, box.y + box.height - 4);
-  await page.keyboard.press("End");
-}
-
-const row = (page: Page, title: string) =>
-  sidebar(page).locator(".entry-row .entry-main").filter({ hasText: new RegExp(`^${title}`) });
-
-async function openRow(page: Page, title: string) {
-  await row(page, title).first().click();
-  await expect(editor(page)).toBeVisible();
-}
-
 async function openBeside(page: Page, title: string) {
   await row(page, title).first().hover();
   await page.getByRole("button", { name: `Open ${title} beside` }).click();
@@ -218,21 +116,6 @@ async function setHeaderColour(page: Page, header: Locator, colours: string[]) {
   if (pick === undefined) throw new Error(`no swatch among ${colours.join("/")}; menu has ${names.join(", ")}`);
   await radios.nth(pick).click();
   await expect(menu).toHaveCount(0);
-}
-
-async function makeSection(page: Page, name: string) {
-  await addNamed(page, "New section", name);
-  await write(page, PROSE[name]);
-}
-
-async function newProject(page: Page, title: string, text: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(editor(page)).toBeVisible();
-  await write(page, [text]);
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
 }
 
 /** Loads the saved demo storage (once per page, so a reload inside a test keeps that test's changes), then opens the demo. */
@@ -263,12 +146,12 @@ async function openSettings(page: Page, tab?: string) {
 
 // FP30: Settings is a modal popover, so close it (Escape closes only a picker inside it; the X closes it)
 // before clicking anything behind it.
-async function closeSettings(page: Page, section = "Towns on the Towpath") {
+async function closeSettings(page: Page) {
   await page.keyboard.press("Escape");
   const dialog = page.getByRole("dialog", { name: "Settings" });
   if (await dialog.count()) await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await openRow(page, section);
+  await openRow(page, "Towns on the Towpath");
 }
 
 /** A choice setting rendered either as a drop-down (button + options) or as a row of buttons. */
@@ -309,8 +192,6 @@ async function dragRow(page: Page, from: Locator, to: Locator) {
 
 const PROJECTS_CLIP: Clip = { x: 0, y: 0, width: 1440, height: 760 };
 
-// ---------------------------------------------------------------- tests
-
 test.describe("README gallery", () => {
   test.skip(!process.env.README_SHOTS, "README gallery: run with README_SHOTS=1");
   test.use({
@@ -325,74 +206,7 @@ test.describe("README gallery", () => {
   });
 
   test("G00 demo project and saved storage", async ({ page }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem("personal-word.restoreTabs", "true");
-      localStorage.setItem(
-        "folio.workspace.appearance",
-        JSON.stringify({ theme: "system", palette: "color", sections: { manuscript: "blue", fragments: "green", research: "orange" } }),
-      );
-    });
-    await page.goto("/");
-
-    for (const [i, other] of OTHER_PROJECTS.entries()) {
-      await newProject(page, other, i % 2 ? "Notes for the next meeting." : "Notes for the first meeting.");
-      await page.getByRole("button", { name: "Projects", exact: true }).click();
-    }
-
-    await page.getByRole("button", { name: "Start new project" }).click();
-    await page.getByRole("button", { name: "Blank", exact: true }).click();
-    await page.getByLabel("Project title").fill(TITLE);
-    await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-    await expect(editor(page)).toBeVisible();
-
-    await page.getByRole("button", { name: "Rename section" }).click();
-    await page.keyboard.press("ControlOrMeta+a");
-    await page.keyboard.type("Introduction");
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("Introduction");
-    await write(page, PROSE.Introduction);
-
-    await makeSection(page, "Building the Ditch");
-    await makeSection(page, "Towns on the Towpath");
-    await makeSection(page, "Conclusion");
-
-    for (const text of [
-      "An early draft opened with the cannons along the Hudson, but the paragraph read like a postcard.",
-      "A possible aside on the packet-boat songs; it needs a real citation before it can stay.",
-    ]) {
-      await endOfText(page);
-      await page.keyboard.press("Enter");
-      await page.keyboard.insertText(text);
-      await editor(page).locator("p").last().click({ clickCount: 3 });
-      await page.getByRole("button", { name: "Move to Fragments" }).click();
-    }
-    await expect(groupTitle(page, "Fragments")).toBeVisible();
-
-    await addNamed(page, "Add header", "Part two");
-    await addNamed(page, "New section in Part two", "Immigration and Labor");
-    await write(page, PROSE["Immigration and Labor"]);
-    await addNamed(page, "New section in Part two", "Taxes and Tolls");
-    await write(page, PROSE["Taxes and Tolls"]);
-    await setHeaderColour(page, customHeader(page), ["Purple"]);
-
-    await openRow(page, "Building the Ditch");
-    await groupTitle(page, "Research").click();
-    await expect(page.locator(".research-panel")).toBeVisible();
-    await page.getByLabel("Zotero CSL JSON file").setInputFiles({
-      name: "sources.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(SOURCES)),
-    });
-    await expect(page.getByRole("dialog", { name: "Import Zotero sources" })).toBeVisible();
-    await page.getByRole("button", { name: "Add sources", exact: true }).click();
-    await expect(page.locator(".source-item")).toHaveCount(3);
-    await dismissNotices(page);
-
-    await endOfText(page);
-    await page.locator(".source-item", { hasText: "The Long Ditch" }).locator(".source-toggle").click();
-    await page.getByRole("button", { name: "Cite here", exact: true }).click();
-    await expect(editor(page).locator("[data-footnote-id]")).toHaveCount(1);
-    await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
+    await buildDemoProject(page, OTHER_PROJECTS, () => dismissNotices(page));
 
     // A few more saves so the history slider has something to slide through: a short edit and its undo, three times.
     await openRow(page, "Conclusion");
@@ -416,12 +230,10 @@ test.describe("README gallery", () => {
     expect(Object.keys(dump).some((k) => k.startsWith("folio.preview.project."))).toBe(true);
   });
 
-  // 01 -- every Settings tab and the search
   test("G01 settings tabs", async ({ page }) => {
     await openDemo(page);
     await openSettings(page);
     const tabs: [string, string][] = [
-      // FP30: six tabs; the old Page and Sidebar settings now live under Writing and Appearance.
       ["General", "general"], ["Appearance", "appearance"], ["Writing", "writing"],
       ["Shortcuts", "shortcuts"], ["Goals", "goals"], ["Storage", "storage"],
     ];
@@ -445,7 +257,6 @@ test.describe("README gallery", () => {
     await finish("G01");
   });
 
-  // 02 -- Appearance
   test("G02 appearance", async ({ page }) => {
     await openDemo(page);
     await openSettings(page, "Appearance");
@@ -504,7 +315,6 @@ test.describe("README gallery", () => {
     await finish("G02");
   });
 
-  // 03 -- header colours
   test("G03 header colours", async ({ page }) => {
     await openDemo(page);
     await attempt("swatch row menu", async () => {
@@ -527,10 +337,8 @@ test.describe("README gallery", () => {
     await finish("G03");
   });
 
-  // 04 -- sidebar
   test("G04 sidebar", async ({ page }) => {
     await openDemo(page);
-    // FP37: the sidebar shows lists only (card view removed).
     await attempt("list", async () => {
       await snapClean(page, "04-sidebar-list");
     });
@@ -593,7 +401,6 @@ test.describe("README gallery", () => {
     await finish("G04b");
   });
 
-  // 05 -- toolbar
   test("G05 toolbar", async ({ page }) => {
     await openDemo(page);
     await attempt("customise mid-drag", async () => {
@@ -650,7 +457,6 @@ test.describe("README gallery", () => {
     });
   });
 
-  // 06 -- writing surface
   test("G06 writing surface", async ({ page }) => {
     await openDemo(page);
     await attempt("page view", async () => {
@@ -683,7 +489,7 @@ test.describe("README gallery", () => {
       await page.mouse.click(b.x + 220, b.y + 6);
       await page.waitForTimeout(300);
       await snap(page, "06-surface-current-line-caret", { caret: true });
-      await p.locator("xpath=.").click({ clickCount: 3 });
+      await p.click({ clickCount: 3 });
       await page.waitForTimeout(300);
       await snap(page, "06-surface-selection-colour", { caret: true });
     });
@@ -712,7 +518,6 @@ test.describe("README gallery", () => {
     await finish("G06");
   });
 
-  // 07 -- footer
   test("G07 footer", async ({ page }) => {
     await openDemo(page);
     await openSettings(page, "Writing");
@@ -737,7 +542,6 @@ test.describe("README gallery", () => {
     await finish("G07");
   });
 
-  // 08 -- health popover
   test("G08 health popover", async ({ page }) => {
     await openDemo(page);
     await attempt("popover", async () => {
@@ -749,7 +553,6 @@ test.describe("README gallery", () => {
     await finish("G08");
   });
 
-  // 09 -- Focus mode
   test("G09 focus mode", async ({ page }) => {
     await openDemo(page);
     await attempt("focus", async () => {
@@ -767,7 +570,6 @@ test.describe("README gallery", () => {
     await finish("G09");
   });
 
-  // 10 -- shortcut keys editor
   test("G10 shortcuts", async ({ page }) => {
     await openDemo(page);
     await attempt("changed key", async () => {
@@ -784,7 +586,6 @@ test.describe("README gallery", () => {
     await finish("G10");
   });
 
-  // 11 -- command palette
   test("G11 command palette", async ({ page }) => {
     await openDemo(page);
     await attempt("palette", async () => {
@@ -801,7 +602,6 @@ test.describe("README gallery", () => {
     await finish("G11");
   });
 
-  // 12 -- find and replace across the project
   test("G12 find and replace", async ({ page }) => {
     await openDemo(page);
     await attempt("project search", async () => {
@@ -822,7 +622,6 @@ test.describe("README gallery", () => {
     await finish("G12");
   });
 
-  // 13 -- Projects page
   test("G13 projects page", async ({ page }) => {
     await openDemo(page, null);
     await page.getByRole("button", { name: "Projects", exact: true }).click();
@@ -899,7 +698,6 @@ test.describe("README gallery", () => {
     await finish("G13");
   });
 
-  // 14 -- split view, two and three panes
   test("G14 split view", async ({ page }) => {
     await openDemo(page, "Building the Ditch");
     await attempt("two panes", async () => {
@@ -917,7 +715,6 @@ test.describe("README gallery", () => {
     await finish("G14");
   });
 
-  // 15 -- Versions panel with the history slider
   test("G15 history", async ({ page }) => {
     await openDemo(page, "Conclusion");
     await attempt("history slider", async () => {
@@ -935,7 +732,6 @@ test.describe("README gallery", () => {
     await finish("G15");
   });
 
-  // 16 -- research panel
   test("G16 research", async ({ page }) => {
     await openDemo(page, "Building the Ditch");
     await attempt("research", async () => {
@@ -947,7 +743,6 @@ test.describe("README gallery", () => {
     await finish("G16");
   });
 
-  // 18 -- export menu
   test("G18 export menu", async ({ page }) => {
     await openDemo(page);
     await attempt("export menu", async () => {
@@ -960,5 +755,3 @@ test.describe("README gallery", () => {
     await finish("G18");
   });
 });
-
-void existsSync;

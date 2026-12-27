@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
+import { NO_ROOM } from "../src/storeHomes/web/idb";
+import { create as newProject } from "./pages-helpers";
 
 // E4 (T1150): whatever the writer chooses, both copies are kept and read back first, the dialog says when each was
 // last written and where the kept copy is, and nothing is removed until what replaces it is stored.
@@ -10,6 +12,8 @@ const KEPT_JOURNAL = "A copy of the recovery journal is kept in this browser's s
 const KEPT_SAVED = "A copy of the earlier saved copy is kept in this browser's storage.";
 const DAMAGED = "The recovery journal for this project is damaged.";
 const CONFLICT = "Two copies of this project disagree.";
+// NO_ROOM is the app's own sentence for a full browser, never the browser's "The quota has been exceeded."
+const NOTHING_OPENED = NO_ROOM + " Nothing was opened.";
 
 type Raw = { header: string; entries: Record<string, string> };
 type Kept = Raw & { of: "journal" | "saved copy" };
@@ -42,11 +46,7 @@ const kept = (page: Page, id: string): Promise<Kept[]> =>
 const keptOf = async (page: Page, id: string, of: Kept["of"]) => (await kept(page, id)).filter((c) => c.of === of);
 
 async function create(page: Page, title: string): Promise<string> {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await newProject(page, title);
   await editor(page).fill("Saved words.");
   const id = (await page.evaluate(() => localStorage.getItem("folio.lastProject")))!;
   await expect.poll(() => stored(page, id)).toContain("Saved words.");
@@ -106,6 +106,7 @@ async function faults(page: Page) {
       };
       if (fault === "no room for the project" && key.startsWith("folio.preview.project.")) full();
       if (fault === "no room for a copy" && key.startsWith("folio.preview.recovery-aside.")) full();
+      if (fault === "the write does not land" && key.startsWith("folio.preview.project.")) return;
       if (fault === "another project is stored" && key.startsWith("folio.preview.project.")) {
         const p = JSON.parse(value);
         const section = p.entries.find((e: { kind: string }) => e.kind === "section");
@@ -144,7 +145,7 @@ test("a damaged journal: both copies are kept before it is set aside, and the no
   const saved = await stored(page, id);
   await page.reload();
   await expect(dialog(page)).toContainText(DAMAGED);
-  await press(page, /^(Set aside and open|Discard and open)$/);
+  await press(page, "Set aside and open");
   await expect(dialog(page)).toHaveCount(0);
   await expect(editor(page)).toContainText("Saved words.");
   await expect.poll(() => kept(page, id)).toHaveLength(2);
@@ -271,7 +272,7 @@ test("no room to store the chosen copy: the dialog stays, says so and names both
   await fault(page, "no room for the project");
   await press(page, "Keep journal copy");
   const result = dialog(page).locator(".dialog-result");
-  await expect(result).toHaveText("The quota has been exceeded. Nothing was opened.");
+  await expect(result).toHaveText(NOTHING_OPENED);
   const rows = dialog(page).getByRole("listitem");
   await expect(rows).toHaveText([/Recovery journal.*this browser's storage/i, /Saved copy.*this browser's storage/i]);
   await expect(editor(page)).toHaveCount(0);
@@ -279,7 +280,7 @@ test("no room to store the chosen copy: the dialog stays, says so and names both
   expect(await journal(page, id)).toEqual({ ["folio.recovery." + id]: seeded.header, ...seeded.entries });
   // A second press keeps no copy that is already kept and unchanged.
   await press(page, "Keep journal copy");
-  await expect(result).toHaveText("The quota has been exceeded. Nothing was opened.");
+  await expect(result).toHaveText(NOTHING_OPENED);
   await expect(rows).toHaveCount(2);
   expect(await kept(page, id)).toHaveLength(2);
   await page.reload();
@@ -317,7 +318,7 @@ test("when a copy cannot be kept, the journal is left as it was and nothing open
   await page.reload();
   await fault(page, "no room for a copy");
   await press(page, "Set aside and open");
-  await expect(dialog(page).locator(".dialog-result")).toHaveText("The quota has been exceeded. Nothing was opened.");
+  await expect(dialog(page).locator(".dialog-result")).toHaveText(NOTHING_OPENED);
   await expect(dialog(page).getByRole("listitem")).toHaveCount(0);
   await expect(editor(page)).toHaveCount(0);
   expect(await journal(page, id)).toEqual({ ["folio.recovery." + id]: seeded.header, ...seeded.entries });
@@ -375,26 +376,67 @@ test("after a slow step that stops on the same question, the keyboard is still o
   await expect(editor(page)).toContainText("Journal words.");
 });
 
-test("when there is nothing left to ask after a stop, the dialog closes and says to open the project again", async ({ page }) => {
+test("when a stop kept nothing and there is nothing left to ask, the dialog closes and says to open the project again", async ({ page }) => {
   const id = await create(page, "Gone");
+  await conflictJournal(page, id);
+  await page.reload();
+  await expect(dialog(page)).toContainText(CONFLICT);
+  const gone = Object.keys(await journal(page, id));
+  await page.evaluate((keys) => keys.forEach((key) => localStorage.removeItem(key)), gone);
+  await press(page, "Keep disk copy");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.locator(".notice")).toContainText("The recovery journal changed since you were asked. Nothing was opened. Open the project again.");
+  await expect(editor(page)).toHaveCount(0);
+  expect(await kept(page, id)).toEqual([]);
+});
+
+test("when only the journal's header is gone, what was left of it is kept and named", async ({ page }) => {
+  const id = await create(page, "Half gone");
   await conflictJournal(page, id);
   await page.reload();
   await expect(dialog(page)).toContainText(CONFLICT);
   await page.evaluate((id) => localStorage.removeItem("folio.recovery." + id), id);
   await press(page, "Keep disk copy");
-  await expect(dialog(page)).toHaveCount(0);
-  await expect(page.locator(".notice")).toContainText("The recovery journal changed since you were asked. Nothing was opened. Open the project again.");
+  await expect(dialog(page).getByRole("heading")).toHaveText("The project was not opened.");
+  await expect(dialog(page).locator(".dialog-result")).toHaveText("The recovery journal changed since you were asked. Nothing was opened. Open the project again.");
+  await expect(dialog(page).getByRole("listitem")).toHaveText([/Recovery journal/]);
+  expect(await kept(page, id)).toHaveLength(1);
   await expect(editor(page)).toHaveCount(0);
 });
 
+test("a winner that does not read back leaves nothing to ask: the dialog names both kept copies, and the words are there on the next opening", async ({ page }) => {
+  const id = await create(page, "Not landed");
+  await conflictJournal(page, id);
+  const saved = await stored(page, id);
+  await faults(page);
+  await page.reload();
+  await expect(dialog(page)).toContainText(CONFLICT);
+  await fault(page, "the write does not land");
+  await dialog(page).getByRole("button", { name: "Keep journal copy" }).focus(); // a click gives no focus in WebKit
+  await page.keyboard.press("Enter");
+  await expect(dialog(page).getByRole("heading")).toHaveText("The project was not opened.");
+  await expect(dialog(page).locator(".dialog-result")).toContainText("Nothing was opened. Open the project again.");
+  await expect(dialog(page).getByRole("listitem")).toHaveText([/Recovery journal.*this browser's storage/i, /Saved copy.*this browser's storage/i]);
+  await expect(editor(page)).toHaveCount(0);
+  expect(await stored(page, id)).toBe(saved);
+  expect(await kept(page, id)).toHaveLength(2);
+  await expect(dialog(page).locator(".dialog-actions").getByRole("button")).toHaveText(["Close"]);
+  await expect(dialog(page).locator(".dialog-actions").getByRole("button")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+  await fault(page, null);
+  await page.locator(".project-row .outline-open").first().click();
+  await expect(editor(page)).toContainText("Journal words.");
+});
+
 /** The project is closed and the Projects page is up, so no open queue will tidy its journal. */
-async function library(page: Page) {
+async function library(page: Page, rows = 1) {
   await page.evaluate(() => {
     localStorage.setItem("personal-word.restoreTabs", "false");
     localStorage.removeItem("folio.lastProject");
   });
   await page.reload();
-  await expect(page.locator(".project-row")).toHaveCount(1);
+  await expect(page.locator(".project-row")).toHaveCount(rows);
 }
 
 test("moving a project to Recently deleted keeps the journal it leaves behind", async ({ page }) => {
@@ -429,13 +471,8 @@ test("a selection moved to Recently deleted says where the journal one of them l
   await create(page, "First");
   await library(page);
   const id = await create(page, "Second");
-  await page.evaluate(() => {
-    localStorage.setItem("personal-word.restoreTabs", "false");
-    localStorage.removeItem("folio.lastProject");
-  });
-  await page.reload();
+  await library(page, 2);
   const row = (title: string) => page.locator(".project-row").filter({ hasText: title });
-  await expect(page.locator(".project-row")).toHaveCount(2);
   await damagedJournal(page, id);
   for (const title of ["First", "Second"]) await row(title).locator(".outline-open").click({ modifiers: ["Meta"] });
   await row("First").click({ button: "right" });
@@ -451,7 +488,7 @@ test("moving to Recently deleted stops when the journal cannot be kept", async (
   const seeded = await damagedJournal(page, id);
   await fault(page, "no room for a copy");
   await page.getByRole("button", { name: "Delete project Staying" }).click();
-  await expect(page.locator(".error-banner")).toContainText("The quota has been exceeded.");
+  await expect(page.locator(".error-banner")).toContainText(NO_ROOM);
   await expect(page.locator(".project-row")).toHaveCount(1);
   expect(await stored(page, id)).not.toBeNull();
   expect(await journal(page, id)).toEqual({ ["folio.recovery." + id]: seeded.header, ...seeded.entries });
@@ -486,7 +523,7 @@ test("Set aside journal that cannot keep the copy leaves the row and the journal
   const region = page.getByRole("region", { name: "Needs attention" });
   await fault(page, "no room for a copy");
   await region.getByRole("button", { name: "Set aside journal" }).click();
-  await expect(page.locator(".error-banner")).toContainText("The quota has been exceeded.");
+  await expect(page.locator(".error-banner")).toContainText(NO_ROOM);
   await expect(region).toContainText("Damaged recovery journal");
   expect(await page.evaluate(() => localStorage.getItem("folio.recovery.corrupt-key"))).toBe("{not json");
 });

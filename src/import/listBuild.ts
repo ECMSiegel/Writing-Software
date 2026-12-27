@@ -7,110 +7,49 @@ export type ListItemAcc = {
   /** First number of an ordered list (Word's start value); 1 when absent. */
   start?: number;
   paragraph: JSONContent;
+  /** Which count of the file an ordered item's number comes from (Word import): another one begins another list. */
+  list?: string;
+  /** A later paragraph of the item before it, at that item's level; never the first of the lines. */
+  continued?: true;
 };
 
 export function buildNestedList(items: ListItemAcc[]): JSONContent[] {
-  if (items.length === 0) return [];
-
   const rootLists: JSONContent[] = [];
   type StackEntry = {
     ilvl: number;
     kind: "ordered" | "bullet";
     listNode: JSONContent;
-    currentListItem: JSONContent | null;
+    currentListItem: JSONContent;
+    list?: string;
   };
   const stack: StackEntry[] = [];
 
   for (const item of items) {
+    if (item.continued && stack.length) {
+      while (stack.length > 1 && stack[stack.length - 1].ilvl > item.ilvl) stack.pop();
+      stack[stack.length - 1].currentListItem.content!.push(item.paragraph);
+      continue;
+    }
     while (stack.length > 0 && stack[stack.length - 1].ilvl > item.ilvl) {
       stack.pop();
     }
 
-    if (stack.length === 0) {
-      const listNode: JSONContent = {
-        type: item.kind === "ordered" ? "orderedList" : "bulletList",
-        content: [],
-      };
-      if (item.kind === "ordered") listNode.attrs = { start: item.start ?? 1 };
-      const listItem: JSONContent = {
-        type: "listItem",
-        content: [item.paragraph],
-      };
-      listNode.content!.push(listItem);
-      rootLists.push(listNode);
-      stack.push({
-        ilvl: item.ilvl,
-        kind: item.kind,
-        listNode,
-        currentListItem: listItem,
-      });
-    } else {
-      const top = stack[stack.length - 1];
-      if (top.ilvl === item.ilvl) {
-        if (top.kind === item.kind) {
-          const listItem: JSONContent = {
-            type: "listItem",
-            content: [item.paragraph],
-          };
-          top.listNode.content!.push(listItem);
-          top.currentListItem = listItem;
-        } else {
-          const listNode: JSONContent = {
-            type: item.kind === "ordered" ? "orderedList" : "bulletList",
-            content: [],
-          };
-          if (item.kind === "ordered") listNode.attrs = { start: item.start ?? 1 };
-          const listItem: JSONContent = {
-            type: "listItem",
-            content: [item.paragraph],
-          };
-          listNode.content!.push(listItem);
-
-          if (stack.length === 1) {
-            stack.pop();
-            rootLists.push(listNode);
-            stack.push({
-              ilvl: item.ilvl,
-              kind: item.kind,
-              listNode,
-              currentListItem: listItem,
-            });
-          } else {
-            stack.pop();
-            const parent = stack[stack.length - 1];
-            parent.currentListItem!.content!.push(listNode);
-            stack.push({
-              ilvl: item.ilvl,
-              kind: item.kind,
-              listNode,
-              currentListItem: listItem,
-            });
-          }
-        }
-      } else {
-        const listNode: JSONContent = {
-          type: item.kind === "ordered" ? "orderedList" : "bulletList",
-          content: [],
-        };
-        if (item.kind === "ordered") listNode.attrs = { start: item.start ?? 1 };
-        const listItem: JSONContent = {
-          type: "listItem",
-          content: [item.paragraph],
-        };
-        listNode.content!.push(listItem);
-        if (top.currentListItem) {
-          top.currentListItem.content!.push(listNode);
-        } else {
-          top.listNode.content!.push(listNode);
-        }
-        stack.push({
-          ilvl: item.ilvl,
-          kind: item.kind,
-          listNode,
-          currentListItem: listItem,
-        });
-      }
+    const listItem: JSONContent = { type: "listItem", content: [item.paragraph] };
+    const top = stack.at(-1);
+    const sameLevel = top?.ilvl === item.ilvl;
+    if (sameLevel && top.kind === item.kind && top.list === item.list) {
+      top.listNode.content!.push(listItem);
+      top.currentListItem = listItem;
+      continue;
     }
+    const listNode: JSONContent = { type: item.kind === "ordered" ? "orderedList" : "bulletList", content: [listItem] };
+    if (item.kind === "ordered") listNode.attrs = { start: item.start ?? 1 };
+    // Another list at the same level takes the place of the one there.
+    if (sameLevel) stack.pop();
+    const parent = stack.at(-1);
+    if (parent) parent.currentListItem.content!.push(listNode);
+    else rootLists.push(listNode);
+    stack.push({ ilvl: item.ilvl, kind: item.kind, listNode, currentListItem: listItem, list: item.list });
   }
 
   return rootLists;

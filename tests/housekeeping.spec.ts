@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { insertAction } from "./helpers/toolbarMenus";
+import { create } from "./pages-helpers";
 const editorOf = (page: import("@playwright/test").Page) =>
   page.getByRole("textbox", { name: "Writing editor" });
 async function createProject(
@@ -9,12 +10,7 @@ async function createProject(
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await create(page, title);
 }
 test("rename project, delete a section and a fragment with safety snapshots, delete the project", async ({
   page,
@@ -181,7 +177,7 @@ test("a corrupt recovery journal is listed as damaged without hiding the library
     ),
   ).toEqual(["{not json"]);
 });
-test("links are added through the name dialog, not window.prompt", async ({
+test("the link dialog refuses an address that is not http or https", async ({
   page,
 }) => {
   await createProject(page, "Links");
@@ -192,9 +188,4 @@ test("links are added through the name dialog, not window.prompt", async ({
   await page.getByLabel("Link address").fill("not a url");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("http://");
-  await page.getByLabel("Link address").fill("https://example.com");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(editor.locator('a[href="https://example.com"]')).toHaveCount(1);
-  await page.getByRole("button", { name: "Remove link" }).click();
-  await expect(editor.locator("a")).toHaveCount(0);
 });

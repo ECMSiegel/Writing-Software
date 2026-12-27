@@ -52,6 +52,12 @@ function scrollByKey(key: string, target: HTMLElement, way: number, within = "*"
  *  writing, never reaches the writing behind. It listens on the window, after every control has had the key, and
  *  acts only while the page's selection is in writing, so elsewhere every key does what it always did. */
 export function guardPageKeys(): void {
+  // A key of an input method in a text box is the box's alone: no dialog, search or list may act on the Enter that
+  // accepts a suggestion or the Escape that drops one. WebKit sends the last such key with keyCode 229 only.
+  // A shortcut held with Cmd or Ctrl is the app's all the same.
+  window.addEventListener("keydown", (event) => {
+    if ((event.isComposing || event.keyCode === 229) && !event.metaKey && !event.ctrlKey && (event.target as Element).matches?.("input, textarea")) event.stopImmediatePropagation();
+  }, true);
   window.addEventListener("keydown", (event) => {
     const target = event.target;
     // The page itself is no control: there, typing goes on into the writing (useSectionScroll.ts counts on it).

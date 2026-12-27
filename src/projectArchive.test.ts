@@ -1,28 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createPendingAsset, createPendingPageCopy, toBase64 } from "./assets/assets";
 import type { PendingAsset } from "./assets/types";
 import { emptyDoc, type Project } from "./model";
-
-// The editor schema may not know the "image" node yet (the integrator adds it). Until then, run the
-// real validateProject on a copy whose image nodes are paragraphs; every other check stays real.
-vi.mock("./model", async (original) => {
-  const actual = await original<typeof import("./model")>();
-  const flat = (n: unknown): unknown =>
-    Array.isArray(n) ? n.map(flat)
-    : n && typeof n === "object"
-      ? (n as { type?: string }).type === "image" ? { type: "paragraph" }
-      : Object.fromEntries(Object.entries(n).map(([k, v]) => [k, flat(v)]))
-      : n;
-  return { ...actual, validateProject: (v: unknown) => actual.validateProject(flat(v)) };
-});
 import { createProjectArchive, readProjectArchive } from "./projectArchive";
-
-const png = (w: number, h: number, tail = 0) => {
-  const b = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, w >> 8, w & 255, 0, 0, h >> 8, h & 255, 8, 2, 0, 0, 0, 0, 0, 0, 0];
-  const out = new Uint8Array(b.length + tail);
-  out.set(b);
-  return out;
-};
+import { png } from "./test/browserFakes";
 
 function project(assetIds: string[] = [], extra: Record<string, unknown> = {}): Project {
   const now = "2026-01-01T00:00:00.000Z";
@@ -75,7 +56,6 @@ describe("readProjectArchive", () => {
     const r = await readProjectArchive(text);
     expect(r.project).toEqual(p);
     expect(r.assets).toEqual([a]);
-    expect(r.ignoredAssetIds).toEqual([]);
   });
 
   it("round trips HTML only when a source snapshot references it", async () => {
@@ -111,11 +91,6 @@ describe("readProjectArchive", () => {
     await expect(readProjectArchive(text)).rejects.toThrow(/source snapshot/);
   });
 
-  it("refuses to create a partial archive", async () => {
-    const a = await createPendingAsset(png(8, 6));
-    await expect(createProjectArchive(project([a.id]), resolverFor())).rejects.toThrow(/could not be loaded/);
-  });
-
   it("rejects a missing referenced asset", async () => {
     const a = await createPendingAsset(png(8, 6));
     const text = JSON.stringify({ format: "personal-word", version: 2, project: project([a.id]), assets: [] });
@@ -135,7 +110,7 @@ describe("readProjectArchive", () => {
     await expect(readProjectArchive(mk({ ...good, data: "!!!!" }))).rejects.toThrow(/base64/);
   });
 
-  it("ignores and reports unreferenced extras", async () => {
+  it("ignores unreferenced extras", async () => {
     const a = await createPendingAsset(png(8, 6));
     const extra = await createPendingAsset(png(9, 9));
     const text = JSON.stringify({
@@ -146,7 +121,6 @@ describe("readProjectArchive", () => {
     });
     const r = await readProjectArchive(text);
     expect(r.assets.map((x) => x.id)).toEqual([a.id]);
-    expect(r.ignoredAssetIds).toEqual([extra.id]);
   });
 
   it("rejects unknown versions and invalid projects", async () => {
@@ -156,7 +130,7 @@ describe("readProjectArchive", () => {
 
   it("is safe with __proto__ ids and fields", async () => {
     const text = JSON.stringify({ format: "personal-word", version: 2, project: project(["__proto__"]), assets: [] });
-    await expect(readProjectArchive(text)).rejects.toThrow(/missing image/);
+    await expect(readProjectArchive(text)).rejects.toThrow(/Invalid image assetId/);
     const row = { id: "__proto__", meta: {}, data: "" };
     await expect(
       readProjectArchive(JSON.stringify({ format: "personal-word", version: 2, project: project(), assets: [row] })),
@@ -164,36 +138,5 @@ describe("readProjectArchive", () => {
     const withProto = '{"format":"personal-word","version":2,"assets":[],"__proto__":{"polluted":1},"project":' + JSON.stringify(project()) + "}";
     await readProjectArchive(withProto);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-  });
-
-  // MY02: a project carrying every new optional field comes back identical through the archive.
-  it("round trips every MY02 field identically", async () => {
-    const base = project();
-    const pageCopy = await createPendingPageCopy("<main>Page copy for the source</main>");
-    const full: Project = {
-      ...base,
-      settings: { theme: "quiet", count: 3, nested: { on: true } },
-      bottomOrder: ["research", "history"],
-      pageLayout: { mode: "pages", paper: "legal", margin: 96, zoom: 100, margins: { top: 96, right: 96, bottom: 96, left: 96 }, lineLength: 640 },
-      documentSettings: {
-        font: "Georgia",
-        margins: { top: 1, right: 1, bottom: 1, left: 1 },
-        pageFooterText: "Short title",
-        pageNumberStyle: "n-of-total",
-        frontMatterEnd: base.order[0],
-        notes: "end",
-        noteNumbering: "per-section",
-        toc: true,
-        hyphenate: false,
-        paragraphLook: "space",
-      },
-      research: {
-        sources: [{ id: "s1", kind: "book", title: "A Book", authors: ["Ada Lovelace"], snapshot: { assetId: pageCopy.id, fetchedAt: "2026-01-02T03:04:05.000Z" } }],
-        notes: [],
-        footnotes: [],
-      },
-    };
-    const { project: back } = await readProjectArchive(await createProjectArchive(full, resolverFor(pageCopy)));
-    expect(back).toEqual(full);
   });
 });

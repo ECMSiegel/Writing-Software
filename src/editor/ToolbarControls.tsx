@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { keepKeyFromText } from "../components/keepKeyFromText";
 import { OverflowTip } from "../components/OverflowTip";
@@ -30,7 +30,6 @@ export function NumberInput({
   max,
   step,
   width,
-  className,
   onCommit,
   barNav,
 }: {
@@ -40,7 +39,6 @@ export function NumberInput({
   max: number;
   step: number;
   width?: number;
-  className?: string;
   onCommit: (n: number) => void;
   /** KB-21: on the one-stop formatting bar the box is moved past by arrow (navigation state, `readOnly`) until Enter
    * or a pointer press starts editing; Enter or Escape while editing goes back, focus kept. */
@@ -58,7 +56,7 @@ export function NumberInput({
       min={min}
       max={max}
       step={step}
-      className={"toolbar-number" + (className ? " " + className : "")}
+      className="toolbar-number"
       style={width !== undefined ? { width } : undefined}
       value={draft ?? String(value)}
       readOnly={navState || undefined}
@@ -158,7 +156,7 @@ export function PanelButton({
   isMore?: boolean;
   /** Rendered inside the More menu: the button is a highlighted menu row. */
   inMore?: boolean;
-  buttonRef?: Ref<HTMLButtonElement>;
+  buttonRef?: (el: HTMLButtonElement | null) => void;
   children: ReactNode;
 }) {
   const popover = useRef<HTMLDivElement>(null);
@@ -172,9 +170,7 @@ export function PanelButton({
         <button
           ref={(el) => {
             anchor.current = el;
-            if (typeof buttonRef === "function") buttonRef(el);
-            else if (buttonRef)
-              (buttonRef as { current: HTMLButtonElement | null }).current = el;
+            buttonRef?.(el);
           }}
           type="button"
           className={inMore ? "toolbar-icon" : "toolbar-icon slot-toolbar"}

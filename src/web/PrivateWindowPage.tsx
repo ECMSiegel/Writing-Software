@@ -1,4 +1,4 @@
-/** Two whole pages shown in place of the app (card O14). Neither touches any storage. */
+/** Two whole pages shown in place of the app. Neither touches any storage. */
 import { LogoMark } from "../components/LogoMark";
 
 function Page({ title, body, button, onPress }: { title: string; body: string; button: string; onPress(): void }) {

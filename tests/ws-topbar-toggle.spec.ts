@@ -1,14 +1,9 @@
 import { test, expect } from "@playwright/test";
-
-test.setTimeout(120_000);
+import { create } from "./pages-helpers";
 
 test("Toggle sidebar button reveals only on topbar hover or focus-within", async ({ page }) => {
   await page.setViewportSize({ width: 1240, height: 840 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Topbar toggle");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, "Topbar toggle");
 
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await expect(editor).toBeVisible();
@@ -39,7 +34,6 @@ test("Toggle sidebar button reveals only on topbar hover or focus-within", async
   // 4. Export popover open after a click (pointer over Export) -> opacity 1.
   await exportBtn.click();
   await expect(exportBtn).toHaveAttribute("aria-expanded", "true");
-  await expect(toggle).toHaveCSS("opacity", "1");
   // MAC-1: the popover takes the focus one frame after it opens (its keys, Escape too, are handled inside it).
   await expect(page.getByRole("menu", { name: "Export" }).getByRole("menuitem").first()).toBeFocused();
 

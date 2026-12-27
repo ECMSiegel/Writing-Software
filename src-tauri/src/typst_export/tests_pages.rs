@@ -6,38 +6,14 @@
 use serde_json::{json, Value};
 
 use super::tests_support::*;
-use super::{compile_pdf, TEMPLATE};
 
-const PAGES: &str = include_str!("fixtures/pages.json");
-
-/// The 22 strings of `src/export/typst/hostileStrings.ts`.
-const HOSTILE: [&str; 22] = [
-    "#read(\"/etc/passwd\")",
-    "#import \"@preview/cetz:0.3.0\": *",
-    "$x^2$",
-    "*not bold*",
-    "_not italic_",
-    "back\\slash \\ and \\n",
-    "`backticks`",
-    "```raw```",
-    "<label>",
-    "@ref",
-    "= not a heading",
-    "- not a list",
-    "+ not enum",
-    "// not a comment",
-    "/* not a comment */",
-    "#{ panic(\"boom\") }",
-    "#eval(\"1+1\")",
-    "#image(\"/etc/hosts\")",
-    "\\#escaped",
-    "[brackets] ~ tilde -- dash --- em",
-    "#set page(fill: red)",
-    "\"quotes\" 'single'",
-];
-
-fn close(a: f64, b: f64, tolerance: f64, what: &str) {
-    assert!((a - b).abs() <= tolerance, "{what}: {a:.2} is not within {tolerance} of {b:.2}");
+/// The 22 strings of `src/export/typst/hostileStrings.ts`: the first runs of `fixtures/hostile.json`.
+fn hostile_strings() -> Vec<String> {
+    let doc: Value = serde_json::from_str(include_str!("fixtures/hostile.json")).unwrap();
+    let runs = doc["blocks"].as_array().unwrap().iter().flat_map(|b| b["runs"].as_array().unwrap());
+    let found: Vec<String> = runs.filter_map(|r| r["text"].as_str().map(str::to_string)).take(22).collect();
+    assert_eq!(found.len(), 22, "only {} hostile strings", found.len());
+    found
 }
 
 /// `n` pages, each one line "BODY<k>" and a page break between them.
@@ -62,10 +38,6 @@ fn numbered(blocks: Vec<Value>, tweak: impl FnOnce(&mut Value)) -> Value {
     doc
 }
 
-fn words_of(doc: &Value) -> Vec<Word> {
-    pdf_words(&compile_ok(doc))
-}
-
 /// The words in the top or bottom margin of `page` (a letter page with 1 inch margins).
 fn margin_words(all: &[Word], page: usize) -> Vec<Word> {
     all.iter().filter(|w| w.page == page && (w.y_max <= 72.5 || w.y_min >= 719.5)).cloned().collect()
@@ -87,7 +59,6 @@ fn plain_project() {
     let all = words_of(&numbered(pages(3), |_| {}));
     assert_eq!(labels(&all, 3), vec!["1", "2", "3"]);
     let label = margin_words(&all, 2)[0].clone();
-    println!("default label box: x {:.2}..{:.2}, y {:.2}..{:.2}", label.x_min, label.x_max, label.y_min, label.y_max);
     assert!(label.y_min >= 719.5, "the label is not in the bottom margin: y_min {}", label.y_min);
     close(label.x_max, 540.0, 10.0, "the label's right edge against the right margin");
     // Today's exporter draws the baseline half way down the bottom margin (756 pt from the top).
@@ -111,7 +82,6 @@ fn six_positions() {
             "right" => close(label.x_max, 540.0, 1.0, position),
             _ => close((label.x_min + label.x_max) / 2.0, 306.0, 1.0, position),
         }
-        println!("{position}: x {:.2}..{:.2} y {:.2}..{:.2}", label.x_min, label.x_max, label.y_min, label.y_max);
     }
 }
 
@@ -196,7 +166,7 @@ fn front_matter() {
     for break_before_marker in [true, false] {
         let all = words_of(&numbered(front_matter_blocks(break_before_marker), |_| {}));
         assert_eq!(labels(&all, 5), vec!["i", "ii", "1", "2", "3"], "break before marker {break_before_marker}");
-        // Page X of Y: front pages show plain roman numbers, body pages "page 1 of 4" (Y is the last number).
+        // Page X of Y: front pages show plain roman numbers, body pages "page 1 of 3" (Y is the last number).
         let all = words_of(&numbered(front_matter_blocks(break_before_marker), |d| {
             d["settings"]["numbers"]["style"] = json!("n-of-total")
         }));
@@ -279,50 +249,26 @@ fn numbers_off() {
 }
 
 fn squeezed(text: &str) -> String {
-    // (poppler writes an apostrophe as an entity that the shared reader does not know.)
-    text.replace("&apos;", "'").chars().filter(|c| !c.is_whitespace()).collect()
-}
-
-/// The header text `hostile` as the margin of a one-page document says it, compiled with `template`.
-fn header_margin(template: &str, hostile: &str) -> String {
-    let doc = numbered(pages(1), |d| {
-        d["settings"]["numbers"]["show"] = json!(false);
-        d["settings"]["numbers"]["headerText"] = json!(hostile);
-    });
-    let pdf = compile_pdf(template, &doc.to_string(), vec![], vec![]).unwrap_or_else(|e| panic!("{}", e.to_wire()));
-    squeezed(&pdf_words(&pdf).iter().filter(|w| w.y_max <= 72.5 || w.y_min >= 719.5).map(|w| w.text.clone()).collect::<Vec<_>>().join(" "))
-}
-
-#[test]
-fn the_hostile_check_notices_a_header_that_is_run_as_markup() {
-    // On a copy of the template that turns the header text into markup, the same check must fail.
-    let doctored = TEMPLATE.replace(
-        "text(size: 10pt, parts.join(\" \"))",
-        "text(size: 10pt, eval(parts.join(\" \"), mode: \"markup\"))",
-    );
-    assert_ne!(doctored, TEMPLATE, "the template's label line was not found");
-    let shown = header_margin(&doctored, "*not bold*");
-    println!("a doctored header shows {shown:?} for \"*not bold*\"");
-    assert_ne!(shown, squeezed("*not bold*"), "the check would not notice a header run as markup");
+    text.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
 #[test]
 fn hostile_header_footer_and_title() {
-    for hostile in HOSTILE {
-        let want = squeezed(hostile);
+    for hostile in hostile_strings() {
+        let want = squeezed(&hostile);
         // The header text (the number is off, so the text stands alone).
         let pdf = compile_ok(&numbered(pages(1), |d| {
             d["settings"]["numbers"]["show"] = json!(false);
             d["settings"]["numbers"]["headerText"] = json!(hostile);
         }));
-        let margin = squeezed(&pdf_words(&pdf).iter().filter(|w| w.y_max <= 72.5 || w.y_min >= 719.5).map(|w| w.text.clone()).collect::<Vec<_>>().join(" "));
+        let margin = squeezed(&margin_text(&pdf_words(&pdf), 1));
         assert_eq!(margin, want, "header text {hostile:?}");
         // The footer text.
         let pdf = compile_ok(&numbered(pages(1), |d| {
             d["settings"]["numbers"]["show"] = json!(false);
             d["settings"]["numbers"]["footerText"] = json!(hostile);
         }));
-        let margin = squeezed(&pdf_words(&pdf).iter().filter(|w| w.y_max <= 72.5 || w.y_min >= 719.5).map(|w| w.text.clone()).collect::<Vec<_>>().join(" "));
+        let margin = squeezed(&margin_text(&pdf_words(&pdf), 1));
         assert_eq!(margin, want, "footer text {hostile:?}");
         // The title: in the file's Title, and nowhere on the page.
         let mut doc = numbered(pages(1), |_| {});
@@ -331,14 +277,4 @@ fn hostile_header_footer_and_title() {
         let info = squeezed(&run_tool("pdfinfo", &[], &pdf, false));
         assert!(info.contains(&format!("Title:{want}")), "title {hostile:?} in {info}");
     }
-}
-
-#[test]
-fn the_pages_fixture_compiles_and_is_kept_for_a_person() {
-    let pdf = compile_pdf(TEMPLATE, PAGES, vec![], vec![]).unwrap_or_else(|e| panic!("{}", e.to_wire()));
-    let all = pdf_words(&pdf);
-    let found = labels(&all, 5);
-    println!("labels of pages.json: {found:?}");
-    assert!(found[0].is_empty() && found[1].contains("ii") && found[2].contains("page 1 of 4"), "{found:?}");
-    println!("pages.json as a PDF, to open in Preview: {}", keep_for_a_person(&pdf, "typst-pages-fixture.pdf").display());
 }

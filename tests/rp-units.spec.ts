@@ -3,21 +3,18 @@ import { dense, para, setPageView, settle } from "./pages-helpers";
 import {
   boundariesOf,
   clipboardOf,
+  cutAndDeleteUndo,
   docJson,
   pageStartsOk,
-  savedEntry,
   selectRange,
   spacerCount,
   splitDocSetup,
+  typingScript,
 } from "./rp-helpers";
 
-// Part RP, cards RP-1 and RP-2: the page planner moves to its own files and the
-// document is walked through a registry of collectors, and nothing may change
-// on screen. This spec records where today's page breaks fall (a snapshot made
-// on the untouched tree) and runs the SAME-DOC checks for a plain paragraph
-// split. The list, quote, code block and table sit near the top of page 1 and
-// are short, so they never reach a page end: later cards that make those
-// blocks split cannot change this spec's result.
+// This spec snapshots where today's page breaks fall and runs the SAME-DOC checks for a plain paragraph
+// split. The list, quote, code block and table sit near the top of page 1 and are short, so splitting
+// them never changes the snapshot.
 
 const text = (value: string) => [{ type: "text", text: value }];
 const item = (value: string) => ({ type: "listItem", content: [para(value)] });
@@ -60,19 +57,10 @@ test("a plain paragraph split changes nothing in the document (SAME-DOC a to e)"
 
   // (b) one typing script leaves the saved entry equal with page view off and on. The entry is
   // read while "x" is typed (a real change, so a save always happens), then Backspace removes it.
-  const typingScript = async () => {
-    await selectRange(page, 3);
-    await page.keyboard.type("x");
-    await settle(page);
-    const saved = await savedEntry(page);
-    await page.keyboard.press("Backspace");
-    await settle(page);
-    return saved;
-  };
-  const savedOff = await typingScript();
+  const savedOff = await typingScript(page, 3);
   await setPageView(page, true);
   await settle(page);
-  const savedOn = await typingScript();
+  const savedOn = await typingScript(page, 3);
   expect(JSON.stringify(savedOn)).toContain("Opxening");
   expect(savedOn).toEqual(savedOff);
   expect(await docJson(page)).toEqual(original);
@@ -94,20 +82,7 @@ test("a plain paragraph split changes nothing in the document (SAME-DOC a to e)"
   await settle(page);
 
   // (d) Cut across the break, then undo; Delete across the break, then undo.
-  await select(from, to);
-  await page.keyboard.press("ControlOrMeta+x");
-  await settle(page);
-  expect(await docJson(page)).not.toEqual(original);
-  await page.keyboard.press("ControlOrMeta+z");
-  await settle(page);
-  expect(await docJson(page)).toEqual(original);
-  await select(from, to);
-  await page.keyboard.press("Delete");
-  await settle(page);
-  expect(await docJson(page)).not.toEqual(original);
-  await page.keyboard.press("ControlOrMeta+z");
-  await settle(page);
-  expect(await docJson(page)).toEqual(original);
+  await cutAndDeleteUndo(page, from, to, original);
 
   // (e) typing a character just above the break, then undo: the break is drawn once, not twice.
   await select(target.pos - 6, target.pos - 6);

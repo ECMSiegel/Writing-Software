@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ink, openProjectWithEntry } from "./layout-helpers";
+import { cssColour } from "./helpers/colour";
 
 // K3: the top bar is icons only. Each icon is named by the shared tip and by its accessible name, a failed
 // save turns the Saved icon red, and no tip stays over the Saved popover or the Export box.
@@ -18,14 +19,7 @@ const controls = (page: Page) => ({
 });
 
 /** A colour token as the browser computes it. */
-const token = (page: Page, name: string) =>
-  page.evaluate((name) => {
-    const probe = document.body.appendChild(document.createElement("div"));
-    probe.style.color = `var(${name})`;
-    const color = getComputedStyle(probe).color;
-    probe.remove();
-    return color;
-  }, name);
+const token = (page: Page, name: string) => cssColour(page, `var(${name})`);
 
 /** The tip says `text`. Saved's is drawn by CSS (the button already holds its words), so it is read from there. */
 async function expectTip(page: Page, control: Locator, text: string) {

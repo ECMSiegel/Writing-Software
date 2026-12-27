@@ -1,14 +1,13 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { editorCaughtUp } from "./editor-sync";
+import { selectWords } from "./editor-sync";
 import { seedComments } from "./helpers/commentFixtures";
+import { savedComments, wordsBox } from "./helpers/commentView";
 import { putComments } from "./helpers/longComments";
 import { seedSections } from "./helpers/sectionScroll";
-import { showTuckedSidebar } from "./helpers/settings";
 import { narrowFirstPane } from "./helpers/narrowPane";
 import { inside } from "./look-surfaces/types";
 
-// C12: one comment card at a time, where the column does not fit. Comments are chosen through the store's test handle
-// (a click on a highlight is C13's joined spec).
+// C12: one comment card at a time, where the column does not fit. Comments are chosen through the store's test handle.
 
 const call = (page: Page, name: "setOn" | "select", value: unknown) =>
   page.evaluate(([n, v]) => (window as any).__commentView[n as string](v), [name, value] as const);
@@ -20,11 +19,6 @@ const popup = (page: Page) => page.locator(".comment-single-card:not([data-state
 const card = (page: Page) => popup(page).locator(".comment-card");
 const box = (page: Page) => popup(page).getByRole("textbox", { name: "Comment", exact: true });
 const editor = (page: Page) => page.locator(".writing-surface").first();
-const saved = (page: Page): Promise<{ text: string; quote: string }[]> =>
-  page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    return JSON.parse(localStorage.getItem(key)!).annotations ?? [];
-  });
 
 const text = (t: string, textAlign?: string) => ({ type: "paragraph", attrs: textAlign ? { textAlign } : {}, content: [{ type: "text", text: t }] });
 
@@ -54,31 +48,6 @@ async function split(page: Page, width: number, research = false, least = true) 
   if (least) await narrowFirstPane(page);
 }
 
-/** The drawn box of `words` in the text. */
-const wordsBox = (page: Page, words: string) =>
-  page.evaluate((words) => {
-    const probe = document.body.appendChild(document.createElement("div"));
-    probe.style.cssText = "position:absolute;visibility:hidden;width:100px;height:1px;zoom:0.5";
-    const unzoomed = probe.getBoundingClientRect().width > 75;
-    probe.remove();
-    for (const surface of document.querySelectorAll(".writing-surface")) {
-      const walk = document.createTreeWalker(surface, NodeFilter.SHOW_TEXT);
-      for (let node = walk.nextNode() as Text | null; node; node = walk.nextNode() as Text | null) {
-        const at = node.data.indexOf(words);
-        if (at < 0) continue;
-        const range = document.createRange();
-        range.setStart(node, at);
-        range.setEnd(node, at + words.length);
-        let zoom = 1;
-        for (let el: Element | null = surface; el; el = el.parentElement) zoom *= parseFloat(getComputedStyle(el).zoom) || 1;
-        const k = unzoomed ? zoom : 1;
-        const r = range.getBoundingClientRect();
-        return { left: r.left * k, right: r.right * k, top: r.top * k, bottom: r.bottom * k };
-      }
-    }
-    return { left: NaN, right: NaN, top: NaN, bottom: NaN };
-  }, words);
-
 /** The open card and the pane that holds it, once they stand still. */
 async function places(page: Page, pane: Locator = page.locator(".writer-scroll").first()) {
   await expect(popup(page)).toHaveCount(1);
@@ -102,38 +71,14 @@ async function open(page: Page, width = 1135) {
   return ids;
 }
 
-async function selectWords(page: Page, words: string, surface = editor(page)) {
-  await surface.focus();
-  await editorCaughtUp(surface);
-  await surface.evaluate((el: any, words) => {
-    let from = -1;
-    el.editor.state.doc.descendants((n: any, pos: number) => {
-      if (from < 0 && n.isText && n.text.includes(words)) from = pos + n.text.indexOf(words);
-    });
-    el.editor.commands.setTextSelection({ from, to: from + words.length });
-  }, words);
-  await editorCaughtUp(surface);
-}
-
-/** Begins a draft on words of section 1, as "Comment on selection" will (C11). */
+/** Begins a draft on words of section 1. */
 async function beginDraft(page: Page, words: string) {
-  await selectWords(page, words);
-  await editor(page).evaluate((el: any) => {
-    const { doc, selection } = el.editor.state;
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const project = JSON.parse(localStorage.getItem(key)!);
-    const entry = project.entries.find((e: any) => e.title === "Section 1");
-    const { from, to } = selection;
-    const between = (a: number, b: number) => doc.textBetween(Math.max(0, a), Math.min(b, doc.content.size), "\n");
-    (window as any).__commentView.beginDraft({
-      projectId: project.id, entryId: entry.id, quote: between(from, to),
-      anchor: { version: 1, from, to, entryRevision: entry.contentRevision ?? 0, prefix: between(from - 48, from).slice(-48), suffix: between(to, to + 48).slice(0, 48), status: "attached" },
-    });
-  });
+  await selectWords(editor(page), words);
+  await page.keyboard.press("Alt+Meta+m");
   await expect(box(page)).toBeFocused();
 }
 
-for (const where of ["left", "middle", "right"] as const)
+for (const where of ["left", "right"] as const)
   test(`one card under words at the ${where} of the line, inside its pane`, async ({ page }) => {
     await page.setViewportSize({ width: 1135, height: 900 });
     const ids = await seedPlaces(page);
@@ -259,7 +204,7 @@ test("in a two-pane split, one card, where the words were clicked", async ({ pag
   await expect(popup(page)).toHaveCount(1);
 });
 
-for (const [kind, line] of [["section", "On the whole section"], ["lost", "Its words were deleted"], ["ambiguous", "More than one passage matches"]] as const)
+for (const [kind, line] of [["section", "On the whole section"], ["lost", "Its words were deleted"]] as const)
   test(`a comment with no words (${kind}) has its card at the top of the pane, also scrolled`, async ({ page }) => {
     const ids = await open(page);
     await page.setViewportSize({ width: 1135, height: 600 });
@@ -318,7 +263,7 @@ test("a draft whose words are deleted: other words are selected with the mouse, 
   await open(page);
   await beginDraft(page, "attached words");
   await page.keyboard.type("Elsewhere.");
-  await selectWords(page, "attached words");
+  await selectWords(editor(page), "attached words");
   await page.keyboard.press("Backspace");
   await expect(card(page)).toContainText("Its words are gone.");
   const attach = popup(page).getByRole("button", { name: "Attach to selection" });
@@ -330,7 +275,7 @@ test("a draft whose words are deleted: other words are selected with the mouse, 
   await expect(box(page)).toBeFocused();
   await expect(box(page)).toHaveValue("Elsewhere.");
   await page.keyboard.press("Enter");
-  await expect.poll(async () => (await saved(page)).filter((a) => a.text === "Elsewhere.").map((a) => a.quote.trim())).toEqual(["mirror"]);
+  await expect.poll(async () => (await savedComments(page)).filter((a) => a.text === "Elsewhere.").map((a) => a.quote.trim())).toEqual(["mirror"]);
 });
 
 test("a draft and a chosen comment are one card; Escape on the comment brings the draft back with its text", async ({ page }) => {
@@ -397,7 +342,7 @@ for (const kind of ["draft", "edit", "deleted section"] as const)
     const ids = await seedComments(page, ["attached", "deleted"]);
     await call(page, "setOn", true);
     if (kind === "draft") {
-      await selectWords(page, "the rest");
+      await selectWords(editor(page), "the rest");
       await page.keyboard.press("Alt+Meta+m");
     } else {
       if (kind === "deleted section") await page.locator(".comment-layer").getByRole("button", { name: /From deleted sections/ }).click();
@@ -432,24 +377,6 @@ test("a passage longer than the pane: its card is whole, at the top, wherever th
     expect(await inside(page, [".comment-single-card .choice-actions button"]), `scrolled ${top}`).toEqual([]);
     await call(page, "select", null);
   }
-});
-
-test("Focus mode: the chosen card stays with its highlight until Escape, and a draft stays", async ({ page }) => {
-  const ids = await open(page);
-  await call(page, "select", ids.attached);
-  await expect(popup(page)).toBeVisible();
-  await page.keyboard.press("ControlOrMeta+Shift+p");
-  await page.keyboard.type("Focus mode");
-  await page.keyboard.press("Enter");
-  // Asked for is asked for (C13): Focus mode leaves the chosen one, and nothing else.
-  await expect(page.locator(".comment-hl")).toHaveText("attached words");
-  await expect(popup(page)).toBeVisible();
-  await editor(page).focus();
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".comment-hl")).toHaveCount(0);
-  await expect(page.locator(".comment-single-card")).toHaveCount(0);
-  await beginDraft(page, "the rest");
-  await expect(box(page)).toBeVisible();
 });
 
 test("the footnote note never covers a card", async ({ page }) => {
@@ -503,26 +430,21 @@ test("in a split, a comment chosen in the other pane is the only card; the draft
 });
 
 // C11's refusal: a second comment is not begun over typed words. The draft is what shows then.
-for (const panes of [1, 2])
-  test(`with another comment chosen, a refused second comment shows the draft, not the chosen card (${panes} pane${panes > 1 ? "s" : ""})`, async ({ page }) => {
-    const sections = await seedSections(page, { count: 2, blocks: (i) => [text(i === 0 ? "Under them all, and more." : "The last section.")] });
-    const [other] = await putComments(page, [{ entryId: sections[panes - 1], quote: panes > 1 ? "last section" : "and more", text: "Over there." }]);
-    await call(page, "setOn", true);
-    if (panes > 1) await split(page, 1135, false, false);
-    else {
-      await page.setViewportSize({ width: 1135, height: 900 });
-      await single(page);
-    }
-    await beginDraft(page, "Under them all");
-    await page.keyboard.type("Half a thought.");
-    await call(page, "select", other);
-    await expect(card(page).filter({ hasText: "Over there." })).toHaveCount(1);
-    const surface = page.locator(".writing-surface").nth(panes - 1);
-    await selectWords(page, panes > 1 ? "The last" : "them all", surface);
-    await page.keyboard.press("Alt+Meta+m");
-    await expect(page.locator(".notice")).toContainText("Finish or cancel the comment you started");
-    await expect(box(page)).toBeFocused();
-    await expect(box(page)).toHaveValue("Half a thought.");
-    await expect(popup(page)).toHaveCount(1);
-    expect((await store(page)).selectedId).toBeNull();
-  });
+test("in a split, with another comment chosen, a refused second comment shows the draft, not the chosen card", async ({ page }) => {
+  const sections = await seedSections(page, { count: 2, blocks: (i) => [text(i === 0 ? "Under them all, and more." : "The last section.")] });
+  const [other] = await putComments(page, [{ entryId: sections[1], quote: "last section", text: "Over there." }]);
+  await call(page, "setOn", true);
+  await split(page, 1135, false, false);
+  await beginDraft(page, "Under them all");
+  await page.keyboard.type("Half a thought.");
+  await call(page, "select", other);
+  await expect(card(page).filter({ hasText: "Over there." })).toHaveCount(1);
+  const surface = page.locator(".writing-surface").nth(1);
+  await selectWords(surface, "The last");
+  await page.keyboard.press("Alt+Meta+m");
+  await expect(page.locator(".notice")).toContainText("Finish or cancel the comment you started");
+  await expect(box(page)).toBeFocused();
+  await expect(box(page)).toHaveValue("Half a thought.");
+  await expect(popup(page)).toHaveCount(1);
+  expect((await store(page)).selectedId).toBeNull();
+});

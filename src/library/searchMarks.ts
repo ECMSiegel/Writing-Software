@@ -1,20 +1,16 @@
 export type MatchPiece = { text: string; hit: boolean };
 
 /**
- * Cuts `text` into pieces, marking each place the typed `query` occurs as one literal run (partial words
- * included, case ignored). The query is trimmed, as the search itself trims it. Offsets stay in the original
- * text even where lower-casing changes a character's length.
+ * `text` lower-cased letter by letter, with the original bounds of each lower-cased code unit: lower-casing
+ * can change a character's UTF-16 length, and offsets must still match the editor's UTF-16 positions.
  */
-export function splitMatches(text: string, query: string): MatchPiece[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle || !text) return [{ text, hit: false }];
-
+export function foldWithOffsets(text: string): { folded: string; starts: number[]; ends: number[] } {
   let folded = "";
   const starts: number[] = [];
   const ends: number[] = [];
   let offset = 0;
   for (const character of text) {
-    const lower = character.toLowerCase();
+    const lower = character.toLowerCase().replaceAll("ς", "σ");
     folded += lower;
     for (let i = 0; i < lower.length; i += 1) {
       starts.push(offset);
@@ -22,7 +18,20 @@ export function splitMatches(text: string, query: string): MatchPiece[] {
     }
     offset += character.length;
   }
+  return { folded, starts, ends };
+}
 
+/**
+ * Cuts `text` into pieces, marking each place the typed `query` occurs as one literal run (partial words
+ * included, case ignored). The query is trimmed, as the search itself trims it. Offsets stay in the original
+ * text even where lower-casing changes a character's length.
+ */
+export function splitMatches(text: string, query: string): MatchPiece[] {
+  // A capital sigma that ends a word lower-cases to ς: the same letter as σ, and as long.
+  const needle = query.trim().toLowerCase().replaceAll("ς", "σ");
+  if (!needle || !text) return [{ text, hit: false }];
+
+  const { folded, starts, ends } = foldWithOffsets(text);
   const pieces: MatchPiece[] = [];
   let done = 0;
   for (let from = 0; ; ) {
@@ -38,5 +47,5 @@ export function splitMatches(text: string, query: string): MatchPiece[] {
     from = index + needle.length;
   }
   if (done < text.length) pieces.push({ text: text.slice(done), hit: false });
-  return pieces.length ? pieces : [{ text, hit: false }];
+  return pieces;
 }

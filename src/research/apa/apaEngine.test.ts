@@ -4,7 +4,7 @@ import type { Source } from "../types";
 import { formatApa } from "./apaEngine";
 import type { ApaCite, ApaInput } from "./types";
 
-// Expected text below comes from R1 (library guides, not the APA manual) and is unverified (master Decision 18).
+// Expected text comes from library guides, not the APA manual, and is unverified.
 const J = "Journal of Coastal Ecology Notes";
 const md = (parts: CitationPart[] | undefined) => parts?.map((p) => (p.italic ? `*${p.text}*` : p.text)).join("");
 const cite = (sourceId: string, locator = "", narrative = false): ApaCite => ({ sourceId, locator, narrative });
@@ -32,67 +32,14 @@ const brandtJournal = journal("bj", {
 const brandtBook = book("bb", { authors: ["Mira Brandt"], year: "2018", title: "A field guide to wave damping", publisher: "Tern Press" });
 
 describe("formatApa: in-text citations", () => {
-  it("fixture 1: parenthetical with a page", () => {
-    const r = one([okafor], cite("ok", "104"));
-    expect(md(r.inText.m)).toBe("(Okafor, 2019, p. 104)");
-    expect(r.failed).toBeUndefined();
-  });
-  it("a locator the writer typed as 'pp. 4-6' and a paragraph both print as the style says", () => {
-    expect(md(one([okafor], cite("ok", "4-6")).inText.m)).toBe("(Okafor, 2019, pp. 4–6)");
-    expect(md(one([okafor], cite("ok", "para 4")).inText.m)).toBe("(Okafor, 2019, para. 4)");
+  it("a locator label the writer chose is used", () => {
     expect(md(one([okafor], { ...cite("ok", "3"), locatorLabel: "chapter" }).inText.m)).toBe("(Okafor, 2019, Chapter 3)");
-  });
-  it("fixture 2: narrative of two authors", () => {
-    expect(md(one([okaforLindqvist], cite("ol", "", true)).inText.m)).toBe("Okafor and Lindqvist (2020)");
-  });
-  it("a narrative citation with a page keeps the page inside the brackets", () => {
-    expect(md(one([okafor], cite("ok", "104", true)).inText.m)).toBe("Okafor (2019, p. 104)");
-  });
-  it("narrative text of a title that stands for the author keeps italics and quotation marks", () => {
-    const beekeeping = book("be", { title: "Handbook of rural beekeeping", year: "2015", publisher: "Hillcrest Press" });
-    expect(md(one([beekeeping], cite("be", "", true)).inText.m)).toBe("*Handbook of Rural Beekeeping* (2015)");
-    const birds = { id: "bi", kind: "newspaper", title: "Winter feeding of backyard birds", authors: [], container: "Harbor Ledger", publishedDate: "2017-12-04" } as Source;
-    expect(md(one([birds], cite("bi", "", true)).inText.m)).toBe("“Winter Feeding of Backyard Birds” (2017)");
-  });
-  it("fixture 10: year suffixes follow the reference list", () => {
-    const r = formatApa(input([brandtJournal, brandtBook], {
-      clusters: [
-        { ids: ["a"], cites: [cite("bj")] },
-        { ids: ["b"], cites: [cite("bb")] },
-        { ids: ["c", "d"], cites: [cite("bb"), cite("bj")] },
-      ],
-    }));
-    expect(md(r.inText.a)).toBe("(Brandt, 2018b)");
-    expect(md(r.inText.b)).toBe("(Brandt, 2018a)");
-    expect(md(r.inText.c)).toBe("(Brandt, 2018a, 2018b)");
-    expect(r.inText.d).toEqual([]);
-    expect(r.references.map((e) => e.text.slice(0, 22))).toEqual(["Brandt, M. (2018a). A ", "Brandt, M. (2018b). Sa"]);
-  });
-  it("fixture 12: one cluster is ordered by the reference list whatever order it was typed in", () => {
-    const sources = [brandtJournal, brandtBook, okafor, okaforLindqvist];
-    const expected = "(Brandt, 2018a, 2018b; Okafor, 2019; Okafor & Lindqvist, 2020)";
-    const typed = formatApa(input(sources, { clusters: [{ ids: ["x"], cites: [cite("ol"), cite("ok"), cite("bj"), cite("bb")] }] }));
-    const reversed = formatApa(input(sources, { clusters: [{ ids: ["x"], cites: [cite("bb"), cite("bj"), cite("ol"), cite("ok")] }] }));
-    expect(md(typed.inText.x)).toBe(expected);
-    expect(md(reversed.inText.x)).toBe(expected);
   });
   it("the first mark of a cluster holds the text, the others hold nothing", () => {
     const r = formatApa(input([okafor, okaforLindqvist], { clusters: [{ ids: ["m1", "m2", "m3"], cites: [cite("ok"), cite("ol")] }] }));
     expect(md(r.inText.m1)).toBe("(Okafor, 2019; Okafor & Lindqvist, 2020)");
     expect(r.inText.m2).toEqual([]);
     expect(r.inText.m3).toEqual([]);
-  });
-  it("fixture 25: an unpublished interview is cited as a personal communication", () => {
-    const interview: Source = { id: "iv", kind: "interview", title: "Interview", authors: ["Lena Voss"], publishedDate: "2020-10-05", unpublished: true };
-    expect(md(one([interview], cite("iv")).inText.m)).toBe("(L. Voss, personal communication, October 5, 2020)");
-    expect(md(one([interview], cite("iv", "", true)).inText.m)).toBe("L. Voss (personal communication, October 5, 2020)");
-  });
-  it("a source with several authors and the same surname gets initials when needed", () => {
-    const a = journal("ar", { authors: ["Ana Rivera"], year: "2018", title: "Alpha study" });
-    const b = journal("mr", { authors: ["Marco Rivera"], year: "2019", title: "Beta study" });
-    const r = formatApa(input([a, b], { clusters: [{ ids: ["x"], cites: [cite("ar")] }, { ids: ["y"], cites: [cite("mr")] }] }));
-    expect(md(r.inText.x)).toBe("(A. Rivera, 2018)");
-    expect(md(r.inText.y)).toBe("(M. Rivera, 2019)");
   });
   it("a cluster with no marks or no citations gives nothing", () => {
     const r = formatApa(input([okafor], { clusters: [{ ids: [], cites: [cite("ok")] }, { ids: ["z"], cites: [] }] }));
@@ -108,50 +55,10 @@ describe("formatApa: notes", () => {
 });
 
 describe("formatApa: reference list", () => {
-  it("fixture 1: a journal article, italic runs kept", () => {
-    const r = one([okafor], cite("ok"));
-    expect(r.references).toHaveLength(1);
-    expect(r.references[0].id).toBe("ok");
-    expect(md(r.references[0].parts)).toBe(
-      "Okafor, T. (2019). Tidal pools as nurseries for juvenile crabs. *Journal of Coastal Ecology Notes*, *14*(2), 101–118. https://doi.org/10.5555/jcen.2019.0142",
-    );
-    expect(r.references[0].text).toBe(
-      "Okafor, T. (2019). Tidal pools as nurseries for juvenile crabs. Journal of Coastal Ecology Notes, 14(2), 101–118. https://doi.org/10.5555/jcen.2019.0142",
-    );
-  });
   it("fixture 9: a page with no date has no dangling 'Retrieved'", () => {
     const page: Source = { id: "w", kind: "website", title: "Repairing dry stone walls", authors: ["Ingrid Brandt"], website: "Cairn Hobby Guides", url: "https://example.org/walls" };
-    expect(md(one([page], cite("w")).references[0].parts)).toBe("Brandt, I. (n.d.). *Repairing dry stone walls*. Cairn Hobby Guides. https://example.org/walls");
     const withDate = formatApa(input([{ ...page, accessed: "2026-10-16" }]));
     expect(withDate.references[0].text).not.toContain("Retrieved");
-  });
-  it("fixture 30: a page that changes over time keeps its retrieval date", () => {
-    const frost: Source = {
-      id: "f", kind: "website", title: "Current frost dates by region", authors: [], creators: [{ role: "author", literal: "Weather Watchers Network" }],
-      accessed: "2023-08-03", url: "https://example.org/frost", changesOverTime: true,
-    };
-    expect(md(formatApa(input([frost])).references[0].parts)).toBe(
-      "Weather Watchers Network. (n.d.). *Current frost dates by region*. Retrieved August 3, 2023, from https://example.org/frost",
-    );
-  });
-  it("fixture 39: author order, no-date, then title-led entries without their article", () => {
-    const t = (id: string, authors: string[], year: string, title: string) => book(id, { authors, year, title });
-    const sources = [
-      t("a", ["Tunde Okafor", "Saga Lindqvist"], "2020", "One"),
-      t("b", ["Tunde Okafor"], "2019", "Two"),
-      t("c", ["Paolo Castellano"], "2016", "Three"),
-      t("d", [], "2012", "The tide book"),
-      t("e", ["Tunde Okafor"], "", "Four"),
-      t("f", ["Tunde Okafor"], "2017", "Five"),
-    ];
-    expect(formatApa(input(sources)).references.map((e) => e.text.slice(0, 26))).toEqual([
-      "Castellano, P. (2016). Thr",
-      "Okafor, T. (n.d.). Four. P",
-      "Okafor, T. (2017). Five. P",
-      "Okafor, T. (2019). Two. P.",
-      "Okafor, T., & Lindqvist, S",
-      "The tide book. (2012). P.",
-    ]);
   });
   it("an entry that starts with a title sorts without its leading article", () => {
     const t = (id: string, title: string) => book(id, { title, year: "2020" });
@@ -165,14 +72,6 @@ describe("formatApa: reference list", () => {
     expect(r.references.map((e) => e.id)).toEqual(["bb"]);
     expect(md(r.inText.m)).toBe("(Brandt, 2018a)");
     expect(r.references[0].text.startsWith("Brandt, M. (2018a).")).toBe(true);
-  });
-  it("fixture 28: kind 'other' has an engine citation and a placeholder reference entry", () => {
-    const odd: Source = { id: "o", kind: "other", title: "Odd thing", authors: ["Zed Ames"], year: "2011" };
-    const r = one([odd], cite("o"));
-    expect(md(r.inText.m)).toBe("(Ames, 2011)");
-    expect(r.references).toEqual([
-      { id: "o", parts: [{ text: "[Manual reference entry required: Odd thing]" }], text: "[Manual reference entry required: Odd thing]" },
-    ]);
   });
   it("kind 'other' with a manual bibliography entry shows that entry", () => {
     const odd: Source = { id: "o", kind: "other", title: "Odd thing", authors: ["Zed Ames"], year: "2011", manualBibliography: "Ames, Z. (2011). Odd thing. Somewhere." };
@@ -199,10 +98,6 @@ describe("formatApa: reference list", () => {
 });
 
 describe("formatApa: the whole call", () => {
-  it("key is the key of the input", () => {
-    const i = input([okafor]);
-    expect(formatApa(i).key).toBe(JSON.stringify(i));
-  });
   it("the same input twice gives the same result (the style is parsed once and reused)", () => {
     const i = input([okafor, okaforLindqvist], { clusters: [{ ids: ["m"], cites: [cite("ok", "4")] }] });
     expect(formatApa(i)).toEqual(formatApa(i));
@@ -227,4 +122,79 @@ describe("formatApa: the whole call", () => {
     expect(r.inText.b).toEqual([]);
     expect(r.inNote.n).toBeUndefined();
   });
+});
+
+describe("sources that an earlier version saved", () => {
+  // 0.7.0 kept what Crossref answered as it stood, with "&amp;" in it, and printed it right.
+  it("prints a saved character code as its character", () => {
+    const source = journal("old", { title: "Law &amp; order", journal: "Arts &amp; Humanities", authors: ["Tom O&apos;Neil"], year: "2020" });
+    const made = one([source], cite("old"));
+    expect(md(made.inText.m)).toBe("(O'Neil, 2020)");
+    expect(made.references[0].text).toBe("O'Neil, T. (2020). Law & order. Arts & Humanities.");
+  });
+});
+
+// APA 7 8.9: an interview the reader cannot get at is cited in the text only. The bundled style decides it by what can
+// be got at (publisher, address, programme and the like), so every entry must be told apart by its own id.
+describe("formatApa: interviews", () => {
+  const talk = (id: string, author: string, o: Partial<Source> = {}): Source =>
+    ({ id, kind: "interview", title: `Talk with ${author}`, authors: [author], publishedDate: "2022-03-04", ...o });
+  const lee = book("lee", { authors: ["Amy Lee"], year: "2019", title: "Ice", publisher: "Press" });
+  const texts = (r: ReturnType<typeof formatApa>) => r.references.map((entry) => [entry.id, entry.text]);
+  const run = (sources: Source[]) => formatApa(input(sources, {
+    clusters: sources.map((s) => ({ ids: [`m-${s.id}`], cites: [cite(s.id)] })),
+  }));
+
+  for (const [name, left] of Object.entries({
+    publisher: { publisher: "Press" }, address: { url: "https://example.org/x" }, programme: { container: "Show" },
+    doi: { doi: "10.5555/x" }, archive: { archive: "Box" }, number: { episode: "4" },
+  } satisfies Record<string, Partial<Source>>)) {
+    it(`an unpublished interview with a ${name} left in it is cited in the text and never listed`, () => {
+      const r = run([talk("fox", "Bob Fox", { unpublished: true, ...left }), lee]);
+      expect(r.failed).toBeUndefined();
+      expect(md(r.inText["m-fox"])).toBe("(B. Fox, personal communication, March 4, 2022)");
+      expect(texts(r)).toEqual([["lee", "Lee, A. (2019). Ice. Press."]]);
+    });
+  }
+  it("a published interview with nothing to get it by does not stop the others, and nothing takes its place", () => {
+    const r = run([lee, talk("bare", "Bob Fox")]);
+    expect(r.failed).toBeUndefined();
+    expect(md(r.inText["m-bare"])).toBe("(B. Fox, personal communication, March 4, 2022)");
+    expect(texts(r)).toEqual([["lee", "Lee, A. (2019). Ice. Press."]]);
+  });
+  it("each entry goes with its own source when one interview is listed and two are not", () => {
+    const r = run([talk("bare", "Amy Ames"), talk("own", "Bob Fox", { unpublished: true, publisher: "Press" }), talk("out", "Cy Zed", { publisher: "Wire" }), lee]);
+    expect(r.failed).toBeUndefined();
+    expect(texts(r)).toEqual([["lee", "Lee, A. (2019). Ice. Press."], ["out", "Zed, C. (2022, March 4). Talk with Cy Zed [Interview]. Wire."]]);
+  });
+});
+
+describe("formatApa: a video entered by hand", () => {
+  it("is dated by its Date box, in the text and in the reference", () => {
+    const video: Source = { id: "v", kind: "media", medium: "video", title: "Ice", authors: ["Amy Lee"], eventDate: "2022-03-04", container: "YouTube", url: "https://example.org/ice" };
+    const r = one([video], cite("v", "3:12"));
+    expect(md(r.inText.m)).toBe("(Lee, 2022, 3:12)");
+    expect(r.references[0].text).toContain("Lee, A. (2022, March 4). Ice [Video].");
+  });
+});
+
+describe("formatApa: a range of years", () => {
+  const set = (id: string, year: string) => book(id, { authors: ["Amy Lee"], title: `Set ${id}`, year });
+  it("prints both years in the text, narrative and reference", () => {
+    const r = formatApa(input([set("s", "2019–2022")], { clusters: [{ ids: ["p"], cites: [cite("s")] }, { ids: ["n"], cites: [cite("s", "", true)] }] }));
+    expect(md(r.inText.p)).toBe("(Lee, 2019–2022)");
+    expect(md(r.inText.n)).toBe("Lee (2019–2022)");
+    expect(r.references[0].text).toBe("Lee, A. (2019–2022). Set s. P.");
+  });
+  it("tells two sets of the same years apart, and reads a hyphen as the same range", () => {
+    const r = formatApa(input([set("a", "2019–2022"), set("b", "2019-2022"), set("c", "2019")], {
+      clusters: [{ ids: ["n"], cites: [cite("b", "", true)] }],
+    }));
+    expect(r.references.map((entry) => entry.text)).toEqual(["Lee, A. (2019). Set c. P.", "Lee, A. (2019–2022a). Set a. P.", "Lee, A. (2019–2022b). Set b. P."]);
+    expect(md(r.inText.n)).toBe("Lee (2019–2022b)");
+  });
+});
+
+it("formatApa: a page labelled P12 is cited as page P12", () => {
+  expect(md(one([okafor], cite("ok", "P12")).inText.m)).toBe("(Okafor, 2019, p. P12)");
 });

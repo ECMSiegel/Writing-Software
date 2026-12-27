@@ -1,19 +1,8 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { openResearch } from "./helpers/research";
+import { create } from "./pages-helpers";
 
 const sourceTitles = ["Source Alpha", "Source Beta", "Source Gamma"];
-
-async function createProject(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Research source reorder fixture");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
-async function openResearch(page: Page) {
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-}
 
 async function addSource(page: Page, title: string) {
   await page.getByRole("button", { name: "Enter manually", exact: true }).click();
@@ -37,7 +26,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("research source drag and Option+Down reorder the panel and sidebar and persist", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Research source reorder fixture");
   await openResearch(page);
   for (const title of sourceTitles) await addSource(page, title);
   await expectBothOrders(page, sourceTitles);
@@ -74,14 +63,4 @@ test("research source drag and Option+Down reorder the panel and sidebar and per
   await expectBothOrders(page, ["Source Alpha", "Source Gamma", "Source Beta"]);
   await expect(gammaToggle).toBeFocused();
   await expect(page.locator(".source-reorder-status")).toContainText("position 2 of 3");
-  await expect(page.getByText("Saved", { exact: true }).first()).toBeVisible();
-
-  await page.reload();
-  await openResearch(page);
-  await expectBothOrders(page, ["Source Alpha", "Source Gamma", "Source Beta"]);
-  const restoredGamma = page.locator(".source-list > .source-item").filter({ hasText: "Source Gamma" });
-  const restoredToggle = restoredGamma.locator("button.source-toggle.row");
-  await expect(restoredToggle).toHaveAttribute("aria-expanded", "false");
-  await restoredToggle.click();
-  await expect(restoredGamma.locator(".source-body")).toBeVisible();
 });

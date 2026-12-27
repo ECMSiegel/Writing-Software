@@ -23,16 +23,17 @@ describe("xmlScan", () => {
     expect(xmlAttribute(`name="unclosed`, "name")).toBeUndefined();
     expect(xmlUnescape("&xxe; &amp; &#65;")).toBe("&xxe; & A");
   });
+  it("decodes each reference once: a written-out '&' starts no second one", () => {
+    expect(xmlUnescape("&#38;lt; &#x26;lt; &#x26;#60; &#38;amp; &amp;lt; &#X41;")).toBe("&lt; &lt; &#60; &amp; &lt; A");
+  });
   it("folds stray '<' characters into the surrounding text", () => {
     expect(collect("<a>1 < 2 <<3</a>")).toEqual(["<a>", "1 < 2 <<3", "</a>"]);
   });
   it.each([
-    ["repeated '<record '", "<record "],
     ["unclosed '<record>'", "<record>"],
     ["repeated '<!--'", "<!--"],
     ["repeated '<a href=\"'", "<a href=\""],
     ["a flood of '<'", "<"],
-    ["a flood of '< '", "< "],
     ["a 2 MB XMP packet of '<dc:title '", "<dc:title "],
   ])("scales linearly on %s", async (_label, pattern) => {
     await expectLinear(

@@ -1,6 +1,6 @@
-// The app's one folding section (card F1): Document setup, Settings and Research all use it.
+// The app's one folding section: Document setup, Settings and Research all use it.
 import { ChevronDown } from "lucide-react";
-import { useCallback, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 /** The stored folds under `key`, true meaning folded. Missing, unreadable or blocked storage gives none. */
 export function readFoldMap(store: Pick<Storage, "getItem">, key: string): Record<string, boolean> {
@@ -31,7 +31,7 @@ export function useFoldMap(key: string, defaults: Record<string, boolean> = {}) 
       return { ...defaults };
     }
   });
-  const change = useCallback((next: (current: Record<string, boolean>) => Record<string, boolean>) => {
+  const change = (next: (current: Record<string, boolean>) => Record<string, boolean>) => {
     setFolded((current) => {
       const map = next(current);
       if (map !== current) {
@@ -43,9 +43,9 @@ export function useFoldMap(key: string, defaults: Record<string, boolean> = {}) 
       }
       return map;
     });
-  }, [key]);
-  const toggle = useCallback((id: string) => change((current) => ({ ...current, [id]: !current[id] })), [change]);
-  const unfold = useCallback((id: string) => change((current) => (current[id] ? { ...current, [id]: false } : current)), [change]);
+  };
+  const toggle = (id: string) => change((current) => ({ ...current, [id]: !current[id] }));
+  const unfold = (id: string) => change((current) => (current[id] ? { ...current, [id]: false } : current));
   return { folded, toggle, unfold };
 }
 

@@ -6,14 +6,13 @@ import { apaInput } from "./input";
 import { apaInputKey } from "./types";
 
 // A long paper: 200 sources that share surnames, and 500 in-text citations spread over 100 sections.
-// Numbers are printed so the task notes can record them; the limits are the card's (Node). The limits are checked
+// The limits are checked
 // against the CPU time this process used (not the clock), so a Mac busy with other work does not fail the test.
-function measure<T>(run: () => T): { value: T; cpuMs: number; wallMs: number } {
+function measure<T>(run: () => T): { value: T; cpuMs: number } {
   const cpu = process.cpuUsage();
-  const wall = performance.now();
   const value = run();
   const used = process.cpuUsage(cpu);
-  return { value, cpuMs: (used.user + used.system) / 1000, wallMs: performance.now() - wall };
+  return { value, cpuMs: (used.user + used.system) / 1000 };
 }
 const surnames = ["Okafor", "Lindqvist", "Brandt", "Castellano", "Whitlock", "Nakamura", "Rivera", "Mensah", "Haidar", "Raman"];
 const kinds = ["journal", "book", "website", "chapter", "report", "newspaper"] as const;
@@ -55,16 +54,13 @@ describe("APA timing", () => {
     const base = entries();
     apaInput(projectOf(base)); // the first walk of every section (a cold start, not an edit)
     const times: number[] = [];
-    const walls: number[] = [];
     for (let edit = 0; edit < 7; edit++) {
       const next = base.map((e, i) => (i === 40 + edit ? { ...e, content: sectionContent(i, `edit${edit}`) } : e));
-      const { value: key, cpuMs, wallMs } = measure(() => apaInputKey(apaInput(projectOf(next))));
+      const { value: key, cpuMs } = measure(() => apaInputKey(apaInput(projectOf(next))));
       times.push(cpuMs);
-      walls.push(wallMs);
       expect(key.length).toBeGreaterThan(1000);
     }
     const best = Math.min(...times);
-    console.log(`AP-6 timing: apaInput + apaInputKey after a one-word edit, CPU ms per edit: ${times.map((t) => t.toFixed(1)).join(" ")}; best ${best.toFixed(1)}; clock ms: ${walls.map((t) => t.toFixed(1)).join(" ")}`);
     expect(best).toBeLessThan(20);
   });
 
@@ -78,8 +74,7 @@ describe("APA timing", () => {
     const input = apaInput(projectOf(entries()));
     expect(input.clusters.length).toBe(500);
     expect(input.sources.length).toBe(200);
-    const { value: result, cpuMs: elapsed, wallMs } = measure(() => formatApa(input));
-    console.log(`AP-6 timing: formatApa of 200 sources and 500 citations: CPU ${elapsed.toFixed(0)} ms, clock ${wallMs.toFixed(0)} ms (references ${result.references.length})`);
+    const { value: result, cpuMs: elapsed } = measure(() => formatApa(input));
     expect(result.failed).toBeUndefined();
     expect(result.references.length).toBe(200);
     expect(elapsed).toBeLessThan(15_000);

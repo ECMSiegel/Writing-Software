@@ -1,17 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
 import { tabKey } from "./helpers/tab";
+import { create } from "./pages-helpers";
 
 // HS-6: in Recovery history "Restore this" and the date it restores are on screen together at both ends of the
 // slider; the panel's heading and tabs stay where they were; an open version stays open when the tab changes.
-
-async function newProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
 
 // 60 paragraphs and three saves (each save makes one automatic state).
 async function sixtyParagraphsThreeSaves(page: Page) {
@@ -68,8 +61,8 @@ async function rowsInGap(page: Page) {
 }
 
 for (const [width, height] of [[1440, 900], [850, 600]] as const) {
-  test(`HS-6 (a): slider to either end keeps the heading put and Restore this with its date on screen at ${width} x ${height}`, async ({ page }, testInfo) => {
-    await newProject(page, "Recovery view");
+  test(`HS-6 (a): slider to either end keeps the heading put and Restore this with its date on screen at ${width} x ${height}`, async ({ page }) => {
+    await create(page, "Recovery view");
     await sixtyParagraphsThreeSaves(page);
     await page.setViewportSize({ width, height });
     await openHistory(page);
@@ -99,14 +92,13 @@ for (const [width, height] of [[1440, 900], [850, 600]] as const) {
       const s = await state();
       if (seen[key]) expect(s).toEqual(seen[key]); // there and back: the same state both times
       seen[key] = s;
-      await page.screenshot({ path: testInfo.outputPath(`hs6-recovery-${width}x${height}-${key}.png`) });
-    }
+      }
   });
 }
 
 test("HS-6 (a2): with 20 snapshots, scrolling the list keeps the heading and tabs, and the open version keeps its name and date", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await newProject(page, "Twenty snapshots");
+  await create(page, "Twenty snapshots");
   for (let i = 0; i < 20; i++) await makeSnapshot(page, `Keep ${String(i + 1).padStart(2, "0")}`);
   await openPanel(page);
   const aside = page.locator(".versions");
@@ -148,7 +140,7 @@ test("HS-6 (a2): with 20 snapshots, scrolling the list keeps the heading and tab
 
 test("HS-6 (b): an open snapshot stays open while the tab changes to Recovery history and back", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await newProject(page, "Tab keeps version");
+  await create(page, "Tab keeps version");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Some words to keep");
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
@@ -166,32 +158,9 @@ test("HS-6 (b): an open snapshot stays open while the tab changes to Recovery hi
   await expect(pages).toBeVisible();
 });
 
-// Pictures. Question: which saved state and date will "Restore this" restore (are both on screen together), and is the
-// panel's heading where it was before the slider moved? In the code End is the newest state and Home the oldest.
-// (The card's "oldest state with End" differs from the code; End, the newest with its 60 paragraphs, is the state with
-// text, so the pictures use End; Home pictures are in the (a) cases.)
-for (const [width, height] of [[2560, 1415], [1240, 840], [850, 600]] as const) {
-  test(`HS-6 shots: Recovery history at the newest state (End), ${width} x ${height}`, async ({ page }, testInfo) => {
-    await newProject(page, "Recovery shots");
-    await sixtyParagraphsThreeSaves(page);
-    await page.setViewportSize({ width, height });
-    await openHistory(page);
-    const aside = page.locator(".versions");
-    const slider = page.getByRole("slider", { name: "Slide through your automatic saves" });
-    await slider.focus();
-    await slider.press("Home");
-    await slider.press("End");
-    await expect(aside.locator(".time-slider-preview")).not.toContainText("Loading");
-    await expect(aside.locator(".time-slider-preview")).toContainText("Paragraph 1 of the long draft");
-    await page.mouse.move(width / 2, height / 2);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`hs6-recovery-end-${width}x${height}-${scheme}.png`) });
-    }
-  });
-
+for (const [width, height] of [[850, 600]] as const) {
   test(`HS-6 shots: 20 snapshots, one open, the list scrolled to its end, ${width} x ${height}`, async ({ page }, testInfo) => {
-    await newProject(page, "Twenty shots");
+    await create(page, "Twenty shots");
     for (let i = 0; i < 20; i++) await makeSnapshot(page, `Keep ${String(i + 1).padStart(2, "0")}`);
     await page.setViewportSize({ width, height });
     await openPanel(page);
@@ -207,35 +176,5 @@ for (const [width, height] of [[2560, 1415], [1240, 840], [850, 600]] as const) 
       await page.screenshot({ path: testInfo.outputPath(`hs6-snapshots-scrolled-${width}x${height}-${scheme}.png`) });
       expect(await rowsInGap(page), `no list row shows in the gap under the tab help (${scheme})`).toEqual([]);
     }
-  });
-}
-
-// Cause check for HS-n: the heading's top minus the panel's top, in the Recovery history (after End), the Fragment library
-// and Research, at the same window. Printed for the notes.
-for (const [width, height] of [[2560, 1415], [850, 600]] as const) {
-  test(`HS-6 measure: panel heading offsets at ${width} x ${height}`, async ({ page }) => {
-    await newProject(page, "Heading offsets");
-    await sixtyParagraphsThreeSaves(page);
-    await page.setViewportSize({ width, height });
-    const offset = async (panel: string, title: string) => {
-      const a = (await page.locator(panel).boundingBox())!;
-      const t = (await page.locator(`${panel} ${title}`).first().boundingBox())!;
-      return Math.round((t.y - a.y) * 10) / 10;
-    };
-    const out: Record<string, number> = {};
-    await openHistory(page);
-    const slider = page.getByRole("slider", { name: "Slide through your automatic saves" });
-    await slider.focus();
-    await slider.press("End");
-    out.history = await offset(".versions", ".panel-title");
-    await showTuckedSidebar(page);
-    await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
-    await expect(page.locator(".fragment-aside")).toBeVisible();
-    out.fragments = await offset(".fragment-aside", ".panel-title");
-    await showTuckedSidebar(page);
-    await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-    await expect(page.locator(".research-aside")).toBeVisible();
-    out.research = await offset(".research-aside", ".panel-title");
-    console.log(`HS-6 heading offsets ${width}x${height}: ${JSON.stringify(out)}`);
   });
 }

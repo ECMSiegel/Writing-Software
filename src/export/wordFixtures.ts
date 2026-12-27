@@ -4,7 +4,7 @@ import type { JSONContent } from "@tiptap/react";
 import type { ExportProject } from "./document";
 import { PNG_ID, note, para, text } from "./media-fixtures";
 
-// Synthetic Word test files, one per class of gap (plan part WD). Every text here is made up; none is user writing.
+// Synthetic Word test files, one per class of gap. Every text here is made up; none is user writing.
 
 const heading = (level: number, t: string): JSONContent => ({
   type: "heading",

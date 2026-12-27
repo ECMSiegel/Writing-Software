@@ -11,8 +11,6 @@ Status: options drawn, nothing chosen. The mark is NOT locked. Plan start is hel
 - `10.svg` to `19.svg` -- the drawings the pictures were made from. They use the Mac's own Futura
   Bold (`font-family="Futura" font-weight="700"`), so they only look right on a Mac that has it.
   The locked mark gets converted to plain outlines before it goes into the app.
-- `tools/` -- how the pictures were made (`gen2.js` draws, `variants.js` lists the ten, `shot.js`
-  takes the picture with the project's own Playwright; nothing was installed).
 - `../reference/` -- the owner's two pictures (the large pair, and 01 to 09).
 
 Numbers continue the owner's, so nothing is called by two names.

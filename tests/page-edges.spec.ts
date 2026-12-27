@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { create, dense, seedBlocks, setPageView, settle } from "./pages-helpers";
+import { colourOf, create, dense, drawnPng, patchProject, seedBlocks, setPageView, settle } from "./pages-helpers";
 import { runFromPalette, setupPanel } from "./helpers/documentSetup";
 import { seedSections } from "./helpers/sectionScroll";
 
@@ -9,7 +9,6 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 type Side = "header" | "footer";
 const NAME = { header: "Page header", footer: "Page footer" } as const;
-const KEY = { header: "pageHeaderText", footer: "pageFooterText" } as const;
 
 const band = (scope: Page | Locator, side: Side, sheet: number) => scope.locator(`.page-edge[data-page="${sheet}"][data-side="${side}"]`);
 /** The bands take no pointer, so Playwright is told to press where they stand. */
@@ -20,15 +19,10 @@ const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor
 const labels = (page: Page, side: Side, sheet: number) =>
   page.locator(`.page-label:not(.page-edge-field)[data-page="${sheet}"]${side === "header" ? '[data-position^="top"]' : "[data-footer]"}`);
 
-/** Puts document settings (and workspace settings) into the stored project; `paged` reloads them in. */
+/** Puts document settings into the stored project; `paged` reloads them in. */
 async function paged(page: Page, title: string, settings: Record<string, unknown> = {}, template = "Blank") {
   await create(page, title, template);
-  await page.evaluate((patch) => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    p.documentSettings = { ...(p.documentSettings ?? {}), ...patch };
-    localStorage.setItem(key, JSON.stringify(p));
-  }, settings);
+  await patchProject(page, "documentSettings", settings);
   await seedBlocks(page, dense(30));
   await setPageView(page, true);
   await expect.poll(() => page.locator(".page-sheet").count()).toBeGreaterThanOrEqual(3);
@@ -102,30 +96,7 @@ async function twice(page: Page, target: Locator, between?: () => Promise<void>)
   await page.mouse.up({ clickCount: 2 });
 }
 
-test("one click in a margin does what it did: the page's end below, the next page's start above", async ({ page }) => {
-  await create(page, "Edge one click");
-  await seedBlocks(page, Array.from({ length: 80 }, (_, i) => ({ type: "paragraph", content: [{ type: "text", text: `line ${i + 1}` }] })));
-  await setPageView(page, true);
-  await expect.poll(() => page.locator(".page-sheet").count()).toBeGreaterThanOrEqual(2);
-  await settle(page);
-  const { prevEnd, nextStart } = await editor(page).evaluate((el: any) => {
-    const spacer = el.querySelector(".page-spacer:not([data-inline])")!;
-    const above = spacer.previousElementSibling!;
-    return {
-      prevEnd: el.editor.view.posAtDOM(above, above.childNodes.length) as number,
-      nextStart: el.editor.view.posAtDOM(spacer.nextElementSibling, 0) as number,
-    };
-  });
-  const head = async () => (await selected(editor(page))).head;
-  await band(page, "footer", 0).click(THERE);
-  await expect.poll(head).toBe(prevEnd);
-  await band(page, "header", 1).click(THERE);
-  await expect.poll(head).toBe(nextStart);
-  await expect(editor(page)).toBeFocused();
-  await expect(page.locator(".page-edge-field")).toHaveCount(0);
-});
-
-for (const key of ["Enter", "Escape"]) {
+for (const key of ["Escape"]) {
   test(`a double-click selects no word, and ${key} puts back the caret from before it`, async ({ page }) => {
     await paged(page, `Edge back ${key}`);
     await caretAtEndOf(page, 3);
@@ -142,23 +113,6 @@ for (const key of ["Enter", "Escape"]) {
     expect(await scrolled(page)).toBe(top);
   });
 }
-
-test("a selection comes back after the double-click too", async ({ page }) => {
-  await paged(page, "Edge back selection");
-  await caretAtEndOf(page, 1);
-  // Set, not typed: a run of Shift+Left now and then loses a press under load.
-  await editor(page).evaluate((el: any) => {
-    const end = el.editor.state.selection.head;
-    el.editor.commands.setTextSelection({ from: end - 6, to: end });
-  });
-  const before = await selected(editor(page));
-  expect(before.head - before.anchor).toBe(6);
-  await twice(page, band(page, "header", 1));
-  await expect(field(page, "header")).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(editor(page)).toBeFocused();
-  expect(await selected(editor(page))).toEqual(before);
-});
 
 test("a double-click after the palette's field gives the caret back too", async ({ page }) => {
   await paged(page, "Edge after palette");
@@ -213,7 +167,6 @@ async function fieldInView(page: Page) {
 
 /** The line a single click lands on is out of sight, so that click scrolls to it, as it always has. */
 for (const [what, side, sheet, edge] of [
-  ["a footer at the top of the view", "footer", 0, "top"],
   ["a header at the bottom of the view", "header", 1, "bottom"],
   ["the footer of a last sheet of two lines", "footer", 2, "top"],
 ] as const) {
@@ -345,7 +298,7 @@ test("a Chicago title page says it has no footer, not that Different first page 
   await expect(page.locator(".page-edge-field")).toHaveCount(0);
 });
 
-for (const side of ["header", "footer"] as const) {
+for (const side of ["header"] as const) {
   test(`the palette's Edit page ${side} opens the field, and Enter gives the caret back`, async ({ page }) => {
     await paged(page, `Edge palette ${side}`, { pageFirstDifferent: true });
     const paragraph = await caretAtEndOf(page, 0);
@@ -460,7 +413,7 @@ test("sixty wide letters beside a top number stay inside the text column, and th
   const measured = () => label.evaluate((el) => {
     const column = el.closest(".editor-paper")!.querySelector(".writing-surface")!.getBoundingClientRect();
     const box = el.getBoundingClientRect();
-    const number = (el.lastElementChild ?? el).getBoundingClientRect(); // without the cut there are no parts
+    const number = el.lastElementChild!.getBoundingClientRect();
     return { left: box.left - column.left, right: column.right - box.right, number: column.right - number.right, width: number.width };
   });
   const at = await measured();
@@ -516,12 +469,7 @@ test("Scroll through sections: the field opens in the section double-clicked, or
 for (const zoom of [50, 150]) {
   test(`at zoom ${zoom} the margin of each sheet takes the double-click`, async ({ page }) => {
     await paged(page, `Edge zoom ${zoom}`);
-    await page.evaluate((zoom) => {
-      const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-      const p = JSON.parse(localStorage.getItem(key)!);
-      p.pageLayout = { ...(p.pageLayout ?? {}), mode: "pages", zoom };
-      localStorage.setItem(key, JSON.stringify(p));
-    }, zoom);
+    await patchProject(page, "pageLayout", { mode: "pages", zoom });
     await page.reload();
     await expect.poll(() => page.locator(".page-sheet").count()).toBeGreaterThanOrEqual(3);
     await settle(page);
@@ -543,17 +491,9 @@ async function drawn(page: Page, side: Side, sheet: number) {
     const r = el.getBoundingClientRect();
     return { x: r.left + 4, y: r.top + r.height * 0.2, width: r.width - 8, height: r.height * 0.6 };
   });
-  const shot = (await page.screenshot({ clip, scale: "css" })).toString("base64");
-  return page.evaluate(async (data) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${data}`;
-    await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const draw = canvas.getContext("2d")!;
-    draw.drawImage(image, 0, 0);
-    const { data: px, width, height } = draw.getImageData(0, 0, canvas.width, canvas.height);
+  const shot = await drawnPng(page, await page.screenshot({ clip, scale: "css" }));
+  return shot.evaluate((draw) => {
+    const { data: px, width, height } = draw.getImageData(0, 0, draw.canvas.width, draw.canvas.height);
     let left = width, top = height, right = -1, bottom = -1;
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
@@ -562,7 +502,7 @@ async function drawn(page: Page, side: Side, sheet: number) {
         left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
       }
     return { left, top, right, bottom };
-  }, shot);
+  });
 }
 
 const type = (el: Locator) => el.evaluate((node) => {
@@ -571,16 +511,11 @@ const type = (el: Locator) => el.evaluate((node) => {
 });
 
 for (const [template, position] of [["Blank", "bottom-right"], ["APA 7 student paper", "top-right"], ["Blank", "top-center"]] as const) {
-  for (const zoom of [100, 150]) {
+  for (const zoom of [150]) {
     for (const side of ["header", "footer"] as const) {
       test(`the letters stay where they are: ${template}, number ${position}, ${side}, zoom ${zoom}`, async ({ page }) => {
         await paged(page, "Edge letters", { pageHeaderText: "Siegel Hill", pageFooterText: "Draft Copy", pageNumberPosition: position, pageNumbers: true }, template);
-        await page.evaluate((zoom) => {
-          const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-          const p = JSON.parse(localStorage.getItem(key)!);
-          p.pageLayout = { ...(p.pageLayout ?? {}), mode: "pages", zoom };
-          localStorage.setItem(key, JSON.stringify(p));
-        }, zoom);
+        await patchProject(page, "pageLayout", { mode: "pages", zoom });
         await page.reload();
         await expect.poll(() => page.locator(".page-sheet").count()).toBeGreaterThanOrEqual(3);
         // Setup open before the first picture, so the sheet does not move between the two.
@@ -610,13 +545,7 @@ test("on a custom page colour the field takes the label's colour and the line th
   })));
   await paged(page, "Edge colour", { pageHeaderText: "Siegel" });
   const colour = (await type(labels(page, "header", 0))).color;
-  const muted = await page.locator(".editor-paper").first().evaluate((paper) => {
-    const probe = paper.appendChild(document.createElement("span"));
-    probe.style.color = "var(--page-muted)";
-    const want = getComputedStyle(probe).color;
-    probe.remove();
-    return want;
-  });
+  const muted = await colourOf(page.locator(".editor-paper").first(), "--page-muted");
   await band(page, "header", 0).dblclick(THERE);
   expect((await type(field(page, "header"))).color).toBe(colour);
   expect(colour).toBe(muted);

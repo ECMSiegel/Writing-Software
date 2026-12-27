@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
+import { addSection } from "./helpers/sidebar";
 
 // M7: folding a sidebar list closes the gap in 120 ms. A click slides the groups below the fold,
 // one `transform` animation each; a key and Reduce Motion move nothing. The slides are held at
@@ -24,24 +26,6 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-async function create(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Hide Manuscript" })).toBeVisible();
-}
-
-async function addSection(page: Page, title: string) {
-  await page.locator(`${MS} .group-heading`).hover();
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
-
 async function addFragment(page: Page, title: string) {
   await page.locator(`${FR} .group-heading`).hover();
   await page.getByRole("button", { name: "New fragment", exact: true }).click();
@@ -53,6 +37,7 @@ async function addFragment(page: Page, title: string) {
 /** Three sections and three fragments, so both groups that fold have rows to hide. */
 async function seed(page: Page, title: string) {
   await create(page, title);
+  await expect(page.getByRole("button", { name: "Hide Manuscript" })).toBeVisible();
   for (const t of ["Alpha", "Beta", "Gamma"]) await addSection(page, t);
   for (const t of ["One", "Two", "Three"]) await addFragment(page, t);
 }
@@ -92,10 +77,10 @@ const anims = (page: Page) =>
 /** Where each group stands, in viewport pixels. */
 const rects = (page: Page) =>
   page.evaluate(() => {
-    const out: Record<string, { top: number; bottom: number }> = {};
+    const out: Record<string, { top: number }> = {};
     for (const el of document.querySelectorAll(".sidebar-groups section.sidebar-group[data-group]")) {
       const r = el.getBoundingClientRect();
-      out[(el as HTMLElement).dataset.group!] = { top: r.top, bottom: r.bottom };
+      out[(el as HTMLElement).dataset.group!] = { top: r.top };
     }
     return out;
   });
@@ -267,7 +252,4 @@ test("a header drag begun during the slide lands where the header is drawn", asy
   await page.mouse.move(x, y - (rest - pre.manuscript.top), { steps: 5 });
   await page.mouse.up();
   await expect(page.locator(".sidebar-groups > section.sidebar-group").first()).toHaveAttribute("data-group", "research");
-  await resume(page); // the dropped header's own settle
-  await settled(page);
-  expect(await anims(page)).toEqual([]);
 });

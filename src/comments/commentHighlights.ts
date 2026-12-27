@@ -49,11 +49,10 @@ export const CommentHighlights = Extension.create<{ ports: () => SectionPorts }>
     const read = (state: EditorState): Mark[] => {
       focused = readSetting(focusMode);
       const { actionCtxRef, itemRef } = options.ports();
-      const annotations = actionCtxRef.current?.project?.annotations;
+      const annotations = actionCtxRef.current.project?.annotations;
       const { id, contentRevision = 0 } = itemRef.current;
       const ticked = new Set(annotations?.filter((a) => a.resolved).map((a) => a.id));
-      const marks = commentSpansFor(annotations, id, state.doc, contentRevision).flatMap((s) =>
-        s.state === "attached" ? [{ id: s.id, from: s.from, to: s.to, ticked: ticked.has(s.id) }] : []);
+      const marks = commentSpansFor(annotations, id, state.doc, contentRevision).map((s) => ({ ...s, ticked: ticked.has(s.id) }));
       // The words of a comment being written are marked too, so the writer sees what it is about (C13).
       const { draft } = getCommentView();
       const words = draft?.entryId === id ? draftAnchorIn(draft, state.doc) : null;

@@ -55,6 +55,37 @@ test("Shift+Cmd+X strikes, Shift+Cmd+M moves to Fragments, Option+Cmd+M comments
   await expect(fragment.locator("s")).toContainText("opening paragraph");
 });
 
+test("Cmd+B given to a command of the whole app runs that command and leaves the words as they are", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("folio.workspace.shortcuts", JSON.stringify({
+    snapshot: { key: "b", meta: true }, bold: { key: "j", meta: true, shift: true },
+  })));
+  const editor = await openProjectWithEntry(page, "Bold key given away");
+  await editor.focus();
+  await editorCaughtUp(editor);
+  await editor.selectText("opening paragraph");
+  await editorCaughtUp(editor);
+  await page.keyboard.press("Meta+b");
+  const dialog = page.getByRole("dialog", { name: "Take snapshot" });
+  await expect(dialog).toBeVisible();
+  await expect(editor.locator("strong")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // The same in a fragment's own small editor.
+  await editorCaughtUp(editor);
+  await page.keyboard.press("Meta+Shift+m");
+  await showTuckedSidebar(page);
+  await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
+  await page.locator('.fragment-aside button[aria-expanded="false"]').first().click();
+  const fragment = page.locator(".fragment-aside .fragment-text");
+  await fragment.click();
+  await fragment.press("ControlOrMeta+a");
+  await editorCaughtUp(fragment);
+  await page.keyboard.press("Meta+b");
+  await expect(dialog).toBeVisible();
+  await expect(fragment.locator("strong")).toHaveCount(0);
+});
+
 test("Shift+Cmd+X given to another command no longer strikes, and a fragment follows the writer's own key", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("folio.workspace.shortcuts", JSON.stringify({
     snapshot: { key: "x", meta: true, shift: true }, strikethrough: { key: "j", meta: true, shift: true },

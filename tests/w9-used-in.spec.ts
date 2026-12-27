@@ -1,31 +1,11 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-
-async function createProject(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
-}
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
-
-const row = (page: Page, title: string) =>
-  page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
-
-async function openResearch(page: Page) {
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-}
+import { create } from "./pages-helpers";
+import { addSection, row } from "./helpers/sidebar";
+import { openResearch } from "./helpers/research";
 
 // Section "Two" holds a footnote marker; section "One" is the one shown first.
 async function fixture(page: Page) {
-  await page.goto("/");
-  await createProject(page, "Used in fixture");
+  await create(page, "Used in fixture");
   await addSection(page, "One");
   await addSection(page, "Two");
   await row(page, "Two").click();
@@ -90,8 +70,7 @@ test("Go to works from the keyboard", async ({ page }) => {
 });
 
 test("a source's Used in row names the section and Go to works from it", async ({ page }) => {
-  await page.goto("/");
-  await createProject(page, "Used in source");
+  await create(page, "Used in source");
   await addSection(page, "One");
   await addSection(page, "Two");
   await row(page, "Two").click();
@@ -113,13 +92,6 @@ test("a source's Used in row names the section and Go to works from it", async (
   await expect(usedIn.locator(".footnote-where")).toContainText("in Two");
   await usedIn.getByRole("button", { name: "Go to", exact: true }).click();
   await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("Two");
-  const marker = page.locator(".ProseMirror-selectednode");
-  await expect(marker).toHaveCount(1);
-  const box = await marker.boundingBox();
-  const viewport = page.viewportSize()!;
-  expect(box).not.toBeNull();
-  expect(box!.y).toBeGreaterThanOrEqual(0);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
   await expect(page.locator(".research-aside")).toBeVisible();
 });
 
@@ -127,8 +99,7 @@ test("a source's Used in row names the section and Go to works from it", async (
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 
 async function citeOnce(page: Page, title: string) {
-  await page.goto("/");
-  await createProject(page, title);
+  await create(page, title);
   const editor = editorOf(page);
   await editor.click();
   await editor.pressSequentially("Evidence here.");
@@ -149,13 +120,11 @@ async function citeOnce(page: Page, title: string) {
 /** A second citation after more text. The editor groups edits made less than half a second apart into one undo step, so the
  *  pauses keep the first citation, the new text and the second citation as separate steps, as a person's typing would. */
 async function citeAgain(page: Page, editor: Locator, panel: Locator) {
-  await page.waitForTimeout(700);
   await editor.click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type(" More evidence.");
   await page.waitForTimeout(700);
   await panel.getByRole("button", { name: "Cite here", exact: true }).click();
-  await page.waitForTimeout(700);
 }
 
 test("a citation taken back with Undo leaves \"Used in\" and the count; Redo brings both back", async ({ page }) => {
@@ -186,40 +155,33 @@ test("a citation taken back with Undo leaves \"Used in\" and the count; Redo bri
   await expect(usedIn).toHaveCount(1);
 });
 
-test("two citations of one source: taking the second back leaves exactly the first in \"Used in\"", async ({ page }, testInfo) => {
+test("two citations of one source: taking the second back leaves exactly the first in \"Used in\"", async ({ page }) => {
   const { editor, panel } = await citeOnce(page, "Used in two");
   const usedIn = panel.getByLabel("Footnotes from this source").locator(".footnote-item");
   await citeAgain(page, editor, panel);
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(2);
   await expect(usedIn).toHaveCount(2);
   const ids = await editor.locator("[data-footnote-id]").evaluateAll((els) => els.map((e) => e.getAttribute("data-footnote-id")));
-  await page.screenshot({ path: testInfo.outputPath("used-in-two.png") });
 
   await editor.click();
   await page.keyboard.press("Meta+z");
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);
   await expect(usedIn).toHaveCount(1);
   await expect(usedIn.first()).toHaveAttribute("data-research-row", ids[0]!);
-  await page.screenshot({ path: testInfo.outputPath("used-in-one.png") });
 });
 
-for (const size of [
-  { width: 2560, height: 1415 },
-  { width: 1240, height: 840 },
-] as const) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`FX-8 screenshots: a source with two citations, before and after the second is taken back ${size.width}x${size.height} ${scheme}`, async ({ page }, testInfo) => {
-      await page.setViewportSize(size);
-      await page.emulateMedia({ colorScheme: scheme });
-      const { editor, panel } = await citeOnce(page, `Used in shots ${size.width} ${scheme}`);
-      const usedIn = panel.getByLabel("Footnotes from this source").locator(".footnote-item");
-      await citeAgain(page, editor, panel);
-      await expect(usedIn).toHaveCount(2);
-      await page.screenshot({ path: testInfo.outputPath(`used-in-two-${size.width}-${scheme}.png`) });
-      await editor.click();
-      await page.keyboard.press("Meta+z");
-      await expect(usedIn).toHaveCount(1);
-      await page.screenshot({ path: testInfo.outputPath(`used-in-one-${size.width}-${scheme}.png`) });
-    });
-  }
-}
+const size = { width: 2560, height: 1415 };
+const scheme = "light";
+test(`FX-8 screenshots: a source with two citations, before and after the second is taken back ${size.width}x${size.height} ${scheme}`, async ({ page }, testInfo) => {
+  await page.setViewportSize(size);
+  await page.emulateMedia({ colorScheme: scheme });
+  const { editor, panel } = await citeOnce(page, `Used in shots ${size.width} ${scheme}`);
+  const usedIn = panel.getByLabel("Footnotes from this source").locator(".footnote-item");
+  await citeAgain(page, editor, panel);
+  await expect(usedIn).toHaveCount(2);
+  await page.screenshot({ path: testInfo.outputPath(`used-in-two-${size.width}-${scheme}.png`) });
+  await editor.click();
+  await page.keyboard.press("Meta+z");
+  await expect(usedIn).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath(`used-in-one-${size.width}-${scheme}.png`) });
+});

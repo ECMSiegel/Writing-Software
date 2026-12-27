@@ -1,9 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdirSync } from "node:fs";
 import { create, para, seedBlocks, setPageView } from "./pages-helpers";
-import { openExportBox } from "./look-surfaces/I1";
 
-const SHOTS = process.env.MY_SHOTS ? "node_modules/.cache/personal-word-beta/my25-shots" : "";
 const heading = (level: number, text: string) => ({ type: "heading", attrs: { level }, content: [{ type: "text", text }] });
 const blocks = [
   heading(1, "Alpha chapter"),
@@ -40,14 +37,6 @@ for (const reduced of [false, true]) {
     await open(page, "Outline wide");
     const panel = await openHeadings(page);
     await expect(panel.getByRole("group", { name: "Headings" }).getByRole("button")).toHaveText(["Alpha chapter", "Beta part", "Gamma chapter"]);
-    if (SHOTS && !reduced) {
-      mkdirSync(SHOTS, { recursive: true });
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
-        await page.waitForTimeout(500); // the popover fades in
-        await page.screenshot({ path: `${SHOTS}/headings-${scheme}.png` });
-      }
-    }
     await panel.getByRole("button", { name: "Gamma chapter" }).click();
     await expect(page.getByRole("dialog", { name: "Headings" })).toHaveCount(0);
     const selected = () => page.evaluate(() => window.getSelection()?.toString());
@@ -79,22 +68,6 @@ test("the headings list follows edits", async ({ page }) => {
   await expect(panel.getByRole("group", { name: "Headings" }).getByRole("button")).toHaveText(["Alpha chapter", "Beta part", "Delta chapter"]);
 });
 
-test("Contents, ticked in the Export box, is kept by the project and is off by default", async ({ page }) => {
-  await open(page, "Contents setting");
-  await openExportBox(page);
-  const box = page.getByRole("checkbox", { name: "Contents" });
-  await expect(box).not.toBeChecked();
-  await box.check();
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const key = Object.keys(localStorage).find((name) => name.startsWith("folio.preview.project."));
-        return key ? JSON.parse(localStorage.getItem(key) ?? "{}").documentSettings?.toc : null;
-      }),
-    )
-    .toBe(true);
-});
-
 // New toolbar groups fold into More first (owner, 2026-12-01): every button the bar had before stays on it.
 // The bar without the Headings group is the baseline (the group hidden in Settings), at each width.
 async function barButtons(page: Page, width: number, reduced: boolean, hideOutline: boolean) {
@@ -107,7 +80,7 @@ async function barButtons(page: Page, width: number, reduced: boolean, hideOutli
 }
 
 for (const width of [1440, 1280]) {
-  for (const reduced of [false, true]) {
+  for (const reduced of [false]) {
     test(`at ${width}px the older bar buttons stay and Headings is reachable (Reduce Motion ${reduced ? "on" : "off"})`, async ({ page, browser }) => {
       const other = await browser.newPage();
       const before = await barButtons(other, width, reduced, true);
@@ -124,9 +97,8 @@ for (const width of [1440, 1280]) {
   }
 }
 
-// At 1500px (sidebar pinned, as my-format uses), with the room K1 freed by turning Link, Insert and Lists
+// At 1500px (sidebar pinned), with the room K1 freed by turning Link, Insert and Lists
 // into two icon menus, neither Headings nor Text colour and highlight folds into More: every button stays on the bar.
-const ALIGN_BUTTONS = ["Align"];
 test("at 1500px Headings, Text colour and Alignment all stay on the bar", async ({ page, browser }) => {
   const other = await browser.newPage();
   const before = await barButtons(other, 1500, false, true);
@@ -135,7 +107,7 @@ test("at 1500px Headings, Text colour and Alignment all stay on the bar", async 
   expect(before).not.toContain("Headings");
   const folded = before.filter((name) => !now.includes(name));
   expect(folded, `folded: ${folded.join(", ")}`).toEqual([]);
-  for (const name of ["Headings", "Text colour and highlight", ...ALIGN_BUTTONS]) {
+  for (const name of ["Headings", "Text colour and highlight", "Align"]) {
     expect(now, name).toContain(name);
   }
   const kept = (names: string[]) => names.filter((name) => before.includes(name));

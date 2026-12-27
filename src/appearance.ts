@@ -1,8 +1,8 @@
-import { paintCustomTints } from "./looks/controls";
+import { HEX, keepCustomTints } from "./looks/controls";
 import { applyLook, resolveLook } from "./looks/looks";
 import { applyAppearanceExtras } from "./settings/defs/appearance-extra";
 import { lookId } from "./settings/defs/look";
-import { onSettingsChange, readSetting } from "./settings/store";
+import { onSettingsChange, readSetting, storedText } from "./settings/store";
 
 export type Theme = "system" | "light" | "dark";
 export type Palette = "plain" | "color";
@@ -17,9 +17,8 @@ export const SWATCHES = [
   "purple",
 ] as const;
 export type Swatch = (typeof SWATCHES)[number] | `#${string}`;
-const CUSTOM_SWATCH = /^#[0-9a-f]{6}$/i;
 export function isSwatch(value: unknown): value is Swatch {
-  return typeof value === "string" && (SWATCHES.includes(value as (typeof SWATCHES)[number]) || CUSTOM_SWATCH.test(value));
+  return typeof value === "string" && (SWATCHES.includes(value as (typeof SWATCHES)[number]) || HEX.test(value));
 }
 export type SectionColours = {
   manuscript: Swatch;
@@ -90,17 +89,6 @@ export function readAppearance(store: Pick<Storage, "getItem">): Appearance {
   }
 }
 
-export function writeAppearance(
-  store: Pick<Storage, "setItem">,
-  value: Appearance,
-): void {
-  try {
-    store.setItem(APPEARANCE_KEY, JSON.stringify(value));
-  } catch {
-    // Storage can be blocked; the choice then lasts until the app closes.
-  }
-}
-
 export function applyAppearance(
   root: { dataset: DOMStringMap; style?: Pick<CSSStyleDeclaration, "setProperty" | "removeProperty"> },
   value: Appearance,
@@ -112,7 +100,7 @@ export function applyAppearance(
   for (const section of ["manuscript", "fragments", "research"] as const) {
     const attr = `tint${section[0].toUpperCase()}${section.slice(1)}`;
     const swatch = value.sections[section];
-    if (CUSTOM_SWATCH.test(swatch)) {
+    if (HEX.test(swatch)) {
       delete root.dataset[attr];
     } else {
       root.style?.removeProperty(`--tint-${section}`);
@@ -120,21 +108,15 @@ export function applyAppearance(
       else root.dataset[attr] = swatch;
     }
   }
-  // Custom hexes are painted for the mode showing; the Mac light/dark listener repaints them.
-  paintCustomTints(root, value.sections, value.theme);
+  // Custom hexes are painted by applyLook, for the mode that then shows.
+  keepCustomTints(root, value.sections);
   // The chosen look goes on last: it may set its own mode and colours over the above.
   applyLook(root, resolveLook(readSetting(lookId)), value.theme);
   if (typeof HTMLElement !== "undefined" && root instanceof HTMLElement) applyAppearanceExtras(root, root.dataset.theme);
 }
 
 // Not through the settings list: defs/appearance.ts imports this file, and a cycle would break at load.
-function storedTheme(): Theme {
-  try {
-    return readAppearance(localStorage).theme;
-  } catch {
-    return "system";
-  }
-}
+const storedTheme = (): Theme => readAppearance({ getItem: storedText }).theme;
 
 /** Re-apply the look whenever Settings changes it. Returns the stop function. */
 export function watchLook(root: Parameters<typeof applyAppearance>[0]): () => void {

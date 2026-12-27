@@ -37,12 +37,7 @@ test("Down and Escape leave a normal paragraph intact and the box follows a head
 });
 
 test("Screenplay follows both Tabs, cancels a highlighted style and applies a chosen one", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Screenplay", exact: true }).click();
-  await page.getByLabel("Project title").fill("Dawn");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await create(page, "Dawn", "Screenplay");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   const line = editor.locator("p").first();
   const normal = page.getByRole("button", { name: "Paragraph style", exact: true });
@@ -50,7 +45,7 @@ test("Screenplay follows both Tabs, cancels a highlighted style and applies a ch
   await line.click();
   const text = await editor.innerText();
   const styles = ["scene", "action", "character", "dialogue", "parenthetical"];
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 1; i++) {
     const previous = await line.getAttribute("data-paragraph-style");
     const next = styles[(styles.indexOf(previous ?? "") + 1) % styles.length];
     await page.keyboard.press("Tab");

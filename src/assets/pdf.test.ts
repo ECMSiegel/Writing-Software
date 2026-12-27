@@ -1,44 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { MAX_ASSET_BYTES, createBrowserAssetStore, sha256Hex } from "./assets";
 import { createPendingPdf, inspectPdf, verifyPendingPdf } from "./pdf";
+import { fakeIndexedDB } from "../test/browserFakes";
 
 const pdfBytes = (extra = "1 0 obj <<>> endobj") =>
   new TextEncoder().encode(`%PDF-1.4\n${extra}\n%%EOF`);
-
-// Same minimal IndexedDB double as src/assets/assets.test.ts.
-function fakeIndexedDB() {
-  const data = new Map<string, unknown>();
-  const req = <T,>(run: () => T) => {
-    const r: Record<string, unknown> = {};
-    queueMicrotask(() => {
-      r.result = run();
-      (r.onsuccess as (() => void) | undefined)?.();
-    });
-    return r;
-  };
-  const store = {
-    put: (v: unknown, k: string) => req(() => void data.set(k, structuredClone(v))),
-    get: (k: string) => req(() => structuredClone(data.get(k))),
-  };
-  const db = {
-    objectStoreNames: { contains: () => true },
-    createObjectStore: () => store,
-    transaction: () => {
-      const tx: Record<string, unknown> = { objectStore: () => ({
-        put: (v: unknown, k: string) => { const r = store.put(v, k); queueMicrotask(() => queueMicrotask(() => (tx.oncomplete as () => void)?.())); return r; },
-        get: store.get,
-      }) };
-      return tx;
-    },
-  };
-  return {
-    open: () => {
-      const r: Record<string, unknown> = { result: db };
-      queueMicrotask(() => (r.onsuccess as () => void)());
-      return r;
-    },
-  };
-}
 
 describe("inspectPdf", () => {
   it("reads a PDF header and reports no dimensions", () => {
@@ -84,14 +50,14 @@ describe("pending PDFs", () => {
 
 describe("browser store PDFs", () => {
   it("round-trips by project and id", async () => {
-    const store = createBrowserAssetStore(() => fakeIndexedDB() as never);
+    const store = createBrowserAssetStore(() => fakeIndexedDB(new Map()) as never);
     const pdf = await createPendingPdf(pdfBytes());
     await store.putPdf("p1", pdf);
     expect(await store.getPdf("p1", pdf.id)).toEqual(pdf);
     expect(await store.getPdf("p2", pdf.id)).toBeNull();
   });
   it("refuses a put whose bytes do not match the id", async () => {
-    const store = createBrowserAssetStore(() => fakeIndexedDB() as never);
+    const store = createBrowserAssetStore(() => fakeIndexedDB(new Map()) as never);
     const pdf = await createPendingPdf(pdfBytes());
     await expect(store.putPdf("p1", { ...pdf, id: "0".repeat(64) })).rejects.toThrow();
   });

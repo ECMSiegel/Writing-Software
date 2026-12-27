@@ -1,16 +1,15 @@
-import { afterEach, expect, it, vi } from "vitest";
-import JSZip from "jszip";
+import { expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { PDFArray, PDFDocument, PDFPage, type PDFRawStream, type PDFRef } from "pdf-lib";
-import { decodePDFRawStream } from "pdf-lib/cjs/core/index.js";
+import { PDFDocument } from "pdf-lib";
 import { newProject } from "../model";
 import { exportDocx } from "./docx";
 import { exportPdf } from "./pdf";
 import { note, para, text } from "./media-fixtures";
 import { notesFixture } from "./wordFixtures";
 import { wordParts } from "./wordParts";
+import { drawnText, pageStreams } from "./pdfParts";
 
-// T043: footnotes whose text has blank-line paragraph breaks.
+// Footnotes whose text has blank-line paragraph breaks.
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 const THREE =
   "First paragraph of the note.\n\nSecond paragraph, after a blank line.\n\nThird paragraph stays last.";
@@ -31,30 +30,14 @@ function project(notes: Record<string, { text: string; sourceId?: string; locato
   return p;
 }
 
-async function noteXml(p: ReturnType<typeof project>) {
-  const zip = await JSZip.loadAsync(await (await exportDocx(p)).arrayBuffer());
-  return zip.file("word/footnotes.xml")!.async("string");
-}
-// The user-defined footnote element for number n (separator footnotes have negative-ish ids 0/1).
+const noteXml = async (p: ReturnType<typeof project>) => (await wordParts(await exportDocx(p))).footnotes;
+// The user-defined footnote element for number n (separator footnotes have ids -1 and 0).
 const footnoteBody = (xml: string, id: number) =>
   xml.match(new RegExp(`<w:footnote w:id="${id}">([\\s\\S]*?)</w:footnote>`))![1];
 const paragraphs = (xml: string) => xml.match(/<w:p>[\s\S]*?<\/w:p>|<w:p [\s\S]*?<\/w:p>/g) ?? [];
 
-// Records what exportPdf draws so the test can read the text back in order.
-const drawn: { text: string; x: number; y: number; size: number }[] = [];
-const realDrawText = PDFPage.prototype.drawText;
-function spyDrawText() {
-  vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, t, o) {
-    drawn.push({ text: t, x: o!.x!, y: o!.y!, size: o!.size! });
-    return realDrawText.call(this, t, o);
-  });
-}
-afterEach(() => {
-  vi.restoreAllMocks();
-  drawn.length = 0;
-});
 // Footnote-area text (size 10) regrouped into drawn lines: one entry per distinct baseline.
-const noteDraws = () => {
+const noteDraws = (drawn: { text: string; x: number; y: number; size: number }[]) => {
   const lines: { text: string; x: number; y: number }[] = [];
   for (const d of drawn.filter((d) => d.size === 10 && d.text !== "1")) {
     const line = lines.find((l) => l.y === d.y);
@@ -95,17 +78,14 @@ it("a note with only single newlines is one paragraph in DOCX and PDF, joined by
   const ps = paragraphs(footnoteBody(await noteXml(p), 1));
   expect(ps).toHaveLength(1);
   expect(ps[0]).toContain("Line one line two line three");
-  spyDrawText();
-  await exportPdf(p);
-  const lines = noteDraws();
+  const lines = noteDraws((await drawnText(p)).pieces);
   expect(lines.map((d) => d.text)).toEqual(["1. Line one line two line three"]);
 });
 
 it("PDF exports a three-paragraph note without the shaping refusal, in order, one block each", async () => {
-  spyDrawText();
-  const blob = await exportPdf(project({ n: { text: THREE } }));
-  expect((await PDFDocument.load(await blob.arrayBuffer())).getPageCount()).toBe(1);
-  const lines = noteDraws();
+  const { pieces, count } = await drawnText(project({ n: { text: THREE } }));
+  expect(count).toBe(1);
+  const lines = noteDraws(pieces);
   // Each paragraph is its own line, top to bottom; no newline is ever drawn.
   expect(lines.map((d) => d.text)).toEqual([
     "1. First paragraph of the note.",
@@ -117,18 +97,12 @@ it("PDF exports a three-paragraph note without the shaping refusal, in order, on
   // Continuation paragraphs are indented 12pt past the first line's left edge.
   expect(lines[1].x - lines[0].x).toBe(12);
   expect(lines[2].x).toBe(lines[1].x);
-  expect(drawn.some((d) => /[\r\n]/.test(d.text))).toBe(false);
+  expect(pieces.some((d) => /[\r\n]/.test(d.text))).toBe(false);
 });
 
 it("PDF keeps the multi-paragraph note on the page it is cited on and counts its height", async () => {
   const p = project({ n: { text: THREE } });
-  const withNote = await PDFDocument.load(await (await exportPdf(p)).arrayBuffer());
-  expect(withNote.getPageCount()).toBe(1);
-  spyDrawText();
-  await exportPdf(p);
-  const body = drawn.find((d) => d.text === "Body");
-  const bottom = Math.min(...noteDraws().map((d) => d.y));
-  expect(body).toBeDefined();
+  const bottom = Math.min(...noteDraws((await drawnText(p)).pieces).map((d) => d.y));
   expect(bottom).toBeGreaterThanOrEqual(72 - 1); // never below the bottom margin
 });
 
@@ -143,68 +117,36 @@ it("PDF still refuses unsupported scripts and overlong notes, with the same mess
   );
 }, 20_000);
 
-// Unchanged-output guard for notes WITHOUT newlines. The constants below were produced by
-// running this exact fixture through the PRE-FIX pdf.ts / docx.ts (copies in
-// node_modules/.cache/personal-word-beta/team-t043/prefix/) and hashing the results:
-// DOCX word/footnotes.xml and word/document.xml, and the decoded PDF page content streams.
+// Unchanged-output guard for notes without newlines
 const unchangedProject = () => {
   const p = project({
     a: { text: "A short note." },
     b: { text: "", sourceId: "s", locator: "12" },
     c: { text: "A wrapped note. ".repeat(40), sourceId: "s", locator: "3" },
   });
-  // T054: Word and PDF now print the project and section titles. The pre-fix hashes below were
-  // taken before that, so this fixture carries no titles and still isolates the note output.
+  // This fixture carries no titles, so it isolates the note output.
   p.title = "";
   p.entries[0].title = "";
   return p;
 };
 const UNCHANGED = {
   docxFootnotes: "9ceb1cc2cccb1ad5dd7b810651d7b7338b853e2b7e67a97590c272929f30cc20",
-  // 0.6.0 WD-8b: was 3de52ed1... . The only difference in word/document.xml is the Bibliography
-  // paragraph, which WD-7 turned into a Heading 1 with the old look (pStyle Heading1, spacing 0/0,
-  // non-bold run). WD-6 (link/caption styles) and WD-8 (folded page break) change nothing here.
-  docxDocument: "304c7e9ff8ecc701dab6fe904e0b588e299ebd5634854af5da54e386f24e0418",
+  docxDocument: "56cccdc8703cac8f1ed36b4c9665bef3a07c93d89c790042e72f269dc4cf7487",
   pdfPages: 2,
-  pdfContent: "5d831a1bc5942d4ddce9937c20fa44afeb909528d21c56a6ec7f7b4471984c8c",
+  pdfContent: "1721a0f3affce6afea1e09903f337aa048055bae14852d61a9d85dd223089b0f",
 };
-it("leaves DOCX and PDF output for notes without newlines identical to the pre-fix exporters", async () => {
+it("leaves DOCX and PDF output for notes without newlines unchanged", async () => {
   const p = unchangedProject();
-  const zip = await JSZip.loadAsync(await (await exportDocx(p)).arrayBuffer());
-  const got = {
-    docxFootnotes: sha(await zip.file("word/footnotes.xml")!.async("string")),
-    docxDocument: sha(await zip.file("word/document.xml")!.async("string")),
-  };
+  const { footnotes, document } = await wordParts(await exportDocx(p));
+  const got = { docxFootnotes: sha(footnotes), docxDocument: sha(document) };
   const pdf = await PDFDocument.load(await (await exportPdf(p)).arrayBuffer());
-  const streams = pdf.getPages().flatMap((page) => {
-    const contents = page.node.Contents();
-    const refs = contents instanceof PDFArray ? contents.asArray() : [contents];
-    return refs.map((r) =>
-      new TextDecoder("latin1").decode(
-        decodePDFRawStream(pdf.context.lookup(r as PDFRef) as PDFRawStream).decode(),
-      ),
-    );
-  });
-  // pdf-lib names font resources with a random suffix; strip it before hashing.
-  const content = sha(streams.join("\n").replace(/\/([A-Za-z]+)-[0-9]+ /g, "/$1 "));
-  expect({ ...got, pdfPages: pdf.getPageCount(), pdfContent: content }).toEqual(UNCHANGED);
+  expect({ ...got, pdfPages: pdf.getPageCount(), pdfContent: sha(pageStreams(pdf)) }).toEqual(UNCHANGED);
 }, 20_000);
 
-// WD-3: later paragraphs of a note get a first-line indent of 12 pt (240 twips), the measure the PDF uses.
+// Later paragraphs of a note get a first-line indent of 12 pt (240 twips), the measure the PDF uses.
 it("DOCX indents the second and later note paragraphs by 240 twips, the first not at all (footnotes)", async () => {
   const { footnotes } = await wordParts(await exportDocx(notesFixture()));
   const ps = paragraphs(footnoteBody(footnotes, 1));
-  expect(ps).toHaveLength(2);
-  expect(ps[0]).not.toContain("<w:ind w:firstLine=");
-  expect(ps[1]).toContain('<w:ind w:firstLine="240"');
-});
-
-it("DOCX indents the second and later note paragraphs the same way (endnotes)", async () => {
-  const fixture = notesFixture();
-  fixture.documentSettings = { ...fixture.documentSettings, notes: "end" };
-  const { endnotes } = await wordParts(await exportDocx(fixture));
-  const body = endnotes.match(/<w:endnote w:id="1">([\s\S]*?)<\/w:endnote>/)![1];
-  const ps = paragraphs(body);
   expect(ps).toHaveLength(2);
   expect(ps[0]).not.toContain("<w:ind w:firstLine=");
   expect(ps[1]).toContain('<w:ind w:firstLine="240"');

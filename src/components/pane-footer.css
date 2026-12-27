@@ -1,7 +1,7 @@
-/* The strip under each writing pane (L3). It mirrors the pane header: a 1px
+/* The strip under each writing pane. It mirrors the pane header: a 1px
    rule above, the same height and the same side padding, so a split reads as
    two framed columns -- title and rule above, status and rule below. The rule
-   is the pane's own border, so it meets the divider column (L2) with no gap. */
+   is the pane's own border, so it meets the divider column with no gap. */
 /* Two classes: pane-footer.css loads before layout.css, so a single-class height would lose to .bar. */
 .pane-footer.bar {
   flex: 0 0 auto;
@@ -17,4 +17,21 @@
 .pane-footer-words {
   margin-inline-start: auto;
   white-space: nowrap;
+}
+.pane-footer-pages {
+  white-space: nowrap;
+}
+/* The paused line gives way, never the counts beside it: it takes only the room they leave, so it cannot make the
+   strip a second line, and what is cut stands in the tip. */
+.pane-footer-paused {
+  flex: 1 1 0;
+  max-width: max-content;
+  min-width: 3ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pane-footer-paused:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }

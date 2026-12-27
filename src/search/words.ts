@@ -1,4 +1,4 @@
-// What people type when they do not know a thing's name. Keys are action ids, or "setting:<id>".
+// What people type when they do not know a thing's name. Keys are action ids.
 // None may answer to another command's whole name, as "save as" and "page view" did: registry.test.ts checks.
 
 export const EVERYDAY_WORDS: Record<string, string[]> = {

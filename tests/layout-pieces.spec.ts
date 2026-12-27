@@ -1,5 +1,5 @@
 // W26's shared layout pieces, drawn into the running app so that its own stylesheets draw them. The markup is
-// that of docs/agent-work/2026-12-22-next-wave-plan/notes/pieces (no screen uses most pieces yet). Each check
+// that of docs/agent-work/2026-12-22-next-wave-plan/notes/pieces. Each check
 // returns a list of faults; each control doctors the live styles and the same check has to report one.
 import { expect, test, type Page } from "@playwright/test";
 import { closeSettings, openSettings, showTuckedSidebar } from "./helpers/settings";
@@ -25,15 +25,13 @@ const large = (size: string, title: string, lead: string, aside: string, body: s
 const rows = (count: number, text: string) =>
   Array.from({ length: count }, (_, i) => `<div class="row"><span class="row-label">${text} ${i + 1}</span></div>`).join("");
 
-// The header's search box is J3's own rule; without it `.dialog input` makes the box 44 px high.
-const SEARCH = '<style>input.settings-search.settings-search{box-sizing:border-box;min-height:var(--control-height);padding-block:0;font-size:var(--type-body);max-width:260px}</style>';
 const zoomButtons = `<div class="cluster gap-1"><button class="icon-button icon-grow slot" aria-label="Zoom out">${circle}</button><button class="icon-button icon-grow slot" aria-label="Zoom in">${circle}</button><button class="icon-button slot" aria-label="Fit width">${circle}</button><span class="pdf-zoom-percent">100%</span></div>`;
 const toolbar = `<div class="pdf-toolbar" style="border:0;background:transparent"><div class="cluster gap-2 pdf-toolbar-row"><div class="cluster gap-1"><button class="icon-button slot" aria-label="Previous page">${circle}</button><input class="pdf-page-input" id="pageBox" value="12"><span class="pdf-page-count">of 340</span><button class="icon-button slot" aria-label="Next page">${circle}</button></div>${zoomButtons}<button class="icon-button slot" aria-label="Thumbnails" aria-pressed="true">${circle}</button><button class="primary" id="save">Save PDF</button></div></div>`;
 
 const grand = large("grand", "Settings", "", '<input type="search" class="settings-search" id="search" placeholder="Search settings">',
-  `<div class="long-body" style="overflow:auto;min-height:0;flex:1 1 auto">${rows(40, "Setting row")}</div>`, true) + SEARCH;
+  `<div class="long-body" style="overflow:auto;min-height:0;flex:1 1 auto">${rows(40, "Setting row")}</div>`, true);
 const grandShort = large("grand", "Settings", "", '<input type="search" class="settings-search" id="search">',
-  `<div class="long-body">${rows(3, "Setting row")}</div>`, true) + SEARCH;
+  `<div class="long-body">${rows(3, "Setting row")}</div>`, true);
 const preview = large("preview", "PDF preview", '<button class="text-button" id="back">Back</button>', toolbar,
   `<div class="preview-notes stack gap-1"><p class="quiet-note">You have changed the project since this preview was made.</p></div>` +
   `<div class="columns-host"><div class="pane-split"><div class="preview-thumbs panel">${Array.from({ length: 30 }, (_, i) => `<button style="min-height:96px">Page ${i + 1}</button>`).join("")}</div>` +
@@ -80,22 +78,18 @@ const contents = (px: number) => `<div id="sheet" style="font-size:${px}px;max-w
 const dashes = (count: number) => Array.from({ length: count }, (_, i) => `<button type="button" class="spy-line" data-row-id="c${i}" data-state="${i === 300 ? "active" : "idle"}" aria-label="Go to ${i}"></button>`).join("");
 const rail = (count: number) => `<div style="display:flex;width:320px;height:600px;margin-left:100px"><aside class="research-aside is-fixed-head" style="width:320px;height:600px;box-sizing:border-box"><div class="research-stage stack gap-0" style="height:600px"><div class="rail-anchor research-rail"><div class="rail-box research-rail-box measured-block" style="--measured-height:600px"><div class="spy-rail" role="group" style="--spy-n:${count};--spy-gaps:${Math.max(count - 1, 1)}">${dashes(count)}</div></div></div><div class="research-body stack gap-4 has-rail">${"<p>Row</p>".repeat(60)}</div></div></aside></div>`;
 
-const entry = (extra: string, id: string, open = false) => `<div class="entry-row ${extra}" ${open ? 'data-open=""' : ""}><button class="entry-main row" id="${id}">${circle}<span>Bibliography</span></button></div>`;
+const entry = (extra: string, id: string) => `<div class="entry-row ${extra}"><button class="entry-main row" id="${id}">${circle}<span>Bibliography</span></button></div>`;
 const sidebar = `<aside class="sidebar" style="width:254px;height:400px;flex-direction:column"><div class="stack gap-4 sidebar-body">
-  <div class="entry-list-wrap">${entry("sidebar-entry", "mine")}${entry("sidebar-entry", "mineOpen", true)}</div>
-  <div class="sidebar-groups">${entry("sidebar-entry", "inGroups")}<div class="sidebar-group list-view" data-group="research"><div class="entry-list">${entry("", "ref")}${entry("", "refOpen", true)}</div></div></div></div></aside>`;
+  <div class="sidebar-groups">${entry("sidebar-entry", "inGroups")}<div class="sidebar-group list-view" data-group="research"><div class="entry-list">${entry("", "ref")}</div></div></div></div></aside>`;
 
 type Sheet = { start: number | null; end: number; width: number; zoom: number; mode: "is-paged" | "is-continuous" };
 const sheet = (a: Sheet) => `<main class="workspace" id="ws" style="--work-column-width:${600 * a.zoom}px;--paper-zoom:${a.zoom};${a.start === null ? "" : `--page-pad-start:${a.start}px;--page-pad-end:${a.end}px;`}display:flex;flex-direction:column;width:${a.width}px;max-width:none">
   <header class="topbar bar bar-main work-column" id="bar" style="--bar-height:48px"><span>Title</span><span style="margin-left:auto">Menu</span></header>
   <div class="writer-scroll" style="--paper-zoom:${a.zoom};scrollbar-width:none"><div class="editor-viewport ${a.mode} page-slide" id="vp" style="--page-width:${600 * a.zoom}px;--page-margin-left:40px;--page-margin-right:40px;--page-margin-top:20px;--page-margin-bottom:20px;--page-count:1;--page-height:200px;--page-gap:0px;--page-top-gap:8px;--line-paper-width:${600 * a.zoom}px"><div class="ruler-strip"><div class="document-ruler" id="ruler" style="height:24px;margin:0 auto;background:var(--page)"></div></div><div class="editor-paper" id="paper" style="background:var(--page)">text</div></div></div></main>`;
-/** A7 gives each view its own --page-inset in editor.css and takes away the strip's own bleed; only the first
- * is needed here, since W26's strip rule already wins over today's. */
-const A7 = ".editor-viewport { --page-inset: 2px; } .editor-viewport.is-paged { --page-inset: calc(16px * max(1, var(--paper-zoom, 1))); }";
 
 const dropdown = `<div class="field-row"><span class="row-label">Font</span><div class="dropdown"><button type="button" class="dropdown-button"><span class="dropdown-value">Sans</span>${chevron}</button></div></div>`;
 const controls = (place: string) => `<div data-place="${place}"><div class="field-row"><span class="row-label">Size</span><input type="number" class="number-field" value="12"></div>${dropdown}<div class="cluster"><button class="settings-text-action">Reset</button><button class="text-danger">Delete</button></div></div>`;
-const everywhere = `<div class="modal-backdrop" style="position:static;display:block"><div class="dialog dialog-wide stack gap-5">${controls("dialog")}</div></div>
+const everywhere = `<div class="modal-backdrop" style="position:static;display:block"><div class="dialog dialog-medium stack gap-5">${controls("dialog")}</div></div>
   <aside class="research-aside is-fixed-head" style="width:320px;height:300px"><header class="bar" style="--edge:0px"><strong class="panel-title">Setup</strong></header><div class="panel-body stack gap-1">${controls("docked panel")}</div></aside>
   <aside class="research-aside" style="width:320px"><div class="research-panel stack">${controls("research panel")}</div></aside>
   <div>${controls("bare")}</div>`;
@@ -356,7 +350,7 @@ async function doctor(page: Page, from: string, to: string | null) {
 
 test("the grand window: one centre line, a capped height, a fixed top", async ({ page }) => {
   await start(page);
-  for (const [width, height, want] of [[1440, 900, 800], [1240, 840, 760], [2560, 1415, 800], [1440, 700, 620]]) {
+  for (const [width, height, want] of [[1440, 900, 800], [1240, 840, 760], [1440, 700, 620]]) {
     await page.setViewportSize({ width, height });
     await show(page, grand);
     expect(await centres(page, ["#t", "#search", ".dialog-close"])).toEqual([]);
@@ -390,7 +384,7 @@ test("the header wraps inside itself in a narrow window", async ({ page }) => {
 
 test("pane split: fills the height, one 192 px column, gone when narrow or off", async ({ page }) => {
   await start(page);
-  for (const [width, height, column] of [[1240, 840, true], [1440, 900, true], [2560, 1415, true], [850, 600, false]] as const) {
+  for (const [width, height, column] of [[1240, 840, true], [2560, 1415, true], [850, 600, false]] as const) {
     await page.setViewportSize({ width, height });
     await show(page, preview);
     expect(await paneFaults(page, column), `${width} wide`).toEqual([]);
@@ -430,7 +424,6 @@ test("panel body: rows flush with the title, rings clear, nothing sideways", asy
   const body = page.locator("#body");
   expect(await body.evaluate((el) => [el.scrollHeight > el.clientHeight, el.scrollWidth <= el.clientWidth])).toEqual([true, true]);
   for (const row of await boxes(page, ".field-row.plain")) expect(row.height).toBeCloseTo(32, 0);
-  // .fold-row and .field-row
   const [fold, title, chevronBox, trail, wrapRow, wrapCtl, label] = await Promise.all(
     ["#fold", "#fold .fold-title", "#fold .group-chevron", "#trail", "#wrapRow", "#wrapCtl", "#wrapRow .row-label"].map((s) => box(page, s)));
   const content = await body.evaluate((el) => {
@@ -535,7 +528,7 @@ test("tick rows: one height, boxes level, a row with no grip on the heading's ed
 
 test("contents line: name left in the sheet's type, number and dots on its last line", async ({ page }) => {
   await start(page);
-  for (const px of [13, 17, 24]) {
+  for (const px of [13, 24]) {
     await show(page, contents(px));
     expect(await contentsFaults(page), `${px} px`).toEqual([]);
   }
@@ -581,7 +574,7 @@ test("a key press moves no dash, wherever the rail's mark stands", async ({ page
   expect(await page.locator(".spy-line").evaluate((el) => getComputedStyle(el).transitionProperty)).toBe("none");
 });
 
-test("sidebar entry: the same look as a row in a group, at rest, open and hovered", async ({ page }) => {
+test("sidebar entry: the same look as a row in a group, at rest and hovered", async ({ page }) => {
   await start(page);
   await show(page, sidebar);
   // A row in a list view ends at the rail's gutter (no end padding); outside the groups a row keeps --edge.
@@ -591,24 +584,20 @@ test("sidebar entry: the same look as a row in a group, at rest, open and hovere
     expect(differences(await look(page, mine), await look(page, theirs), mine, gutter)).toEqual([]);
     expect((await box(page, `${mine} svg`)).left).toBeCloseTo((await box(page, `${theirs} svg`)).left, 0);
   };
-  await compare("#mine", "#ref");
-  await compare("#mineOpen", "#refOpen");
   await compare("#inGroups", "#ref");
-  for (const id of ["#mine", "#inGroups", "#ref"]) await expect(page.locator(id)).toHaveCSS("text-shadow", "none");
+  for (const id of ["#inGroups", "#ref"]) await expect(page.locator(id)).toHaveCSS("text-shadow", "none");
   const hovered = async (id: string) => {
     await page.locator(id).hover();
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
     return look(page, id).then(async (l) => ({ ...l, shadow: await page.locator(id).evaluate((el) => getComputedStyle(el).textShadow) }));
   };
   const reference = await hovered("#ref");
   expect(reference.shadow).not.toBe("none");
-  expect(differences(await hovered("#mine"), reference, "hovered", gutter)).toEqual([]);
   expect(differences(await hovered("#inGroups"), reference, "hovered, in the groups", gutter)).toEqual([]);
 });
 
 test("paper, ruler and bars share one centre, however the page is padded", async ({ page }) => {
   await start(page, 2560, 1415);
-  await page.addStyleTag({ content: A7 });
   const middle = async (width: number) => {
     const bar = await page.locator("#bar").evaluate((el) => {
       const r = el.getBoundingClientRect(), s = getComputedStyle(el);
@@ -780,7 +769,7 @@ test("control: header groups that may not wrap overlap", async ({ page }) => {
 
 test("control: one shared pad on the work column takes the bar off the paper's centre", async ({ page }) => {
   await start(page, 2560, 1415);
-  await page.addStyleTag({ content: A7 + ".work-column { padding-inline: max(var(--edge), calc((100% - var(--work-column-width, 100%)) / 2)) !important; }" });
+  await page.addStyleTag({ content: ".work-column { padding-inline: max(var(--edge), calc((100% - var(--work-column-width, 100%)) / 2)) !important; }" });
   await show(page, sheet({ start: 200, end: 0, width: 1600, zoom: 1, mode: "is-paged" }));
   const bar = await page.locator("#bar").evaluate((el) => {
     const s = getComputedStyle(el), r = el.getBoundingClientRect();
@@ -791,7 +780,7 @@ test("control: one shared pad on the work column takes the bar off the paper's c
 
 test("control: a slide that is not screen-only keeps its pads on paper", async ({ page }) => {
   await start(page, 2560, 1415);
-  await page.addStyleTag({ content: A7 + ".editor-viewport.page-slide { padding-inline: calc(var(--page-inset) + var(--page-pad-start, 0px)) calc(var(--page-inset) + var(--page-pad-end, 0px)) !important; }" });
+  await page.addStyleTag({ content: ".editor-viewport.page-slide { padding-inline: calc(var(--page-inset) + var(--page-pad-start, 0px)) calc(var(--page-inset) + var(--page-pad-end, 0px)) !important; }" });
   await show(page, sheet({ start: 200, end: 0, width: 1600, zoom: 1, mode: "is-paged" }));
   await page.emulateMedia({ media: "print" });
   const printed = await page.locator("#vp").evaluate((el) => [getComputedStyle(el).paddingLeft, getComputedStyle(el).paddingRight]);

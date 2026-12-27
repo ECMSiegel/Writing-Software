@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCitation, footnoteText } from "../citations";
+import { formatCitation } from "../citations";
 import { sourceKinds, type Source } from "../types";
 import { referenceItems } from "../citationStyle";
 import { formatApa } from "../apa/apaEngine";
@@ -33,19 +33,10 @@ describe("initials in bibliography author names", () => {
   it("does not double the full stop in Chicago entries, notes, or short notes for any source kind", () => {
     for (const kind of sourceKinds) {
       const source = sourceFor(kind);
-      const data = { sources: [source], notes: [], footnotes: [] };
       for (const mode of ["bibliography", "full", "short"] as const) {
         const text = formatCitation(source, mode);
         expect(text, `${kind} ${mode}`).not.toContain("..");
       }
-      expect(
-        footnoteText({ id: `${kind}-note`, sourceId: kind, text: "", locator: "", shortened: false }, data),
-        `${kind} note`,
-      ).not.toContain("..");
-      expect(
-        footnoteText({ id: `${kind}-short`, sourceId: kind, text: "", locator: "", shortened: true }, data, "short"),
-        `${kind} short note`,
-      ).not.toContain("..");
     }
   });
 

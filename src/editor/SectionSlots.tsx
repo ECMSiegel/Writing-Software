@@ -7,25 +7,24 @@ import { SectionPlaceholder } from "./SectionPlaceholder";
 import { useSectionWindow } from "./useSectionWindow";
 import type { ScrollAnchor } from "./scrollAnchor";
 
-/** The three writes that change one section or its notes, bound to one mount (SC-7 makes them). */
+/** The three writes that change one section or its notes, bound to one mount. */
 export type SectionWrite = Pick<SectionBodyProps, "onEdit" | "onFootnoteTextChange" | "onFootnoteDelete">;
 /** One attachment of one section's body: its writes and lifecycle signals, valid while `isLive()`. */
 export type SectionBinding = {
   mount: number;
   write: SectionWrite;
   onEditorReady: (editor: Editor | null) => void;
-  onPageStatus: (status: { current: number; total: number }) => void;
   revoke: () => void;
   isLive: () => boolean;
   onFocus: () => void;
 };
-/** The mode's input to one pane's shell (SC-6); absent means one body, exactly as W0-S. */
+/** The mode's input to one pane's shell (SC-6); absent means one body. */
 export type ScrollProps = {
   entries: Entry[];
   caretId: string;
   viewId: string;
   onCaret: (id: string) => void;
-  onViewSection: (id: string, progress: number, page: { current: number; total: number }) => void;
+  onViewSection: (id: string, page: { current: number; total: number }) => void;
   bindSection: (entry: Entry) => SectionBinding;
   /** SC-8: ids kept live besides the caret's (a reveal in progress, SC-23); empty until then. */
   keep: ReadonlySet<string>;
@@ -36,11 +35,11 @@ export type ScrollProps = {
   /** SC-9: the pane keeper of section editors out of view (the body parks on leaving, resumes on return); absent off the mode. */
   history?: import("./sectionHistory").SectionHistoryPort;
 };
-/** The pane's scroller in the mode (SC-23 makes `scrollToTop`, its only scroll besides SC-8's correction; SC-12 adds
- *  `scrollBy` for an arrow's caret, and an arrow's reveal does not pin its section). */
+/** The pane's scroller in the mode (`scrollToTop` is its only scroll besides the window's own correction; `scrollBy`
+ *  is for an arrow's caret, and an arrow's reveal does not pin its section). */
 export type ScrollerApi = {
   scrollToTop(id: string, pin?: boolean): void;
-  scrollBy(delta: number): void;
+  scrollBy(delta: number, of?: string): void;
   /** SC-12: makes a section live before it returns (its editor registered), for an arrow crossing into it. */
   mount(id: string): void;
   anchor(): ScrollAnchor | null;
@@ -71,7 +70,7 @@ type SlotsProps = {
  * their own body; the rest a place-holder at the section's measured height (SC-8, `useSectionWindow`).
  */
 export function SectionSlots({ scroll, scroller, ...rest }: SlotsProps) {
-  const { live, heightOf, slotRef, noteEditor, scrollToTop, scrollBy, mountNow, captureAnchor, restoreAnchor, inView } = useSectionWindow({
+  const { live, heightOf, slotRef, noteEditor, scrollToTop, scrollBy, mountNow, captureAnchor, restoreAnchor, inView, settle } = useSectionWindow({
     entries: scroll.entries, caretId: scroll.caretId, keep: scroll.keep, onLive: scroll.onLive, scroller,
     layout: rest.base.layout, geometry: rest.base.geometry, fitScale: rest.base.fitScale, paperStyle: rest.base.paperStyle,
   });
@@ -84,7 +83,7 @@ export function SectionSlots({ scroll, scroller, ...rest }: SlotsProps) {
     <div className="section-scroll stack gap-6">
       {scroll.entries.map((entry, index) => (
         <SectionSlot key={entry.id} entry={entry} first={index === 0} scroll={scroll} scroller={scroller} {...rest}
-          live={live.has(entry.id)} height={heightOf(entry)} slotRef={slotRef(entry.id)} noteEditor={noteEditor} />
+          live={live.has(entry.id)} height={heightOf(entry)} slotRef={slotRef(entry.id)} noteEditor={noteEditor} settle={settle} />
       ))}
     </div>
   );
@@ -97,8 +96,9 @@ type SlotOwn = {
   height: number;
   slotRef: (el: HTMLDivElement | null) => void;
   noteEditor: (id: string, editor: Editor | null) => void;
+  settle: () => void;
 };
-function SectionSlot({ entry, first, scroll, base, setBodies, isActive, onSlot, live, height, slotRef, noteEditor }: SlotsProps & SlotOwn) {
+function SectionSlot({ entry, first, scroll, base, setBodies, isActive, onSlot, live, height, slotRef, noteEditor, settle }: SlotsProps & SlotOwn) {
   const id = entry.id;
   const bindRef = useRef(scroll.bindSection);
   bindRef.current = scroll.bindSection;
@@ -150,6 +150,7 @@ function SectionSlot({ entry, first, scroll, base, setBodies, isActive, onSlot, 
   useLayoutEffect(() => {
     if (hold && binding && base.layout.mode !== "pages") setCounted(binding.mount);
   }, [hold, binding, base.layout.mode]);
+  useLayoutEffect(() => { if (!hold) settle(); }, [hold, settle]);
   return (
     <div className={hold ? "section-slot measured-block" : "section-slot"} data-entry={id} ref={slotRef} data-dimmed={dimmed ? "" : undefined}
       style={hold ? ({ "--measured-height": `${Math.max(0, height)}px` } as CSSProperties) : undefined}
@@ -169,7 +170,6 @@ function SectionSlot({ entry, first, scroll, base, setBodies, isActive, onSlot, 
           focusMode={base.focusMode && active}
           proseCheck={active && base.proseCheck}
           prose={prose}
-          onPageCountChange={active ? base.onPageCountChange : undefined}
           onEdit={binding.write.onEdit}
           onFootnoteTextChange={binding.write.onFootnoteTextChange}
           onFootnoteDelete={binding.write.onFootnoteDelete}

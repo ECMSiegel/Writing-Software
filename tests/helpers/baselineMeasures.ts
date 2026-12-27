@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-// Measures for the 0.7.0 baseline (card W0-B). Both read the page as it is; they change nothing.
+// Both read the page as it is; they change nothing.
 
 export type TabStops = { count: number; stops: string[] };
 
@@ -37,7 +37,7 @@ export async function countTabStops(page: Page): Promise<TabStops> {
 export type BarWidth = { groups: number; width: number; hasMore: boolean };
 
 /**
- * The formatting bar's content width: the sum fitToolbar (src/Writer.tsx) makes. The first
+ * The formatting bar's content width: the sum fitToolbar (src/editor/FormatBar.tsx) makes. The first
  * `.writer > .format-bar` (or `.split-toolbar > .format-bar`), its `:scope > .toolbar-group`
  * children's offsetWidth, plus columnGap x (groups - 1), plus the bar's left and right padding.
  * `hasMore` is true when a button named "More formatting" is present.

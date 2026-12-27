@@ -6,7 +6,7 @@ import { Popover } from "../components/Popover";
 import type { ToolbarContext, ToolbarMenuRow } from "./core";
 
 /** The rows of a toolbar menu. Once any row is a choice, every row is a radio item and keeps the tick column.
- *  `iconColumn`: every row keeps a 16 px icon box and the tick moves to the end (K16.16). */
+ *  `iconColumn`: every row keeps a 16 px icon box and the tick moves to the end. */
 export function ToolbarMenuRows({
   rows,
   iconColumn,
@@ -63,14 +63,12 @@ export function ToolbarMenu({
   t,
   label,
   icon: Icon,
-  role,
   rows,
   iconColumn,
 }: {
   t: ToolbarContext;
   label: string;
   icon: LucideIcon;
-  role: "menu";
   rows: ToolbarMenuRow[];
   iconColumn?: boolean;
 }) {
@@ -147,7 +145,7 @@ export function ToolbarMenu({
         open={open}
         anchor={button}
         onDismiss={() => setOpen(false)}
-        role={role}
+        role="menu"
         label={label}
         tabIndex={-1}
         className={"dropdown-menu menu" + (iconColumn ? " stack gap-0" : "") + (inMore ? " toolbar-popover" : "")}

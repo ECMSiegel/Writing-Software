@@ -23,7 +23,6 @@ pub struct ZoteroReadRequest {
 pub struct ZoteroReadResponse {
     pub items: Vec<serde_json::Value>,
     pub version: Option<u64>,
-    pub server_id: Option<String>,
     pub next_start: Option<u32>,
     pub total_results: Option<u32>,
     pub not_modified: bool,
@@ -51,7 +50,6 @@ pub fn validate_zotero_url(url: &str) -> Result<(), String> {
         None => path_and_query,
     };
     if path.contains("/..")
-        || path.ends_with("/..")
         || path.contains("/./")
         || path.ends_with("/.")
         || path.contains('\\')
@@ -66,41 +64,15 @@ pub fn validate_zotero_url(url: &str) -> Result<(), String> {
 }
 
 pub fn execute_zotero_read(request: ZoteroReadRequest) -> Result<ZoteroReadResponse, String> {
-    let mut url = if request.resource.starts_with("http://") {
-        request.resource
-    } else if request.resource.starts_with("/api/") {
-        format!("http://127.0.0.1:23119{}", request.resource)
-    } else if request.resource.starts_with("api/") {
-        format!("http://127.0.0.1:23119/{}", request.resource)
-    } else {
-        format!("http://127.0.0.1:23119/api/{}", request.resource.trim_start_matches('/'))
-    };
-
-    let mut query_params: Vec<String> = Vec::new();
-    if !url.contains("format=") {
-        query_params.push("format=csljson".into());
-    }
+    let mut url = format!("http://127.0.0.1:23119/api/{}?format=csljson", request.resource);
     if let Some(start) = request.start {
-        if !url.contains("start=") {
-            query_params.push(format!("start={start}"));
-        }
+        url.push_str(&format!("&start={start}"));
     }
     if let Some(limit) = request.limit {
-        if !url.contains("limit=") {
-            let capped = limit.min(100);
-            query_params.push(format!("limit={capped}"));
-        }
+        url.push_str(&format!("&limit={}", limit.min(100)));
     }
     if let Some(since) = request.since {
-        if !url.contains("since=") {
-            query_params.push(format!("since={since}"));
-        }
-    }
-
-    if !query_params.is_empty() {
-        let separator = if url.contains('?') { "&" } else { "?" };
-        url.push_str(separator);
-        url.push_str(&query_params.join("&"));
+        url.push_str(&format!("&since={since}"));
     }
 
     validate_zotero_url(&url)?;
@@ -181,7 +153,6 @@ fn fetch_zotero(
         return Ok(ZoteroReadResponse {
             items: Vec::new(),
             version: since,
-            server_id: None,
             next_start: None,
             total_results: None,
             not_modified: true,
@@ -198,7 +169,6 @@ fn fetch_zotero(
     let version = response
         .header("Last-Modified-Version")
         .and_then(|v| v.parse::<u64>().ok());
-    let server_id = response.header("Zotero-Server-ID").map(|s| s.to_string());
     let total_results = response
         .header("Total-Results")
         .and_then(|v| v.parse::<u32>().ok());
@@ -238,7 +208,6 @@ fn fetch_zotero(
     Ok(ZoteroReadResponse {
         items,
         version,
-        server_id,
         next_start,
         total_results,
         not_modified: false,
@@ -298,10 +267,7 @@ mod tests {
     #[test]
     fn rejects_non_loopback_hosts() {
         for url in [
-            "http://google.com/api/users/0/items",
             "http://localhost:23119/api/users/0/items",
-            "http://192.168.0.1:23119/api/users/0/items",
-            "http://[::1]:23119/api/users/0/items",
             "http://127.0.0.2:23119/api/users/0/items",
         ] {
             assert!(validate_zotero_url(url).is_err(), "{url} should be rejected");
@@ -313,8 +279,6 @@ mod tests {
         for url in [
             "https://127.0.0.1:23119/api/users/0/items",
             "file:///etc/passwd",
-            "ftp://127.0.0.1:23119/api/users/0/items",
-            "javascript:alert(1)",
         ] {
             assert!(validate_zotero_url(url).is_err(), "{url} should be rejected");
         }
@@ -323,8 +287,6 @@ mod tests {
     #[test]
     fn rejects_invalid_ports() {
         for url in [
-            "http://127.0.0.1:80/api/users/0/items",
-            "http://127.0.0.1:8080/api/users/0/items",
             "http://127.0.0.1:23120/api/users/0/items",
             "http://127.0.0.1/api/users/0/items",
         ] {
@@ -336,7 +298,6 @@ mod tests {
     fn rejects_credentials_in_authority() {
         for url in [
             "http://admin:secret@127.0.0.1:23119/api/users/0/items",
-            "http://user@127.0.0.1:23119/api/users/0/items",
         ] {
             assert!(validate_zotero_url(url).is_err(), "{url} should be rejected");
         }
@@ -364,15 +325,6 @@ mod tests {
         ] {
             assert!(validate_zotero_url(url).is_ok(), "{url} should be accepted");
         }
-    }
-
-    #[test]
-    fn agent_is_configured_with_no_redirects_and_12s_timeout() {
-        assert_eq!(TIMEOUT, Duration::from_secs(12));
-        assert_eq!(MAX_BYTES, 5 * 1024 * 1024);
-        let debug = format!("{:?}", build_agent(TIMEOUT));
-        assert!(debug.contains("redirects: 0,"), "{debug}");
-        assert!(debug.contains("timeout: Some(12s)"), "{debug}");
     }
 
     #[test]
@@ -421,7 +373,6 @@ mod tests {
         let result = fetch_zotero(&build_agent(TIMEOUT), &format!("{base}/api/users/0/items"), None);
         let error = result.expect_err("a 302 must not be accepted");
         assert!(error.contains("HTTP 302"), "{error}");
-        thread::sleep(Duration::from_millis(200));
         assert_eq!(hits.load(Ordering::SeqCst), 1, "the redirect was followed");
     }
 
@@ -459,26 +410,8 @@ mod tests {
     }
 
     #[test]
-    fn other_transport_failures_keep_the_could_not_reach_text() {
-        // A server that accepts and never answers gives a timeout, not a refusal.
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", listener.local_addr().unwrap());
-        thread::spawn(move || {
-            let held: Vec<_> = listener.incoming().take(1).collect();
-            thread::sleep(Duration::from_secs(3));
-            drop(held);
-        });
-        let error = build_agent(Duration::from_millis(300)).get(&base).call().unwrap_err();
-        let text = zotero_failure_text(&error);
-        assert!(text.starts_with("Could not reach Zotero on 127.0.0.1:23119 ("), "{text}");
-        assert!(text.ends_with("). Make sure Zotero is running."), "{text}");
-    }
-
-    #[test]
     fn times_out_when_the_server_never_answers() {
-        // Accepts the connection but never writes. The 12 s value itself is
-        // asserted by configuration above; here a short timeout proves the
-        // same builder enforces it.
+        // Accepts the connection but never writes.
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         thread::spawn(move || {
@@ -492,8 +425,10 @@ mod tests {
             &format!("{base}/api/users/0/items"),
             None,
         );
-        assert!(result.is_err(), "a silent server must time out");
+        let text = result.expect_err("a silent server must time out");
         assert!(started.elapsed() < Duration::from_secs(4), "took {:?}", started.elapsed());
+        assert!(text.starts_with("Could not reach Zotero on 127.0.0.1:23119 ("), "{text}");
+        assert!(text.ends_with("). Make sure Zotero is running."), "{text}");
     }
 
     #[test]

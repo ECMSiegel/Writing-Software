@@ -10,7 +10,6 @@ export function tableBlock(
   out: Block[],
   visit: (
     node: JSONContent,
-    prefix?: string,
     list?: undefined,
     out?: Block[],
     maxWidth?: number,
@@ -34,7 +33,7 @@ export function tableBlock(
             const cellWidth = maxWidth * share(col, colspan) - cellPadding * 2;
             const cellBlocks: Block[] = [];
             (cell.content ?? []).forEach((n) =>
-              visit(n, "", undefined, cellBlocks, cellWidth),
+              visit(n, undefined, cellBlocks, cellWidth),
             );
             return {
               header: cell.type === "tableHeader",
@@ -50,6 +49,30 @@ export function tableBlock(
 
 const span = (value: unknown) =>
   typeof value === "number" && Number.isInteger(value) ? Math.min(50, Math.max(1, value)) : 1;
+
+/**
+ * How many rows a table shows again on each page it runs on to, for Page view and both PDF engines. `groups` are the
+ * runs of rows merged cells tie together, as [first row, row after the last]: the leading groups made only of header
+ * cells repeat; a table that is all header repeats only its first.
+ */
+export function repeatedHeaderRows(groups: [number, number][], isHeaderRow: (row: number) => boolean): number {
+  const leading = groups.findIndex(([start, end]) => !Array.from({ length: end - start }, (_, i) => start + i).every(isHeaderRow));
+  const headers = groups.slice(0, leading < 0 ? 1 : leading);
+  return headers.length ? headers[headers.length - 1][1] : 0;
+}
+
+/** Rows joined by a merged cell down form one group; `headerRows` is how many a continued table shows again. */
+export function rowGroups(rows: { header: boolean }[][], placed: { rowspan: number }[][]) {
+  const groups: [number, number][] = [];
+  for (let start = 0, end = 1; start < rows.length; start = end, end = start + 1) {
+    for (let r = start; r < end; r++)
+      rows[r].forEach((_, c) => {
+        end = Math.max(end, Math.min(rows.length, r + placed[r][c].rowspan));
+      });
+    groups.push([start, end]);
+  }
+  return { groups, headerRows: repeatedHeaderRows(groups, (r) => rows[r].length > 0 && rows[r].every((c) => c.header)) };
+}
 
 /** Where each cell starts (column index) once merged cells above it are counted, and how many columns the table has. */
 export function placeSpans(rows: { colspan?: number; rowspan?: number }[][]) {

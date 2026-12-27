@@ -3,28 +3,7 @@ import { getSchema } from "@tiptap/core";
 import type { EditorView } from "@tiptap/pm/view";
 import { documentExtensions } from "./extensions";
 import { collectors, measureUnits, type UnitCollector } from "./pageUnits";
-import { codeSwitch } from "./pageUnitsCode";
-import { listSwitch } from "./pageUnitsList";
-import { quoteSwitch } from "./pageUnitsQuote";
-import { tableSwitch } from "./pageUnitsTable";
-
-// Node has no DOM: a small stand-in for the element calls measureUnits makes.
-class FakeEl {
-  offsetParent: FakeEl | null = null;
-  offsetHeight = 50;
-  offsetWidth = 600;
-  previousElementSibling = null;
-  parentElement: FakeEl | null = null;
-  classList = { contains: () => false };
-  style = {};
-  constructor(public offsetTop = 0) {}
-  getBoundingClientRect() {
-    return { top: this.offsetTop, bottom: this.offsetTop + 50, height: 50, width: 600, left: 0 };
-  }
-  querySelectorAll() {
-    return [];
-  }
-}
+import { FakeEl, fakeView } from "../test/fakeView";
 
 const schema = getSchema(documentExtensions());
 const text = (t: string) => ({ type: "text", text: t });
@@ -47,59 +26,24 @@ const doc = schema.nodeFromJSON({
   ],
 });
 
-/** A fake view over `doc`: every node has an element, stacked 60 px apart. */
-function fakeView() {
-  const surface = new FakeEl();
-  const elements = new Map<number, FakeEl>();
-  let n = 0;
-  doc.descendants((_node, pos) => {
-    const el = new FakeEl(n++ * 60);
-    el.offsetParent = surface;
-    el.parentElement = surface;
-    elements.set(pos, el);
-  });
-  const view = { state: { doc }, nodeDOM: (pos: number) => elements.get(pos) ?? null } as unknown as EditorView;
-  return { view, surface: surface as unknown as HTMLElement };
-}
-
 const topLevel: { name: string; pos: number }[] = [];
 doc.forEach((node, offset) => topLevel.push({ name: node.type.name, pos: offset }));
 
+const registered = { ...collectors };
 beforeEach(() => {
-  // Card RP-3 turned list items on; these tests look at the walker with the lists as one unit.
-  listSwitch.items = false;
-  listSwitch.inside = false;
-  quoteSwitch.split = false; // card RP-5 turned quote splitting on
-  quoteSwitch.bar = false; // card RP-6 turned the quote bar on
-  codeSwitch.split = false; // card RP-7 turned code splitting on
-  tableSwitch.rows = false; // card RP-9 turned table rows on
-  tableSwitch.merged = false; // card RP-10 turned merged cells on
-  tableSwitch.header = false; // card RP-11 turned the repeated header row on
+  // No collectors: these tests look at the walker itself, where every top-level node is one unit.
+  for (const name of Object.keys(collectors)) delete collectors[name];
   vi.stubGlobal("HTMLElement", FakeEl);
   vi.stubGlobal("getComputedStyle", () => ({ marginTop: "16px", marginBottom: "16px" }));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  listSwitch.items = true;
-  listSwitch.inside = true;
-  quoteSwitch.split = true;
-  quoteSwitch.bar = true;
-  codeSwitch.split = true;
-  tableSwitch.rows = true;
-  tableSwitch.merged = true;
-  tableSwitch.header = true;
+  Object.assign(collectors, registered);
 });
 
-describe("measureUnits with every switch off", () => {
-  it("has all switches off (the list, quote, code and table switches are turned off in beforeEach: cards RP-3 to RP-5, RP-7 and RP-9 ship them on)", () => {
-    expect(listSwitch).toEqual({ items: false, inside: false });
-    expect(quoteSwitch).toEqual({ split: false, bar: false });
-    expect(codeSwitch).toEqual({ split: false });
-    expect(tableSwitch).toEqual({ rows: false, merged: false, header: false });
-  });
-
+describe("measureUnits with no collectors", () => {
   it("makes one unit per top-level node, at the positions doc.forEach gives", () => {
-    const { view, surface } = fakeView();
+    const { view, surface } = fakeView(doc);
     const out = measureUnits(view, surface, 1);
     expect(out.units.map((u) => u.pos)).toEqual(topLevel.map((t) => t.pos));
     expect(out.doms).toHaveLength(topLevel.length);
@@ -111,17 +55,14 @@ describe("measureUnits with every switch off", () => {
     expect(out.units[0]).toMatchObject({ top: 0, height: 50, mt: 16, mb: 16, spacer: false });
   });
 
-  it("gives lines to paragraphs only, and to a code block only once codeSwitch.split is on", () => {
-    const { view, surface } = fakeView();
-    const names = topLevel.map((t) => t.name);
-    const hasLines = () => measureUnits(view, surface, 1).units.map((u) => typeof u.lines === "function");
-    expect(hasLines()).toEqual(names.map((name) => name === "paragraph"));
-    codeSwitch.split = true;
-    expect(hasLines()).toEqual(names.map((name) => name === "paragraph" || name === "codeBlock"));
+  it("gives lines to paragraphs and code blocks only", () => {
+    const { view, surface } = fakeView(doc);
+    const lined = measureUnits(view, surface, 1).units.map((u) => typeof u.lines === "function");
+    expect(lined).toEqual(topLevel.map((t) => t.name === "paragraph" || t.name === "codeBlock"));
   });
 
   it("skips a node that has no element", () => {
-    const { view, surface } = fakeView();
+    const { view, surface } = fakeView(doc);
     const missing = topLevel[1].pos;
     const gappy = { state: view.state, nodeDOM: (pos: number) => (pos === missing ? null : view.nodeDOM(pos)) } as unknown as EditorView;
     expect(measureUnits(gappy, surface, 1).units.map((u) => u.pos)).not.toContain(missing);
@@ -129,9 +70,6 @@ describe("measureUnits with every switch off", () => {
 });
 
 describe("measureUnits with a collector that descends", () => {
-  const original = { ...collectors };
-  afterEach(() => Object.assign(collectors, original));
-
   it("makes one unit per child of a quote; the first child starts where the quote starts", () => {
     const quote = topLevel.find((t) => t.name === "blockquote")!;
     const descend: UnitCollector = (node, offset, dom, depth, _ctx, api) => {
@@ -139,7 +77,7 @@ describe("measureUnits with a collector that descends", () => {
       return true;
     };
     collectors.blockquote = descend;
-    const { view, surface } = fakeView();
+    const { view, surface } = fakeView(doc);
     const units = measureUnits(view, surface, 1).units;
     expect(units.map((u) => u.pos)).toEqual([
       ...topLevel.filter((t) => t.pos < quote.pos).map((t) => t.pos),
@@ -164,7 +102,7 @@ describe("measureUnits with a collector that descends", () => {
       api.leaf(node, offset, dom, depth, { bar: [{ left: 0, width: 1 }] });
       return true;
     };
-    const { view, surface } = fakeView();
+    const { view, surface } = fakeView(doc);
     const units = measureUnits(view, surface, 1).units;
     const inQuote = units.filter((u) => u.pos >= quote.pos && u.pos < quote.pos + doc.child(2).nodeSize);
     expect(inQuote.length).toBe(2);
@@ -181,7 +119,7 @@ describe("measureUnits with a collector that descends", () => {
     };
     collectors.bulletList = descend;
     collectors.listItem = descend;
-    const { view, surface } = fakeView();
+    const { view, surface } = fakeView(doc);
     const units = measureUnits(view, surface, 1).units.filter((u) => (u.depth ?? 0) > 0);
     expect(units.map((u) => u.depth)).toEqual([2, 2]);
     expect(units[0].pos).toBe(list.pos);
@@ -193,7 +131,7 @@ describe("measureUnits with a collector that descends", () => {
       api.leaf(node, offset, dom, depth, { row: { columns: 2 }, bar: [{ left: 1, width: 2 }] });
       return true;
     };
-    const { view, surface } = fakeView();
+    const { view, surface } = fakeView(doc);
     const units = measureUnits(view, surface, 1).units;
     const table = units.find((u) => u.row);
     expect(table).toMatchObject({ row: { columns: 2 }, bar: [{ left: 1, width: 2 }] });
@@ -202,7 +140,7 @@ describe("measureUnits with a collector that descends", () => {
 
   it("emitting no unit for a node leaves it out", () => {
     collectors.blockquote = () => true;
-    const { view, surface } = fakeView();
+    const { view, surface } = fakeView(doc);
     const quote = topLevel.find((t) => t.name === "blockquote")!;
     expect(measureUnits(view, surface, 1).units.map((u) => u.pos)).not.toContain(quote.pos);
   });
@@ -227,7 +165,7 @@ describe("measureUnits with note heights (card RP-14)", () => {
   });
   /** A view whose first paragraph holds three references and whose table holds one. */
   function withRefs() {
-    const { view, surface } = fakeView();
+    const { view, surface } = fakeView(doc);
     const paragraph = view.nodeDOM(0) as unknown as FakeEl;
     paragraph.querySelectorAll = () => [ref("a", 30), ref("a", 40), ref("ghost", 5), ref("b", 2)] as never;
     const tablePos = topLevel.find((t) => t.name === "table")!.pos;
@@ -256,7 +194,7 @@ describe("measureUnits with note heights (card RP-14)", () => {
     const units = measureUnits(view, surface, 1, new Map([["a", 20], ["b", 30]])).units;
     const out = units[0].lines!();
     expect(out).toHaveLength(3);
-    // "a" sits at client y 30..40 (middle 35): the last line starting at or above it; "b" at 2..12 is on line 0 or 1.
+    // "a" sits at client y 30..40 (middle 35): the last line starting at or above it; "b" at 2..12 is on line 1.
     const byId = Object.fromEntries(units[0].notes!.map((n) => [n.id, n.line]));
     expect(out).toEqual([0, 2, 26]);
     expect(byId.a).toBe(2);

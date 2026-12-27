@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { X } from "lucide-react";
-import { reportsUnzoomedRects, totalZoom } from "./floating";
+import { drawnBox, type Box } from "./floating";
 
-export type NoticeAction = { label: string; run: () => void };
+/** `restores`: the projects in Recently deleted its Undo would bring back. */
+export type NoticeAction = { label: string; run: () => void; restores?: string[] };
 type NoticeProps = {
   text: string;
   action?: NoticeAction;
@@ -15,8 +16,6 @@ type NoticeProps = {
   turn: number;
 };
 
-type Box = { left: number; right: number; top: number; bottom: number };
-
 const DEFAULT_BOTTOM = 16;
 
 function isVisible(el: Element): boolean {
@@ -24,13 +23,6 @@ function isVisible(el: Element): boolean {
   if (s.display === "none" || s.visibility === "hidden") return false;
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.height > 0;
-}
-
-function drawnBox(el: Element): Box {
-  const r = el.getBoundingClientRect();
-  const zoom = totalZoom(el);
-  const k = zoom !== 1 && reportsUnzoomedRects() ? zoom : 1;
-  return { left: r.left * k, right: r.right * k, top: r.top * k, bottom: r.bottom * k };
 }
 
 function intersects(a: Box, b: Box): boolean {
@@ -60,12 +52,7 @@ function findCaretBox(): { scroller: HTMLElement; box: Box } | null {
       range.collapse(true);
       const r = range.getBoundingClientRect();
       if (r.height > 0) {
-        const zoom = totalZoom(focusEl);
-        const k = zoom !== 1 && reportsUnzoomedRects() ? zoom : 1;
-        return {
-          scroller,
-          box: { left: r.left * k, right: Math.max(r.right, r.left + 1) * k, top: r.top * k, bottom: r.bottom * k },
-        };
+        return { scroller, box: drawnBox(focusEl, { left: r.left, right: Math.max(r.right, r.left + 1), top: r.top, bottom: r.bottom }) };
       }
       if (focusEl) return { scroller, box: drawnBox(focusEl) };
     }
@@ -81,13 +68,9 @@ function findCaretBox(): { scroller: HTMLElement; box: Box } | null {
   const el = domAt.node instanceof Element ? domAt.node : domAt.node.parentElement;
   const cell = el?.closest<HTMLElement>("td, th");
   if (cell && scroller.contains(cell)) return { scroller, box: drawnBox(cell) };
+  // Its sides by name: at the end of a paragraph this is a DOMRect, and spreading one gives nothing.
   const c = view.coordsAtPos(head, 1);
-  const zoom = totalZoom(pm);
-  const k = zoom !== 1 && reportsUnzoomedRects() ? zoom : 1;
-  return {
-    scroller,
-    box: { left: c.left * k, right: Math.max(c.right, c.left + 1) * k, top: c.top * k, bottom: c.bottom * k },
-  };
+  return { scroller, box: drawnBox(pm, { left: c.left, right: Math.max(c.right, c.left + 1), top: c.top, bottom: c.bottom }) };
 }
 
 export default function Notice({ text, action, style, onDismiss, lingerMs, boxRef: ref, turn }: NoticeProps) {
@@ -115,7 +98,7 @@ export default function Notice({ text, action, style, onDismiss, lingerMs, boxRe
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    // MAC-1: the notice does not move under a pointer pressed on it. A press on its Undo that closes a menu (the
+    // The notice does not move under a pointer pressed on it. A press on its Undo that closes a menu (the
     // Popover closes on pointerdown) would raise the notice before the release, and the click would miss the
     // button. The move waits for the release, and for the frame after it, so the click lands first.
     let pressed = false;
@@ -134,9 +117,7 @@ export default function Notice({ text, action, style, onDismiss, lingerMs, boxRe
         waiting = true;
         return;
       }
-      const rawSpace2 = parseFloat(getComputedStyle(el).getPropertyValue("--space-2"))
-        || parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-2"));
-      const space2 = Number.isFinite(rawSpace2) && rawSpace2 > 0 ? rawSpace2 : 8;
+      const space2 = parseFloat(getComputedStyle(el).getPropertyValue("--space-2")) || 8;
       // A revealed sidebar overlay (an unpinned or tucked sidebar) is drawn above the notice: the
       // notice narrows to start --space-2 right of the sidebar's edge instead of sliding under it.
       // The edge is the sidebar's laid-out width, not its box, which is still sliding in.
@@ -153,8 +134,7 @@ export default function Notice({ text, action, style, onDismiss, lingerMs, boxRe
       if (rect.width === 0 || rect.height === 0) return;
 
       // An open menu or popover keeps the notice in its corner: the raise is for footers and the
-      // caret, and a raised notice must not sit over a menu's rows (the Export popover's PDF row at
-      // 1280 x 480, since RD-1 added its "Section headings" row).
+      // caret, and a raised notice must not sit over a menu's rows.
       if (Array.from(document.querySelectorAll('.popover:not([data-state="closing"])')).some(isVisible)) {
         el.style.bottom = "";
         return;

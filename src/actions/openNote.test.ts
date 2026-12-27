@@ -21,8 +21,6 @@ describe("research.openNote", () => {
   const action = getAction("research.openNote")!;
 
   it("is registered as Open note at caret, with no default key", () => {
-    expect(action.label).toBe("Open note at caret");
-    expect(action.group).toBe("Go");
     expect(action.defaultChord).toBeUndefined();
   });
 

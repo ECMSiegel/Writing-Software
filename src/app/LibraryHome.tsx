@@ -8,7 +8,7 @@ import { ProjectLibrary } from "../components/ProjectLibrary";
 import { SWATCHES, type Appearance } from "../appearance";
 import { writingTemplates, type WritingTemplate } from "../templates";
 import type { ManuscriptPreview } from "../import/manuscript";
-import type { ImportDraft } from "../import/ImportPreview";
+import type { ImportDraft } from "../import/importLimits";
 import type { NameDialog, ChoiceDialog } from "./ProjectDialogs";
 import { journalCopyFile } from "./recoveryChoices";
 
@@ -65,7 +65,7 @@ export function LibraryHome({
   onDiscardJournal: (d: DamagedJournal) => void;
   onSetAside: (id: string) => void;
 }) {
-  // ---- bring-back (card O9): a complete project file is a zip; anything else is an old backup ----
+  // A complete project file is a zip; anything else is an old backup
   const [question, setQuestion] = useState<Question | null>(null);
   const { refreshLibrary } = useAppContext();
   const recover = async (file: File) => {
@@ -108,7 +108,7 @@ export function LibraryHome({
       onOpenSettings={() => setSettingsOpen(true)}
       damagedJournals={damagedJournals}
       onExportJournal={(d) => {
-        const file = journalCopyFile(d); // E4: every key of the journal, not the header alone
+        const file = journalCopyFile(d); // every key of the journal, not the header alone
         download(file.name, file.text, "application/json");
       }}
       onDiscardJournal={onDiscardJournal}

@@ -1,8 +1,8 @@
 // A paste into a section: what it brings of notes and lists is made ready before the editor reads it, its notes ride
-// on the one transaction that lands it, and what could not come along is said (CONTRACTS K9).
+// on the one transaction that lands it, and what could not come along is said.
 import { Extension, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
-import type { Slice } from "@tiptap/pm/model";
+import type { Node, Slice } from "@tiptap/pm/model";
 import { Plugin, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { editsHeld } from "../../app/saveGate";
@@ -10,7 +10,8 @@ import { insertPastedImages, pastedImageFiles } from "../../import/pasteImages";
 import { needsNormalising, normalisePastedHtml } from "../../import/pasteHtml";
 import { jsonDepthOk } from "../../model";
 import { plainPasteArmed } from "../../native/clipboard";
-import { markerIdsIn, notesRider, type PastedNote } from "../../research/pastedNotes";
+import { copySerializer, isBlank, markerIdsIn, notesRider, withoutLostMarks, withoutOthersNotes, type PastedNote } from "../../research/pastedNotes";
+import { getShortcutOverrides, resolveChord } from "../../shortcuts/store";
 import { timelineOf } from "../../undo/timeline";
 import { getImageInserter } from "../media";
 import { emptyReport, mergeReports, pasteNotice, setPasteReporter, type PasteReport } from "../pasteReport";
@@ -47,23 +48,22 @@ function tellPlain(view: EditorView, plain: boolean) {
   if (keys) Object.assign(keys, { shiftKey: plain, lastKeyCode: null });
 }
 
-/** Nothing but blank lines: no word, note, picture or line. */
-function isBlank(slice: Slice): boolean {
-  let blank = true;
-  slice.content.descendants((node) => {
-    if (node.isText ? node.text!.trim() : node.isLeaf && node.type.name !== "hardBreak") blank = false;
-  });
-  return blank;
-}
-
 /** A text about thirty lists or tables deep cannot be saved, wherever in it a paste put them: that is said, and true. */
-export function tooDeep(tr: Transaction, say: (text: string) => void, where = "a section"): boolean {
+export function tooDeep(tr: Transaction, say: (text: string) => void, where = "a section", done = "pasted"): boolean {
   if (jsonDepthOk(tr.doc.toJSON())) return false;
-  say(`Nothing was pasted: here it would nest lists or tables deeper than ${where} can be saved.`);
+  say(`Nothing was ${done}: here it would nest lists or tables deeper than ${where} can be saved.`);
   return true;
 }
 
-// picture-branch: a screenshot, or "Copy image", arrives as files with no words beside them.
+/** Blocks inside each other far enough to be worth the full look: 40 of them come to about 90 of the 123 levels. */
+const nestsFar = (node: Node, left = 40): boolean =>
+  !left || (!node.isTextblock && node.content.content.some((child) => nestsFar(child, left - 1)));
+
+/** The same for every other edit (Tab in a list, "> ", a drop, a font), cheap enough for each key. A text too deep already can be mended. */
+export const editTooDeep = (tr: Transaction, say: (text: string) => void, where?: string): boolean =>
+  tr.docChanged && nestsFar(tr.doc) && jsonDepthOk(tr.before.toJSON()) && tooDeep(tr, say, where, "changed");
+
+// A screenshot, or "Copy image", arrives as files with no words beside them.
 /** Takes such a paste, or answers false. The pictures are stored first, so they go in a moment later. */
 function takePictures(view: EditorView, event: ClipboardEvent, slice: Slice, editor: Editor, ports: () => SectionPorts): boolean {
   const store = getImageInserter();
@@ -72,8 +72,8 @@ function takePictures(view: EditorView, event: ClipboardEvent, slice: Slice, edi
   const { files, refused } = pastedImageFiles(data);
   if (!files.length && !refused) return false;
   dropPendingReport(view);
-  const section = ports().itemRef?.current.id;
-  const project = ports().actionCtxRef?.current?.project?.id;
+  const section = ports().itemRef.current.id;
+  const project = ports().actionCtxRef.current.project?.id;
   // Cmd+Z while a file is being stored: putting the picture in then would throw away what was just taken back.
   const takenBack = () => (project ? timelineOf(project).undone.map((item) => item.id) : []);
   const before = takenBack();
@@ -85,17 +85,16 @@ function takePictures(view: EditorView, event: ClipboardEvent, slice: Slice, edi
     // The same page of the same project: its view still shown, its section and the project's way of storing unchanged.
     // And not held for an update or a close: the project would refuse the change, and the screen would keep it.
     stillThere: () =>
-      !editsHeld() && !view.isDestroyed && view.dom.isConnected && ports().itemRef?.current.id === section &&
+      !editsHeld() && !view.isDestroyed && view.dom.isConnected && ports().itemRef.current.id === section &&
       getImageInserter() === store && takenBack().every((id) => before.includes(id)),
     onInsert: (tr) => landed.add(tr),
   }).then((notice) => {
-    if (notice) ports().actionCtxRef?.current?.notify?.(notice);
+    if (notice) ports().actionCtxRef.current.notify?.(notice);
   });
   return true;
 }
 
 export const part: LivePart = {
-  order: 0,
   build: (ports) =>
     Extension.create({
       name: "sectionPaste",
@@ -105,12 +104,12 @@ export const part: LivePart = {
         const { editor } = this;
         let flight: Flight | null = null;
         let plainKeyAt = -Infinity;
-        const say = (text: string) => ports().actionCtxRef?.current?.notify?.(text);
+        const say = (text: string) => ports().actionCtxRef.current.notify?.(text);
 
         return [new Plugin({
           // The last moment before the history takes the paste in: it starts an undo step of its own.
           filterTransaction(tr) {
-            if (!flight || flight.claimed || !tr.docChanged) return true;
+            if (!flight || flight.claimed || !tr.docChanged) return !editTooDeep(tr, say);
             if (tooDeep(tr, say)) {
               // Nothing came in, so there is nothing else to say about it.
               flight.notes = [];
@@ -121,19 +120,22 @@ export const part: LivePart = {
             landed.add(tr);
             const here = flight.notes.length ? markerIdsIn(tr.doc.toJSON()) : null;
             const notes = flight.notes.filter((note) => here?.has(note.id));
-            const entry = ports().itemRef?.current;
+            const entry = ports().itemRef.current;
             if (notes.length && entry) rideWith(tr, notesRider(entry.id, notes));
             else closeHistory(tr);
             return true;
           },
           props: {
+            clipboardSerializer: copySerializer(editor.schema, () => ports().actionCtxRef.current.project),
             handleDOMEvents: {
               keydown(_, event) {
-                if (event.shiftKey && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "v") plainKeyAt = Date.now();
+                // Unless the writer gave that key to another command: nothing is pasted by it, and the next paste comes whole.
+                if (event.shiftKey && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "v" &&
+                    (resolveChord(event, getShortcutOverrides()) ?? "pasteWithoutFormatting") === "pasteWithoutFormatting") plainKeyAt = Date.now();
                 return false;
               },
               paste(view, event) {
-                // The key counts for one paste only, as K7's flag does.
+                // The key counts for one paste only, as the menu's plain-paste flag does.
                 const plain = plainPasteArmed() || Date.now() - plainKeyAt < PLAIN_KEY_MS;
                 plainKeyAt = -Infinity;
                 const own: Flight = { plain, notes: [], report: emptyReport(), claimed: false };
@@ -159,6 +161,8 @@ export const part: LivePart = {
               },
             },
             transformPastedHTML(html) {
+              const project = ports().actionCtxRef.current.project;
+              if (project) html = withoutOthersNotes(html, project);
               if (!flight || flight.plain || !needsNormalising(html)) return html;
               try {
                 const ready = normalisePastedHtml(html);
@@ -169,6 +173,16 @@ export const part: LivePart = {
                 console.error("Pasted html not read", error);
                 return html;
               }
+            },
+            // A drop too, but for words dragged inside this editor: they move as they are.
+            transformPasted(slice, view) {
+              const project = ports().actionCtxRef.current.project;
+              if (!project || (!flight && view.dragging)) return slice;
+              const kept = withoutLostMarks(slice, project.research, flight?.notes);
+              const report = { ...emptyReport(), footnotes: kept.lost };
+              if (flight) flight.report = mergeReports(flight.report, report);
+              else if (kept.lost) say(pasteNotice(report)!);
+              return kept.slice;
             },
             handlePaste(view, event, slice) {
               if (!flight) return false;

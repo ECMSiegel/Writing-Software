@@ -1,6 +1,4 @@
-// The page planner: pure arithmetic over measured units (card RP-1; moved out
-// of pagination.ts, which re-exports every name it exported before). A unit is
-// a `BlockBox`; today every unit is one top-level block.
+// The page planner: pure arithmetic over measured units.
 import type { Boundary } from "./pagination";
 
 /** A footnote referenced inside a unit, with the height its note needs; `line` is the line of the unit it is on. */
@@ -9,7 +7,7 @@ export type NoteRef = { id: string; height: number; line?: number };
 /** A planned boundary: before block `pos`, or before its line `line`. */
 export type PlannedBoundary = Omit<Boundary, "inline"> & { line?: number };
 
-/** One top-level block as rendered, in unzoomed px from the surface top. */
+/** One measured unit as rendered, in unzoomed px from the surface top. */
 export type BlockBox = {
   pos: number;
   top: number;
@@ -32,11 +30,11 @@ export type BlockBox = {
   notes?: NoteRef[];
   /** A table row below a header row: when it starts a page, a copy of the header (`pos` of its first row, `height` of all header rows) is drawn first and the row starts that far lower (card RP-11). */
   repeat?: { pos: number; height: number };
-  /** The unit is a table row: draw its spacer as a row. Not used yet. */
+  /** The unit is a table row: draw its spacer as a row. */
   row?: { columns: number };
   /** The unit ends a table: the part of `mb` that lies inside the table's box, where no margin merges with it. */
   boxed?: number;
-  /** The quote bars the unit sits in, measured. Not used yet. */
+  /** The quote bars the unit sits in, measured. */
   bar?: { left: number; width: number; blockLeft?: number }[];
 };
 export type PageGeometry = {
@@ -46,10 +44,6 @@ export type PageGeometry = {
   marginTop?: number;
   marginBottom?: number;
   reserve: number;
-  /** Space kept below a page's last note; default 12. */
-  notePadding?: number;
-  /** Most space notes may take on one page; default half the text height. */
-  noteCap?: number;
 };
 
 /** The optional drawing fields of a unit, copied onto its boundary only when set. */
@@ -82,8 +76,6 @@ export function planPages(
     marginTop = margin,
     marginBottom = margin,
     reserve,
-    notePadding = 12,
-    noteCap,
   }: PageGeometry,
 ): {
   boundaries: PlannedBoundary[];
@@ -97,12 +89,12 @@ export function planPages(
     return { boundaries: [], pageCount: 1 };
   const contentHeight = pageHeight - marginTop - marginBottom;
   const pitch = pageHeight + gap;
-  const cap = noteCap ?? contentHeight / 2;
+  const cap = contentHeight / 2;
   const anyNotes = blocks.some((b) => b.notes?.length);
   /** Heights of the notes placed on each page so far. */
   const used: number[] = [];
   const usedOn = (p: number) => used[p] ?? 0;
-  const needOf = (n: number) => (n > 0 ? n + notePadding : 0);
+  const needOf = (n: number) => (n > 0 ? n + 12 : 0);
   /** Where the page's text ends once `n` px of notes (and their padding) sit under it. */
   const limitWith = (page: number, n: number) =>
     page * pitch + contentHeight - reserve - Math.min(cap, needOf(n));

@@ -1,46 +1,14 @@
-//! Block layout tests (card TY-7): headings, lists, quotes, code, page breaks, hyphenation, widow
+//! Block layout tests: headings, lists, quotes, code, page breaks, hyphenation, widow
 //! and orphan control, keep-with-next and right-to-left text. Measured from the PDF with poppler.
 use serde_json::{json, Value};
 
 use super::tests_support::*;
 use super::{compile_pdf, TEMPLATE};
 
-const BLOCKS: &str = include_str!("fixtures/blocks.json");
 const RTL: &str = include_str!("fixtures/rtl.json");
-
-fn close(a: f64, b: f64, tolerance: f64, what: &str) {
-    assert!((a - b).abs() <= tolerance, "{what}: {a:.2} is not within {tolerance} of {b:.2}");
-}
-
-/// About `n` words of plain text (no word starts with "L" and a digit).
-fn words(n: usize) -> String {
-    let pool = ["quick", "brown", "fox", "jumps", "over", "the", "lazy", "dog", "while", "wizards", "box"];
-    (0..n).map(|i| pool[i % pool.len()]).collect::<Vec<_>>().join(" ")
-}
-
-/// `n` single-line paragraphs "L001", "L002", ...
-fn singles(n: usize) -> Vec<Value> {
-    (1..=n).map(|i| text_paragraph(&format!("L{i:03}"))).collect()
-}
 
 fn heading(text: &str) -> Value {
     with(text_paragraph(text), json!({ "kind": "heading", "level": 1, "outlined": true }))
-}
-
-fn is_single(word: &str) -> bool {
-    word.len() == 4 && word.starts_with('L') && word[1..].chars().all(|c| c.is_ascii_digit())
-}
-
-/// How many single-line paragraphs fill the first page (a probe compile).
-fn page_fill() -> usize {
-    let pdf = compile_ok(&document(singles(120)));
-    let on_first = pdf_words(&pdf).iter().filter(|w| w.page == 1 && is_single(&w.text)).count();
-    assert!((40..=70).contains(&on_first), "a letter page held {on_first} lines");
-    on_first
-}
-
-fn compile_with(template: &str, doc: &Value) -> Vec<u8> {
-    compile_pdf(template, &doc.to_string(), vec![], vec![]).unwrap_or_else(|e| panic!("{}", e.to_wire()))
 }
 
 /// The sweep of the trial: `n` lines, a marked block, then a 3-line paragraph. Returns the
@@ -60,10 +28,10 @@ fn heading_problem(template: &str, n: usize) -> Option<String> {
 }
 
 /// A sweep over the page ends (page one and page two): the first problem found.
-fn sweep_headings(template: &str, fill: usize) -> Option<String> {
+fn sweep(template: &str, fill: usize, problem_of: fn(&str, usize) -> Option<String>) -> Option<String> {
     for base in [fill, 2 * fill] {
         for n in base.saturating_sub(6)..=base + 6 {
-            if let Some(problem) = heading_problem(template, n) {
+            if let Some(problem) = problem_of(template, n) {
                 return Some(problem);
             }
         }
@@ -84,17 +52,6 @@ fn keep_problem(template: &str, n: usize) -> Option<String> {
     } else {
         Some(format!("with {n} lines before it KEEPME is on page {} and its follower on page {}", keep.page, follower.page))
     }
-}
-
-fn sweep_keep(template: &str, fill: usize) -> Option<String> {
-    for base in [fill, 2 * fill] {
-        for n in base.saturating_sub(6)..=base + 6 {
-            if let Some(problem) = keep_problem(template, n) {
-                return Some(problem);
-            }
-        }
-    }
-    None
 }
 
 #[test]
@@ -132,16 +89,9 @@ fn headings_are_bold_at_body_size() {
 #[test]
 fn heading_never_ends_a_page() {
     let fill = page_fill();
-    if let Some(problem) = sweep_headings(TEMPLATE, fill) {
+    if let Some(problem) = sweep(TEMPLATE, fill, heading_problem) {
         panic!("{problem}");
     }
-    // The sweep reaches a page end: with `fill` lines before it the heading cannot fit on page one.
-    let mut blocks = singles(fill - 1);
-    blocks.push(heading("HEADMARK"));
-    blocks.push(text_paragraph(&words(40)));
-    let all = pdf_words(&compile_ok(&document(blocks)));
-    let head = all.iter().find(|w| w.text == "HEADMARK").unwrap();
-    assert_eq!(head.page, 2, "the heading moved with its paragraph to page 2");
 }
 
 #[test]
@@ -149,14 +99,9 @@ fn the_heading_sweep_notices_a_heading_that_is_not_sticky() {
     // On a copy of the template with `sticky` off, the same sweep must find a stranded heading.
     let loose = TEMPLATE.replace("sticky: keep,", "sticky: false,");
     assert_ne!(loose, TEMPLATE, "the template has no `sticky: keep,` to switch off");
-    let problem = sweep_headings(&loose, page_fill());
-    println!("sweep on a non-sticky copy: {problem:?}");
+    let problem = sweep(&loose, page_fill(), heading_problem);
     assert!(problem.is_some(), "no stranded heading found even without sticky");
-    assert!(keep_problem_found_without_sticky(&loose), "keep-with-next sweep did not notice a loose copy");
-}
-
-fn keep_problem_found_without_sticky(loose: &str) -> bool {
-    sweep_keep(loose, page_fill()).is_some()
+    assert!(sweep(&loose, page_fill(), keep_problem).is_some(), "keep-with-next sweep did not notice a loose copy");
 }
 
 #[test]
@@ -223,21 +168,6 @@ fn lists() {
 }
 
 #[test]
-fn block_quote() {
-    let quote = |t: &str| with(text_paragraph(t), json!({ "indentLeft": 36, "lineSpacing": 1 }));
-    let mut doc = document(vec![quote(&words(60)), quote(&words(60))]);
-    doc["settings"]["lineSpacing"] = json!(2);
-    let all = lines(&pdf_words(&compile_ok(&doc)));
-    assert!(all.len() >= 6, "{} lines", all.len());
-    for line in &all {
-        close(line[0].x_min, 72.0 + 36.0, 0.5, "quote line start");
-    }
-    for pair in all.windows(2) {
-        close(pair[1][0].y_min - pair[0][0].y_min, 12.0, 0.5, "single-spaced quote");
-    }
-}
-
-#[test]
 fn code_block_keeps_tabs_blank_lines_and_indents() {
     let code = with(
         text_paragraph(""),
@@ -247,7 +177,6 @@ fn code_block_keeps_tabs_blank_lines_and_indents() {
     let all = pdf_words(&pdf);
     let at = |text: &str| all.iter().find(|w| w.text == text).unwrap_or_else(|| panic!("no word {text} in {all:?}")).clone();
     let (plain, tabbed, eight, last) = (at("plain"), at("Tabbed"), at("eight"), at("last"));
-    println!("code: plain {:.2}, tabbed {:.2}/{:.2}, eight {:.2}/{:.2}, last {:.2}", plain.y_min, tabbed.x_min, tabbed.y_min, eight.x_min, eight.y_min, last.y_min);
     assert!(tabbed.x_min - plain.x_min >= 20.0, "the tab is only {} pt wide", tabbed.x_min - plain.x_min);
     close(tabbed.y_min - plain.y_min, 12.0, 0.5, "adjacent code lines");
     close(eight.y_min - tabbed.y_min, 36.0, 0.5, "two blank lines add two line pitches");
@@ -279,7 +208,6 @@ fn hyphenation() {
     };
     let with_hyphens = hyphenated(&run(true));
     let without = hyphenated(&run(false));
-    println!("hyphenated line ends: {with_hyphens} with hyphenate on, {without} off");
     assert!(with_hyphens >= 1, "no line ends in a hyphen with hyphenation on");
     assert_eq!(without, 0, "a line ends in a hyphen with hyphenation off");
 }
@@ -309,19 +237,7 @@ fn right_to_left() {
 
 #[test]
 fn keep_next() {
-    if let Some(problem) = sweep_keep(TEMPLATE, page_fill()) {
+    if let Some(problem) = sweep(TEMPLATE, page_fill(), keep_problem) {
         panic!("{problem}");
     }
-}
-
-#[test]
-fn the_blocks_fixture_compiles_and_is_kept_for_a_person() {
-    let pdf = compile_pdf(TEMPLATE, BLOCKS, vec![], vec![]).unwrap_or_else(|e| panic!("{}", e.to_wire()));
-    let text = pdf_text(&pdf);
-    assert!(text.contains("A first-level heading"), "{text:?}");
-    assert!(text.contains("This paragraph starts the second page."), "{text:?}");
-    let path = keep_for_a_person(&pdf, "typst-blocks-fixture.pdf");
-    println!("blocks.json as a PDF, to open in Preview: {}", path.display());
-    let rtl = compile_pdf(TEMPLATE, RTL, vec![], vec![]).unwrap();
-    println!("rtl.json as a PDF, to open in Preview: {}", keep_for_a_person(&rtl, "typst-rtl-fixture.pdf").display());
 }

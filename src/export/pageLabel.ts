@@ -51,7 +51,7 @@ export type PageLayoutFacts = {
 };
 
 /** The number a page shows ("7", "iii"), or null for a page with no number (Chicago title page). */
-function numberOf(
+export function numberOf(
   layout: string | undefined | LayoutTraits,
   pageIndex: number,
   frontPages: number,
@@ -117,7 +117,6 @@ export function pageHeaderBand(
   s: LabelSettings,
   layout: string | undefined | LayoutTraits,
   pageIndex: number,
-  _numbering?: LabelNumbering,
 ): { text: string; side: "left" | "center" | "right"; withNumber: boolean } | null {
   if (bareFirstPage(s, layout, pageIndex)) return null;
   const [edge, side] = pageLabelPosition(s).split("-") as ["top" | "bottom", "left" | "center" | "right"];
@@ -145,11 +144,8 @@ export function pageFooter(
   pageIndex: number,
   footerText: string,
 ): string | null {
-  const traits = typeof layout === "object" ? layout : layoutTraits(layout);
   const text = footerText.trim();
-  if (!text) return null;
-  if (pageIndex === 0 && (traits.titlePageUnnumbered || s.pageFirstDifferent)) return null;
-  return text;
+  return !text || bareFirstPage(s, layout, pageIndex) ? null : text;
 }
 
 export function pageLabelPosition(

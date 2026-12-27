@@ -1,20 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
-
-async function createProject(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
-}
+import { create } from "./pages-helpers";
+import { addSection, row as sidebarRow } from "./helpers/sidebar";
 
 const tab = (page: Page, name: "Sources" | "Notes") =>
   page.locator(".research-tabs").getByRole("button", { name, exact: true });
 
 test("Text-only notes live on the Notes tab, not the Sources tab", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  await createProject(page, "Text-only move");
+  await create(page, "Text-only move");
   await page.getByRole("textbox", { name: "Writing editor", exact: true }).fill("Evidence here.");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-panel")).toBeVisible();
@@ -44,15 +37,6 @@ test("Text-only notes live on the Notes tab, not the Sources tab", async ({ page
   await tab(page, "Notes").click();
   await expect(page.locator(".research-group .footnote-item")).toHaveCount(1);
 });
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
-const sidebarRow = (page: Page, title: string) =>
-  page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
 const editorBox = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 
 async function storedFootnotes(page: Page): Promise<{ text: string }[]> {
@@ -65,8 +49,7 @@ async function storedFootnotes(page: Page): Promise<{ text: string }[]> {
 // Section Two holds two text-only footnotes ("Note A" then "Note B"); section One is left open.
 async function twoNotes(page: Page, openSection: "One" | "Two") {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  await createProject(page, "Delete text-only");
+  await create(page, "Delete text-only");
   await addSection(page, "One");
   await addSection(page, "Two");
   await sidebarRow(page, "Two").click();
@@ -157,8 +140,7 @@ test("Delete while the section is open in the editor removes the marker and surv
 
 test("a cited footnote's action row says exactly Unlink source (no stray index)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  await createProject(page, "Cited actions");
+  await create(page, "Cited actions");
   await editorBox(page).fill("Cited text.");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.getByRole("button", { name: "Enter manually" }).click();

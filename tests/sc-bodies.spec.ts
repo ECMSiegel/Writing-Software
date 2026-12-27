@@ -1,9 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { seedSections, watchWrites, writeKind, writesSince } from "./helpers/sectionScroll";
+import { seedSections, settle, watchWrites, writeKind, writesSince } from "./helpers/sectionScroll";
+import { stored as savedProject } from "./helpers/saved";
 
 // SC-7: "Scroll through sections" in the app's one writing pane. Each section's body writes through its own mount;
 // a key goes to the section that holds the caret; nothing is written by opening the mode (SC-22's held repairs).
-// The setting has no row until SC-18, so these tests store it in the project, as SC-3's helper does.
+// These tests store the setting in the project.
 
 type Layout = "pages" | "continuous";
 const slots = (page: Page) => page.locator(".section-scroll > .section-slot");
@@ -11,16 +12,11 @@ const slot = (page: Page, id: string) => page.locator(`.section-slot[data-entry=
 const editorOf = (page: Page, n: number) => page.getByRole("textbox", { name: `Writing editor, Section ${n}`, exact: true });
 
 /** The stored project, read straight from the browser preview's storage. */
-async function stored(page: Page) {
-  return page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    return JSON.parse(localStorage.getItem(key)!) as {
-      revision: number;
-      entries: { id: string; text: string; content: unknown; contentRevision?: number }[];
-      annotations?: { id: string; entryId: string; anchor?: { from: number; to: number; status: string; entryRevision: number } }[];
-    };
-  });
-}
+const stored = (page: Page) => savedProject<{
+  revision: number;
+  entries: { id: string; text: string; content: unknown; contentRevision?: number }[];
+  annotations?: { id: string; entryId: string; anchor?: { from: number; to: number; status: string; entryRevision: number } }[];
+}>(page);
 
 /** Five sections in `layout`, the mode stored as given; `patch` edits the stored project before the last load. */
 async function fixture(page: Page, layout: Layout, input: { scroll?: unknown; blocks?: (i: number) => unknown[]; annotations?: unknown[] } = {}) {
@@ -38,17 +34,6 @@ async function fixture(page: Page, layout: Layout, input: { scroll?: unknown; bl
   return { ids, before };
 }
 
-/** Waits until no write has come for `quiet` ms (the save queue writes within 250 ms of an edit, 2 s at most). */
-async function settle(page: Page, quiet = 2_500) {
-  await expect
-    .poll(() => page.evaluate((q) => {
-      const writes = (window as unknown as { __writes?: { at: number }[] }).__writes ?? [];
-      const last = writes.length ? writes[writes.length - 1].at : 0;
-      return performance.now() - last >= q;
-    }, quiet), { timeout: 30_000, intervals: [250] })
-    .toBe(true);
-}
-
 const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 const cell = (text: string) => ({ type: "tableCell", content: [p(text)] });
 const TABLE = { type: "table", content: [{ type: "tableRow", content: [cell("a"), cell("b")] }, { type: "tableRow", content: [cell("c"), cell("d")] }] };
@@ -59,8 +44,8 @@ const TABLE = { type: "table", content: [{ type: "tableRow", content: [cell("a")
 const damaged = (i: number) =>
   i === 3 ? [p("Intro four"), TABLE, p("After the table is the note."), { type: "horizontalRule" }] : [p(`Section ${i + 1} body text.`)];
 /** Section 4's editor document: its block types, read from the editor itself. */
-const blockTypes = (page: Page, box = editorOf(page, 4)) =>
-  box.evaluate((el) => {
+const blockTypes = (page: Page) =>
+  editorOf(page, 4).evaluate((el) => {
     const doc = (el as unknown as { editor: { state: { doc: { content: { content: { type: { name: string } }[] } } } } }).editor.state.doc;
     return doc.content.content.map((n) => n.type.name);
   });
@@ -199,9 +184,7 @@ for (const layout of ["pages", "continuous"] as const) {
       expect(await textAt(kn.anchor!)).toBe("note");
     });
 
-    // Card step 8 asked this case to prove today's write on mount. From a stored project there is none: the one
-    // repair a stored section can need on mount (TrailingNode's last paragraph) is made and saved with its first edit
-    // outside the mode, and a table needing its grid repaired cannot be loaded (notes/SC-7.md). So it records today.
+    // A stored section's one repair on mount (TrailingNode's last paragraph) is saved with its first edit, outside the mode too.
     test("outside the mode, opening the same section and placing the caret writes nothing; its first edit saves the repair with it, as today", async ({ page }) => {
       await watchWrites(page);
       const { ids, before } = await fixture(page, layout, { blocks: damaged, scroll: undefined });
@@ -212,8 +195,6 @@ for (const layout of ["pages", "continuous"] as const) {
       await page.waitForTimeout(300);
       await box.getByText("Intro four").click();
       await settle(page);
-      const opened = await blockTypes(page, box);
-      console.log(`SC-7 ordinary path (${layout}): blocks after opening and a click ${JSON.stringify(opened)}`);
       expect((await writesSince(page, 0)).filter((w) => writeKind(w.key) !== "ui")).toEqual([]);
       expect((await stored(page)).revision).toBe(before.revision);
       await box.getByText("After the table is the note.").click({ position: { x: 1, y: 5 } });
@@ -227,56 +208,3 @@ for (const layout of ["pages", "continuous"] as const) {
     });
   });
 }
-
-// SC-6 step 6 / SD14, re-measured with the real shell (notes/SC-6.md): key to the next frame with 24 live bodies
-// sharing the shell's re-render, against the same project with the mode off, in one session. Logged, not asserted.
-test("timing: key to next frame, 24 live bodies against one (logged only)", async ({ page }, testInfo) => {
-  test.setTimeout(300_000);
-  const words = Array.from({ length: 1_500 }, (_, i) => `word${i % 101}`).join(" ");
-  const blocks = (i: number) => [p(`S${i + 1} ${words}`)];
-  const ids = await seedSections(page, { count: 24, scroll: false, blocks });
-  const keys = async () => {
-    await page.evaluate(() => {
-      const w = window as unknown as { __keys: number[]; __keysOn?: boolean };
-      w.__keys = [];
-      if (w.__keysOn) return;
-      w.__keysOn = true;
-      window.addEventListener("keydown", (event) => {
-        const t = event.timeStamp;
-        requestAnimationFrame(() => w.__keys.push(performance.now() - t));
-      }, true);
-    });
-    for (let i = 0; i < 60; i++) {
-      await page.keyboard.press("x");
-      await page.waitForTimeout(60);
-    }
-    await page.waitForTimeout(200);
-    const all = (await page.evaluate(() => (window as unknown as { __keys: number[] }).__keys)).slice(10);
-    const sorted = [...all].sort((a, b) => a - b);
-    const at = (q: number) => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] * 10) / 10;
-    return { n: all.length, median: at(0.5), p95: at(0.95), max: at(1) };
-  };
-  const setMode = async (on: boolean) => {
-    await page.evaluate((v) => {
-      const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-      const proj = JSON.parse(localStorage.getItem(key)!);
-      proj.settings = { ...(proj.settings ?? {}), "writing.scrollThroughSections": v };
-      proj.pageLayout = { paper: "letter", margin: 96, zoom: 100, ...(proj.pageLayout ?? {}), mode: "pages" };
-      localStorage.setItem(key, JSON.stringify(proj));
-    }, on);
-    await page.reload();
-    await expect(page.getByRole("textbox", { name: /Writing editor/ }).first()).toBeVisible({ timeout: 60_000 });
-  };
-  await setMode(false);
-  await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
-  const one = await keys();
-  await setMode(true);
-  await expect(page.getByRole("textbox", { name: /^Writing editor, Section \d+$/ })).toHaveCount(24, { timeout: 60_000 });
-  await slot(page, ids[0]).locator(".ProseMirror").click();
-  const many = await keys();
-  const line = `SC-7 timing (Page view, 24 x 1,500 words): one body ${JSON.stringify(one)}; 24 live bodies, shared tick ${JSON.stringify(many)}`;
-  console.log(line);
-  await testInfo.attach("timing", { body: line, contentType: "text/plain" });
-  expect(one.n).toBeGreaterThan(40);
-  expect(many.n).toBeGreaterThan(40);
-});

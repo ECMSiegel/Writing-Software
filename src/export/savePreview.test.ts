@@ -23,7 +23,6 @@ describe("savePreviewed", () => {
   it("closes and says only that a browser was handed it", async () => {
     const answer = await run({ outcome: "handed" });
     expect(answer).toEqual({ close: true, notice: "The PDF was handed to your browser. Your browser decides where it goes.", message: null });
-    expect(answer.notice).not.toContain("saved");
   });
 
   it("stays open when the writer cancels", async () => {

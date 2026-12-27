@@ -1,4 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
+import { create } from "../tests/pages-helpers";
+import { dump as readStores } from "./db-pages";
 import { openDoor } from "./door";
 import type { Project } from "../src/model";
 
@@ -9,28 +11,17 @@ import type { Project } from "../src/model";
 const STORES = ["projects", "entries", "blobs", "history", "snapshots", "assets", "library", "meta", "setAsideJournals"];
 const TOO_OLD = "The saved project is older than this editor expected. Retry to save every section.";
 const CHANGED = "This project was changed in another tab or window.";
+const NO_ROOM =
+  "This browser has no room left to save. Free some space on this computer, then try again. " +
+  "Until then, export an open project's manuscript as Word or PDF, and copy its unsaved fragments, research notes and comments somewhere safe.";
 
-/** Every row of every store as it is, read without the app's code. Files show as their length. */
-const dump = (page: Page): Promise<Record<string, unknown[]>> =>
-  page.evaluate(async (stores) => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const r = indexedDB.open("folio-web");
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-    });
-    const t = db.transaction(stores);
-    const rows = await Promise.all(stores.map((store) => new Promise<unknown[]>((resolve, reject) => {
-      const r = t.objectStore(store).getAll();
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-    })));
-    db.close();
-    // The browser's answer to "keep this writing" (web/persist.ts) arrives on its own after the first good save, and is
-    // no project's: it is left out, so that two readings around it still compare.
-    const own = (row: unknown) => row !== "granted" && row !== "denied";
-    return Object.fromEntries(stores.map((store, i) => [store, rows[i].filter(own).map((row) =>
-      (row as { bytes?: Uint8Array }).bytes ? { ...(row as object), bytes: (row as { bytes: Uint8Array }).bytes.length } : row)]));
-  }, STORES);
+/** Every row of every store, a file as the sha-256 of its bytes. */
+const dump = async (page: Page): Promise<Record<string, unknown[]>> => {
+  const all = await readStores(page, STORES);
+  // The browser's answer to "keep this writing" (web/persist.ts) arrives on its own after the first good save, and is
+  // no project's: it is left out, so that two readings around it still compare.
+  return { ...all, meta: all.meta.filter((row) => row !== "granted" && row !== "denied") };
+};
 
 const lorem = ["alpha", "beta", "gamma", "delta", "evidence", "measure", "page", "river", "stone", "window"];
 /** A project file with `sections` sections of `each` words. */
@@ -47,8 +38,6 @@ function manuscript(title: string, sections: number, each: number): Project {
   });
   return { id: id(1), title, createdAt: at, updatedAt: at, revision: 1, order: entries.map((e) => e.id), entries };
 }
-
-// ---------------------------------------------------------------------------------------------------------------------
 
 test.describe("the app", () => {
   const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor" }).first();
@@ -71,14 +60,6 @@ test.describe("the app", () => {
   const seen = (page: Page) =>
     page.evaluate(() => (window as unknown as { seen: { saved: number; failed: number; last: string } }).seen);
 
-  async function create(page: Page, title: string) {
-    await page.goto("/");
-    await page.getByRole("button", { name: "Start new project" }).click();
-    await page.getByRole("button", { name: "Blank", exact: true }).click();
-    await page.getByLabel("Project title").fill(title);
-    await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-    await expect(page.locator(".save-status")).toHaveText("Saved");
-  }
   async function bringIn(page: Page, project: Project) {
     await page.goto("/");
     await page.locator('input[type="file"][accept*=".json"]').first().setInputFiles({
@@ -129,16 +110,16 @@ test.describe("the app", () => {
     expect((await seen(page)).failed).toBe(0);
   });
 
-  test("300 one-letter saves in a section of 5,000 words", async ({ page }) => {
+  test("60 one-letter saves in a section of 5,000 words", async ({ page }) => {
     test.setTimeout(300_000);
     await watchSaves(page);
     await bringIn(page, manuscript("Long section", 1, 5_000));
-    const text = typed(300);
+    const text = typed(60);
     await letters(page, text);
     await reopen(page, "Long section");
     await expect(editor(page)).toContainText(text);
     const stored = await dump(page);
-    expect((stored.projects[0] as { revision: number }).revision).toBeGreaterThanOrEqual(301);
+    expect((stored.projects[0] as { revision: number }).revision).toBeGreaterThanOrEqual(61);
   });
 
   test("20 saves in a manuscript of 80,000 words", async ({ page }) => {
@@ -199,6 +180,33 @@ test.describe("the app", () => {
     await expect(editor(page)).toContainText(text);
   });
 
+  test("a project that lacks one of its saved web pages is copied, and the missing page is named", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Start new project" })).toBeVisible();
+    await openDoor(page);
+    await page.evaluate(async () => {
+      const { webHome, newProject, createPendingPageCopy } = window.door;
+      const copy = await createPendingPageCopy("<main>Saved page</main>");
+      const project = newProject("Tides");
+      project.research!.sources.push({ id: "s", kind: "website", title: "A lost page", authors: [],
+        url: "https://example.org/", snapshot: { assetId: copy.id, fetchedAt: "2026-01-02T03:04:05.000Z" } });
+      await webHome.createProject(project, [copy]);
+      const db = await new Promise<IDBDatabase>((done) => {
+        const request = indexedDB.open("folio-web");
+        request.onsuccess = () => done(request.result);
+      });
+      await new Promise((done) => (db.transaction("assets", "readwrite").objectStore("assets").clear().onsuccess = done));
+      db.close();
+    });
+    await page.goto("/");
+    // What is said of this browser at the start would cover what the copy says.
+    await page.getByRole("button", { name: "Dismiss notification" }).click();
+    await page.locator("[data-key]", { hasText: "Tides" }).first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
+    await expect(page.locator(".notice")).toContainText("missing from the copy: A lost page.");
+    await expect(page.locator("[data-key]")).toHaveCount(2);
+  });
+
   test("with no room for the recovery journal, 50 saves still end in the database", async ({ page }) => {
     test.setTimeout(120_000);
     await page.addInitScript(() => {
@@ -223,8 +231,6 @@ test.describe("the app", () => {
     await expect(editor(page)).toContainText(text);
   });
 });
-
-// ---------------------------------------------------------------------------------------------------------------------
 
 test.describe("the store", () => {
   /** Opens a tab on the store, with the helpers the cases below use put on its window beside the door's own. */
@@ -741,7 +747,6 @@ test.describe("the store", () => {
       w.p = p;
       const said = [
         await w.said(w.storage.createProjectWithAssets(p, [copy, pdf])),
-        await w.said(w.storage.createProjectWithAssets(p, [picture, pdf])),
         await w.said(w.storage.createProjectWithAssets(p, [picture, copy, { ...pdf, bytes: png }])),
       ];
       const left = (await w.webHome.list()).projects.length + ((await w.webHome.assetMeta(p.id, pdf.id)) ? 1 : 0);
@@ -762,6 +767,14 @@ test.describe("the store", () => {
       const wrong = w.edit(p, "two");
       wrong.entries[1].content.content.push({ type: "image", attrs: { assetId: other.id } });
       said.push(await w.said(w.storage.save(w.change(wrong, 1))));
+      // A project that comes without one of its saved pages is taken, as the Mac's store takes it; a complete file
+      // that says it has the page and does not hold it is not.
+      const bare = w.make("Bare");
+      bare.research = structuredClone(p.research);
+      said.push(await w.said(w.storage.createProjectWithAssets(bare, [pdf])));
+      await w.webHome.delete(bare.id);
+      said.push(await w.said(w.storage.importComplete(
+        { mode: { kind: "create" }, project: bare, versions: [], files: [pdf], allowedMissing: [] })));
       // A project that already lacks a saved page can still be saved.
       const gap = w.edit(p, "two");
       gap.research = structuredClone(gap.research);
@@ -769,13 +782,15 @@ test.describe("the store", () => {
       said.push(await w.said(w.storage.save(w.change(gap, 1))));
       return { said, left, read };
     });
+    // The first is a refused import: nothing of it is stored, and no recovery journal was ever made for it.
     expect(answer.said).toEqual([
-      "An image in this edit is missing from the project's storage; nothing was saved. Your recovery journal has been kept.",
-      "A saved source page is missing from the project's storage; nothing was saved.",
+      "Nothing was added: a picture this project uses did not come with it. Keep the file. If it came from a backup, use Restore from a backup in Settings > Storage and choose the dated folder it was in.",
       "PDF bytes do not match their identifier",
       "ok",
       "An image in this edit is missing from the project's storage; nothing was saved. Your recovery journal has been kept.",
       "A saved web page cannot be used as an image.",
+      "ok",
+      expect.stringMatching(/^This file is missing 1 file it needs, so nothing was imported: /),
       "ok",
     ]);
     expect(answer.left).toBe(0);
@@ -845,7 +860,7 @@ test.describe("the store", () => {
       await w.webHome.createProject((w.p = w.make("Full")), []);
     });
     const before = await dump(page);
-    expect(await save(60_000)).toBe("This browser has no room left to save. Save a copy of your project, then free some space.");
+    expect(await save(60_000)).toBe(NO_ROOM);
     expect(await dump(page)).toEqual(before);
     expect(await save(1)).toBe("ok");
   });

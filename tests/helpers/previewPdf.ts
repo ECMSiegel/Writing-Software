@@ -19,7 +19,6 @@ export async function savedPdfText(page: Page): Promise<string> {
   const downloaded = page.waitForEvent("download");
   await preview.getByRole("button", { name: "Save PDF", exact: true }).click();
   const stream = await (await downloaded).createReadStream();
-  if (!stream) throw new Error("The saved PDF download has no stream.");
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(Buffer.from(chunk));
 
@@ -37,8 +36,4 @@ export async function savedPdfText(page: Page): Promise<string> {
   } finally {
     await loadingTask.destroy();
   }
-}
-
-export async function thumbCaptions(page: Page): Promise<string[]> {
-  return (await previewWindow(page).locator(".preview-number").allTextContents()).map((caption) => caption.trim());
 }

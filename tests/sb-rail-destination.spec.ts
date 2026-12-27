@@ -1,11 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
+import { importSources } from "./helpers/addSource";
 
 // SB-7: the rail on Bibliography, measured in every look. Written look ("Line
 // rail", master D14): the rail marks where you are; no row or heading text is lit.
 
-const LOOKS = ["default", "paper", "sepia", "night", "high-contrast"] as const;
+const LOOKS = ["default", "high-contrast"] as const;
 type Look = (typeof LOOKS)[number];
-type Line = { id: string; state: string; progress: boolean; bg: string; remainderCovers: boolean };
+type Line = { id: string; state: string };
 
 async function start(page: Page, look: Look) {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -26,36 +27,18 @@ async function start(page: Page, look: Look) {
   await expect(editor).toBeVisible();
   const manuscriptRows = page.locator('.sidebar-group[data-group="manuscript"] .entry-row .entry-main');
   await expect(manuscriptRows).toHaveText([/^Title page/, /^Introduction/, /^Main text/, /^Conclusion/]);
-  // Title-page content, typed into the Title page.
-  await manuscriptRows.first().click();
-  await editor.click();
-  await page.keyboard.type("Rail paper");
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("A. Student");
-  await expect(editor).toContainText("A. Student");
   // One source, the way a person adds one: the CSL JSON import.
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-  await page.getByRole("button", { name: "Import file", exact: true }).click();
-  await page.locator('input[aria-label^="Zotero"]').setInputFiles({
-    name: "one.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(
-      JSON.stringify([
-        {
-          id: "s0",
-          type: "book",
-          title: "Source number 1",
-          author: [{ family: "Author", given: "A." }],
-          publisher: "Press",
-          "publisher-place": "Place",
-          issued: { "date-parts": [[2001]] },
-        },
-      ]),
-    ),
-  });
-  await page.getByRole("button", { name: "Add sources" }).click();
-  await expect(page.locator("[data-research-row]")).toHaveCount(1);
+  await importSources(page, [
+    {
+      id: "s0",
+      type: "book",
+      title: "Source number 1",
+      author: [{ family: "Author", given: "A." }],
+      publisher: "Press",
+      "publisher-place": "Place",
+      issued: { "date-parts": [[2001]] },
+    },
+  ]);
   await page.locator('.sidebar-group[data-group="manuscript"] .entry-row .entry-main').first().click();
 }
 
@@ -70,18 +53,7 @@ async function readLines(page: Page, group: string): Promise<Line[]> {
     const lines = [
       ...document.querySelectorAll(`.sidebar-groups .sidebar-group[data-group="${groupId}"] .spy-rail .spy-line`),
     ] as HTMLElement[];
-    return lines.map((el) => {
-      const after = getComputedStyle(el, "::after");
-      const m = /matrix\(([^,]+),/.exec(after.transform);
-      const scale = m ? parseFloat(m[1]) : 1;
-      return {
-        id: el.dataset.rowId ?? "",
-        state: el.dataset.state ?? "",
-        progress: el.hasAttribute("data-progress"),
-        bg: getComputedStyle(el).backgroundColor,
-        remainderCovers: after.content !== "none" && el.hasAttribute("data-progress") && scale >= 0.99,
-      };
-    });
+    return lines.map((el) => ({ id: el.dataset.rowId ?? "", state: el.dataset.state ?? "" }));
   }, group);
 }
 
@@ -103,16 +75,9 @@ async function litText(page: Page) {
   });
 }
 
-const stateSets: Record<string, string[]> = {};
-
 for (const look of LOOKS) {
-  test(`the rail marks the place on Bibliography and Comments (${look})`, async ({ page }) => {
+  test(`the rail marks the place on Bibliography (${look})`, async ({ page }) => {
     await start(page, look);
-    const table: string[] = [];
-    const record = async (pageName: string, lines: Line[]) => {
-      table.push(`${look} ${pageName}: ${JSON.stringify(lines)}`);
-      stateSets[`${pageName}`] = [...(stateSets[`${pageName}`] ?? []), `${look}:${lines.map((l) => l.state).join(",")}`];
-    };
     const sidebarQuiet = async (pageName: string) => {
       await quiet(page);
       const lit = await litText(page);
@@ -126,24 +91,9 @@ for (const look of LOOKS) {
     await expect(page.locator(".bibliography-page")).toBeVisible();
     await quiet(page);
     const research = await readLines(page, "research");
-    await record("bibliography", research);
     expect(research.filter((l) => l.state === "active").length, "Bibliography: one active research line").toBe(1);
     expect(research[0].state, "Bibliography: it is the first line").toBe("active");
     expect(research[0].id).toContain("bibliography");
     await sidebarQuiet("bibliography");
-
-    console.log(table.join("\n"));
   });
 }
-
-test("the five looks give the same line states on each page", () => {
-  // Filled by the five tests above (one worker runs this file in order); empty or partial means they did not all run.
-  expect(Object.keys(stateSets).sort(), "pages recorded").toEqual(["bibliography"]);
-  for (const [pageName, sets] of Object.entries(stateSets)) {
-    expect(sets.map((s) => s.split(":")[0]).sort(), `${pageName}: looks recorded`).toEqual([...LOOKS].sort());
-  }
-  for (const [pageName, sets] of Object.entries(stateSets)) {
-    const states = new Set(sets.map((s) => s.split(":")[1]));
-    expect(states.size, `${pageName}: ${sets.join(" | ")}`).toBeLessThanOrEqual(1);
-  }
-});

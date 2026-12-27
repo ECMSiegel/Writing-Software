@@ -1,18 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { chooseColumnMenuItem } from "./helpers/columns";
 
 const PROJECT_ID = "aacc0001-0000-4000-8000-000000000001";
 
-async function chooseColumnMenuItem(page: Page, label: string) {
-  const menu = page.getByRole("menu", { name: "Columns" });
-  const rows = await menu.locator('[role="menuitem"], [role="menuitemcheckbox"]').allTextContents();
-  const index = rows.findIndex((text) => text.trim() === label);
-  if (index < 0) throw new Error(`Column menu item not found: ${label}`);
-  await menu.press("Home");
-  for (let i = 0; i < index; i++) await menu.press("ArrowDown");
-  await menu.press("Enter");
-}
-
-test("Added and Status columns keep a readable gap and aligned Status values", async ({ page }, testInfo) => {
+test("Added and Status columns keep a readable gap and aligned Status values", async ({ page }) => {
   await page.setViewportSize({ width: 1240, height: 840 });
   await page.goto("/");
   await page.evaluate((id) => {
@@ -49,23 +40,7 @@ test("Added and Status columns keep a readable gap and aligned Status values", a
   const [addedHeaderBox, statusHeaderBox, addedCellBox, statusCellBox] = await Promise.all([
     addedHeader.boundingBox(), statusHeader.boundingBox(), addedCell.boundingBox(), statusCell.boundingBox(),
   ]);
-  expect(addedHeaderBox).not.toBeNull();
-  expect(statusHeaderBox).not.toBeNull();
-  expect(addedCellBox).not.toBeNull();
-  expect(statusCellBox).not.toBeNull();
   expect(statusHeaderBox!.x - (addedHeaderBox!.x + addedHeaderBox!.width)).toBeGreaterThanOrEqual(20);
   expect(statusCellBox!.x - (addedCellBox!.x + addedCellBox!.width)).toBeGreaterThanOrEqual(20);
   expect(Math.abs(statusHeaderBox!.x - statusCellBox!.x)).toBeLessThanOrEqual(1);
-
-  // SHOTS: the header row and the row with a Status value. Question: is there clear space between Added and Status, and do
-  // the Status label and its value start on one edge?
-  for (const [width, height] of [[2560, 1415], [1240, 840]]) {
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize({ width, height });
-      await page.mouse.move(5, 5);
-      await page.waitForTimeout(250);
-      await page.screenshot({ path: testInfo.outputPath(`added-status-${scheme}-${width}x${height}.png`) });
-    }
-  }
 });

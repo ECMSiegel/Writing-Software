@@ -1,4 +1,4 @@
-import { parseCslJson, type CslImportResult } from "./cslImport";
+import { moreThanYear, importCslItems, taggedName, unreadFields, unsureNames, type CslImportResult, type Unread } from "./cslImport";
 import { normalizeDoi } from "./identifiers";
 import type { Source } from "./types";
 import { scanXml, xmlAttribute, xmlUnescape } from "./xmlScan";
@@ -14,12 +14,20 @@ export const TYPE: Record<string, string> = {
   "magazine article": "article-magazine", "web page": "webpage", "online database": "webpage",
   "film or broadcast": "motion_picture", "music": "song",
 };
-const clean = (value: string | undefined) => value?.replace(/\s+/g, " ").trim() || undefined;
+export const clean = (value: string | undefined) => value?.replace(/\s+/g, " ").trim() || undefined;
 const FIELDS = new Set(["title", "secondary-title", "publisher", "pub-location", "volume", "number", "year",
-  "electronic-resource-num", "doi", "pages", "rec-number", "isbn", "url", "abstract", "ref-type"]);
-const SECONDARY_IS_EDITOR = new Set(["book section", "book chapter", "conference paper", "conference proceedings"]);
-const CONTEXT = new Set(["authors", "secondary-authors", "tertiary-authors"]);
-type Rec = { fields: Map<string, string[]>; typeName?: string; authors: string[]; editors: string[] };
+  "electronic-resource-num", "doi", "pages", "rec-number", "isbn", "url", "abstract", "ref-type",
+  "work-type", "edition", "date", "access-date", "full-title"]); // the last four only to say they were left out
+/**
+ * The types whose Secondary Author is somebody else (series editor, director, institution, recipient ...), by the tables
+ * of reference types on docs.endnote.com. For every other type, an unknown one too, it is taken as the editor.
+ */
+export const SECONDARY_NOT_EDITOR = new Set(["book", "edited book", "audiovisual material", "classical work", "computer program",
+  "map", "online multimedia", "report", "unpublished work", "web page", "catalog", "chart or table", "dataset", "equation", "figure",
+  "film or broadcast", "government document", "interview", "legal rule or regulation", "multimedia application", "pamphlet", "patent",
+  "personal communication", "podcast", "social media", "television episode"]);
+const CONTEXT = new Set(["authors", "secondary-authors", "tertiary-authors", "subsidiary-authors"]);
+type Rec = { fields: Map<string, string[]>; typeName?: string; authors: string[]; editors: string[]; others?: boolean };
 
 /** One forward pass: complete <record> elements with the fields we read. Unknown tags are dropped. */
 function readRecords(xml: string): Rec[] {
@@ -39,6 +47,7 @@ function readRecords(xml: string): Rec[] {
       if (capture || selfClosing) return;
       if (CONTEXT.has(name)) open.set(name, (open.get(name) ?? 0) + 1);
       let role: "field" | "author" | "editor" | null = null;
+      if (name === "author" && (open.get("tertiary-authors") || open.get("subsidiary-authors"))) current.others = true;
       if (name === "author") role = open.get("secondary-authors") ? "editor" : open.get("tertiary-authors") ? null : open.get("authors") ? "author" : null;
       else if (FIELDS.has(name)) role = "field";
       if (role) capture = { tag: name, role, parts: [], typeName: name === "ref-type" ? xmlAttribute(attributes, "name") : undefined };
@@ -72,13 +81,6 @@ function readRecords(xml: string): Rec[] {
   });
   return records;
 }
-export function creator(value: string): Record<string, string> {
-  const text = clean(value) ?? "";
-  const comma = text.indexOf(",");
-  if (comma >= 0) return { family: text.slice(0, comma).trim(), given: text.slice(comma + 1).trim() };
-  const words = text.split(/\s+/);
-  return words.length < 2 ? { literal: text } : { given: words.slice(0, -1).join(" "), family: words.at(-1)! };
-}
 
 /** Parse the plain EndNote XML interchange shape without evaluating DTDs or entities. */
 export function parseEndnoteXml(text: string, existing: Source[] = []): CslImportResult {
@@ -90,6 +92,9 @@ export function parseEndnoteXml(text: string, existing: Source[] = []): CslImpor
   if (!records.length) throw new Error("This EndNote XML export contains no complete records.");
   const warnings: string[] = [];
   let invalid = 0;
+  const unsure = new Set<string>();
+  const unread = new Set<Unread>();
+  const creator = (value: string) => taggedName(value, unsure);
   const items = records.flatMap((record, index) => {
     const get = (...tags: string[]) => tags.flatMap((tag) => record.fields.get(tag) ?? []);
     const title = get("title")[0];
@@ -102,12 +107,17 @@ export function parseEndnoteXml(text: string, existing: Source[] = []): CslImpor
     const type = TYPE[typeKey] ?? "article";
     const edited = typeKey === "edited book";
     const authors = (edited ? [] : record.authors).map(creator);
-    // EndNote's Secondary Author is the Editor for these types; for Book and Edited Book it is the "Series Editor", which is not dropped in as an editor.
-    const editors = [...(edited ? record.authors : []), ...(SECONDARY_IS_EDITOR.has(typeKey) ? record.editors : [])].map(creator);
+    // EndNote's Secondary Author is the Editor for most types; for Book and Edited Book it is the "Series Editor", which is not dropped in as an editor.
+    const editors = [...(edited ? record.authors : []), ...(SECONDARY_NOT_EDITOR.has(typeKey) ? [] : record.editors)].map(creator);
     const year = get("year")[0]?.match(/\b\d{4}\b/)?.[0];
     const doiText = get("electronic-resource-num", "doi")[0];
     const doi = doiText ? normalizeDoi(doiText.replace(/[.,;]+$/, "")) : null;
     const pages = get("pages")[0];
+    if (get("edition")[0] && type !== "article-journal") unread.add("edition"); // of an article: the day it stood online
+    if (record.others || (record.editors.length && SECONDARY_NOT_EDITOR.has(typeKey))) unread.add("translator or series editor");
+    if (moreThanYear(get("year", "date"))) unread.add("full date");
+    if (get("access-date")[0]) unread.add("date of access");
+    if (get("full-title")[0] && !get("secondary-title")[0]) unread.add("journal name");
     const item: Record<string, unknown> = {
       type,
       title,
@@ -116,10 +126,11 @@ export function parseEndnoteXml(text: string, existing: Source[] = []): CslImpor
       ...(editors.length ? { editor: editors } : {}),
       ...(get("secondary-title")[0] ? { "container-title": get("secondary-title")[0] } : {}),
       ...(get("publisher")[0] ? { publisher: get("publisher")[0] } : {}),
+      ...(type === "thesis" && get("work-type")[0] ? { genre: get("work-type")[0] } : {}),
       ...(get("pub-location")[0] ? { "publisher-place": get("pub-location")[0] } : {}),
       ...(get("volume")[0] ? { volume: get("volume")[0] } : {}),
       ...(get("number")[0] ? { issue: get("number")[0] } : {}),
-      ...(pages ? { page: pages.replace(/\s*[-–]\s*/, "–") } : {}),
+      ...(pages ? { page: pages.replace(/\s*[-–]+\s*/, "–").replace(/\s*[-–]{2,}\s*/g, "–") } : {}),
       ...(year ? { issued: { "date-parts": [[Number(year)]] } } : {}),
       ...(doi ? { DOI: doi } : {}),
       ...(get("isbn")[0] ? { ISBN: get("isbn")[0] } : {}),
@@ -128,9 +139,5 @@ export function parseEndnoteXml(text: string, existing: Source[] = []): CslImpor
     };
     return [item];
   });
-  const result = parseCslJson(JSON.stringify(items), existing);
-  for (const source of result.sources) source.lookupNote = "Imported from EndNote";
-  if (invalid) result.skipped.invalid = (result.skipped.invalid ?? 0) + invalid;
-  result.warnings = [...warnings, ...result.warnings];
-  return result;
+  return importCslItems(items, existing, "Imported from EndNote", invalid, [...warnings, ...unsureNames(unsure), ...unreadFields(unread)]);
 }

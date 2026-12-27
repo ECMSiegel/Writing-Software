@@ -36,6 +36,30 @@ describe("an ordinary link whose address looks like a note's", () => {
   });
 });
 
+describe("a link whose address writes an accented letter as a code", () => {
+  const marker = (href: string) => `<p>Read<sup class="footnote-ref"><a href="${href}">1</a></sup></p>`;
+  const note = (id: string, hidden = "") => `<section class="footnotes"${hidden}><ol><li id="${id}">Coffee.</li></ol></section>`;
+
+  it("leads to its note, shown or hidden", async () => {
+    for (const [name, coded] of [["cite_note-Café-1", "#cite_note-Caf%C3%A9-1"], ["fn-café", "#fn-caf%c3%a9"]]) {
+      for (const hidden of ["", " hidden"]) {
+        const draft = await previewHtml(marker(coded) + note(name, hidden), "a.html");
+        expect(first(draft)).toBe("Read*");
+        expect(draft.project.research?.footnotes.map((n) => n.text)).toEqual(["Coffee."]);
+        expect(draft.warnings).toEqual([]);
+      }
+    }
+  });
+
+  it("takes a name spelled with the code itself first, and a % that means nothing as it is", async () => {
+    for (const name of ["cite_note-a%20b", "cite_note-50%"]) {
+      const draft = await previewHtml(marker(`#${name}`) + note(name), "a.html");
+      expect(first(draft)).toBe("Read*");
+      expect(draft.project.research?.footnotes.map((n) => n.text)).toEqual(["Coffee."]);
+    }
+  });
+});
+
 describe("a note that is kept and has no marker in the text", () => {
   const section = (...items: string[]) => `<section class="footnotes"><ol>${items.join("")}</ol></section>`;
   const said = async (body: string) => (await previewHtml(body, "a.html")).warnings.filter((w) => w.includes("marker"));

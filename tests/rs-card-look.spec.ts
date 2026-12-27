@@ -1,38 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { create, setPageView } from "./pages-helpers";
+import { openCard, toPreview } from "./helpers/citationCard";
 
 // RS-8: the floating citation card. Look up and Cite here take the shared filled `primary` look (RS-D14); the Source
 // type value is the text colour, not a link's; in the card Year and ISBN are as wide as Title; the visible status line
 // sits above the buttons and keeps to lookup progress and errors (RS-D16), the step-by-step texts going to a hidden live
 // region; after Cite here the card is named "Edit citation" (RS-D15). Scene "Citation card": at a 600 px window the
 // preview and Cite here can be read and reached together.
-
-async function openCard(page: Page, title: string, width: number, height: number) {
-  await page.setViewportSize({ width, height });
-  await page.addInitScript(() => {
-    localStorage.setItem("personal-word.restoreTabs", "true");
-    localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ floating: true }));
-  });
-  await page.goto("/");
-  await create(page, title);
-  await setPageView(page, true);
-  const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
-  await editor.click();
-  await editor.pressSequentially("Evidence here.");
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  const card = page.locator(".citation-card");
-  await expect(card).toBeVisible();
-  return card;
-}
-
-async function toPreview(page: Page) {
-  const card = page.locator(".citation-card");
-  await card.getByRole("button", { name: "Enter manually" }).click();
-  await card.getByLabel("Authors", { exact: true }).fill("Ada Okafor");
-  await card.getByLabel("Title", { exact: true }).fill("Coastal Methods");
-  await card.getByLabel("Year", { exact: true }).fill("2019");
-  await card.getByLabel("ISBN", { exact: true }).fill("9780000000002");
-}
 
 /** Colour and background of a card element, with the card's text and accent colours resolved by probes. */
 const look = (page: Page, selector: string) =>
@@ -126,10 +99,9 @@ test("scene Citation card: at 1440 x 600 the preview and Cite here are read and 
   expect.soft(m.body.height, "the body is at least 120 px tall").toBeGreaterThanOrEqual(120);
 });
 
-// SHOTS: 2560 x 1415 first, then 1440 x 900 and 1440 x 600; new, preview and cited stages; light, dark and Color.
+// SHOTS: four pictures (light Plain 2560 x 1415 and 1440 x 600, dark Plain 1440 x 600, light Color 2560 x 1415); new, preview and cited stages.
 // Question: "Can I read the citation preview and reach the next action together?"
-for (const [scheme, palette] of [["light", "Plain"], ["dark", "Plain"], ["light", "Color"]] as const) {
-  for (const [w, h] of [[2560, 1415], [1440, 900], [1440, 600]] as const) {
+for (const [scheme, palette, w, h] of [["light", "Plain", 2560, 1415], ["light", "Plain", 1440, 600], ["dark", "Plain", 1440, 600], ["light", "Color", 2560, 1415]] as const) {
     test(`pictures: ${w} x ${h}, ${scheme}, ${palette}`, async ({ page }, testInfo) => {
       await page.emulateMedia({ colorScheme: scheme });
       if (palette === "Color") await page.addInitScript(() => localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: "system", palette: "color" })));
@@ -148,4 +120,3 @@ for (const [scheme, palette] of [["light", "Plain"], ["dark", "Plain"], ["light"
       await shoot("cited");
     });
   }
-}

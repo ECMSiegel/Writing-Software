@@ -1,22 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
-import { PDFPage } from "pdf-lib";
+import { describe, expect, it } from "vitest";
 import { exportPdf } from "./index";
 import { bookProject } from "../tocFixture";
+import { drawn } from "../pdfParts";
 import { newProject } from "../../model";
 
 // Text drawn on each PDF page, in page order.
-async function pagesOf(p: Parameters<typeof exportPdf>[0]): Promise<string[]> {
-  const pages: PDFPage[] = [];
-  const text = new Map<PDFPage, string>();
-  const real = PDFPage.prototype.drawText;
-  const spy = vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, value, options) {
-    if (!text.has(this)) { pages.push(this); text.set(this, ""); }
-    text.set(this, text.get(this)! + value);
-    return real.call(this, value, options);
-  });
-  try { await exportPdf(p); } finally { spy.mockRestore(); }
-  return pages.map((page) => text.get(page)!);
-}
+const pagesOf = async (p: Parameters<typeof exportPdf>[0]) => (await drawn(p)).map((words) => words.join(""));
 
 describe("PDF contents page", () => {
   it("is absent when the setting is off", async () => {

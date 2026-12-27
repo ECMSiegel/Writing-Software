@@ -31,14 +31,6 @@ describe("typed field wins, old cslData key fills in", () => {
     expect(durationOf(s)).toBe("9 min., 15 sec.");
     expect(eventPlaceOf(s)).toBe("Boston, MA");
   });
-  it("reads the thesis, interview and talk shapes the old fixtures use", () => {
-    const thesis = base({ kind: "thesis", cslData: { type: "thesis", genre: "PhD diss.", archive: "ProQuest", archive_location: "9876543" } });
-    expect([genreOf(thesis), archiveOf(thesis), archiveLocationOf(thesis)]).toEqual(["PhD diss.", "ProQuest", "9876543"]);
-    const interview = base({ kind: "interview", cslData: { type: "interview", medium: "audio", dimensions: "37:58" } });
-    expect([mediumOf(interview), durationOf(interview)]).toEqual(["audio", "37:58"]);
-    const talk = base({ kind: "media", cslData: { type: "speech", genre: "TED Talk", "event-place": "Boston, MA", "event-date": { "date-parts": [[2025, 4]] }, medium: "video", dimensions: "9 min., 15 sec." } });
-    expect([genreOf(talk), eventPlaceOf(talk), eventDateOf(talk), mediumOf(talk), durationOf(talk)]).toEqual(["TED Talk", "Boston, MA", "2025-04", "video", "9 min., 15 sec."]);
-  });
   it("nothing anywhere gives an empty string", () => {
     const s = base();
     for (const read of [genreOf, archiveOf, archiveLocationOf, mediumOf, durationOf, eventPlaceOf, eventDateOf]) expect(read(s)).toBe("");

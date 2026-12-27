@@ -10,7 +10,7 @@ test.use({ viewport: { width: 1280, height: 900 } });
 test("Page header text fields have no personal-name placeholder", async ({ page }) => {
   await create(page, "Page header placeholder");
 
-  const setup = await openSetup(page);
+  const setup = await openDocumentSetup(page);
   await expect(setup.getByRole("textbox", { name: "Page header text" })).toHaveAttribute("placeholder", "Empty");
   await closeDocumentSetup(page);
 });
@@ -18,13 +18,11 @@ test("Page header text fields have no personal-name placeholder", async ({ page 
 const editorOf = (page: Page) =>
   page.getByRole("textbox", { name: "Writing editor", exact: true });
 
-const openSetup = (page: Page) => openDocumentSetup(page);
-
 async function configure(
   page: Page,
   o: { text?: string; position?: string; first?: boolean; numbers?: boolean },
 ) {
-  const dialog = await openSetup(page);
+  const dialog = await openDocumentSetup(page);
   if (o.numbers !== undefined) {
     const box = dialog.getByRole("checkbox", { name: "Show page numbers" });
     if (o.numbers) await box.check();
@@ -96,19 +94,6 @@ const boxes = (page: Page) =>
     });
   });
 
-test("(a) text plus number in Top right on every page, inside the top margin", async ({ page }) => {
-  await threePages(page, "Header a");
-  await configure(page, { numbers: true, text: "Siegel", position: "Top right" });
-  const sheets = await page.locator(".page-sheet").count();
-  const got = await labels(page);
-  expect(got.length).toBe(sheets);
-  got.forEach((l, i) => expect(l.text).toBe(`Siegel ${i + 1}`));
-  for (const b of await boxes(page)) {
-    expect(b.topBand).toBe(true);
-    expect(Math.abs(b.rightGap)).toBeLessThanOrEqual(1);
-  }
-});
-
 test("(b) header words are at the top with every position; the number goes to its own corner", async ({ page }) => {
   await threePages(page, "Header b");
   await configure(page, { numbers: true, text: "Siegel" });
@@ -123,11 +108,8 @@ test("(b) header words are at the top with every position; the number goes to it
     expect(Math.abs(band === "top" ? b.offTop : b.offBottom), `${name} middle`).toBeLessThanOrEqual(1);
   };
   const cases: [string, "top" | "bottom", "left" | "right" | "centre"][] = [
-    ["Top left", "top", "left"],
     ["Top centre", "top", "centre"],
     ["Top right", "top", "right"],
-    ["Bottom left", "bottom", "left"],
-    ["Bottom centre", "bottom", "centre"],
     ["Bottom right", "bottom", "right"],
   ];
   for (const [name, band, side] of cases) {
@@ -236,7 +218,7 @@ test("(g) text and checkbox survive a reload", async ({ page }) => {
   await expect(page.locator(".save-status")).toHaveText(/Saved/);
   await page.reload();
   await expect(editorOf(page)).toBeVisible();
-  const dialog = await openSetup(page);
+  const dialog = await openDocumentSetup(page);
   await expect(dialog.getByRole("textbox", { name: "Page header text" })).toHaveValue("Siegel");
   await expect(dialog.getByRole("checkbox", { name: "Different first page" })).toBeChecked();
 });

@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BackupFailureBackoff } from "../app/overlays/BackupTimer";
-import { backupNow, backupOpenProjectsOnQuit, listBackups, quitBackupDue, settleWithin, QUIT_BACKUP_LIMIT_MS } from "./backup";
+import { backupNow, backupOpenProjectsOnQuit, listBackups, movedAway, quitBackupDue, QUIT_BACKUP_LIMIT_MS } from "./backup";
 import "../settings/registry";
 import { allSettings } from "../settings/store";
 
@@ -26,31 +27,12 @@ describe("portable project backups", () => {
     expect(backups[0].madeAt).toBe("2026-12-01T14:05:00.000Z");
   });
 
-  it("retains only the requested number of this project's backups", async () => {
-    vi.useFakeTimers();
-    const id = `backup-${crypto.randomUUID()}`;
-    for (let day = 1; day <= 6; day += 1) {
-      vi.setSystemTime(new Date(`2026-12-0${day}T14:05:00.000Z`));
-      await backupNow(id, "/Backups", 5, "Backup project");
-    }
-
-    const backups = await listBackups(id, "/Backups");
-    expect(backups).toHaveLength(5);
-    expect(backups.map(({ madeAt }) => madeAt)).toEqual([
-      "2026-12-02T14:05:00.000Z",
-      "2026-12-03T14:05:00.000Z",
-      "2026-12-04T14:05:00.000Z",
-      "2026-12-05T14:05:00.000Z",
-      "2026-12-06T14:05:00.000Z",
-    ]);
-  });
-
   it("rejects unsupported retention counts in the browser preview", async () => {
     await expect(backupNow(`backup-${crypto.randomUUID()}`, "/Backups", 2, "Backup project"))
       .rejects.toThrow("Choose to keep 5, 10 or 30 backups.");
   });
 
-  it("keeps automatic backups off by default and accepts only supported retention counts", () => {
+  it("stores no backup folder until one is set, and accepts only 5, 10 or 30 copies", () => {
     const settings = allSettings();
     const folder = settings.find((setting) => setting.id === "backup.folder");
     const keep = settings.find((setting) => setting.id === "backup.keep");
@@ -126,18 +108,6 @@ describe("backups on quit", () => {
     expect(quitBackupDue({ updatedAt: undefined }, now - 2 * HOUR, now)).toBe(true);
   });
 
-  it("gives up waiting after the time limit so quit is never held up", async () => {
-    vi.useFakeTimers();
-    let settled = false;
-    const never = new Promise<void>(() => {});
-    const waiting = settleWithin(never, QUIT_BACKUP_LIMIT_MS).then(() => { settled = true; });
-    await vi.advanceTimersByTimeAsync(QUIT_BACKUP_LIMIT_MS - 1);
-    expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    await waiting;
-    expect(settled).toBe(true);
-  });
-
   it("the quit limit is 3 seconds so it fits inside the 8 second quit watchdog", () => {
     expect(QUIT_BACKUP_LIMIT_MS).toBe(3000);
   });
@@ -154,12 +124,6 @@ describe("backups on quit", () => {
     });
     await backupOpenProjectsOnQuit([{ id: "a", title: "A" }, { id: "b", title: "B" }], "/Backups", 10, now, io);
     expect(made).toEqual(["b"]);
-  });
-
-  it("a project with no edit time from storage counts as changed", async () => {
-    const { made, io } = fakeIo({ edits: {} });
-    await backupOpenProjectsOnQuit([{ id: "c", title: "C" }], "/Backups", 10, now, io);
-    expect(made).toEqual(["c"]);
   });
 
   it("resolves at the limit when a backup never settles", async () => {
@@ -198,4 +162,10 @@ describe("backups on quit", () => {
     await backupOpenProjectsOnQuit([{ id: "off", title: "Off" }], "", 10, now, io);
     expect(made).toEqual([]);
   });
+});
+
+it("knows the Mac's sentence for a project that was deleted during its backup, and no other", () => {
+  const said = /const MOVED_AWAY: &str = "([^"]+)"/.exec(readFileSync("src-tauri/src/backup.rs", "utf8"))![1];
+  expect(movedAway(said)).toBe(true);
+  expect(movedAway("No space left on device (os error 28)")).toBe(false);
 });

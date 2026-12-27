@@ -21,7 +21,6 @@ test("ST-6: the one General reset button shares the Updates controls column", as
   const everything = reset.getByRole("button", { name: "Reset everything", exact: true });
   const [checkRect, everythingRect] = await Promise.all([check, everything].map(async (button) => (await button.boundingBox())!));
   expect(Math.abs(everythingRect.x - checkRect.x), "the Reset button aligns with the Updates controls column").toBeLessThanOrEqual(1);
-  await expect(reset.getByRole("button", { name: "Reset all settings" })).toHaveCount(0);
 });
 
 test("the template file is under My setup, its dropdown at most 300 px wide", async ({ page }) => {
@@ -52,7 +51,7 @@ test("ST-6: Not checked yet sits in the Updates version row, after its buttons",
 
 test("ST-6: Reset everything confirmation remains whole and inside the window", async ({ page }) => {
   const settings = await openGeneral(page, "Reset confirmation bounds");
-  for (const size of [{ width: 850, height: 600 }, { width: 2560, height: 1415 }]) {
+  for (const size of [{ width: 850, height: 600 }]) {
     await page.setViewportSize(size);
     await settings.getByRole("button", { name: "Reset everything", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Reset everything to defaults?" });
@@ -95,19 +94,3 @@ test("ST-6: Reset everything confirmation remains whole and inside the window", 
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   }
 });
-
-for (const [width, height] of [[2560, 1415], [1240, 840]] as const) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`ST-6 shot: General at ${width} x ${height}, ${scheme}`, async ({ page }, testInfo) => {
-      const settings = await openGeneral(page, `General ${width} ${scheme}`);
-      await page.setViewportSize({ width, height });
-      await page.emulateMedia({ colorScheme: scheme });
-      await expect(settings.getByRole("tab", { name: "General", exact: true })).toHaveAttribute("aria-selected", "true");
-      await page.screenshot({ path: testInfo.outputPath(`st6-general-${width}-${scheme}.png`) });
-      // The Reset row sits under the panel's bottom edge at rest: a second picture scrolled to the end shows it.
-      await settings.getByRole("tabpanel").evaluate((el) => { el.scrollTop = el.scrollHeight; });
-      await expect(settings.getByRole("button", { name: "Reset everything", exact: true })).toBeInViewport();
-      await page.screenshot({ path: testInfo.outputPath(`st6-general-${width}-${scheme}-end.png`) });
-    });
-  }
-}

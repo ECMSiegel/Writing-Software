@@ -8,6 +8,8 @@ export type SyncRecord = {
   revision: number;
   /** The fingerprint of the file last brought in, if any. */
   receivedFp?: string;
+  /** The revision at which the project held what that file holds. Unlike `revision`, a copy saved later does not move it. */
+  asReceived?: number;
 };
 
 const key = (projectId: string) => "folio.carry.sync." + projectId;

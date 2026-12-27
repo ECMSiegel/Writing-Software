@@ -39,7 +39,7 @@ const html = (part: ComponentType<any>, props = {}) => renderToStaticMarkup(crea
 const ctx = {} as never;
 
 // Read from the control itself, so a wrong answer cannot be typed twice.
-const SHOWN: Record<Exclude<Name, "systemFontList" | "menuBar">, () => boolean> = {
+const SHOWN: Record<Exclude<Name, "menuBar">, () => boolean> = {
   backupToFolder: () => drawsRow(backupFolder),
   restoreFromFolder: () => getAction("backup.restore")!.enabled!(ctx),
   revealInFinder: () => html(BackupBlock, { folder: "/B", setFolder: () => {} }).includes("Show in Finder"),
@@ -60,13 +60,6 @@ describe("capabilities", () => {
       });
     }
   }
-
-  it("answers for the two that have no control on the page", () => {
-    become("mac");
-    expect([capabilities.systemFontList(), capabilities.menuBar()]).toEqual([true, true]);
-    become("preview");
-    expect([capabilities.systemFontList(), capabilities.menuBar()]).toEqual([false, true]);
-  });
 
   it("offers only restoring from a folder on the web, as planned", () => {
     become("web");

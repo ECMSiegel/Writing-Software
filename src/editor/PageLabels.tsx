@@ -63,7 +63,7 @@ export function PageLabels({ pages, geometry, settings, templateId, layout, edit
       {Array.from({ length: pages }, (_, page) => {
         const rules = layout ?? templateId;
         const numbering = { style, total: pages };
-        const header = pageHeaderBand(settings, rules, page, numbering);
+        const header = pageHeaderBand(settings, rules, page);
         const number = pageNumberLabel(settings, rules, page, numbering);
         const footer = pageFooter(settings, rules, page, footerText);
         // At a top position the words and the number are one line; otherwise each has its own place.
@@ -92,7 +92,6 @@ export function PageLabels({ pages, geometry, settings, templateId, layout, edit
                   maxWidth: spot.maxWidth,
                   overflow: "hidden",
                   textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
                 }}
               >
                 {footer}

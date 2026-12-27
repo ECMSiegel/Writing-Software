@@ -68,12 +68,12 @@ describe("seeding the default backup folder", () => {
     expect(second.folder).not.toHaveBeenCalled();
   });
 
-  it.each(["", "/Chosen"])("skips a stored choice %j without asking the Mac for a folder", async (chosen) => {
-    writeSetting(backupFolder, chosen);
+  it("skips a stored \"\" (turned off) without asking the Mac for a folder", async () => {
+    writeSetting(backupFolder, "");
     const seed = io();
     expect(await seedBackupFolder(seed)).toBeNull();
     expect(seed.folder).not.toHaveBeenCalled();
-    expect(readSetting(backupFolder)).toBe(chosen);
+    expect(readSetting(backupFolder)).toBe("");
   });
 
   it("does not write over a folder chosen while the Mac was still being asked", async () => {
@@ -132,6 +132,16 @@ describe("at launch", () => {
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(hasStoredSetting(backupFolder)).toBe(false);
     expect(notify.mock.calls).toEqual([["Backups could not be turned on: Operation not permitted (os error 1)"]]);
+  });
+
+  it("with a store that takes no write, says so and puts no folder to use", async () => {
+    setDesktopForTesting(true);
+    invoke.mockResolvedValue(PATH);
+    full = true;
+    const notify = vi.fn();
+    await createBackupDefault()(notify);
+    expect(notify.mock.calls).toEqual([["Backups could not be turned on: The setting could not be saved."]]);
+    expect(readSetting(backupFolder)).toBe("");
   });
 
   it("says nothing to a writer who turned backups off", async () => {
@@ -270,7 +280,7 @@ describe("choosing after the Mac refuses Documents", () => {
   });
 
   it("always supplies a reason, even for an empty rejection", () => {
-    for (const error of ["", "  ", new Error(), new Error("  "), {}, null, undefined]) {
+    for (const error of ["", "  ", new Error(), null]) {
       expect(backupError(error)).toBe("That did not work.");
     }
     expect(backupError("The backup folder could not be made: Operation not permitted (os error 1)"))

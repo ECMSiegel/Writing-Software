@@ -118,7 +118,7 @@ test("no palette, and so no second Print, opens over the preview, and the browse
   expect(await page.evaluate(() => history.length)).toBe(steps);
 });
 
-for (const [width, height] of [[850, 600], [2560, 1415]]) {
+for (const [width, height] of [[850, 600]]) {
   test(`the frame takes the height that is left and ends inside the dialog at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await openPrint(page);

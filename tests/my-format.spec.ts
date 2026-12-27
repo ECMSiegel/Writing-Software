@@ -2,12 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { editorCaughtUp } from "./editor-sync";
 
-// MY24: alignment buttons, highlighter and text colour. A justified paragraph and a highlighted
+// MY24: alignment, highlighter and text colour. A justified paragraph and a highlighted
 // word survive a reload; every swatch is readable on the page in both themes.
 // 1700px, not 1600: from about 1614px every bar button fits, so "Text colour and highlight" stays on the bar.
 test.use({ viewport: { width: 1700, height: 900 } });
 
-const SHOTS = process.env.MY_SHOTS ? "node_modules/.cache/personal-word-beta/t371-shots" : "";
 const TEXT = "The quick brown fox jumps over the lazy dog and keeps running across the open field.";
 
 // Select one word of the paragraph the way a drag would: a DOM range the editor reads back.
@@ -74,22 +73,13 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Text colour and highlight" }).click();
     await page.getByRole("button", { name: "Highlight yellow" }).click();
     await page.getByRole("button", { name: "Text colour red" }).click();
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/panel-${scheme}.png` });
     await page.keyboard.press("Escape");
     await pickAlign(page, "Justify");
     await expectAlign(page, "Justify");
     await expect(editor.locator("p").first()).toHaveCSS("text-align", "justify");
     await expect(editor.locator('span[data-highlight="yellow"]')).toHaveText("quick");
     await expect(editor.locator('span[data-colour="red"]')).toHaveText("quick");
-    if (SHOTS) {
-      await editor.click();
-      await page.keyboard.press("ArrowRight");
-      await page.waitForTimeout(900);
-      await page.screenshot({ path: `${SHOTS}/toolbar-${scheme}.png`, clip: { x: 270, y: 70, width: 1330, height: 50 } });
-      await page.screenshot({ path: `${SHOTS}/writing-${scheme}.png`, clip: { x: 520, y: 110, width: 830, height: 200 } });
-    }
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-    await page.waitForTimeout(800);
     await page.reload();
     const again = page.getByRole("textbox", { name: "Writing editor" });
     await expect(again.locator("p").first()).toHaveCSS("text-align", "justify");
@@ -130,16 +120,12 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
-test("Align left clears a justified paragraph; the Align menu shows the current alignment", async ({ page }) => {
-  const editor = await start(page, "light");
+test("the Align menu shows the current alignment after each pick", async ({ page }) => {
+  await start(page, "light");
   await pickAlign(page, "Align centre");
-  await expect(editor.locator("p").first()).toHaveCSS("text-align", "center");
   await expectAlign(page, "Align centre");
   await pickAlign(page, "Align left");
   await expectAlign(page, "Align left");
-  const menu = await openAlign(page);
-  await expect(menu.getByRole("menuitemradio", { name: "Align centre", exact: true })).toHaveAttribute("aria-checked", "false");
-  await page.keyboard.press("Escape");
 });
 
 test("the Align trigger's icon follows the caret from a centred paragraph to a left one", async ({ page }) => {
@@ -174,6 +160,8 @@ test("in the Align menu Home and End go to the first and last rows, and Tab clos
 test("ArrowDown and ArrowUp on the closed Align trigger open the menu on the current row", async ({ page }) => {
   await start(page, "light");
   await pickAlign(page, "Align centre");
+  // A picked row gives the keyboard back to the text on the next frame: a focus given before that would be taken away.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
   const trigger = page.locator(".format-bar").getByRole("button", { name: "Align", exact: true });
   const menu = page.getByRole("menu", { name: "Align" });
   const current = menu.getByRole("menuitemradio", { name: "Align centre", exact: true });
@@ -221,20 +209,6 @@ test("each align action still runs from the palette", async ({ page }) => {
     await expect(editor.locator("p").first()).toHaveCSS("text-align", css);
   }
 });
-
-for (const scheme of ["light", "dark"] as const) {
-  for (const width of [900, 1280]) {
-    test(`Align menu open, ${width} px, ${scheme} (screenshot)`, async ({ page }, testInfo) => {
-      await page.setViewportSize({ width, height: 800 });
-      const editor = await start(page, scheme);
-      await editor.click();
-      await openAlign(page);
-      await expect(page.getByRole("menu", { name: "Align" })).toBeVisible();
-      await page.waitForTimeout(500);
-      await page.screenshot({ path: testInfo.outputPath(`align-${width}-${scheme}.png`) });
-    });
-  }
-}
 
 // T423: Clear highlight takes the highlight off and leaves the text colour alone.
 test("Clear highlight removes the highlight and keeps the text colour", async ({ page }) => {

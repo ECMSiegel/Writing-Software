@@ -6,7 +6,7 @@ defineAction({ id: "redo", label: "Redo", group: "Edit", where: "editor", order:
   fixedChord: true,
   defaultChord: { key: "z", meta: true, shift: true },
   enabled: (ctx) => redoAvailable(ctx.project?.id),
-  run: (ctx) => void ctx.performRedo("palette") });
+  run: (ctx) => void ctx.performRedo() });
 defineAction({ id: "keepAsFragment", label: "Move to Fragments", words: ["keep as fragment"], group: "Edit", where: "editor", order: 30,
   changesWriting: true,
   defaultChord: { key: "m", meta: true, shift: true }, yieldsKey: true,

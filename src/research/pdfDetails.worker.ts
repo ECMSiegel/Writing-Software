@@ -81,7 +81,7 @@ export async function readPdfDetails(bytes: Uint8Array): Promise<PdfDetails> {
   const doi = doiMatch ? normalizeDoi(doiMatch) ?? undefined : undefined;
   return {
     ...(title ? { title } : {}),
-    ...(authors?.length ? { authors } : {}),
+    ...(authors.length ? { authors } : {}),
     ...(doi ? { doi } : {}),
     ...(year ? { year } : {}),
   };

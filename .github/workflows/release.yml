@@ -167,5 +167,4 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      # R3 adds a separately approved signing/notary and publication transaction.
       # This workflow intentionally cannot upload app/DMG/source release assets.

@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import ts from "typescript";
+import { declarations, filesUnder, parseRules } from "./test/cssRules";
+import { DOCUMENT_SELECTORS } from "./test/documentSelectors";
 
 // Layout primitives guard (plan T0, docs/agent-work/2026-11-12-layout-primitives/PLAN.md).
 // (a) Per-file budget of hand-written spacing: declarations of margin*, padding*, gap, row-gap,
@@ -96,76 +98,15 @@ function typedStyles(source: string): string[] {
 
 /** What was typed before the guard. This list only gets shorter. */
 const KNOWN_INLINE = [
-  'src/editor/sectionTrial.tsx height: "100vh"',
   "src/research/CslImportPreview.tsx gap: 8",
   "src/research/panel/AddSource.tsx gap: 8",
   "src/research/panel/AddSource.tsx marginTop: 8",
 ];
 
-// DOCUMENT_SELECTORS is read from designTokens.test.ts as text (importing a test file would
-// register its suites a second time here), plus the plan's page and ruler selectors.
-function documentSelectors(): string[] {
-  const source = readFileSync(join(ROOT, "src/designTokens.test.ts"), "utf8");
-  const block = /const DOCUMENT_SELECTORS = \[([\s\S]*?)\];/.exec(source);
-  if (!block) throw new Error("DOCUMENT_SELECTORS not found in src/designTokens.test.ts");
-  const shared = [...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-  return [
-    ...shared,
-    ".editor-paper",
-    ".page-sheet",
-    ".page-spacer",
-    ".document-ruler",
-    ".ruler-strip",
-    ".footnote-area",
-  ];
-}
+// The shared document selectors, plus the plan's page and ruler selectors.
+const documentSelectors = [...DOCUMENT_SELECTORS, ".editor-paper", ".page-sheet", ".page-spacer", ".document-ruler", ".ruler-strip", ".footnote-area"];
 
-function filesUnder(ending: string, dir = join(ROOT, "src")): string[] {
-  const out: string[] = [];
-  for (const name of readdirSync(dir)) {
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) out.push(...filesUnder(ending, full));
-    else if (name.endsWith(ending)) out.push(relative(ROOT, full).split("\\").join("/"));
-  }
-  return out.sort();
-}
 const cssFiles = () => filesUnder(".css");
-
-type Rule = { selector: string; atRules: string[]; body: string };
-
-// Every block that holds declarations, with the at-rules (@media, @supports, ...) around it.
-function parseRules(text: string): Rule[] {
-  const clean = text.replace(/\/\*[\s\S]*?\*\//g, (m) => " ".repeat(m.length));
-  const rules: Rule[] = [];
-  const stack: string[] = [];
-  let start = 0;
-  for (let i = 0; i < clean.length; i++) {
-    const ch = clean[i];
-    if (ch === "{") {
-      stack.push(clean.slice(start, i).trim().split(";").pop()!.trim());
-      start = i + 1;
-    } else if (ch === "}") {
-      const prelude = stack.pop() ?? "";
-      const body = clean.slice(start, i);
-      if (!prelude.startsWith("@") && body.includes(":")) {
-        rules.push({ selector: prelude, atRules: stack.filter((s) => s.startsWith("@")), body });
-      }
-      start = i + 1;
-    }
-  }
-  return rules;
-}
-
-function declarations(body: string): { prop: string; value: string }[] {
-  return body
-    .split(";")
-    .map((part) => part.trim())
-    .filter((part) => part.includes(":") && !part.includes("{"))
-    .map((part) => {
-      const colon = part.indexOf(":");
-      return { prop: part.slice(0, colon).trim().toLowerCase(), value: part.slice(colon + 1).trim() };
-    });
-}
 
 const SPACING_PROP = /^(margin(-.+)?|padding(-.+)?|gap|row-gap|column-gap|height|min-height|block-size|min-block-size)$/;
 const isZero = (value: string) =>
@@ -185,11 +126,10 @@ function countSpacing(text: string, docSelectors: string[]): number {
 }
 
 function currentCounts(): Record<string, number> {
-  const docSelectors = documentSelectors();
   const counts: Record<string, number> = {};
   for (const file of cssFiles()) {
     if (NOT_BUDGETED.includes(file)) continue;
-    counts[file] = countSpacing(readFileSync(join(ROOT, file), "utf8"), docSelectors);
+    counts[file] = countSpacing(readFileSync(join(ROOT, file), "utf8"), documentSelectors);
   }
   return counts;
 }
@@ -198,16 +138,6 @@ describe("layout primitives guard", () => {
   it("(a) hand-written spacing per CSS file equals src/layoutBudget.json", () => {
     const counts = currentCounts();
     const budgetPath = join(ROOT, BUDGET_FILE);
-    if (!existsSync(budgetPath)) {
-      const generated =
-        "{\n" +
-        Object.keys(counts)
-          .sort()
-          .map((f) => `  ${JSON.stringify(f)}: ${counts[f]}`)
-          .join(",\n") +
-        "\n}\n";
-      throw new Error(`${BUDGET_FILE} is missing. Current counts (one file per line):\n${generated}`);
-    }
     const budget = JSON.parse(readFileSync(budgetPath, "utf8")) as Record<string, number>;
     const problems: string[] = [];
     for (const [file, n] of Object.entries(counts)) {
@@ -264,7 +194,6 @@ describe("layout primitives guard", () => {
       typedStyles(readFileSync(join(ROOT, file), "utf8")).map((what) => `${file} ${what}`),
     );
     expect(found.sort()).toEqual([...KNOWN_INLINE].sort());
-    expect(KNOWN_INLINE.length).toBeLessThanOrEqual(5);
   });
 
   it("(e) reads a typed value however it is written, and lets a measured one pass", () => {

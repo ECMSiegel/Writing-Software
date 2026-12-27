@@ -3,6 +3,7 @@ import { getSchema, type JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorState } from "@tiptap/pm/state";
 import { documentExtensions } from "./extensions";
+import { posOf } from "../test/posOf";
 import { buildQuoteInsertion } from "./commentAnchors";
 import { positionAfterOuterQuote } from "./insertQuote";
 
@@ -14,15 +15,6 @@ const shortQuote = buildQuoteInsertion({ kind: "quote", text: "short one" }, "fn
 
 function make(content: JSONContent[]): ProseMirrorNode {
   return schema.nodeFromJSON({ type: "doc", content });
-}
-// Position just inside the n-th text occurrence found by walking the doc.
-function posOf(doc: ProseMirrorNode, needle: string, offset: number): number {
-  let found = -1;
-  doc.descendants((node, pos) => {
-    if (found < 0 && node.isText && node.text?.includes(needle)) found = pos + node.text.indexOf(needle) + offset;
-  });
-  if (found < 0) throw new Error("needle not found");
-  return found;
 }
 function insertAt(doc: ProseMirrorNode, caret: number, insertion: JSONContent[]) {
   const pos = positionAfterOuterQuote(doc, caret, insertion) ?? caret;
@@ -50,13 +42,12 @@ describe("positionAfterOuterQuote", () => {
 
   const cases: Array<[string, string, number]> = [
     ["start", "alpha", 0],
-    ["middle", "beta", 2],
     ["end", "delta", 5],
   ];
   for (const [name, needle, offset] of cases) {
     it(`puts a long quote after the quotation with the caret at its ${name}`, () => {
       const doc = quoteDoc();
-      const { doc: out } = insertAt(doc, posOf(doc, needle, offset), longQuote);
+      const { doc: out } = insertAt(doc, posOf(doc, needle) + offset, longQuote);
       expect(out.childCount).toBe(4);
       expect(out.child(1).type.name).toBe("blockquote");
       expect(out.child(1).textContent).toBe("alpha betagamma delta");
@@ -78,7 +69,7 @@ describe("positionAfterOuterQuote", () => {
       ] },
       p("after"),
     ]);
-    const { doc: out } = insertAt(doc, posOf(doc, "item", 2), longQuote);
+    const { doc: out } = insertAt(doc, posOf(doc, "item") + 2, longQuote);
     expect(out.childCount).toBe(3);
     expect(out.child(0).textContent).toBe("introitem one");
     expect(out.child(1).type.name).toBe("blockquote");
@@ -87,17 +78,7 @@ describe("positionAfterOuterQuote", () => {
 
   it("returns null outside a quotation and for short quotes", () => {
     const doc = quoteDoc();
-    expect(positionAfterOuterQuote(doc, posOf(doc, "before", 2), longQuote)).toBeNull();
-    expect(positionAfterOuterQuote(doc, posOf(doc, "beta", 1), shortQuote)).toBeNull();
-  });
-});
-
-describe("the defect without the positioning", () => {
-  it("inserting at the caret nests the quote inside the quotation", () => {
-    const doc = make([{ type: "blockquote", content: [p("alpha beta")] }]);
-    const tr = EditorState.create({ schema, doc }).tr
-      .insert(posOf(doc, "beta", 4), longQuote.map((n) => schema.nodeFromJSON(n)));
-    // Naive insert at the caret is invalid here; ProseMirror refuses or nests.
-    expect(maxQuoteDepth(tr.doc)).toBeGreaterThan(1);
+    expect(positionAfterOuterQuote(doc, posOf(doc, "before") + 2, longQuote)).toBeNull();
+    expect(positionAfterOuterQuote(doc, posOf(doc, "beta") + 1, shortQuote)).toBeNull();
   });
 });

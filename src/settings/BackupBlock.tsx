@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { useOptionalAppContext } from "../actions/context";
-import { backupNow, listBackups } from "../native/backup";
+import { saveEverything } from "../app/saveGate";
+import { backupError, backupNow, listBackups } from "../native/backup";
 import { revealPath } from "../native/shell";
-import { RESTORE_BACKUP_EVENT } from "../native/restore";
+import { RESTORE_BACKUP_EVENT, RESTORE_FAILED_EVENT } from "../native/restore";
+import { whyOf } from "../save-queue";
 import { desktop } from "../storage";
 import { capabilities } from "../web/capabilities";
 import { backupFolder, backupKeep } from "./defs/backup";
-import { hasStoredSetting, onSettingsChange, useSetting } from "./store";
+import { hasStoredSetting, isUnsaved, onSettingsChange, useSetting } from "./store";
 import { formatDate } from "../dates";
 
 type Note = { text: string; error?: boolean } | null;
 
-const errorText = (error: unknown) => error instanceof Error ? error.message : "That did not work.";
+const errorText = (error: unknown) => whyOf("That did not work", backupError(error));
 
 export function RestoreButton({ className = "settings-button" }: { className?: string }) {
   const can = capabilities.restoreFromFolder();
@@ -47,11 +49,7 @@ export function BackupBlock({ folder, setFolder }: { folder: string; setFolder: 
     }
     try {
       const items = await listBackups(project.id, folder);
-      const latest = items.reduce< string | null >(
-        (date, item) => !date || Date.parse(item.madeAt) > Date.parse(date) ? item.madeAt : date,
-        null,
-      );
-      setLastBackup(latest);
+      setLastBackup(items.at(-1)?.madeAt ?? null);
     } catch (error) {
       setNote({ text: errorText(error), error: true });
     }
@@ -64,19 +62,29 @@ export function BackupBlock({ folder, setFolder }: { folder: string; setFolder: 
     return () => window.removeEventListener("personal-word:backup-made", update);
   }, [project?.id, folder]);
 
+  useEffect(() => {
+    const failed = (event: Event) => {
+      event.preventDefault();
+      setNote({ text: (event as CustomEvent<string>).detail, error: true });
+    };
+    window.addEventListener(RESTORE_FAILED_EVENT, failed);
+    return () => window.removeEventListener(RESTORE_FAILED_EVENT, failed);
+  }, []);
+
   const choose = async () => {
     try {
-      let selected: string | string[] | null;
+      let selected: string | null;
       if (desktop) {
         const { open } = await import("@tauri-apps/plugin-dialog");
         selected = await open({ directory: true, multiple: false, title: "Choose a backup folder" });
       } else {
         selected = window.prompt("Backup folder path", folder);
       }
-      const chosen = Array.isArray(selected) ? selected[0] : selected;
-      if (!chosen) return;
-      setFolder(chosen);
-      setNote({ text: "Backup folder selected." });
+      if (!selected) return;
+      setFolder(selected);
+      setNote(isUnsaved(backupFolder)
+        ? { text: "The folder could not be saved. It is used only until the app closes.", error: true }
+        : { text: "Backup folder selected." });
     } catch (error) {
       setNote({ text: errorText(error), error: true });
     }
@@ -86,7 +94,7 @@ export function BackupBlock({ folder, setFolder }: { folder: string; setFolder: 
     // The button takes itself away, so a keyboard that was on it moves to its neighbour.
     if (document.activeElement === event.currentTarget) chooseButton.current?.focus();
     setFolder("");
-    setNote(null);
+    setNote(isUnsaved(backupFolder) ? { text: "That could not be saved. Backups are off only until the app closes.", error: true } : null);
   };
 
   const makeBackup = async () => {
@@ -94,8 +102,10 @@ export function BackupBlock({ folder, setFolder }: { folder: string; setFolder: 
     setBusy(true);
     setNote(null);
     try {
+      // The Mac copies what it has stored, so what is not saved yet goes in first.
+      const all = await saveEverything();
+      if (!all.saved && all.unsaved.includes(project.id)) throw new Error(`No backup was made. ${all.message}`);
       await backupNow(project.id, folder, keep, project.title);
-      await refresh();
       window.dispatchEvent(new Event("personal-word:backup-made"));
       setNote({ text: "Backup created." });
     } catch (error) {
@@ -134,7 +144,8 @@ export function BackupBlock({ folder, setFolder }: { folder: string; setFolder: 
         <span title={folder}>{folder || (pending ? "Will try at next launch" : "Off")}</span>
       </div>
       <div className="cluster gap-2">
-        <button type="button" className="settings-button" disabled={!project || !folder || busy} onClick={() => void makeBackup()}>
+        {/* Not switched off while it works: the keyboard would move to "Turn off", and a second Enter would press that. */}
+        <button type="button" className="settings-button" disabled={!project || !folder} aria-disabled={busy || undefined} onClick={() => void makeBackup()}>
           {busy ? "Backing up..." : "Back up now"}
         </button>
         {capabilities.revealInFinder() && (

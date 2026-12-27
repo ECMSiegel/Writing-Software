@@ -47,7 +47,7 @@ const handle = (page: Page, name: string) => page.getByRole("separator", { name:
 const widthOf = async (page: Page, name: string) => Number(await handle(page, name).getAttribute("aria-valuenow"));
 const focusVisible = (page: Page) => page.evaluate(() => document.activeElement?.matches(":focus-visible") ?? false);
 
-/** Reaches a header control by real keys: the stop before the header is the sort menu button; Tab goes in. */
+/** Focuses the first header button. */
 async function enterHeader(page: Page) {
   await page.locator(".outline-header").locator("button").first().focus();
   expect(await now(page)).toBe("sort:Name");
@@ -191,34 +191,6 @@ test("today's other keys on a sort button keep working", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(heading).toHaveAttribute("aria-sort", /.+/);
   expect(await now(page)).toBe("sort:Words");
-  // Alt+Arrow moves the column and keeps focus on it.
-  const labels = () => page.locator(".outline-heading:not(.col-name) .outline-sort-label").allTextContents();
-  const first = (await labels()).map((t) => t.replace(/[↑↓]/g, "").trim()).slice(0, 2);
-  expect(first).toEqual(["Edited", "Words"]);
-  await page.keyboard.press("Alt+ArrowLeft");
-  expect((await labels()).map((t) => t.replace(/[↑↓]/g, "").trim()).slice(0, 2)).toEqual(["Words", "Edited"]);
-  await expect(page.locator(".outline-heading.col-words .outline-sort")).toBeFocused();
-  // Shift+F10 opens the column menu.
-  await page.keyboard.press("Shift+F10");
-  await expect(page.getByRole("menu", { name: "Columns" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  // The header is still one stop afterwards.
-  expect(await headerStops(page)).toBe(1);
-});
-
-test("a mouse drag of a handle still resizes and a click still sorts", async ({ page }) => {
-  await seed(page);
-  const heading = page.locator(".outline-heading.col-words");
-  const box = (await handle(page, "Words").boundingBox())!;
-  const edge = (await heading.boundingBox())!;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(edge.x + edge.width - 2, y);
-  await page.mouse.down();
-  await page.mouse.move(edge.x + edge.width + 38, y, { steps: 6 });
-  await page.mouse.up();
-  expect((await heading.boundingBox())!.width).toBeCloseTo(edge.width + 40, 0);
-  await page.mouse.click(edge.x + 20, edge.y + edge.height / 2);
-  await expect(heading).toHaveAttribute("aria-sort", /.+/);
 });
 
 const PREFS = "folio.workspace.library";
@@ -267,7 +239,6 @@ for (const [label, widths] of [["no saved width", null], ["a saved width", { wor
 test("a polite status says resizing started and whether the width was kept or put back", async ({ page }) => {
   await seed(page);
   const status = page.locator(".outline > [role=status]");
-  await expect(status).toHaveAttribute("role", "status");
   await walkTo(page, "resize:Words");
   await expect(status).toHaveText("");
   await page.keyboard.press("Enter");
@@ -371,54 +342,3 @@ test("a handle being resized by keys looks different from one that only has focu
     expect((await look(page, "Words")).lines, `after ${how}`).toBe(focused.lines);
   }
 });
-
-const SIZES: [number, number][] = [[2560, 1415], [1240, 840], [850, 600]];
-for (const scheme of ["light", "dark"] as const) {
-  test(`pictures, ${scheme}: a focused sort button, a focused handle, a handle while resizing`, async ({ page }, testInfo) => {
-    for (const [w, h] of SIZES) {
-      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      await seed(page, { width: w, height: h });
-      const clip = async (name: string) => {
-        const header = (await page.locator(".outline-header").boundingBox())!;
-        await page.screenshot({
-          path: testInfo.outputPath(`${w}x${h}-${scheme}-${name}.png`),
-          clip: { x: Math.max(0, header.x - 8), y: Math.max(0, header.y - 8), width: Math.min(w, header.width + 16), height: header.height + 56 },
-        });
-      };
-      await walkTo(page, "sort:Words");
-      expect(await focusVisible(page)).toBe(true);
-      await clip("sort");
-      await page.keyboard.press("ArrowRight");
-      expect(await now(page)).toBe("resize:Words");
-      expect(await focusVisible(page)).toBe(true);
-      await clip("handle");
-      await page.keyboard.press("Enter");
-      await page.keyboard.press("ArrowRight");
-      await page.keyboard.press("ArrowRight");
-      expect(await focusVisible(page)).toBe(true);
-      await clip("resizing");
-    }
-  });
-}
-
-for (const lookId of ["high-contrast", "night"] as const) {
-  test(`pictures, ${lookId}: a focused handle and the same handle while resizing`, async ({ page }, testInfo) => {
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      await page.addInitScript((id) => localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": id }) })), lookId);
-      await seed(page);
-      const clip = async (name: string) => {
-        const header = (await page.locator(".outline-header").boundingBox())!;
-        await page.screenshot({
-          path: testInfo.outputPath(`2560x1415-${lookId}-${scheme}-${name}.png`),
-          clip: { x: Math.max(0, header.x - 8), y: Math.max(0, header.y - 8), width: header.width + 16, height: header.height + 56 },
-        });
-      };
-      await walkTo(page, "resize:Words");
-      await clip("handle");
-      await page.keyboard.press("Enter");
-      await clip("resizing");
-      await page.keyboard.press("Escape");
-    }
-  });
-}

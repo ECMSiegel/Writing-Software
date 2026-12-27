@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { flushSync } from "react-dom";
+import { working } from "../app/atWork";
 import { ChoiceList, DialogResult, ModalFrame } from "../app/ProjectDialogs";
 import { wordsOf } from "../save-queue";
 import type { Question } from "./bringBack";
@@ -13,7 +14,7 @@ export function BringBackDialog({ question, onClose }: { question: Question; onC
     flushSync(() => setBusy(true));
     setResult("");
     try {
-      await action();
+      await working(action);
       onClose();
     } catch (e) {
       setResult(wordsOf(e));

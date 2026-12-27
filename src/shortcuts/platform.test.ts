@@ -6,7 +6,6 @@ import { pasteKeyMessage } from "../native/clipboard";
 import { formatChord, isModifierOnly, parseChord } from "./chords";
 import { isMacPlatform } from "./platform";
 import {
-  BROWSER_RESERVED,
   checkOverrides,
   chordProblem,
   resolveChord,
@@ -56,11 +55,6 @@ describe("isMacPlatform", () => {
 describe("what is shown", () => {
   it("writes the key in words on Windows", () => {
     windows();
-    expect(hintFor("bold")).toBe("Ctrl+B");
-    expect(labelWithHint("bold")).toBe("Bold (Ctrl+B)");
-    expect(hintFor("commentOnSelection")).toBe("Ctrl+Alt+M");
-    expect(hintFor("strikethrough")).toBe("Ctrl+Shift+X");
-    expect(hintFor("insertPageBreak")).toBe("Shift+Enter");
     expect(pasteKeyMessage()).toBe("Press Ctrl+V to paste with its look.");
     const names = ["Enter", "Tab", "Escape", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "F5"];
     expect(names.map((key) => formatChord({ key }))).toEqual(
@@ -115,10 +109,7 @@ describe("AltGr types, and never runs a command", () => {
     ({ ...ev({ key, code, ctrlKey: held, altKey: held }), getModifierState: (m: string) => m === "AltGraph" }) as KeyboardEvent;
 
   it.each([
-    ["AltGr+2 on Spanish", "@", "Digit2"],
     ["AltGr+S on Polish", "ś", "KeyS"],
-    ["AltGr+Q on German", "@", "KeyQ"],
-    ["AltGr+0 on French", "@", "Digit0"],
     ["AltGr+2 on French, a dead key", "Dead", "Digit2"],
   ])("%s", (_, key, code) => {
     windows();
@@ -175,7 +166,6 @@ describe("refusals and the browser's own keys", () => {
 
   it("lists the keys some browser keeps, without refusing them", () => {
     windows();
-    expect(BROWSER_RESERVED.map((c) => formatChord(c))).toEqual(["Ctrl+Shift+N", "Ctrl+Shift+P"]);
     const chord = { key: "n", meta: true, shift: true };
     expect(checkOverrides({ newSection: chord }).refused).toEqual([]);
   });

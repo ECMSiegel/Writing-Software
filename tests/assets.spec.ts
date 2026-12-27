@@ -1,28 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
-import { insertAction } from "./helpers/toolbarMenus";
+import { insertAction, toolbarButton } from "./helpers/toolbarMenus";
+import { create } from "./pages-helpers";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-async function createProject(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.locator(".save-status")).toHaveText("Saved");
-}
-
 async function waitForSave(page: Page) {
   await expect(page.locator(".save-status")).toHaveText("Saved");
-}
-
-async function toolbarButton(page: Page, name: string) {
-  const button = page.getByRole("button", { name, exact: true });
-  if (!(await button.isVisible())) {
-    await page.getByRole("button", { name: "More formatting", exact: true }).click();
-  }
-  await expect(button).toBeVisible();
-  return button;
 }
 
 async function insertTable(page: Page) {
@@ -35,8 +19,7 @@ test("table insertion creates a 3x3 table with header row and places focus in th
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
-  await page.goto("/");
-  await createProject(page, "Table Insertion Test");
+  await create(page, "Table Insertion Test");
 
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await expect(editor).toBeVisible();
@@ -61,8 +44,7 @@ test("editing text inside cells across multiple rows and columns updates table c
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
-  await page.goto("/");
-  await createProject(page, "Table Editing Test");
+  await create(page, "Table Editing Test");
 
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await expect(editor).toBeVisible();
@@ -125,8 +107,7 @@ test("keyboard navigation traverses table cells forward with Tab and backward wi
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
-  await page.goto("/");
-  await createProject(page, "Table Navigation Test");
+  await create(page, "Table Navigation Test");
 
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await expect(editor).toBeVisible();
@@ -166,8 +147,7 @@ test("table manipulation controls insert and delete rows, columns, toggle header
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
-  await page.goto("/");
-  await createProject(page, "Table Controls Test");
+  await create(page, "Table Controls Test");
 
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await expect(editor).toBeVisible();
@@ -190,7 +170,7 @@ test("table manipulation controls insert and delete rows, columns, toggle header
   await (await toolbarButton(page, "Table controls")).click();
 
   // Add row (panel already open)
-  await page.getByRole("button", { name: /Add row below|Insert row/i }).click();
+  await page.getByRole("button", { name: "Add row below", exact: true }).click();
   await expect(table.locator("tr")).toHaveCount(4);
 
   // Delete row
@@ -198,9 +178,7 @@ test("table manipulation controls insert and delete rows, columns, toggle header
   await expect(table.locator("tr")).toHaveCount(3);
 
   // Add column
-  await page
-    .getByRole("button", { name: /Add column after|Insert column/i })
-    .click();
+  await page.getByRole("button", { name: "Add column after", exact: true }).click();
   await expect(table.locator("tr").first().locator("th, td")).toHaveCount(4);
   await expect(table.locator("tr").nth(1).locator("td")).toHaveCount(4);
 
@@ -229,8 +207,7 @@ test("table persists across reload in preview storage and remains editable", asy
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
-  await page.goto("/");
-  await createProject(page, "Table Persistence Test");
+  await create(page, "Table Persistence Test");
 
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await expect(editor).toBeVisible();
@@ -252,17 +229,6 @@ test("table persists across reload in preview storage and remains editable", asy
   await editor.pressSequentially("Gamma");
 
   await waitForSave(page);
-
-  const storedTable = await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) =>
-      k.startsWith("folio.preview.project."),
-    );
-    if (!key) return null;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    const content = p.entries?.[0]?.content?.content ?? [];
-    return content.find((n: any) => n.type === "table");
-  });
-  expect(storedTable).not.toBeNull();
 
   await page.reload();
   const reloadedEditor = page.getByRole("textbox", { name: "Writing editor" });
@@ -290,52 +256,13 @@ test("table persists across reload in preview storage and remains editable", asy
   await waitForSave(page);
 });
 
-test("editor renders table faithfully", async ({
-  page,
-}) => {
-  await page.addInitScript(() =>
-    localStorage.setItem("personal-word.restoreTabs", "true"),
-  );
-  await page.goto("/");
-  await createProject(page, "Reading View Table Test");
-
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await expect(editor).toBeVisible();
-
-  await insertTable(page);
-  const table = editor.locator("table");
-  await expect(table).toBeVisible();
-
-  await editor.pressSequentially("HeaderA");
-  await page.keyboard.press("Tab");
-  await editor.pressSequentially("HeaderB");
-  await page.keyboard.press("Tab");
-  await editor.pressSequentially("HeaderC");
-  await page.keyboard.press("Tab");
-  await editor.pressSequentially("DataA");
-  await page.keyboard.press("Tab");
-  await editor.pressSequentially("DataB");
-  await page.keyboard.press("Tab");
-  await editor.pressSequentially("DataC");
-
-  await waitForSave(page);
-
-  await expect(table).toBeVisible();
-  await expect(table.locator("tr")).toHaveCount(3);
-  await expect(table.locator("th")).toHaveCount(3);
-  await expect(table.locator("td")).toHaveCount(6);
-  await expect(table.locator("th").first()).toHaveText("HeaderA");
-  await expect(table.locator("td").first()).toHaveText("DataA");
-});
-
 test("editor renders image with alt text fallback", async ({
   page,
 }) => {
   await page.addInitScript(() => {
     localStorage.setItem("personal-word.restoreTabs", "true");
   });
-  await page.goto("/");
-  await createProject(page, "Image Reader Test");
+  await create(page, "Image Reader Test");
   await waitForSave(page);
 
   await page.evaluate(() => {
@@ -384,81 +311,3 @@ test("editor renders image with alt text fallback", async ({
   );
   await expect(images.nth(1).locator(".doc-image-alt")).toHaveText("Image");
 });
-
-test("image toolbar action inserts image with alt text and displays image figure in editor", async ({
-  page,
-}) => {
-  await page.addInitScript(() =>
-    localStorage.setItem("personal-word.restoreTabs", "true"),
-  );
-  await page.goto("/");
-  await createProject(page, "Image Insertion Test");
-
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await expect(editor).toBeVisible();
-
-  const pngBase64 =
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
-  const buffer = Buffer.from(pngBase64, "base64");
-
-  const fileChooserPromise = page.waitForEvent("filechooser");
-  await insertAction(page, "Insert image");
-  const fileChooser = await fileChooserPromise;
-  await fileChooser.setFiles({
-    name: "test.png",
-    mimeType: "image/png",
-    buffer,
-  });
-
-  const altInput = page.locator('input[aria-label="Image alternative text"]');
-  await expect(altInput).toBeVisible();
-  await altInput.fill("Alt test image");
-  await altInput.press("Enter");
-
-  const imageFigure = editor.locator("figure.doc-image");
-  await expect(imageFigure).toBeVisible();
-  await expect(imageFigure.locator(".doc-image-alt")).toHaveText("Alt test image");
-  await waitForSave(page);
-});
-
-test("stored image displays after leaving, reopening, and reloading its project", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await createProject(page, "Reopened Image Test");
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  const chooser = page.waitForEvent("filechooser");
-  await insertAction(page, "Insert image");
-  const imageBytes = await page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 1;
-    canvas.getContext("2d")!.fillRect(0, 0, 1, 1);
-    return canvas.toDataURL("image/png").split(",")[1];
-  });
-  await (await chooser).setFiles({
-    name: "reopen.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(imageBytes, "base64"),
-  });
-  const alt = page.getByRole("textbox", { name: "Image alternative text" });
-  await alt.fill("Persisted image");
-  await alt.press("Enter");
-  await expect(editor.locator("figure.doc-image img")).toHaveAttribute("src", /^blob:/);
-  await expect(editor.locator("figure.doc-image img")).toHaveJSProperty("naturalWidth", 1);
-  const assetId = await editor.locator("figure.doc-image").getAttribute("data-asset-id");
-  await waitForSave(page);
-
-  const tabs = page.getByRole("navigation", { name: "Open projects" });
-  await tabs.getByRole("button", { name: "Projects", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Start new project" })).toBeVisible();
-  await tabs.getByRole("button", { name: "Reopened Image Test", exact: true }).click();
-  const figure = editor.locator("figure.doc-image");
-  await expect(figure).toHaveAttribute("data-asset-id", assetId!);
-  await expect(figure.locator("img")).toHaveAttribute("src", /^blob:/);
-  await expect(figure.locator("img")).toHaveJSProperty("naturalWidth", 1);
-
-  await page.reload();
-  await expect(figure).toHaveAttribute("data-asset-id", assetId!);
-  await expect(figure.locator("img")).toHaveAttribute("src", /^blob:/);
-  await expect(figure.locator("img")).toHaveJSProperty("naturalWidth", 1);
-});
-

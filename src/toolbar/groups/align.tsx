@@ -1,5 +1,5 @@
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight } from "lucide-react";
-import { getAction, runAction, visibleLabel } from "../../actions/registry";
+import { getAction, runAction } from "../../actions/registry";
 import { defineToolbarGroup } from "../core";
 import { ToolbarMenu } from "../ToolbarMenu";
 
@@ -22,10 +22,9 @@ defineToolbarGroup({
         t={t}
         label="Align"
         icon={current.icon}
-        role="menu"
         rows={ROWS.map((r) => ({
           id: r.id,
-          label: visibleLabel(getAction(r.id)?.label ?? r.id),
+          label: getAction(r.id)!.label,
           icon: r.icon,
           checked: r === current,
           run: () => runAction(r.id, t.ctx),

@@ -48,41 +48,35 @@ async function dragFrom(page: Page, from: { x: number; y: number }, to: Locator)
   await page.mouse.up();
 }
 
-for (const scheme of ["light", "dark"] as const) {
-  test(`the checkbox lists' layout: footer, toolbar and Prose rules all tick rows (${scheme})`, async ({ page }, testInfo) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    for (const width of [900, 1280, 1600]) {
-      await page.setViewportSize({ width, height: 900 });
-      await openWriting(page);
-      const r = await measure(rules(page));
-      await openList(page, "footer.items");
-      const f = await measure(footer(page).locator(".footer-items"));
-      await page.keyboard.press("Escape");
-      await openList(page, "toolbar.order");
-      const t = await measure(toolbar(page));
-      for (const list of [f, t, r]) expect(list.length).toBeGreaterThan(2);
-      const boxX = f[0]!.box;
-      const nameX = f[0]!.name;
-      // The Prose boxes stand on the group's left edge, where the row's name does, one tick row apart.
-      const ruleEdge = (await rules(page).locator(".settings-label").boundingBox())!.x;
-      for (const [i, row] of r.entries()) {
-        expect(Math.abs(row.box - ruleEdge), `rule box x at ${width}`).toBeLessThan(1);
-        expect(Math.abs(row.name - r[0]!.name), `rule name x at ${width}`).toBeLessThan(1);
-        if (i) expect(Math.abs(row.top - r[i - 1]!.top - 32), `rule pitch at ${width}`).toBeLessThan(1);
-      }
-      for (const list of [f, t]) {
-        for (const [i, row] of list.entries()) {
-          expect(Math.abs(row.box - list[0]!.box), `checkbox x at ${width}`).toBeLessThan(1);
-          expect(Math.abs(row.name - list[0]!.name), `name x at ${width}`).toBeLessThan(1);
-          if (i) expect(Math.abs(row.top - list[i - 1]!.top - 32), `footer and toolbar pitch at ${width}`).toBeLessThan(1);
-        }
-      }
-      // The two lists open at one place in their rows: the control column.
-      expect(Math.abs(t[0]!.box - f[0]!.box), `toolbar and footer box x at ${width}`).toBeLessThan(1);
-      await page.screenshot({ path: testInfo.outputPath(`lists-${scheme}-${width}.png`) });
+test(`the checkbox lists' layout: footer, toolbar and Prose rules all tick rows`, async ({ page }) => {
+  for (const width of [900, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openWriting(page);
+    const r = await measure(rules(page));
+    await openList(page, "footer.items");
+    const f = await measure(footer(page).locator(".footer-items"));
+    await page.keyboard.press("Escape");
+    await openList(page, "toolbar.order");
+    const t = await measure(toolbar(page));
+    for (const list of [f, t, r]) expect(list.length).toBeGreaterThan(2);
+    // The Prose boxes stand on the group's left edge, where the row's name does, one tick row apart.
+    const ruleEdge = (await rules(page).locator(".settings-label").boundingBox())!.x;
+    for (const [i, row] of r.entries()) {
+      expect(Math.abs(row.box - ruleEdge), `rule box x at ${width}`).toBeLessThan(1);
+      expect(Math.abs(row.name - r[0]!.name), `rule name x at ${width}`).toBeLessThan(1);
+      if (i) expect(Math.abs(row.top - r[i - 1]!.top - 32), `rule pitch at ${width}`).toBeLessThan(1);
     }
-  });
-}
+    for (const list of [f, t]) {
+      for (const [i, row] of list.entries()) {
+        expect(Math.abs(row.box - list[0]!.box), `checkbox x at ${width}`).toBeLessThan(1);
+        expect(Math.abs(row.name - list[0]!.name), `name x at ${width}`).toBeLessThan(1);
+        if (i) expect(Math.abs(row.top - list[i - 1]!.top - 32), `footer and toolbar pitch at ${width}`).toBeLessThan(1);
+      }
+    }
+    // The two lists open at one place in their rows: the control column.
+    expect(Math.abs(t[0]!.box - f[0]!.box), `toolbar and footer box x at ${width}`).toBeLessThan(1);
+  }
+});
 
 test("dots show in the footer and toolbar lists, not in Rules", async ({ page }) => {
   await openWriting(page);

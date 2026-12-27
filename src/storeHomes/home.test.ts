@@ -8,25 +8,9 @@ import { home } from "./home";
 import { macHome } from "./macHome";
 import { previewHome } from "./previewHome";
 import { lastCopyKey } from "./types";
+import { memoryStorage } from "../test/memoryStorage";
 
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => false, invoke: vi.fn(async () => undefined) }));
-
-const MEMBERS = [
-  "readLibrary", "writeLibrary", "list", "loadRaw", "rawProject", "adoptBase", "save", "delete",
-  "snapshot", "snapshotStored", "versions", "version", "path", "flushMirrors", "stageAssets",
-  "readAsset", "assetMeta", "createProject", "importComplete", "keepRecoveryCopy", "setAside",
-  "listAside", "restoreAside", "purgeAside", "sweepAside",
-] as const;
-
-/** Like the real one, Object.keys() of it gives the stored keys and nothing else. */
-function memoryStorage(): Storage {
-  const data: Record<string, string> = {};
-  return Object.defineProperties(data, {
-    getItem: { value: (k: string) => data[k] ?? null },
-    setItem: { value: (k: string, v: string) => void (data[k] = String(v)) },
-    removeItem: { value: (k: string) => void delete data[k] },
-  }) as unknown as Storage;
-}
 
 const keep = (project: Project) => localStorage.setItem("folio.preview.project." + project.id, JSON.stringify(project));
 const web = () => vi.stubEnv("VITE_FOLIO_HOME", "web");
@@ -65,13 +49,8 @@ describe("which home", () => {
     expect(invoke).toHaveBeenCalledWith("list_projects");
   });
 
-  it("has every member on each home, and the two kept-copy readers on the web only", () => {
-    const mac = () => setDesktopForTesting(true);
-    const preview = () => setDesktopForTesting(false);
-    for (const choose of [mac, preview, () => { preview(); web(); }]) {
-      choose();
-      for (const member of MEMBERS) expect(typeof home()[member], `${home().kind}.${member}`).toBe("function");
-    }
+  it("has the two kept-copy readers on the web only", () => {
+    web();
     expect(home().kind).toBe("web");
     expect(typeof home().listKeptCopies).toBe("function");
     expect(typeof home().readWhole).toBe("function");

@@ -1,4 +1,5 @@
 //! Set-aside projects: list, restore, hand to the Mac's Trash, and the age sweep.
+use crate::store::js_word_count;
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::Serialize;
@@ -20,8 +21,15 @@ pub struct TrashItem {
     pub word_count: u64,
 }
 
+/// The set-aside projects, and how many more folders could not be read.
+#[derive(Serialize, Debug)]
+pub struct TrashListing {
+    pub items: Vec<TrashItem>,
+    pub unreadable: usize,
+}
+
 #[tauri::command]
-pub fn list_trash(state: tauri::State<'_, crate::State>) -> Result<Vec<TrashItem>> {
+pub fn list_trash(state: tauri::State<'_, crate::State>) -> Result<TrashListing> {
     let store = state.0.lock().map_err(|e| e.to_string())?;
     list_at(&store.root)
 }
@@ -46,7 +54,7 @@ fn restore_at(root: &Path, id: &str) -> Result<()> {
 }
 
 /// Called right after a project is set aside: records today's date inside the `.deleted` folder.
-/// An existing date is kept; a missing folder is an error and nothing is created.
+/// The date of an earlier deletion is replaced; a missing folder is an error and nothing is created.
 #[tauri::command]
 pub fn trash_mark(id: String, state: tauri::State<'_, crate::State>) -> Result<()> {
     let store = state.0.lock().map_err(|e| e.to_string())?;
@@ -56,22 +64,15 @@ pub fn trash_mark(id: String, state: tauri::State<'_, crate::State>) -> Result<(
 fn mark_at(root: &Path, id: &str, now: DateTime<Utc>) -> Result<()> {
     let (deleted, _) = paths(root, id)?;
     ensure_real_directory(&deleted)?;
-    let date_path = deleted.join("deleted-at.txt");
-    match fs::symlink_metadata(&date_path) {
-        Ok(_) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            use std::io::Write;
-            fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&date_path)
-                .and_then(|mut file| {
-                    file.write_all(now.to_rfc3339_opts(SecondsFormat::Secs, true).as_bytes())
-                })
-                .map_err(|e| e.to_string())
-        }
-        Err(error) => Err(error.to_string()),
+    write_date(&deleted.join("deleted-at.txt"), now)
+}
+
+fn write_date(date_path: &Path, now: DateTime<Utc>) -> Result<()> {
+    // A link is not followed: the date would be written over some other file.
+    if fs::symlink_metadata(date_path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Err("Set-aside project's deletion date is not a regular file.".into());
     }
+    fs::write(date_path, now.to_rfc3339_opts(SecondsFormat::Secs, true)).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -82,7 +83,6 @@ pub fn trash_now(id: String, state: tauri::State<'_, crate::State>) -> Result<()
 
 fn trash_at(root: &Path, id: &str, move_to_trash: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
     let (deleted, _) = paths(root, id)?;
-    ensure_real_directory(&deleted)?;
     read_item(&deleted, &id)?;
     move_to_trash(&deleted)
 }
@@ -107,8 +107,9 @@ fn ensure_real_directory(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn list_at(root: &Path) -> Result<Vec<TrashItem>> {
-    let mut items = Vec::new();
+/// Every set-aside folder: its project's id, that id as the folder's name spells it, and its path.
+fn set_aside_folders(root: &Path) -> Result<Vec<(Uuid, String, PathBuf)>> {
+    let mut folders = Vec::new();
     for entry in fs::read_dir(root).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let name = entry.file_name().to_string_lossy().to_string();
@@ -119,37 +120,48 @@ fn list_at(root: &Path) -> Result<Vec<TrashItem>> {
             continue;
         };
         let path = entry.path();
-        if !fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_dir()) {
-            continue;
+        if fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_dir()) {
+            folders.push((parsed, id.to_string(), path));
         }
-        items.push(read_item(&path, &parsed.to_string())?);
+    }
+    Ok(folders)
+}
+
+fn list_at(root: &Path) -> Result<TrashListing> {
+    let mut items = Vec::new();
+    let mut unreadable = 0;
+    for (id, _, path) in set_aside_folders(root)? {
+        match read_item(&path, &id.to_string()) {
+            Ok(item) => items.push(item),
+            Err(_) => unreadable += 1,
+        }
     }
     items.sort_by(|a, b| {
         b.deleted_at
             .cmp(&a.deleted_at)
             .then_with(|| a.title.cmp(&b.title))
     });
-    Ok(items)
+    Ok(TrashListing { items, unreadable })
 }
 
 fn read_item(path: &Path, id: &str) -> Result<TrashItem> {
     ensure_real_directory(path)?;
     let date_path = path.join("deleted-at.txt");
-    let deleted_at = match fs::symlink_metadata(&date_path) {
-        Ok(meta) if meta.file_type().is_file() => {
-            let value = fs::read_to_string(date_path).map_err(|e| e.to_string())?;
-            DateTime::parse_from_rfc3339(value.trim())
-                .map_err(|_| "Set-aside project has an invalid deletion date.".to_string())?;
-            value.trim().to_string()
-        }
-        Ok(_) => return Err("Set-aside project's deletion date is not a regular file.".into()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+    // A missing or damaged date does not make the project unreadable: the folder's own time stands in.
+    let noted = fs::symlink_metadata(&date_path)
+        .ok()
+        .filter(|meta| meta.file_type().is_file())
+        .and_then(|_| fs::read_to_string(&date_path).ok())
+        .map(|value| value.trim().to_string())
+        .filter(|value| DateTime::parse_from_rfc3339(value).is_ok());
+    let deleted_at = match noted {
+        Some(date) => date,
+        None => {
             let modified = fs::metadata(path)
                 .and_then(|metadata| metadata.modified())
                 .map_err(|e| e.to_string())?;
             DateTime::<Utc>::from(modified).to_rfc3339_opts(SecondsFormat::Secs, true)
         }
-        Err(error) => return Err(error.to_string()),
     };
     let db_path = path.join("project.sqlite3");
     if !db_path.is_file() {
@@ -199,23 +211,6 @@ fn read_item(path: &Path, id: &str) -> Result<TrashItem> {
     })
 }
 
-fn js_word_count(text: &str) -> u64 {
-    let is_space = |c: char| {
-        matches!(
-            c,
-            '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-                ..='\u{200a}'
-                    | '\u{2028}'
-                    | '\u{2029}'
-                    | '\u{202f}'
-                    | '\u{205f}'
-                    | '\u{3000}'
-                    | '\u{feff}'
-        )
-    };
-    text.split(is_space).filter(|word| !word.is_empty()).count() as u64
-}
-
 fn sweep_at(
     root: &Path,
     days: u32,
@@ -224,52 +219,50 @@ fn sweep_at(
 ) -> Result<u32> {
     let cutoff = now - Duration::days(days as i64);
     let mut swept = 0;
-    for entry in fs::read_dir(root).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let name = entry.file_name().to_string_lossy().to_string();
-        let Some(id) = name.strip_suffix(".deleted") else {
-            continue;
-        };
-        if Uuid::parse_str(id).is_err() {
-            continue;
-        }
-        let path = entry.path();
-        if !fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_dir()) {
-            continue;
-        }
+    // One folder that is refused does not stop the others; the first refusal is answered at the end.
+    let mut refused = None;
+    for (_, id, path) in set_aside_folders(root)? {
         let date_path = path.join("deleted-at.txt");
         let deleted_at = match fs::symlink_metadata(&date_path) {
             Ok(meta) if meta.file_type().is_file() => {
-                let text = fs::read_to_string(&date_path).map_err(|e| e.to_string())?;
-                DateTime::parse_from_rfc3339(text.trim())
-                    .map_err(|_| "Set-aside project has an invalid deletion date.".to_string())?
-                    .with_timezone(&Utc)
+                // A date that cannot be written may be the one of an earlier deletion: it counts for nothing.
+                if fs::OpenOptions::new().write(true).open(&date_path).is_err() {
+                    continue;
+                }
+                let text = fs::read_to_string(&date_path).unwrap_or_default();
+                let Ok(date) = DateTime::parse_from_rfc3339(text.trim()) else {
+                    continue;
+                };
+                date.with_timezone(&Utc)
             }
-            Ok(_) => return Err("Set-aside project's deletion date is not a regular file.".into()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                read_item(&path, id)?;
-                use std::io::Write;
-                let mut file = fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(&date_path)
-                    .map_err(|e| e.to_string())?;
-                file.write_all(now.to_rfc3339_opts(SecondsFormat::Secs, true).as_bytes())
-                    .map_err(|e| e.to_string())?;
+                if read_item(&path, &id).is_err() {
+                    continue;
+                }
+                if let Err(error) = write_date(&date_path, now) {
+                    refused.get_or_insert(error);
+                }
                 continue;
             }
-            Err(error) => return Err(error.to_string()),
+            // Nobody can tell how long it has been here: it stays, and the others go on.
+            _ => continue,
         };
         if days == 0 {
             continue;
         }
-        if deleted_at < cutoff {
-            read_item(&path, id)?;
-            move_to_trash(&path)?;
-            swept += 1;
+        // Writing younger than the date: that is the date of an earlier deletion, which 0.7.0 kept. It waits its days too.
+        let written = fs::metadata(path.join("project.sqlite3")).and_then(|meta| meta.modified());
+        let old = deleted_at < cutoff && written.is_ok_and(|at| DateTime::<Utc>::from(at) < cutoff);
+        if old && read_item(&path, &id).is_ok() {
+            match move_to_trash(&path) {
+                Ok(()) => swept += 1,
+                Err(error) => {
+                    refused.get_or_insert(error);
+                }
+            }
         }
     }
-    Ok(swept)
+    refused.map_or(Ok(swept), Err)
 }
 
 #[cfg(target_os = "macos")]
@@ -326,9 +319,20 @@ mod tests {
         .unwrap();
         drop(db);
         if let Some(date) = deleted_at {
-            fs::write(path.join("deleted-at.txt"), date).unwrap();
+            set_aside_on(&path, date);
         }
         path
+    }
+
+    /// Dates the folder, and its last writing with it: nothing is written into a project after it is deleted.
+    fn set_aside_on(path: &Path, date: &str) {
+        fs::write(path.join("deleted-at.txt"), date).unwrap();
+        let db = fs::OpenOptions::new()
+            .write(true)
+            .open(path.join("project.sqlite3"));
+        if let (Ok(db), Ok(date)) = (db, DateTime::parse_from_rfc3339(date)) {
+            db.set_modified(date.into()).unwrap();
+        }
     }
 
     #[test]
@@ -336,9 +340,10 @@ mod tests {
         let temp = tempdir().unwrap();
         deleted(temp.path(), Some("2026-11-01T00:00:00Z"));
         fs::create_dir(temp.path().join("not-a-project.deleted")).unwrap();
-        let items = list_at(temp.path()).unwrap();
+        let listing = list_at(temp.path()).unwrap();
+        assert_eq!(listing.unreadable, 0);
         assert_eq!(
-            items,
+            listing.items,
             vec![TrashItem {
                 id: ID.into(),
                 title: "Archived draft".into(),
@@ -346,15 +351,6 @@ mod tests {
                 word_count: 3,
             }]
         );
-    }
-
-    #[test]
-    fn lists_legacy_folders_using_their_modified_time() {
-        let temp = tempdir().unwrap();
-        deleted(temp.path(), None);
-        let item = list_at(temp.path()).unwrap().remove(0);
-        assert!(!item.deleted_at.is_empty());
-        assert!(DateTime::parse_from_rfc3339(&item.deleted_at).is_ok());
     }
 
     #[test]
@@ -374,27 +370,7 @@ mod tests {
     }
 
     #[test]
-    fn sweep_dates_legacy_folders_then_hands_aged_folders_to_injected_trash() {
-        let temp = tempdir().unwrap();
-        let legacy = deleted(temp.path(), None);
-        let aged = deleted_for(temp.path(), ID2, ENTRY2, Some("2026-01-01T00:00:00Z"));
-        let now = DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
-        let destination = temp.path().join("system-trash");
-        fs::create_dir(&destination).unwrap();
-        let count = sweep_at(temp.path(), 30, now, |path| {
-            fs::rename(path, destination.join(path.file_name().unwrap())).map_err(|e| e.to_string())
-        })
-        .unwrap();
-        assert_eq!(count, 1);
-        assert!(legacy.join("deleted-at.txt").is_file());
-        assert!(!aged.exists());
-        assert!(destination.join(format!("{ID2}.deleted")).is_dir());
-    }
-
-    #[test]
-    fn mark_writes_the_date_once_and_never_creates_a_folder() {
+    fn mark_writes_the_date_of_this_deletion_and_never_creates_a_folder() {
         let temp = tempdir().unwrap();
         let path = deleted(temp.path(), None);
         let first = DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z")
@@ -407,10 +383,201 @@ mod tests {
         mark_at(temp.path(), ID, later).unwrap();
         assert_eq!(
             fs::read_to_string(path.join("deleted-at.txt")).unwrap(),
-            "2026-12-01T00:00:00Z"
+            "2026-12-02T00:00:00Z"
         );
         assert!(mark_at(temp.path(), ID2, first).is_err());
         assert!(!temp.path().join(format!("{ID2}.deleted")).exists());
+    }
+
+    /// The three ways a folder cannot be read: no database, a damaged one, no title.
+    fn unreadable(root: &Path, date: Option<&str>) -> Vec<PathBuf> {
+        let empty = root.join("123e4567-e89b-42d3-a456-426614174010.deleted");
+        fs::create_dir(&empty).unwrap();
+        let damaged = root.join("123e4567-e89b-42d3-a456-426614174011.deleted");
+        fs::create_dir(&damaged).unwrap();
+        fs::write(damaged.join("project.sqlite3"), "not a database").unwrap();
+        let untitled_id = "123e4567-e89b-42d3-a456-426614174012";
+        let untitled = deleted_for(root, untitled_id, ENTRY, None);
+        Connection::open(untitled.join("project.sqlite3"))
+            .unwrap()
+            .execute("UPDATE project SET data='{\"entryIds\":[]}'", [])
+            .unwrap();
+        let all = vec![empty, damaged, untitled];
+        for path in all.iter().filter(|_| date.is_some()) {
+            set_aside_on(path, date.unwrap());
+        }
+        all
+    }
+
+    #[test]
+    fn unreadable_folders_do_not_hide_the_other_deleted_projects() {
+        let temp = tempdir().unwrap();
+        unreadable(temp.path(), None);
+        deleted(temp.path(), Some("2026-11-01T00:00:00Z"));
+        let listing = list_at(temp.path()).unwrap();
+        assert_eq!(listing.items.len(), 1);
+        assert_eq!(listing.items[0].id, ID);
+        assert_eq!(listing.unreadable, 3);
+        restore_at(temp.path(), ID).unwrap();
+        assert!(temp.path().join(ID).join("project.sqlite3").is_file());
+    }
+
+    #[test]
+    fn the_sweep_passes_over_unreadable_folders_and_never_moves_or_changes_them() {
+        for date in [None, Some("2020-01-01T00:00:00Z")] {
+            let temp = tempdir().unwrap();
+            let kept = unreadable(temp.path(), date);
+            let undated = deleted(temp.path(), None);
+            let aged = deleted_for(temp.path(), ID2, ENTRY2, Some("2020-01-01T00:00:00Z"));
+            let mut moved = vec![];
+            let count = sweep_at(temp.path(), 30, Utc::now(), |path| {
+                moved.push(path.to_path_buf());
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!((count, moved), (1, vec![aged]));
+            assert!(undated.join("deleted-at.txt").is_file());
+            for path in kept {
+                assert!(path.is_dir());
+                assert_eq!(path.join("deleted-at.txt").exists(), date.is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn a_damaged_date_does_not_make_a_readable_project_unreadable() {
+        // An empty date is what a full disk leaves behind while the project is set aside.
+        for date in ["", "not a date"] {
+            let temp = tempdir().unwrap();
+            let path = deleted(temp.path(), Some(date));
+            let listing = list_at(temp.path()).unwrap();
+            assert_eq!((listing.items.len(), listing.unreadable), (1, 0));
+            assert!(DateTime::parse_from_rfc3339(&listing.items[0].deleted_at).is_ok());
+            // How long it has been here is not known, so the sweep leaves it as it is.
+            let count = sweep_at(temp.path(), 7, Utc::now(), |_| panic!("moved")).unwrap();
+            assert_eq!(count, 0);
+            assert_eq!(
+                fs::read_to_string(path.join("deleted-at.txt")).unwrap(),
+                date
+            );
+            restore_at(temp.path(), ID).unwrap();
+        }
+    }
+
+    /// A live project that was deleted and restored long ago: 0.7.0 leaves the old date in its folder.
+    fn restored_long_ago(root: &Path) -> (crate::store::Store, PathBuf) {
+        let set_aside = deleted(root, Some("2020-01-01T00:00:00Z"));
+        restore_at(root, ID).unwrap();
+        (crate::store::Store::new(root.into()).unwrap(), set_aside)
+    }
+
+    #[test]
+    fn a_project_deleted_again_starts_its_days_anew() {
+        for marked in [true, false] {
+            let temp = tempdir().unwrap();
+            let (mut store, path) = restored_long_ago(temp.path());
+            let now = Utc::now();
+            store.delete(ID).unwrap();
+            // Without the mark: "Set aside" on the Projects page, or a stop right after the deletion.
+            if marked {
+                mark_at(temp.path(), ID, now).unwrap();
+            }
+            let count = sweep_at(temp.path(), 30, now, |_| panic!("moved")).unwrap();
+            assert_eq!(count, 0);
+            assert_eq!(
+                fs::read_to_string(path.join("deleted-at.txt")).unwrap(),
+                now.to_rfc3339_opts(SecondsFormat::Secs, true)
+            );
+            // Undo, and deleted once more.
+            restore_at(temp.path(), ID).unwrap();
+            store.delete(ID).unwrap();
+            assert!(!path.join("deleted-at.txt").exists());
+        }
+    }
+
+    #[cfg(unix)]
+    fn allow(path: &Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_old_date_that_cannot_be_replaced_never_sweeps_the_project() {
+        let temp = tempdir().unwrap();
+        let (mut store, path) = restored_long_ago(temp.path());
+        allow(&temp.path().join(ID).join("deleted-at.txt"), 0o444);
+        allow(&temp.path().join(ID), 0o555);
+        let deleting = store.delete(ID);
+        let marking = mark_at(temp.path(), ID, Utc::now());
+        let mut moved = 0;
+        let count = sweep_at(temp.path(), 30, Utc::now(), |_| {
+            moved += 1;
+            Ok(())
+        });
+        allow(&path, 0o755);
+        assert_eq!(deleting, Ok(()));
+        assert!(marking.is_err());
+        assert_eq!((count, moved), (Ok(0), 0));
+        assert!(read_item(&path, ID).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_sweep_goes_on_past_a_refused_folder_and_a_date_that_cannot_be_written() {
+        let temp = tempdir().unwrap();
+        let undated = deleted(temp.path(), None);
+        allow(&undated, 0o555);
+        for n in 0..8 {
+            let id = format!("123e4567-e89b-42d3-a456-42661417402{n}");
+            deleted_for(temp.path(), &id, ENTRY, Some("2020-01-01T00:00:00Z"));
+        }
+        let mut asked = 0;
+        let result = sweep_at(temp.path(), 30, Utc::now(), |_| {
+            asked += 1;
+            if asked == 1 {
+                return Err("Trash refused".into());
+            }
+            Ok(())
+        });
+        allow(&undated, 0o755);
+        assert_eq!(asked, 8);
+        assert!(result.is_err());
+        assert!(!undated.join("deleted-at.txt").exists());
+    }
+
+    /// Folders that 0.7.0 set aside a second time still hold the date of the first deletion.
+    #[test]
+    fn an_old_date_older_than_the_writing_itself_never_sweeps_the_project() {
+        let temp = tempdir().unwrap();
+        let (_, set_aside) = restored_long_ago(temp.path());
+        let live = temp.path().join(ID);
+        // Written in after it was restored, then deleted again the way 0.7.0 did it: the first date is kept.
+        Connection::open(live.join("project.sqlite3"))
+            .unwrap()
+            .execute("CREATE TABLE later (id)", [])
+            .unwrap();
+        fs::rename(&live, &set_aside).unwrap();
+        let count = sweep_at(temp.path(), 30, Utc::now(), |_| panic!("moved")).unwrap();
+        assert_eq!(count, 0);
+        // Its days are counted from the writing, so it does go in the end.
+        let later = Utc::now() + Duration::days(31);
+        assert_eq!(sweep_at(temp.path(), 30, later, |_| Ok(())).unwrap(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_date_file_that_is_a_link_is_never_written_through() {
+        let temp = tempdir().unwrap();
+        let path = deleted(temp.path(), None);
+        let elsewhere = temp.path().join("chapter.txt");
+        fs::write(&elsewhere, "words").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, path.join("deleted-at.txt")).unwrap();
+        assert!(mark_at(temp.path(), ID, Utc::now()).is_err());
+        assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "words");
+        let count = sweep_at(temp.path(), 30, Utc::now(), |_| panic!("moved")).unwrap();
+        assert_eq!(count, 0);
+        assert_eq!(list_at(temp.path()).unwrap().items.len(), 1);
     }
 
     #[test]

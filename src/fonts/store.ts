@@ -1,11 +1,10 @@
 // Added fonts: native SQLite in Writing Software and IndexedDB in browser preview.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { readFontInfo } from "./fontInfo";
 import type { UserFont } from "./types";
 
 const DB = "personal-word.fonts";
 const STORE = "fonts";
-const native = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 type StoredFont = { meta: UserFont; bytes: Uint8Array };
 
 function openDb(): Promise<IDBDatabase> {
@@ -29,7 +28,7 @@ async function allStored(): Promise<StoredFont[]> {
 }
 
 export async function listUserFonts(): Promise<UserFont[]> {
-  if (native()) return invoke<UserFont[]>("font_list");
+  if (isTauri()) return invoke<UserFont[]>("font_list");
   return (await allStored()).map(({ meta }) => meta);
 }
 
@@ -43,7 +42,7 @@ export async function addUserFont(file: File): Promise<UserFont> {
   if (existing.some((font) => font.family.toLowerCase() === info.family.toLowerCase() && font.style === info.style)) {
     throw new Error("That font is already added");
   }
-  if (native()) return invoke<UserFont>("font_add", { fileName: file.name, family: info.family, style: info.style, data: Array.from(bytes) });
+  if (isTauri()) return invoke<UserFont>("font_add", { fileName: file.name, family: info.family, style: info.style, data: Array.from(bytes) });
   const meta: UserFont = {
     id: `${info.family.trim().toLowerCase().replaceAll(" ", "-")}-${info.style}`,
     family: info.family,
@@ -63,7 +62,7 @@ export async function addUserFont(file: File): Promise<UserFont> {
 }
 
 export async function removeUserFont(id: string): Promise<void> {
-  if (native()) return invoke<void>("font_remove", { id });
+  if (isTauri()) return invoke<void>("font_remove", { id });
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
@@ -74,7 +73,7 @@ export async function removeUserFont(id: string): Promise<void> {
 }
 
 export async function userFontBytes(id: string): Promise<Uint8Array> {
-  if (native()) return new Uint8Array(await invoke<number[]>("font_read", { id }));
+  if (isTauri()) return new Uint8Array(await invoke<number[]>("font_read", { id }));
   const font = (await allStored()).find((item) => item.meta.id === id);
   if (!font) throw new Error("That font is not in the font list");
   return font.bytes;

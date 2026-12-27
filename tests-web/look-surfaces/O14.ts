@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import type { LookSurface } from "../../tests/look-surfaces/types";
+import { answers } from "../carry-pages";
 import { openDoor } from "../door";
 
 const VERSION = (JSON.parse(readFileSync("package.json", "utf8")) as { version: string }).version;
@@ -25,18 +26,8 @@ const surfaces: LookSurface[] = [
           configurable: true,
           get: () => "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
         });
-        Object.defineProperty(navigator, "storage", {
-          configurable: true,
-          value: {
-            estimate: async () => ({ usage: 1, quota: 1048576000 }),
-            persisted: async () => false,
-            persist: async () => false,
-            getDirectory: async () => {
-              throw new DOMException("As Safari does in a private window", "UnknownError");
-            },
-          },
-        });
       });
+      await answers(page, { used: 1, persisted: false, quota: 1048576000, file: "UnknownError" });
       await page.goto("/");
       await page.getByRole("heading", { name: "This is a private window" }).waitFor();
     },

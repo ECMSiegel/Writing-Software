@@ -1,21 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_RECENT_FONTS,
   RECENT_FONTS_KEY,
   loadRecentFonts,
   pushRecentFont,
   recentFontOptions,
   saveRecentFonts,
 } from "./recent";
+import { memoryStorage } from "../test/memoryStorage";
 
-function fakeStorage(initial?: string) {
-  const data = new Map<string, string>();
-  if (initial !== undefined) data.set(RECENT_FONTS_KEY, initial);
-  return {
-    getItem: (k: string) => data.get(k) ?? null,
-    setItem: (k: string, v: string) => void data.set(k, v),
-  };
-}
+const fakeStorage = (initial?: string) => memoryStorage(initial === undefined ? {} : { [RECENT_FONTS_KEY]: initial });
 
 describe("pushRecentFont", () => {
   it("puts the newest first", () => {
@@ -31,7 +24,6 @@ describe("pushRecentFont", () => {
     let list: string[] = [];
     for (const f of ["A", "B", "C", "D", "E", "F", "G"]) list = pushRecentFont(list, f);
     expect(list).toEqual(["G", "F", "E", "D", "C"]);
-    expect(list).toHaveLength(MAX_RECENT_FONTS);
   });
 });
 

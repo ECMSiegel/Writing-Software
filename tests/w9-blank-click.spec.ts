@@ -3,15 +3,7 @@ import { create, para, seedBlocks, select, setPageView } from "./pages-helpers";
 
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 
-async function hit(page: Page, editor: Locator, x: number, y: number, label: string, shift = false) {
-  const target = await page.evaluate(
-    ({ x, y }) => {
-      const el = document.elementFromPoint(x, y);
-      return el ? `${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className ? `.${el.className.trim().replace(/\s+/g, ".")}` : ""}` : "null";
-    },
-    { x, y },
-  );
-  console.log(`blank-click ${label}: elementFromPoint(${x}, ${y}) = ${target}`);
+async function hit(page: Page, editor: Locator, x: number, y: number, shift = false) {
   if (shift) await page.keyboard.down("Shift");
   try {
     await page.mouse.click(x, y);
@@ -24,18 +16,6 @@ async function hit(page: Page, editor: Locator, x: number, y: number, label: str
     anchor: el.editor.state.selection.anchor,
     end: el.editor.state.doc.content.size - 1,
     empty: el.editor.state.selection.empty,
-    paragraphs: [...el.querySelectorAll("p")].map((p: any) => ({
-      start: el.editor.view.posAtDOM(p, 0),
-      end: el.editor.view.posAtDOM(p, p.childNodes.length),
-      rect: (() => {
-        const r = p.getBoundingClientRect();
-        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
-      })(),
-    })),
-    paper: (() => {
-      const r = el.closest(".editor-paper").getBoundingClientRect();
-      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
-    })(),
   }));
 }
 
@@ -68,10 +48,6 @@ for (const mode of ["continuous", "page"] as const) {
           const r = el.closest(".editor-viewport").getBoundingClientRect();
           return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
         })(),
-        surface: (() => {
-          const r = el.getBoundingClientRect();
-          return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
-        })(),
       };
     });
     const [first, second, last] = initial.paragraphs;
@@ -83,7 +59,7 @@ for (const mode of ["continuous", "page"] as const) {
     // (a) A point below the last text line but still inside the paper viewport.
     const appendY = Math.min(last.bottom + 40, initial.paper.bottom - 12, initial.viewport.bottom - 12);
     expect(appendY).toBeGreaterThan(last.bottom);
-    const append = await hit(page, editor, last.left, appendY, "below last paragraph");
+    const append = await hit(page, editor, last.left, appendY);
     if (!append.focused) failures.push("(a) editor did not focus after click below last line");
     if (append.head !== append.end) failures.push(`(a) caret ${append.head} != document end ${append.end}`);
     if (append.focused && append.head === append.end) {
@@ -108,10 +84,10 @@ for (const mode of ["continuous", "page"] as const) {
     const middleY = (p2.top + p2.bottom) / 2;
 
     // (b) and (c) The margins align the caret with paragraph two's start/end.
-    const left = await hit(page, editor, p2.paperLeft + 12, middleY, "left margin at paragraph two");
+    const left = await hit(page, editor, p2.paperLeft + 12, middleY);
     if (!left.focused) failures.push("(b) editor did not focus after left-margin click");
     if (left.head !== p2.start) failures.push(`(b) caret ${left.head} != paragraph start ${p2.start}`);
-    const right = await hit(page, editor, p2.paperRight - 12, middleY, "right margin at paragraph two");
+    const right = await hit(page, editor, p2.paperRight - 12, middleY);
     if (!right.focused) failures.push("(c) editor did not focus after right-margin click");
     if (right.head !== p2.end) failures.push(`(c) caret ${right.head} != paragraph end ${p2.end}`);
 
@@ -121,10 +97,9 @@ for (const mode of ["continuous", "page"] as const) {
       anchor: el.editor.state.selection.anchor,
       head: el.editor.state.selection.head,
     }));
-    console.log(`blank-click shift setup: ${JSON.stringify(beforeShift)}`);
     if (beforeShift.anchor !== first.start + 3 || beforeShift.head !== first.start + 3)
       failures.push(`(d) test setup selection is ${beforeShift.anchor}..${beforeShift.head}, expected ${first.start + 3}`);
-    const extended = await hit(page, editor, p2.paperLeft + 12, middleY, "shift-click left margin", true);
+    const extended = await hit(page, editor, p2.paperLeft + 12, middleY, true);
     if (!extended.focused) failures.push("(d) editor did not focus after shift-click");
     if (extended.anchor !== first.start + 3) failures.push(`(d) anchor ${extended.anchor} != ${first.start + 3}`);
     if (extended.empty) failures.push("(d) shift-click did not extend the selection");
@@ -141,7 +116,7 @@ for (const mode of ["continuous", "page"] as const) {
       const r = range.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: (r.top + r.bottom) / 2 };
     });
-    await hit(page, editor, textPoint.x, textPoint.y, "inside text");
+    await hit(page, editor, textPoint.x, textPoint.y);
     // The collapse to the click point lands on mouse-up; wait for the editor state to show it.
     await expect
       .poll(() => editor.evaluate((el: any) => el.editor.state.selection.head), { message: "caret moves into paragraph one text" })

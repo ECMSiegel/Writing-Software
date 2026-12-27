@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { seedSections, watchWrites } from "./helpers/sectionScroll";
-import { editorCaughtUp } from "./editor-sync";
+import { caretAtEnd, inView, isLive, isPlaceholder, seedSections, setLayout, settle, watchProblems, watchWrites, wheelUntil, type Layout } from "./helpers/sectionScroll";
+import { stored as savedProject } from "./helpers/saved";
 
 // SC-19 step 1 (release blocker): in "Scroll through sections" nothing typed is lost and no section is written with
 // another's text or an old copy of its own. Typing in Section 2, then in Section 30, Section 2 leaving the live set
@@ -8,35 +8,15 @@ import { editorCaughtUp } from "./editor-sync";
 // holds exactly its two typings, Section 30 its one, and every other entry is byte for byte what was seeded (content,
 // text and revision), none duplicated or missing, the order unchanged. Once at a reading pace, once with every typing
 // followed at once by a fast scroll (the typed transaction still on its way while the view crosses the section).
-// The setting has no row until SC-18, so these tests store it in the project, as SC-3's helper does.
 
-type Layout = "pages" | "continuous";
 type Stored = {
   order: string[];
   entries: { id: string; text: string; content: unknown; contentRevision?: number }[];
 };
 
-const slot = (page: Page, id: string) => page.locator(`.section-slot[data-entry="${id}"]`);
 const editorOf = (page: Page, n: number) => page.getByRole("textbox", { name: `Writing editor, Section ${n}`, exact: true });
 
-async function stored(page: Page): Promise<Stored> {
-  return page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    return JSON.parse(localStorage.getItem(key)!);
-  });
-}
-
-async function setLayout(page: Page, layout: Layout) {
-  if (layout === "pages") return;
-  await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const proj = JSON.parse(localStorage.getItem(key)!);
-    proj.pageLayout = { paper: "letter", margin: 96, ...(proj.pageLayout ?? {}), zoom: 100, mode: "continuous" };
-    localStorage.setItem(key, JSON.stringify(proj));
-  });
-  await page.reload();
-  await expect(page.getByRole("textbox", { name: /Writing editor/ }).first()).toBeVisible({ timeout: 60_000 });
-}
+const stored = (page: Page) => savedProject<Stored>(page);
 
 /** Forty sections of distinct text in `layout`, the mode on; the stored project as it is before any typing. */
 async function open(page: Page, layout: Layout) {
@@ -54,17 +34,6 @@ const frames = (page: Page) => page.evaluate(() => new Promise((done) => request
 async function pointAtWriting(page: Page) {
   const box = (await page.locator(".writer-scroll").boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-}
-
-/** Wheel steps of `dy`, a frame apart, until `done` holds (at most `max` steps). */
-async function wheelUntil(page: Page, dy: number, done: () => Promise<boolean>, what: string, max = 80) {
-  await pointAtWriting(page);
-  for (let i = 0; i < max; i++) {
-    if (await done()) return;
-    await page.mouse.wheel(0, dy);
-    await frames(page);
-  }
-  expect(await done(), what).toBe(true);
 }
 
 /** Wheel steps toward a section (down while it is below the view, up while above) until it is live and in view. */
@@ -88,51 +57,10 @@ async function burst(page: Page, dy: number, steps: number) {
   for (let i = 0; i < steps; i++) await page.mouse.wheel(0, dy);
 }
 
-const isLive = (page: Page, id: string) => slot(page, id).locator(".ProseMirror").count().then((n) => n === 1);
-const isPlaceholder = (page: Page, id: string) => slot(page, id).locator(".section-placeholder").count().then((n) => n === 1);
-const inView = (page: Page, id: string) =>
-  page.evaluate((id) => {
-    const sc = document.querySelector(".writer-scroll")!.getBoundingClientRect();
-    const r = document.querySelector(`.section-slot[data-entry="${id}"]`)!.getBoundingClientRect();
-    return r.bottom > sc.top + 40 && r.top < sc.bottom - 40;
-  }, id);
-
-/** Clicks at the end of the section's first line and waits until the editor has read the caret there. */
-async function caretAtEnd(page: Page, n: number) {
-  const line = editorOf(page, n).locator("p").first();
-  await line.scrollIntoViewIfNeeded();
-  const box = (await line.boundingBox())!;
-  await page.mouse.click(box.x + box.width - 4, box.y + box.height / 2);
-  await editorCaughtUp(editorOf(page, n));
-  const atEnd = await editorOf(page, n).evaluate((el) => {
-    const view = (el as unknown as { editor: { view: { state: { selection: { head: number; $head: { end(): number } } } } } }).editor.view;
-    return view.state.selection.head === view.state.selection.$head.end();
-  });
-  expect(atEnd, `the caret at the end of Section ${n}'s line`).toBe(true);
-}
-
-/** Page errors, edits dropped by a parked editor, stale writes and dropped histories: there must be none. */
-function watchProblems(page: Page): string[] {
-  const seen: string[] = [];
-  page.on("pageerror", (error) => seen.push(`page error: ${error.message}`));
-  page.on("console", (message) => {
-    const text = message.text();
-    if (["An edit from a section editor out of view was dropped", "Stale write dropped", "Section history dropped", "Held repair not composed"].some((s) => text.includes(s)))
-      seen.push(text);
-  });
-  return seen;
-}
-
 /** Saved, and nothing written for a whole save interval (the queue's 2 s longest wait, and some). */
 async function savedAndQuiet(page: Page) {
   await expect(page.locator(".save-status.saved")).toBeVisible({ timeout: 30_000 });
-  await expect
-    .poll(() => page.evaluate(() => {
-      const writes = (window as unknown as { __writes?: { at: number }[] }).__writes ?? [];
-      const last = writes.length ? writes[writes.length - 1].at : 0;
-      return performance.now() - last >= 2_500;
-    }), { timeout: 30_000, intervals: [250] })
-    .toBe(true);
+  await settle(page);
   await expect(page.locator(".save-status.saved")).toBeVisible();
 }
 
@@ -194,7 +122,6 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
         // A1 and A2 must be two undo steps: the history joins typing less than 500 ms apart (prosemirror-history's
         // newGroupDelay), and in continuous view the way back can be quicker than that.
         await page.waitForTimeout(Math.max(0, 800 - (Date.now() - typedA1)));
-        console.log(`SC-19 stale-write ${layout} ${pace}: ${Date.now() - typedA1} ms between A1 and A2`);
         await page.keyboard.type("A2");
         await expect(editorOf(page, 2)).toHaveText("Section 2 body text.A1A2");
 

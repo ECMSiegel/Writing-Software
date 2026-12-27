@@ -56,7 +56,7 @@ describe("PDF details", () => {
   it("ignores an XMP packet over the decoded metadata limit", async () => {
     const pdf = await PDFDocument.create({ updateMetadata: false });
     pdf.addPage();
-    const packet = pdf.context.flateStream(new TextEncoder().encode(`<xmp>${"x".repeat(2 * 1024 * 1024 + 1)}</xmp>`), { Type: PDFName.of("Metadata"), Subtype: PDFName.of("XML") });
+    const packet = pdf.context.flateStream(new TextEncoder().encode(`<xmp><dc:title>Big</dc:title>${"x".repeat(2 * 1024 * 1024 + 1)}</xmp>`), { Type: PDFName.of("Metadata"), Subtype: PDFName.of("XML") });
     pdf.catalog.set(PDFName.of("Metadata"), pdf.context.register(packet));
     expect(await pdfDetails(await pdf.save())).toEqual({});
   });

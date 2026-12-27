@@ -52,12 +52,9 @@ def cargo_inventory() -> list[dict[str, object]]:
                 cached[(package["name"], package["version"])] = package
 
     root_package = manifest.get("package", {}).get("name")
-    dependencies = manifest.get("dependencies", {})
-    dev_dependencies = manifest.get("dev-dependencies", {})
-    build_dependencies = manifest.get("build-dependencies", {})
-    direct_normal = {dep.get("package", alias) for alias, dep in _dependency_table(dependencies).items()}
-    direct_build = {dep.get("package", alias) for alias, dep in _dependency_table(build_dependencies).items()}
-    direct_dev = {dep.get("package", alias) for alias, dep in _dependency_table(dev_dependencies).items()}
+    direct_normal = _package_names(manifest.get("dependencies", {}))
+    direct_build = _package_names(manifest.get("build-dependencies", {}))
+    direct_dev = _package_names(manifest.get("dev-dependencies", {}))
 
     packages = [p for p in lock.get("package", []) if p["name"] != root_package]
     # Cargo.lock does not encode target/feature activation. Keep role flags
@@ -91,11 +88,8 @@ def cargo_inventory() -> list[dict[str, object]]:
     return sorted(rows, key=lambda row: (str(row["name"]), str(row["version"])))
 
 
-def _dependency_table(table: dict[str, object]) -> dict[str, dict[str, object]]:
-    result = {}
-    for alias, value in table.items():
-        result[alias] = value if isinstance(value, dict) else {}
-    return result
+def _package_names(table: dict[str, object]) -> set[str]:
+    return {value.get("package", alias) if isinstance(value, dict) else alias for alias, value in table.items()}
 
 
 def summarize(rows: list[dict[str, object]]) -> dict[str, int]:

@@ -23,13 +23,10 @@ const DETAIL_LIMIT = 160;
 function failure(reason: unknown): Error {
   const code = typeof reason === "string" ? reason.split("|", 1)[0] : "";
   console.error("Typst PDF engine failed:", reason);
-  let label = code || "error";
+  const label = code || "error";
   let detail = "";
   if (typeof reason === "string") detail = reason.includes("|") ? reason.slice(reason.indexOf("|") + 1) : "";
-  else if (reason instanceof Error) {
-    label = "error";
-    detail = reason.message;
-  }
+  else if (reason instanceof Error) detail = reason.message;
   detail = detail.trim();
   if (detail.length > DETAIL_LIMIT) detail = `${detail.slice(0, DETAIL_LIMIT)}…`;
   const sentence = code === "fonts" ? TYPST_NO_FONTS : TYPST_FAILED;

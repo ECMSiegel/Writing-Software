@@ -1,18 +1,11 @@
-import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { ListTree } from "lucide-react";
 import { headingsOf } from "../../editor/headings";
 import { defineToolbarGroup } from "../core";
 
 function HeadingsList({ editor, done }: { editor: Editor; done: () => void }) {
-  const [headings, setHeadings] = useState(() => headingsOf(editor.state.doc));
-  useEffect(() => {
-    const refresh = () => setHeadings(headingsOf(editor.state.doc));
-    editor.on("update", refresh);
-    return () => {
-      editor.off("update", refresh);
-    };
-  }, [editor]);
+  // Read at each draw (every change of the text draws the bar): never the places of another section or an older text.
+  const headings = headingsOf(editor.state.doc);
   const go = (pos: number) => {
     const node = editor.state.doc.nodeAt(pos);
     if (!node) return;
@@ -20,7 +13,7 @@ function HeadingsList({ editor, done }: { editor: Editor; done: () => void }) {
     done();
   };
   return (
-    <div className="toolbar-popover-body panel headings-panel" role="group" aria-label="Headings">
+    <div className="toolbar-popover-body panel" role="group" aria-label="Headings">
       {headings.length === 0 && <span className="toolbar-field-title">No headings yet.</span>}
       {headings.map((heading, index) => (
         <button

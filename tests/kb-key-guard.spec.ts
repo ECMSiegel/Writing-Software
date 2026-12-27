@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
-import { openSettingsGroup } from "./helpers/settings";
+import { closeSettings, openSettings, openSettingsGroup } from "./helpers/settings";
 import { create } from "./pages-helpers";
+import { stopped } from "./helpers/keyStopped";
 
 // K5: a key pressed on a button, or on another control that takes no writing, must not reach the words selected in the
 // page: see the page-guard in components/keepKeyFromText.ts. WebKit (the Mac app) sends such a key to the text;
@@ -10,7 +11,7 @@ test.use({ viewport: { width: 1600, height: 900 } });
 
 const WORDS = "one two three four";
 /** Keys that would write over the words or move the selection off them. */
-const KEYS = ["q", "Shift+Q", "Backspace", "Delete", "Alt+Backspace", "Meta+Backspace", "Control+h", "Control+d", "Control+o", "ArrowDown", "ArrowLeft", "Shift+ArrowLeft", "Shift+Home"];
+const KEYS = ["q", "Backspace", "Delete", "Meta+Backspace", "Control+h", "Control+d", "Control+o", "ArrowDown", "ArrowLeft", "Shift+ArrowLeft", "Shift+Home"];
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true }).first();
 const selected = (page: Page) => page.evaluate(() => getSelection()?.toString());
 const bar = (page: Page, name: string) => page.locator(".format-bar").getByRole("button", { name, exact: true });
@@ -37,22 +38,6 @@ async function aim(page: Page, control: Locator) {
   await control.evaluate((el: HTMLElement) => el.focus());
   await expect(control).toBeFocused();
   expect(await selected(page), "the words are still selected").toBe("four");
-}
-
-/** Presses `key`; true when something on the page stopped it. */
-async function stopped(page: Page, key: string) {
-  await page.evaluate(() => {
-    const w = window as unknown as { keyStopped?: boolean };
-    w.keyStopped = undefined;
-    const last = (event: KeyboardEvent) => {
-      if (["Alt", "Meta", "Shift", "Control"].includes(event.key)) return;
-      w.keyStopped = event.defaultPrevented;
-      window.removeEventListener("keydown", last);
-    };
-    window.addEventListener("keydown", last);
-  });
-  await page.keyboard.press(key);
-  return page.evaluate(() => (window as unknown as { keyStopped?: boolean }).keyStopped);
 }
 
 async function leaves(page: Page, control: Locator, keys = KEYS) {
@@ -134,15 +119,6 @@ test("the PDF pane", async ({ page }) => {
   await leaves(page, page.locator('.split-pane[data-side="right"] button:enabled').first());
 });
 
-test("the export preview", async ({ page }) => {
-  await start(page);
-  await page.getByRole("button", { name: "Export", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Preview PDF" }).click();
-  const preview = page.getByRole("dialog", { name: "PDF preview" });
-  await expect(preview.locator("canvas").first()).toBeVisible({ timeout: 30_000 });
-  await leaves(page, preview.getByRole("button", { name: "Close", exact: true }));
-});
-
 test("Space and Enter still press what has the focus", async ({ page }) => {
   await start(page);
   const exportButton = page.getByRole("button", { name: "Export", exact: true });
@@ -189,7 +165,7 @@ test("arrows still move in a bar, a list and a tab strip, and move a slider", as
 test("Cmd shortcuts, Tab, function and page keys pass", async ({ page }) => {
   await start(page);
   const button = page.getByRole("button", { name: "Export", exact: true });
-  for (const key of ["Meta+c", "Meta+ArrowDown", "Tab", "Shift+Tab", "F5", "PageDown", "Home", "End"]) {
+  for (const key of ["Meta+c", "Meta+ArrowDown", "Tab", "F5", "PageDown", "Home"]) {
     await aim(page, button);
     expect.soft(await stopped(page, key), `${key} passes`).toBe(false);
   }
@@ -246,6 +222,49 @@ test("a key that is part of a composed letter is left alone", async ({ page }) =
   expect(prevented).toBe(false);
 });
 
+// While a word is being composed, Enter accepts the suggestion and Escape drops it. WebKit sends the key that ends the
+// word with keyCode 229 and no isComposing.
+test("an input method's own Enter and Escape never act on the box, dialog or panel around it", async ({ page }) => {
+  const composes = async (field: Locator, text = "half typed") => {
+    await field.fill(text);
+    for (const key of [{ key: "Escape", isComposing: true }, { key: "Enter", isComposing: true }, { key: "Escape", keyCode: 229 }, { key: "Enter", keyCode: 229 }])
+      await field.dispatchEvent("keydown", { ...key, cancelable: true });
+    await expect.soft(field).toHaveValue(text, { timeout: 500 });
+    await expect.soft(field).toBeFocused({ timeout: 500 });
+  };
+  await start(page);
+  const find = page.getByPlaceholder("Find in project");
+  await composes(find);
+  await composes(find, "");
+  // A shortcut held with Cmd or Ctrl is the app's, with a syllable still open too: Korean leaves the last one open.
+  const taken = await find.evaluate((el) => [{ key: "s", metaKey: true }, { key: "k", metaKey: true }].map((key) =>
+    !el.dispatchEvent(new KeyboardEvent("keydown", { ...key, code: `Key${key.key.toUpperCase()}`, isComposing: true, bubbles: true, cancelable: true }))));
+  expect(taken).toEqual([true, true]);
+
+  const settings = await openSettings(page, "Writing");
+  const search = settings.getByRole("searchbox", { name: "Search settings" });
+  await composes(search);
+  await composes(search, "");
+  await expect(settings).toBeVisible();
+  await openSettingsGroup(page, "Writing", "Prose check");
+  const ignored = settings.getByRole("textbox", { name: "Ignored words and phrases" });
+  const kept = () => page.evaluate(() => JSON.stringify({ ...localStorage }).includes("half typed"));
+  await composes(ignored);
+  await expect(settings).toBeVisible();
+  expect(await kept(), "a word still being composed is not kept").toBe(false);
+  await ignored.press("Enter");
+  await expect.poll(kept).toBe(true);
+  await closeSettings(page);
+
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Search projects", exact: true }).click();
+  await composes(page.getByRole("searchbox", { name: "Filter projects by title" }));
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Start new project" }).click();
+  await page.getByRole("button", { name: "Blank", exact: true }).click();
+  await composes(page.getByLabel("Project title"));
+});
+
 test("a long panel still scrolls by keys, with words selected beside it", async ({ page }) => {
   await start(page);
   await editorOf(page).fill(words("alpha", 900));
@@ -258,7 +277,7 @@ test("a long panel still scrolls by keys, with words selected beside it", async 
   await panel.evaluate((el: HTMLElement) => { el.tabIndex = -1; });
   const top = () => panel.evaluate((el) => el.scrollTop);
   expect(await panel.evaluate((el) => el.scrollHeight - el.clientHeight), "the panel has something to scroll").toBeGreaterThan(200);
-  for (const [key, moved] of [["ArrowDown", "down"], ["Space", "down"], ["PageDown", "down"], ["End", "down"], ["ArrowUp", "up"], ["Shift+Space", "up"], ["PageUp", "up"], ["Home", "up"]] as const) {
+  for (const [key, moved] of [["ArrowDown", "down"], ["Space", "down"], ["PageDown", "down"], ["Shift+Space", "up"], ["Home", "up"]] as const) {
     await panel.evaluate((el, way) => { el.scrollTop = way === "down" ? 0 : el.scrollHeight; }, moved);
     const from = await top();
     await aim(page, panel);

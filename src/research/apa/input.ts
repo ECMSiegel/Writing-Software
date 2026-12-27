@@ -1,15 +1,14 @@
 // What the APA engine is given: the sources in play, which marks are in-text citations (and which of them
 // stand together as one cluster), and the notes that carry a source. Pure; the engine and worker are elsewhere.
-import type { Project } from "../../model";
-import type { DocumentSettings, Footnote } from "../types";
+import type { Entry, Project } from "../../model";
+import type { DocumentSettings } from "../types";
 import { citedSourceOrder } from "../bibliography";
 import { markKind } from "../citationStyle";
+import { citeOfFootnote } from "./previewInput";
 import type { ApaCite, ApaInput } from "./types";
 
 /** Counts section walks; tests read it to show that an edit re-walks only the edited section. */
 export const apaInputStats = { walks: 0 };
-
-type Entry = Pick<Project, "entries">["entries"][number];
 
 /** Mark ids of one section in document order; a new group starts wherever anything but spaces sits between two marks. */
 const groupsOfContent = new WeakMap<object, string[][]>();
@@ -40,17 +39,38 @@ function walkGroups(content: unknown): string[][] {
 }
 
 function sectionGroups(entry: Entry): string[][] {
-  const key = entry.content as unknown as object | undefined;
-  if (!key || typeof key !== "object") return [];
+  const key = entry.content;
   let groups = groupsOfContent.get(key);
   if (!groups) groupsOfContent.set(key, (groups = walkGroups(key)));
   return groups;
 }
 
-function citeOf(note: Footnote): ApaCite {
-  const cite: ApaCite = { sourceId: note.sourceId!, locator: note.locator ?? "", narrative: note.narrative === true };
-  if (note.locatorLabel) cite.locatorLabel = note.locatorLabel;
-  return cite;
+/**
+ * A mark's text is kept by its id, and only the first mark of a cluster has any. An id that stands in several places
+ * (older projects hold some) and not among the same marks in each is therefore a citation of its own everywhere:
+ * joined to another in one place, it would be empty in all of them.
+ */
+function apartWhereRepeated(clusters: ApaInput["clusters"]): ApaInput["clusters"] {
+  const company = new Map<string, string>();
+  const apart = new Set<string>();
+  for (const { ids } of clusters) {
+    const all = ids.join("\n");
+    ids.forEach((id, i) => {
+      if (ids.indexOf(id) !== i || (company.get(id) ?? all) !== all) apart.add(id);
+      company.set(id, all);
+    });
+  }
+  if (!apart.size) return clusters;
+  return clusters.flatMap(({ ids, cites }) => {
+    const parts: ApaInput["clusters"] = [];
+    ids.forEach((id, i) => {
+      if (i && !apart.has(id) && !apart.has(ids[i - 1])) {
+        parts.at(-1)!.ids.push(id);
+        parts.at(-1)!.cites.push(cites[i]);
+      } else parts.push({ ids: [id], cites: [cites[i]] });
+    });
+    return parts;
+  });
 }
 
 export function apaInput(
@@ -75,11 +95,11 @@ export function apaInput(
           open = undefined;
           if (note?.sourceId && !noted.has(markId)) {
             noted.add(markId);
-            noteCites.push({ id: markId, cite: citeOf(note) });
+            noteCites.push({ id: markId, cite: citeOfFootnote(note, note.sourceId!) });
           }
           continue;
         }
-        const cite = citeOf(note);
+        const cite = citeOfFootnote(note, note.sourceId!);
         if (cite.narrative) {
           clusters.push({ ids: [markId], cites: [cite] });
           open = undefined;
@@ -96,5 +116,5 @@ export function apaInput(
   const cited = citedSourceOrder(project);
   const listIds = settings?.bibliographyScope === "all" ? allSources.map((s) => s.id) : cited;
   const wanted = new Set([...listIds, ...cited]);
-  return { sources: allSources.filter((s) => wanted.has(s.id)), listIds, clusters, noteCites };
+  return { sources: allSources.filter((s) => wanted.has(s.id)), listIds, clusters: apartWhereRepeated(clusters), noteCites };
 }

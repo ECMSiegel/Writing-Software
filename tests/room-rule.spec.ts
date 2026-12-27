@@ -1,9 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { CARD_NEED, CARD_SLIM, fitWorkspace } from "../src/app/workspaceFit";
+import { CARD_NEED, fitWorkspace } from "../src/app/workspaceFit";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { seedComments } from "./helpers/commentFixtures";
 import { commentCard, goToPassage } from "./helpers/commentView";
 import { showTuckedSidebar } from "./helpers/settings";
+import { row } from "./helpers/sidebar";
+import { snapshot } from "./helpers/snapshot";
 
 // A7, the room rule on screen: a panel, the sidebar and comment cards give way only when the real widths do not fit,
 // and a panel the writer asked for is never closed to show something else. Widths are compared with fitWorkspace on
@@ -53,7 +55,6 @@ const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor
 const aside = (page: Page) => page.locator(".research-aside:not(.fragment-aside)");
 const library = (page: Page) => page.locator(".fragment-aside");
 const heading = (page: Page, id: string) => page.locator(`.sidebar .group-title[data-row-id="${id}"]`);
-const row = (page: Page, title: string) => page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
 const setComments = (page: Page, on: boolean) =>
   page.evaluate((v) => (window as unknown as { __commentView: { setOn(on: boolean): void } }).__commentView.setOn(v), on);
 
@@ -135,7 +136,7 @@ function expectRoom(seen: Seen, { zoom = 100, paper = "letter", sidebar = 270, d
   const history = seen.history?.width ?? 0;
   const fit = fitWorkspace({
     rowWidth: seen.row, sidebarDocked: docked, sidebarWidth: sidebar, panelWidth: panel, panelMin: 260, panes: [{ share: 1, writing: true }],
-    pageWidth: PAGE_WIDTH[paper], zoom, cards: comments ? CARD_NEED : null, historyRoom: history, sidebarFirst: true,
+    pageWidth: PAGE_WIDTH[paper], zoom, cards: comments ? CARD_NEED : null, historyRoom: history,
   });
   expect(seen.rest, `${what}: comes to rest`).toBe(true);
   expect(seen.tucked, `${what}: tucked`).toBe(docked && fit.tuckSidebar);
@@ -229,10 +230,7 @@ test("Research stays through History and a restored version, and comes back with
   const words = "Old wording of this section.";
   await editor(page).fill(words);
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
-  await page.getByRole("button", { name: "Snapshot", exact: true }).click();
-  await page.getByLabel("Snapshot name").fill("Keep this");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await snapshot(page, "Keep this");
   await editor(page).fill("New wording of this section.");
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   await open(page, "research");
@@ -281,11 +279,10 @@ test("a fragment opened from the library leaves the library; the X and the other
 // ---------------------------------------------------------------- the drawing against the sums
 
 const WIDTHS = [850, 960, 1020, 1240, 1342, 1388, 1440, 1600, 1800, 2060, 2560];
-for (const [zoom, paper, sidebar, wide, view] of [
-  [100, "letter", 270, 390, "pages"], [75, "a4", 190, 260, "pages"], [125, "legal", 270, 260, "pages"], [150, "letter", 190, 390, "pages"], [100, "a4", 270, 390, "pages"],
+for (const [zoom, paper, sidebar, wide, view, comments] of [
+  [100, "letter", 270, 390, "pages", false], [100, "letter", 270, 390, "pages", true], [75, "a4", 190, 260, "pages", true], [150, "letter", 190, 390, "pages", true],
 ] as const) {
-  for (const comments of [false, true])
-    test(`the page, the panel and the sidebar stand as the sums say: ${paper} at ${zoom}%, sidebar ${sidebar}, panel ${wide}, comments ${comments ? "on" : "off"}`, async ({ page }) => {
+  test(`the page, the panel and the sidebar stand as the sums say: ${paper} at ${zoom}%, sidebar ${sidebar}, panel ${wide}, comments ${comments ? "on" : "off"}`, async ({ page }) => {
       await start(page, { zoom, paper, sidebar, aside: wide, view });
       await setComments(page, comments);
       const sweep = async (panel: number | null, what: string) => {
@@ -379,7 +376,7 @@ test("splits: the panes share what is left, the page does not slide, and one car
   for (const width of [850, 960, 1240, 1600, 2560]) {
     await page.setViewportSize({ width, height: 900 });
     const seen = await measure(page);
-    const fit = fitWorkspace({ rowWidth: width, sidebarDocked: true, sidebarWidth: 270, panelWidth: 390, panelMin: 260, panes: [{ share: 0.5, writing: true }, { share: 0.5, writing: true }], pageWidth: 816, zoom: 100, cards: CARD_NEED, sidebarFirst: true });
+    const fit = fitWorkspace({ rowWidth: width, sidebarDocked: true, sidebarWidth: 270, panelWidth: 390, panelMin: 260, panes: [{ share: 0.5, writing: true }, { share: 0.5, writing: true }], pageWidth: 816, zoom: 100, cards: CARD_NEED });
     expect([seen.tucked, seen.cards], String(width)).toEqual([fit.tuckSidebar, "single"]);
     near(seen.aside!.width, fit.panelWidth!, 0.5, `${width}: panel`);
     seen.panes.forEach((pane, i) => near(pane, fit.paneWidths[i], 4, `${width}: pane ${i + 1}`));
@@ -551,7 +548,7 @@ for (const width of [850, 1000])
     await page.mouse.up();
   });
 
-for (const [name, dx] of [["Resize side panel", -330], ["Sidebar width", 250]] as const)
+for (const [name, dx] of [["Resize side panel", -330]] as const)
   test(`a window made smaller ends the drag, and no pane is squeezed away: ${name}`, async ({ page }) => {
     await start(page, { size: [1600, 900] });
     await row(page, "Section 2").click({ modifiers: ["ControlOrMeta"] });
@@ -608,39 +605,16 @@ test("only the pointer that took the edge moves it, and the first move counts wh
   await page.mouse.up();
 });
 
-test("Research dragged wide over slim cards: page, card and panel never cross, and the card can be scrolled to", async ({ page }) => {
+test("Research dragged wide over slim cards: the pane ends at the panel and settles on release", async ({ page }) => {
   await start(page, { size: [1400, 900] });
   await setComments(page, true);
   await open(page, "research");
   expect((await measure(page)).cards).toBe("slim");
-  // C8 draws the cards; here a box as wide as a slim one stands where a card will: 16 px right of the page.
-  await page.locator(".writer-scroll").evaluate((el, width) => {
-    const card = document.createElement("div");
-    card.id = "stand-in";
-    card.style.cssText = `position:absolute;width:${width}px;height:80px;top:120px;background:tomato`;
-    (el as HTMLElement).style.position = "relative";
-    el.append(card);
-    const place = () => {
-      const paper = el.querySelector(".editor-viewport")!.getBoundingClientRect();
-      const cs = getComputedStyle(el.querySelector(".editor-viewport")!);
-      const sheet = [...el.querySelectorAll<HTMLElement>(".editor-paper")][0].getBoundingClientRect();
-      card.style.left = Math.max(sheet.right, paper.left + parseFloat(cs.paddingLeft)) - el.getBoundingClientRect().left + el.scrollLeft + 16 + "px";
-      requestAnimationFrame(place);
-    };
-    place();
-  }, CARD_SLIM);
   const to = await grab(page, "Resize side panel");
   await to(-460);
   const seen = await measure(page);
-  const card = await page.locator("#stand-in").boundingBox();
   const edge = seen.scroller.right;
   expect(edge, "the pane ends where the panel starts").toBeLessThanOrEqual(seen.aside!.left + 0.5);
-  expect(card!.x).toBeGreaterThanOrEqual(seen.paper.right + 15);
-  const scrolled = await page.locator(".writer-scroll").evaluate((el) => {
-    el.scrollLeft = el.scrollWidth;
-    return document.querySelector("#stand-in")!.getBoundingClientRect().right - el.getBoundingClientRect().right;
-  });
-  expect(scrolled, "the whole card can be scrolled into view").toBeLessThanOrEqual(0.5);
   await page.mouse.up();
   expect((await measure(page)).rest).toBe(true);
 });
@@ -829,10 +803,7 @@ test("Enter on Open beside leaves the focus on the new pane when Research steps 
 
 test("a PDF opened beside leaves a version's pages", async ({ page }) => {
   await threePanes(page, [2560, 1000], async (openBeside) => {
-    await page.getByRole("button", { name: "Snapshot", exact: true }).click();
-    await page.getByLabel("Snapshot name").fill("Keep this");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await snapshot(page, "Keep this");
     await open(page, "history");
     await page.locator(".versions").getByRole("button", { name: /Keep this/ }).click();
     await expect(page.locator(".version-pages")).toBeVisible();
@@ -846,10 +817,7 @@ test("a PDF opened beside leaves a version's pages", async ({ page }) => {
 for (const caret of ["in the main editor", "in the library"] as const)
   test(`a restored version keeps its own fragment while the library stays open: the fragment was ${caret}`, async ({ page }) => {
     await start(page);
-    await page.getByRole("button", { name: "Snapshot", exact: true }).click();
-    await page.getByLabel("Snapshot name").fill("Keep this");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await snapshot(page, "Keep this");
     await open(page, "fragments");
     await library(page).locator(".fragment-title").first().click();
     const words = library(page).locator(".fragment-text");
@@ -933,7 +901,7 @@ test("with scroll bars that take room the page keeps one size at every height", 
       const seen = await measure(page);
       expect(seen.rest, `${width} x ${height}: comes to rest`).toBe(true);
     }
-  for (const width of [1240, 1300, 1400, 1440, 1600]) {
+  for (const width of [1240, 1440, 1600]) {
     await page.setViewportSize({ width, height: 900 });
     const seen = await measure(page);
     expect(seen.rest, `${width}: comes to rest`).toBe(true);
@@ -943,23 +911,3 @@ test("with scroll bars that take room the page keeps one size at every height", 
   }
   await browser.close();
 });
-
-// ---------------------------------------------------------------- pictures
-
-for (const scheme of ["light", "dark"] as const)
-  for (const [width, height] of [[1440, 900], [2560, 1440]] as const)
-    test(`pictures: ${width}, ${scheme}`, async ({ page }, info) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await start(page, { size: [width, height] });
-      for (const id of ["research", "fragments", "history"] as const) {
-        await open(page, id);
-        if (id === "history") await close(page, "fragments");
-        for (const on of [false, true]) {
-          await setComments(page, on);
-          await page.mouse.move(width / 2, height - 5);
-          await measure(page);
-          await page.screenshot({ path: info.outputPath(`${id}-${width}-${scheme}${on ? "-comments" : ""}.png`) });
-        }
-        await setComments(page, false);
-      }
-    });

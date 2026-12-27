@@ -1,9 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { animatesNow } from "../inputMode";
+import { paletteOpener } from "../app/dialogUp";
 import { spacePx, usePresence } from "../motion";
 import { foldWords, matchTier } from "../search/match";
+import { composingKey } from "./boxKeys";
 import "./command-palette.css";
 import { watchScrollFade } from "./scrollFade";
+import { onPressOutside } from "./pressOutside";
 import { inTextField } from "../undo/undoKeys";
 import type { PaletteOrigin } from "../actions/core";
 
@@ -61,7 +64,6 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const caret = useRef<Range | null>(null);
 
@@ -76,7 +78,7 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
   );
 
   const groups = useMemo(() => groupCommands(commands, query), [commands, query]);
-  const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
+  const flat = groups.flatMap((g) => g.items);
   const optionId = (i: number) => `${uid}-opt-${i}`;
   const activeIndex = flat.length ? Math.min(active, flat.length - 1) : -1;
 
@@ -85,10 +87,10 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
   useLayoutEffect(() => {
     if (!open) return;
     const prev = document.activeElement;
-    opener.current = prev instanceof HTMLElement && prev !== document.body ? prev : null;
+    paletteOpener.current = prev instanceof HTMLElement && prev !== document.body ? prev : null;
     // Focusing the field drops the editor's selection; keep it to put the caret back.
     const sel = window.getSelection();
-    caret.current = sel && sel.rangeCount && opener.current?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+    caret.current = sel && sel.rangeCount && paletteOpener.current?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
     setQuery("");
     setActive(0);
     input.current?.focus();
@@ -109,8 +111,8 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
   }, [activeIndex, uid]);
 
   function restoreFocus() {
-    const el = opener.current;
-    opener.current = null;
+    const el = paletteOpener.current;
+    paletteOpener.current = null;
     // If focus already moved on (a dialog opened, or the user clicked elsewhere), leave it there.
     const now = document.activeElement;
     const moved = now && now !== document.body && !root.current?.contains(now);
@@ -130,17 +132,13 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
   // A press outside the panel closes it (the press itself still lands where it was aimed).
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (e.target instanceof Node && !root.current?.contains(e.target)) finish();
-    };
-    window.addEventListener("pointerdown", onDown, true);
-    return () => window.removeEventListener("pointerdown", onDown, true);
+    return onPressOutside((target) => !root.current?.contains(target), () => finish(), true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   // Focus first, then close, then run: a command that moves focus itself wins.
   function finish(command?: PaletteCommand) {
-    const el = opener.current;
+    const el = paletteOpener.current;
     const origin: PaletteOrigin = { openedFromTextField: inTextField(el), openerConnected: !el || el.isConnected };
     restoreFocus();
     onClose();
@@ -148,13 +146,14 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (composingKey(e)) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(); }
     else if (e.key === "Tab") e.preventDefault(); // the field is the only stop; options are reached by arrows
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!flat.length) return;
       setActive((activeIndex + (e.key === "ArrowDown" ? 1 : -1) + flat.length) % flat.length);
-    } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+    } else if (e.key === "Enter") {
       e.preventDefault();
       if (activeIndex >= 0) finish(flat[activeIndex]);
     }

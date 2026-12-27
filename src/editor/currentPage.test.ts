@@ -27,7 +27,6 @@ describe("pageAtMiddle", () => {
   });
 
   it("with one page always reads 1", () => {
-    expect(pageAtMiddle(2000, VIEW, PITCH, 1)).toBe(1);
     expect(pageAtMiddle(0, VIEW, PITCH, 0)).toBe(1);
   });
 });

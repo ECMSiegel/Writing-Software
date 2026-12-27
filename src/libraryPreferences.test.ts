@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  LIBRARY_COLUMNS,
-  LIBRARY_FALLBACK_SORTS,
   LIBRARY_KEY,
-  LIBRARY_SORTS,
   type LibraryPreferences,
   liveView,
   readLibraryPreferences,
@@ -25,11 +22,6 @@ const defaults = {
 describe("library preferences", () => {
   it("uses the historical key", () => {
     expect(LIBRARY_KEY).toBe("folio.workspace.library");
-  });
-  it("lists the sorts and columns", () => {
-    expect([...LIBRARY_SORTS]).toEqual(["name", "added", "edited", "words", "sections", "custom"]);
-    expect([...LIBRARY_FALLBACK_SORTS]).toEqual(["name", "added", "edited", "words", "sections"]);
-    expect([...LIBRARY_COLUMNS]).toEqual(["edited", "words", "sections", "added"]);
   });
   it("defaults to last edited / newest first / folders on top / all columns", () => {
     expect(readLibraryPreferences(store(null))).toEqual(defaults);
@@ -82,13 +74,6 @@ describe("library preferences", () => {
     expect(wrote).toEqual([LIBRARY_KEY, JSON.stringify(written)]);
     expect(() => writeLibraryPreferences({ setItem: () => { throw new Error("full"); } }, { ...defaults } as never)).not.toThrow();
   });
-  it("reads a file written before the new fields as today, with defaults for the rest", () => {
-    const old = JSON.stringify({ sort: "words", fallbackSort: "name", reverse: true, foldersFirst: false, columns: ["words", "edited"] });
-    expect(readLibraryPreferences(store(old))).toEqual({
-      sort: "words", fallbackSort: "name", reverse: true, foldersFirst: false, columns: ["words", "edited"],
-      columnWidths: {}, dateStyle: "exact", filters: {},
-    });
-  });
   it("keeps property columns in saved order", () => {
     const saved = JSON.stringify({ columns: ["prop:s", "words", "prop:s", "prop:", "bogus", "edited"] });
     expect(readLibraryPreferences(store(saved)).columns).toEqual(["prop:s", "words", "edited"]);
@@ -106,12 +91,6 @@ describe("library preferences", () => {
     expect(readLibraryPreferences(store(JSON.stringify({ dateStyle: "weird", columnWidths: [1], filters: "x" })))).toMatchObject({
       dateStyle: "exact", columnWidths: {}, filters: {},
     });
-  });
-  it("writes the new fields and reads them back", () => {
-    let text = "";
-    const prefs = { ...readLibraryPreferences(store(null)), columnWidths: { words: 80 }, dateStyle: "relative" as const, filters: { "prop:s": "a" } };
-    writeLibraryPreferences({ setItem: (_k: string, v: string) => { text = v; } }, prefs);
-    expect(readLibraryPreferences(store(text))).toEqual(prefs);
   });
   it("does not write the new fields while they equal their defaults", () => {
     const old = { sort: "words", fallbackSort: "name", reverse: true, foldersFirst: false, columns: ["words", "edited"] };

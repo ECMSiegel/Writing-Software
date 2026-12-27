@@ -1,9 +1,8 @@
-//! The engine's fonts (card TY-4). The engine never scans the system font folders (the trial's
+//! The engine's fonts. The engine never scans the system font folders (the trial's
 //! scan took 4.55 s cold). It loads a FIXED list of Mac files once per app run, in a fixed order
 //! so output stays byte-identical on one Mac, and adds the writer's chosen faces per export.
 //! A face whose licence forbids embedding (`OS/2.fsType` bit 0x0002) is never used.
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
 
 use typst::foundations::Bytes;
 use typst::text::Font;
@@ -32,12 +31,6 @@ pub struct BaseFonts {
     pub fonts: Vec<Font>,
     /// Files of the fixed list that this Mac does not have (they are skipped).
     pub missing: Vec<&'static str>,
-    /// How long the first load took (read by the tests, which print it).
-    #[allow(dead_code)]
-    pub load_time: Duration,
-    /// Bytes of font files held in memory (read by the tests, which print it).
-    #[allow(dead_code)]
-    pub bytes_held: usize,
 }
 
 fn u16_at(data: &[u8], at: usize) -> Option<u16> {
@@ -91,20 +84,15 @@ fn faces_of(data: Vec<u8>) -> Vec<Font> {
 pub fn base() -> &'static BaseFonts {
     static BASE: OnceLock<BaseFonts> = OnceLock::new();
     BASE.get_or_init(|| {
-        let started = Instant::now();
         let mut fonts = Vec::new();
         let mut missing = Vec::new();
-        let mut bytes_held = 0;
         for path in FIXED {
             match std::fs::read(path) {
-                Ok(data) => {
-                    bytes_held += data.len();
-                    fonts.extend(faces_of(data));
-                }
+                Ok(data) => fonts.extend(faces_of(data)),
                 Err(_) => missing.push(path),
             }
         }
-        BaseFonts { fonts, missing, load_time: started.elapsed(), bytes_held }
+        BaseFonts { fonts, missing }
     })
 }
 

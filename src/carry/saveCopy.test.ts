@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SaveResult } from "../native/saveFile";
-import { readStoredBundle, type StoredBundle } from "./bundle";
-import { hold, P, sample } from "./fixtures";
+import type { StoredBundle } from "./bundle";
+import { P, sample } from "./fixtures";
 import { describeLastCopy, readLastCopy } from "./lastCopy";
 import { packCarryFile } from "./pack";
 import { saveCompleteCopy } from "./saveCopy";
@@ -109,13 +109,5 @@ describe("saveCompleteCopy", () => {
     project.files = project.files.filter((_, i) => i !== 2);
     project.missing = [{ assetId: base.files[2].id, kind: "pdf", name: "paper.pdf" }];
     expect((await make(io())).missing).toEqual(["paper.pdf"]);
-  });
-
-  it("reads the stored project itself when given no other way", async () => {
-    vi.unstubAllEnvs();
-    hold(base);
-    const steps = { ...io(), read: readStoredBundle };
-    await saveCompleteCopy({ id: P, title: "Book", record: true }, steps);
-    expect(readSync(P)).toEqual({ originId: P, revision: base.project.revision });
   });
 });

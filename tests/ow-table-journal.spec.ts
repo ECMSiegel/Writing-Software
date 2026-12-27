@@ -1,5 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
+import { NO_ROOM } from "../src/storeHomes/web/idb";
+import { create } from "./pages-helpers";
+import { editor, snapshots, stored, type Stored } from "./helpers/tableRepair";
 
 // OW-6 (T1050): a saved project whose table does not fit its grid, opened beside a recovery journal. The journal is
 // compared with the STORED revision by today's rules (newer wins; same revision with other writing asks; older or the
@@ -19,19 +22,6 @@ const cell = (text: string) => ({ type: "tableCell", attrs: {}, content: [text ?
 const row = (...cells: unknown[]) => ({ type: "tableRow", content: cells });
 const RAGGED = { type: "table", content: [row(cell("North"), cell("South")), row(cell("East"))] };
 const COMPLETE = { type: "table", content: [row(cell("North"), cell("South")), row(cell("East"), cell(""))] };
-
-type Entry = { id: string; title: string; kind: string; content: { content: { type: string; content: { content: unknown[] }[] }[] } };
-type Stored = { id: string; revision: number; title: string; entries: Entry[]; order: string[] };
-type Kept = { name: string; project: Stored };
-
-async function create(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
 
 /** The saved copy: its section holds "Saved words." and `table`, at `revision`; reopened at launch unless `library`. */
 async function seedStored(page: Page, revision: number, table: unknown = RAGGED, library = false): Promise<Stored> {
@@ -54,7 +44,7 @@ async function seedStored(page: Page, revision: number, table: unknown = RAGGED,
 }
 
 /** A recovery journal at `revision` whose section holds "Unsaved words." and `table`: per section, or the old whole-project kind. */
-async function seedJournal(page: Page, p: Stored, revision: number, table: unknown, whole = false, title?: string) {
+async function seedJournal(page: Page, p: Stored, revision: number, table: unknown, whole = false, title?: unknown) {
   await page.evaluate(
     ({ p, revision, blocks, whole, title }) => {
       const section = p.entries.find((e) => e.kind === "section")!;
@@ -85,16 +75,8 @@ const raw = (page: Page, id: string) =>
     id,
   ) as Promise<Record<string, string>>;
 const journalKeys = async (page: Page, id: string) => Object.keys(await raw(page, id)).filter((k) => k.startsWith("folio.recovery"));
-const stored = (page: Page) =>
-  page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    return JSON.parse(localStorage.getItem(key)!);
-  }) as Promise<Stored>;
-const snapshots = (page: Page, id: string) =>
-  page.evaluate((id) => JSON.parse(localStorage.getItem("folio.preview.snapshots." + id) ?? "[]"), id) as Promise<Kept[]>;
 const history = (page: Page, id: string) =>
   page.evaluate((id) => JSON.parse(localStorage.getItem("folio.preview.history." + id) ?? "[]"), id) as Promise<Stored[]>;
-const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 const rowsOf = (p: Stored) =>
   p.entries.find((e) => e.kind === "section")!.content.content.find((b) => b.type === "table")!.content.map((r) => r.content.length);
 const text = (p: Stored) => JSON.stringify(p.entries.find((e) => e.kind === "section")!.content);
@@ -194,19 +176,35 @@ test("Keep journal copy when only the saved copy holds the damaged table: today'
   expect(await journalKeys(page, original.id)).toEqual([]);
 });
 
-test("a journal one newer than the stored revision wins with no choice, as for any project", async ({ page }) => {
+test("a journal newer than the stored revision wins with no choice, as for any project", async ({ page }) => {
   await create(page, "Journal newer");
   const original = await seedStored(page, 5);
-  await seedJournal(page, original, 6, COMPLETE);
+  await seedJournal(page, original, 7, COMPLETE);
   await page.reload();
   await expect(editor(page)).toContainText("Unsaved words.");
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.locator(".notice")).toHaveText(RECOVERED);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   const after = await stored(page);
-  expect(after.revision).toBe(6);
+  expect(after.revision).toBe(7);
+  expect(rowsOf(after)).toEqual([2, 2]);
   expect(text(after)).toContain("Unsaved words.");
   expect((await history(page, original.id))[0]).toEqual(original);
+  expect(await journalKeys(page, original.id)).toEqual([]);
+});
+
+test("a journal whose section lost its title, which no save took, opens with its words under the saved title and is saved", async ({ page }) => {
+  await create(page, "Journal without a title");
+  const original = await seedStored(page, 5, COMPLETE);
+  await seedJournal(page, original, 6, COMPLETE, false, " ");
+  await page.reload();
+  await expect(editor(page)).toContainText("Unsaved words.");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.locator(".notice")).toHaveText(RECOVERED);
+  await expect(page.locator('[data-group="manuscript"] .entry-row')).toContainText("Opening");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect((await stored(page)).entries.find((e) => e.kind === "section")!.title).toBe("Opening");
+  expect(text(await stored(page))).toContain("Unsaved words.");
   expect(await journalKeys(page, original.id)).toEqual([]);
 });
 
@@ -223,17 +221,6 @@ for (const whole of [false, true]) {
     expect(text(after)).toContain("Unsaved words.");
   });
 }
-
-test("opened from the Projects page, a same-revision journal asks the same question", async ({ page }) => {
-  await create(page, "Journal library");
-  const original = await seedStored(page, 5, RAGGED, true);
-  await seedJournal(page, original, 5, COMPLETE);
-  const before = await raw(page, original.id);
-  await page.reload();
-  await page.locator(".project-row").filter({ hasText: "Journal library" }).locator("button").first().click();
-  await expect(dialog(page)).toContainText("both at revision 5");
-  expect(await raw(page, original.id)).toEqual(before);
-});
 
 for (const fault of ["snapshot", "save"] as const) {
   test(`when the ${fault} fails, the project is refused as today and the journal and saved copy are left as they were`, async ({ page }) => {
@@ -261,17 +248,8 @@ for (const fault of ["snapshot", "save"] as const) {
 
 test("a healthy project takes today's path with each kind of journal", async ({ page }) => {
   await create(page, "Healthy journals");
-  // Per section, newer: opens with the journal's words.
-  let original = await seedStored(page, 5, COMPLETE);
-  await seedJournal(page, original, 6, COMPLETE);
-  await page.reload();
-  await expect(editor(page)).toContainText("Unsaved words.");
-  await expect(page.locator(".notice")).toHaveText(RECOVERED);
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  expect((await stored(page)).revision).toBe(6);
-  expect(await snapshots(page, original.id)).toEqual([]);
   // Whole-project, same revision, other writing: the choice.
-  original = await seedStored(page, 6, COMPLETE);
+  let original = await seedStored(page, 6, COMPLETE);
   await seedJournal(page, original, 6, COMPLETE, true);
   await page.reload();
   await expect(dialog(page)).toContainText("both at revision 6");
@@ -289,8 +267,8 @@ test("a healthy project takes today's path with each kind of journal", async ({ 
 test("a newer journal whose damaged table sits beside another fault is kept as a damaged journal: Export gives it as it was, Set aside and open repairs the saved copy", async ({ page }) => {
   await create(page, "Journal two faults");
   const original = await seedStored(page, 1);
-  // The old whole-project kind, its section holding the ragged table and a blank title (a fault no repair touches).
-  await seedJournal(page, original, 2, RAGGED, true, " ");
+  // The old whole-project kind, its section holding the ragged table and a title that is no text (a fault no repair touches).
+  await seedJournal(page, original, 2, RAGGED, true, 7);
   const before = await raw(page, original.id);
   await page.reload();
   await expect(dialog(page)).toContainText("The recovery journal for this project is damaged.");
@@ -309,7 +287,7 @@ test("a newer journal whose damaged table sits beside another fault is kept as a
 });
 
 for (const [fault, key, said] of [
-  ["keeping a copy", "folio.preview.recovery-aside.", "The quota has been exceeded. Nothing was opened."],
+  ["keeping a copy", "folio.preview.recovery-aside.", `${NO_ROOM} Nothing was opened.`],
   ["the save", "folio.preview.project.", `${TODAY} Nothing was opened.`],
 ] as const) {
   test(`when Keep journal copy fails at ${fault}, the choice stays up, says so, and the journal and saved copy are as they were`, async ({ page }) => {

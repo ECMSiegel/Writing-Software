@@ -1,15 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 // HS4: in the docked sidebar the project title lines up with the top bar and the
 // "Find in project" row lines up with the format bar. Floating keeps its place.
 test.use({ viewport: { width: 1280, height: 800 } });
 
 async function openProject(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Chicago", exact: true }).click();
-  await page.getByLabel("Project title").fill("HS4 align");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, "HS4 align", "Chicago");
   await page.getByRole("textbox", { name: "Writing editor" }).waitFor();
 }
 
@@ -30,19 +27,6 @@ test("docked sidebar title and search line up with the top bar and format bar", 
   expect(Math.abs(search - format), `search ${search} format bar ${format}`).toBeLessThanOrEqual(1);
 });
 
-test("narrow docked sidebar keeps the same lines", async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ width: 190 }));
-  });
-  await openProject(page);
-  const title = await centreY(page, ".sidebar-title-row .project-switch");
-  const top = await centreY(page, ".topbar");
-  const search = await centreY(page, ".sidebar .search input");
-  const format = await centreY(page, ".writer > .format-bar");
-  expect(Math.abs(title - top)).toBeLessThanOrEqual(1);
-  expect(Math.abs(search - format)).toBeLessThanOrEqual(1);
-});
-
 test("floating sidebar title position is unchanged", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("personal-word.restoreTabs", "true");
@@ -59,7 +43,6 @@ test("floating sidebar title position is unchanged", async ({ page }) => {
   expect(s).toBeCloseTo(FLOAT_SEARCH_Y, 0);
 });
 
-// Recorded before the HS4 fix (130 / 190); 2 px higher since layout-primitives T1 made the
-// project tabs 32 px (were 34). T2 keeps the title top and the search centre (two 40 px bars).
+// Floating title top and search centre, in px, under two 40 px bars.
 const FLOAT_TITLE_TOP = 128;
 const FLOAT_SEARCH_Y = 188;

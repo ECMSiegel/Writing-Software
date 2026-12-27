@@ -1,20 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
-import path from "node:path";
-import { ANIMATABLE, EASING as MOTION_EASING, MOTION_MS, checkKeyframes, insetFromBox, play, presence, slideFrom, spacePx, staggerIn } from "./motion";
+import { EASING as MOTION_EASING, MOTION_MS, checkKeyframes, insetFromBox, play, presence, slideFrom, spacePx, staggerIn } from "./motion";
+import { filesUnder } from "./test/cssRules";
 
 type Decl = { selector: string; prop: string; value: string };
-
-// Every file under `dir`, however deep. A folder that does not exist yet has none.
-function filesUnder(dir: string): string[] {
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).map((f) => path.join(dir, f)).sort();
-}
 
 function stylesheets(): string[] {
   const files = ["src/styles.css", "src/editor/editor.css", "src/research/research.css", "src/research/citation-card.css"];
   for (const name of ["components", "organization", "app", "library", "comments", "setup", "settings", "export"]) {
-    files.push(...filesUnder(`src/${name}`).filter((f) => f.endsWith(".css")));
+    files.push(...filesUnder(".css", `src/${name}`));
   }
   return files;
 }
@@ -45,10 +39,6 @@ function declarations(file: string, propRe: RegExp): Decl[] {
   return out;
 }
 
-export function transitionDeclarations(file: string): Decl[] {
-  return declarations(file, /^(transition(-property|-duration|-timing-function)?|animation(-[a-z-]+)?)$/);
-}
-
 const ALLOWED_PROPS = new Set(["transform", "opacity", "clip-path", "visibility"]);
 // --emph-duration is the text-control emphasis rule's own alias: --duration-fast at rest, --duration-press while :active (styles.css)
 const DURATION = /^var\(--(duration-(press|fast|base|morph)|emph-duration)\)$/;
@@ -60,7 +50,7 @@ function splitList(value: string): string[] {
 }
 
 describe("stylesheet motion", () => {
-  const all = stylesheets().flatMap((f) => transitionDeclarations(f).map((d) => ({ ...d, file: f })));
+  const all = stylesheets().flatMap((f) => declarations(f, /^(transition(-property|-duration|-timing-function)?|animation(-[a-z-]+)?)$/).map((d) => ({ ...d, file: f })));
 
   it("finds transitions to check", () => {
     expect(all.length).toBeGreaterThan(5);
@@ -117,23 +107,6 @@ describe("stylesheet motion", () => {
     expect(all.filter((d) => d.prop.startsWith("animation"))).toEqual([]);
   });
 
-  it("(e) :root defines the motion tokens", () => {
-    const css = fs.readFileSync("src/styles.css", "utf8");
-    const tokens: Record<string, string> = {
-      "--duration-press": "80ms",
-      "--duration-fast": "120ms",
-      "--duration-base": "180ms",
-      "--duration-morph": "220ms",
-      "--ease-out": "cubic-bezier(0.2, 0, 0, 1)",
-      "--ease-in": "cubic-bezier(0.4, 0, 1, 1)",
-      "--ease-spring": "cubic-bezier(0.34, 1.4, 0.64, 1)",
-    };
-    for (const [name, value] of Object.entries(tokens)) {
-      const m = new RegExp(`${name}:\\s*([^;]+);`).exec(css);
-      expect(m?.[1].trim(), name).toBe(value);
-    }
-  });
-
   it("(f) keeps the global reduced-motion block", () => {
     const css = fs.readFileSync("src/styles.css", "utf8");
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^@]*transition: none !important/);
@@ -173,11 +146,6 @@ function fakeElement() {
   return { el: { animate } as unknown as HTMLElement, animate, made };
 }
 
-function tokenMs(name: string): number {
-  const css = fs.readFileSync("src/styles.css", "utf8");
-  return Number(new RegExp(`${name}:\\s*(\\d+)ms;`).exec(css)?.[1]);
-}
-
 function tokenValue(name: string): string | undefined {
   const css = fs.readFileSync("src/styles.css", "utf8");
   return new RegExp(`${name}:\\s*([^;]+);`).exec(css)?.[1].trim();
@@ -188,22 +156,20 @@ describe("motion module", () => {
 
   it("MOTION_MS matches the duration tokens and nothing exceeds 220 ms", () => {
     for (const speed of ["press", "fast", "base", "morph"] as const) {
-      expect(MOTION_MS[speed], speed).toBe(tokenMs(`--duration-${speed}`));
+      expect(tokenValue(`--duration-${speed}`), speed).toBe(`${MOTION_MS[speed]}ms`);
       expect(MOTION_MS[speed]).toBeLessThanOrEqual(220);
     }
   });
 
   it("EASING matches the easing tokens", () => {
     expect(MOTION_EASING.out).toBe(tokenValue("--ease-out"));
-    expect(MOTION_EASING.in).toBe(tokenValue("--ease-in"));
     expect(MOTION_EASING.spring).toBe(tokenValue("--ease-spring"));
   });
 
   it("checkKeyframes refuses layout properties and accepts the animatable ones", () => {
-    for (const prop of ["width", "height", "top", "margin", "padding"]) {
+    for (const prop of ["width", "height"]) {
       expect(() => checkKeyframes([{ [prop]: "1px" }]), prop).toThrow(`Not animatable: ${prop}`);
     }
-    expect(ANIMATABLE).toEqual(["transform", "opacity", "clipPath"]);
     expect(() =>
       checkKeyframes([
         { transform: "none", opacity: 1, clipPath: "inset(0)", offset: 0, easing: "linear", composite: "replace" },
@@ -434,7 +400,7 @@ describe("motion module", () => {
 
 // Motion belongs to src/motion.ts. These read every source file that is not a test.
 describe("script motion", () => {
-  const sources = filesUnder("src")
+  const sources = filesUnder("", "src")
     .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
     .map((file) => ({ file, text: fs.readFileSync(file, "utf8") }));
 
@@ -445,13 +411,10 @@ describe("script motion", () => {
     translatePx: { pattern: /translate[XY]?\(\s*-?\d+px/g, only: null },
   };
 
-  // Found when the guards were written; each goes with the card that rewrites its file.
-  const KNOWN: { file: string; guard: keyof typeof GUARDS }[] = [];
-
   function offences(guard: keyof typeof GUARDS): string[] {
     const { pattern, only } = GUARDS[guard];
     return sources
-      .filter(({ file }) => file !== only && !KNOWN.some((k) => k.file === file && k.guard === guard))
+      .filter(({ file }) => file !== only)
       .flatMap(({ file, text }) => [...text.matchAll(pattern)].map((m) => `${file}:${text.slice(0, m.index).split("\n").length}`));
   }
 

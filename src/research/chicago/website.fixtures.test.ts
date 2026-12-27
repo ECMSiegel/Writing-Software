@@ -17,3 +17,11 @@ describe("website fixtures (F26-F28) -- unverified Chicago text", () => {
     }
   }
 });
+
+describe("a website date typed as year and month", () => {
+  it("is written out, as the date of access is", () => {
+    const source: Source = { id: "w", kind: "website", title: "Page", authors: ["Ann Lee"], website: "Site", year: "2025-05", accessed: "2025-06" };
+    expect(renderMarked(citationParts(source, "full"))).toBe("Ann Lee, “Page,” Site, May 2025.");
+    expect(renderMarked(citationParts({ ...source, year: undefined }, "full"))).toBe("Ann Lee, “Page,” Site, accessed June 2025.");
+  });
+});

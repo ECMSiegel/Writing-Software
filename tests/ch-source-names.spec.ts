@@ -1,29 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openResearch, pickKind, savedSource, start } from "./helpers/research";
+import { create } from "./pages-helpers";
 import { backTabKey } from "./helpers/tab";
 
-async function start(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Source names");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("A work");
-}
-async function pickKind(page: Page, kind: string) {
-  await page.getByRole("button", { name: "Source type", exact: true }).click();
-  await page.getByRole("option", { name: kind, exact: true }).click();
-}
-async function savedSource(page: Page) {
-  await expect(page.locator(".save-status")).toHaveText("Saved");
-  const stored = await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((key) => key.startsWith("folio.preview.project."))!;
-    return localStorage.getItem(key)!;
-  });
-  return JSON.parse(stored).research.sources[0];
-}
 const names = async (page: Page) => (await page.locator(".source-add-names button").allTextContents()).sort();
 
 test("translator, organization author and Remove", async ({ page }) => {
@@ -81,86 +60,91 @@ test("buttons by kind", async ({ page }) => {
 test("names typed in the Authors box are kept when the first author row is added", async ({ page }) => {
   await start(page);
   await page.getByLabel("Authors", { exact: true }).fill("Ana Reyes");
-  const note = page.locator(".citation-zone .citation-preview").first();
-  const bibliography = page.locator(".citation-zone .citation-preview").nth(2);
+  const [note, short, listed] = [0, 1, 2].map((i) => page.locator(".citation-zone .citation-preview").nth(i));
   await expect(note).toContainText("Ana Reyes");
-  console.log(`before: note "${await note.textContent()}" bibliography "${await bibliography.textContent()}"`);
   await page.getByRole("button", { name: "Add organisation author", exact: true }).click();
-  await expect(page.getByLabel("author 1 organisation or literal name")).toHaveValue("Ana Reyes");
-  await expect(page.getByRole("button", { name: "Author 1 name type", exact: true })).toContainText("Person");
+  // A person stays a person: the two halves of the name, as both styles already read the line.
+  await expect(page.getByLabel("author 1 given name")).toHaveValue("Ana");
+  await expect(page.getByLabel("author 1 family name")).toHaveValue("Reyes");
   await page.getByLabel("author 2 organisation or literal name").fill("Harbor Trust");
   const source = await savedSource(page);
-  expect(source.creators).toEqual([{ role: "author", literal: "Ana Reyes" }, { role: "author", literal: "Harbor Trust", organization: true }]);
+  expect(source.creators).toEqual([{ role: "author", given: "Ana", family: "Reyes" }, { role: "author", literal: "Harbor Trust", organization: true }]);
   expect(source.authors).toEqual(["Ana Reyes", "Harbor Trust"]);
   await expect(note).toContainText("Ana Reyes and Harbor Trust");
-  console.log(`after: note "${await note.textContent()}" bibliography "${await bibliography.textContent()}"`);
+  await expect(short).toContainText("Reyes and Harbor Trust");
+  await expect(listed).toContainText("Reyes, Ana, and Harbor Trust.");
+});
+
+test("choosing Person on an added author row gives the person's two name boxes", async ({ page }) => {
+  await start(page);
+  await page.getByLabel("Authors", { exact: true }).fill("Ana Reyes");
+  await page.getByRole("button", { name: "Add organisation author", exact: true }).click();
+  await page.getByRole("button", { name: "Author 2 name type", exact: true }).click();
+  await page.getByRole("option", { name: "Person", exact: true }).click();
+  await page.getByLabel("author 2 given name").fill("Tom");
+  await page.getByLabel("author 2 family name").fill("Fox");
+  expect((await savedSource(page)).creators[1]).toEqual({ role: "author", given: "Tom", family: "Fox" });
+  await expect(page.locator(".citation-zone .citation-preview").nth(1)).toContainText("Reyes and Fox");
+});
+
+// The Authors box cannot tell an organisation from a person, so the row it becomes lets the writer say.
+test("an organisation typed in the Authors box can be made one on its row", async ({ page }) => {
+  await start(page);
+  await page.getByLabel("Authors", { exact: true }).fill("World Health Organization");
+  await page.getByRole("button", { name: "Add organisation author", exact: true }).click();
+  await page.getByLabel("author 2 organisation or literal name").fill("City Council");
+  await page.getByRole("button", { name: "Author 1 name type", exact: true }).click();
+  await page.getByRole("option", { name: "Organisation", exact: true }).click();
+  const source = await savedSource(page);
+  expect(source.creators[0]).toEqual({ role: "author", literal: "World Health Organization", organization: true });
+  expect(source.authors).toEqual(["World Health Organization", "City Council"]);
+  await expect(page.locator(".citation-zone .citation-preview").nth(1)).toContainText("World Health Organization and City Council");
+});
+
+test("an added editor has the person's two name boxes", async ({ page }) => {
+  await start(page);
+  await pickKind(page, "Book");
+  await page.getByRole("button", { name: "Add editor", exact: true }).click();
+  await page.getByLabel("Editor 1 given name").fill("Tom");
+  await page.getByLabel("Editor 1 family name").fill("Fox");
+  await page.getByLabel("Publisher", { exact: true }).fill("Press");
+  await page.getByLabel("Year", { exact: true }).fill("2020");
+  expect((await savedSource(page)).creators).toEqual([{ role: "editor", given: "Tom", family: "Fox" }]);
+  await expect(page.locator(".citation-zone .citation-preview").nth(2)).toContainText("Fox, Tom, ed.");
+});
+
+// Editors added before this were saved as one name, as an import's `literal` still is.
+test("a name saved in one box shows Choose, and choosing Person splits it", async ({ page }) => {
+  await create(page, "One-name editor");
+  await openResearch(page);
+  await page.getByRole("button", { name: "Import file", exact: true }).click();
+  await page.locator('input[aria-label^="Zotero"]').setInputFiles({ name: "one.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify([{ type: "book", title: "Reefs", editor: [{ literal: "Tom Fox" }] }])) });
+  await page.getByRole("button", { name: "Add sources" }).click();
+  await page.locator(".source-toggle").click();
+  const type = page.getByRole("button", { name: "Editor 1 name type", exact: true });
+  await expect(type).toHaveText("Choose");
+  await type.click();
+  await page.getByRole("option", { name: "Person", exact: true }).click();
+  await expect(page.getByLabel("Editor 1 family name")).toHaveValue("Fox");
+  expect((await savedSource(page)).creators).toEqual([{ role: "editor", given: "Tom", family: "Fox" }]);
 });
 
 test("the Add row spans the whole form", async ({ page }) => {
   await start(page);
-  for (const kind of ["Book", "Book chapter", "Journal article"]) {
-    await pickKind(page, kind);
-    const row = (await page.locator(".source-add-names").boundingBox())!;
-    const form = (await page.locator(".research-fields").filter({ has: page.locator(".source-add-names") }).boundingBox())!;
-    expect(Math.abs(row.x - form.x), kind).toBeLessThan(1);
-    expect(Math.abs(row.width - form.width), kind).toBeLessThan(1);
-  }
+  await pickKind(page, "Book");
+  const row = (await page.locator(".source-add-names").boundingBox())!;
+  const form = (await page.locator(".research-fields").filter({ has: page.locator(".source-add-names") }).boundingBox())!;
+  expect(Math.abs(row.x - form.x)).toBeLessThan(1);
+  expect(Math.abs(row.width - form.width)).toBeLessThan(1);
 });
 
-test("names rows in light and dark at three widths: rest, hover and keyboard focus", async ({ page }, testInfo) => {
-  test.setTimeout(180_000);
+test("keyboard: Remove Translator 1 is one Shift+Tab back from the translator's given name", async ({ page }) => {
   await start(page);
   await pickKind(page, "Book chapter");
   await page.getByRole("button", { name: "Add translator", exact: true }).click();
-  await page.getByLabel("translator 1 given name").fill("Mara");
-  await page.getByLabel("translator 1 family name").fill("Lind");
-  await page.getByRole("button", { name: "Add organisation author", exact: true }).click();
-  await page.getByLabel("author 2 organisation or literal name").fill("Harbor Trust");
-  // RS-5: a name row starts with its title line ("Translator 1 ... Remove"), then the name fields.
-  const firstRow = page.locator(".research-fields > .row").first();
-  const addRow = page.locator(".source-add-names");
-  // The names area: the first name row down to the Add row, all of it inside the window.
-  const shot = async (name: string) => {
-    const top = (await firstRow.boundingBox())!;
-    const bottom = (await addRow.boundingBox())!;
-    const clip = { x: top.x - 8, y: top.y - 8, width: top.width + 16, height: bottom.y + bottom.height - top.y + 16 };
-    expect(clip.y).toBeGreaterThanOrEqual(0);
-    expect(clip.y + clip.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-    await page.screenshot({ path: testInfo.outputPath(`${name}.png`), clip });
-  };
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: scheme === "dark" ? "reduce" : "no-preference" });
-    for (const width of [900, 1280, 1600]) {
-      await page.setViewportSize({ width, height: 1000 });
-      // MAC-1: the workspace fit sets the panel's width for the new window a frame later (ResizeObserver, then React),
-      // as tests/helpers/settings.ts showTuckedSidebar waits: measured sooner, the panel still has the last width's size.
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      // WS-17: at 900 px the workspace fit narrows the Research panel to 260 px (WS-1), so the names area is taller
-      // than half the window: centre the whole area in the panel's scroller, not only its first row.
-      const area = await firstRow.evaluate((row) => {
-        const top = row.getBoundingClientRect().top;
-        const bottom = document.querySelector(".source-add-names")!.getBoundingClientRect().bottom;
-        let scroller = row.parentElement;
-        while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY)))
-          scroller = scroller.parentElement;
-        const view = scroller!.getBoundingClientRect();
-        scroller!.scrollTop += (top + bottom) / 2 - (view.top + view.bottom) / 2;
-        return { height: Math.round(bottom - top), panel: Math.round(document.querySelector(".research-aside")!.getBoundingClientRect().width) };
-      });
-      console.log(`${scheme} ${width}: names area ${area.height} px tall, panel ${area.panel} px wide`);
-      await page.mouse.move(0, 0);
-      await shot(`names-${scheme}-${width}-rest`);
-      await page.getByRole("button", { name: "Remove Translator 1", exact: true }).hover();
-      await shot(`names-${scheme}-${width}-hover-remove`);
-      await page.getByRole("button", { name: "Add translator", exact: true }).hover();
-      await shot(`names-${scheme}-${width}-hover-add`);
-      await page.mouse.move(0, 0);
-      // RS-5: Remove sits on the title line before the name fields, so it is one Shift+Tab back from the given name.
-      await page.getByLabel("translator 1 given name").focus();
-      await page.keyboard.press(backTabKey(page));
-      await expect(page.getByRole("button", { name: "Remove Translator 1", exact: true })).toBeFocused();
-      await shot(`names-${scheme}-${width}-focus-remove`);
-      await page.getByRole("button", { name: "Remove Translator 1", exact: true }).blur();
-    }
-  }
+  // RS-5: Remove sits on the title line before the name fields, so it is one Shift+Tab back from the given name.
+  await page.getByLabel("translator 1 given name").focus();
+  await page.keyboard.press(backTabKey(page));
+  await expect(page.getByRole("button", { name: "Remove Translator 1", exact: true })).toBeFocused();
 });

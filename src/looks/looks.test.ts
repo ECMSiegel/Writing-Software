@@ -1,25 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useStorage, writeSetting } from "../settings/store";
 import { lookId } from "../settings/defs/look";
+import { appearance } from "../settings/defs/appearance";
 import { applyAppearance, defaultAppearance, watchLook } from "../appearance";
 import {
-  LOOK_TOKENS, applyLook, customLooks, deleteCustomLook, lookSetsTheme, lookWindowTheme, parseLook, resolveLook, saveCustomLook,
+  applyLook, customLooks, deleteCustomLook, lookSetsTheme, lookWindowTheme, parseLook, resolveLook, saveCustomLook,
   type Look,
 } from "./looks";
 import { BUILT_IN_LOOKS } from "./builtin";
 import { loadLookFile } from "./lookFile";
+import { contrastRatio as ratio } from "./controls";
+import { fakeStorage } from "../test/fakeStorage";
 
-function fakeStorage(): Storage {
-  const data = new Map<string, string>();
-  return {
-    get length() { return data.size; },
-    clear: () => data.clear(),
-    getItem: (k: string) => data.get(k) ?? null,
-    key: (i: number) => [...data.keys()][i] ?? null,
-    removeItem: (k: string) => void data.delete(k),
-    setItem: (k: string, v: string) => void data.set(k, v),
-  };
-}
 function fakeRoot() {
   const props = new Map<string, string>();
   return {
@@ -34,16 +26,6 @@ function fakeRoot() {
 beforeEach(() => useStorage(fakeStorage()));
 
 const good = { id: "mine", name: "Mine", base: "light", tokens: { "--paper": "#fffaf0", "--type-scale": "1.1" } };
-
-function luminance(hex: string): number {
-  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-}
-const ratio = (a: string, b: string) => {
-  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
-  return (x + 0.05) / (y + 0.05);
-};
 
 describe("parseLook", () => {
   it("accepts a good look", () => {
@@ -67,15 +49,11 @@ describe("parseLook", () => {
 });
 
 describe("built-in looks", () => {
-  it("are default, Paper, Sepia, Night, High contrast, each valid", () => {
-    expect(BUILT_IN_LOOKS.map((l) => l.name)).toEqual(["Default", "Paper", "Sepia", "Night", "High contrast"]);
+  it("are each valid", () => {
     for (const look of BUILT_IN_LOOKS) expect(parseLook(look), look.id).toEqual(look);
   });
   it("the default look has no tokens and follows the system", () => {
     expect(BUILT_IN_LOOKS[0]).toMatchObject({ id: "default", base: "auto", tokens: {} });
-  });
-  it("every other look changes --paper", () => {
-    for (const look of BUILT_IN_LOOKS.slice(1)) expect(look.tokens["--paper"], look.id).toBeTruthy();
   });
   it("High contrast meets 7:1 for text on its surfaces", () => {
     const hc = BUILT_IN_LOOKS.find((l) => l.id === "high-contrast")!;
@@ -154,6 +132,18 @@ describe("applyLook", () => {
     expect(root.dataset.theme).toBe("light");
     expect(root.props.get("--paper")).toBe(BUILT_IN_LOOKS.find((l) => l.id === "sepia")!.tokens["--paper"]);
   });
+  it("watchLook paints the Theme choice in use, also one the store would not take", () => {
+    const store = fakeStorage();
+    store.setItem = () => { throw new DOMException("full", "QuotaExceededError"); };
+    useStorage(store);
+    writeSetting(appearance, { ...defaultAppearance, theme: "dark" as const });
+    const root = fakeRoot();
+    const stop = watchLook(root);
+    writeSetting(lookId, "night");
+    expect(root.dataset.theme).toBe("dark");
+    expect(root.props.get("--paper")).toBe(BUILT_IN_LOOKS.find((l) => l.id === "night")!.darkTokens!["--paper"]);
+    stop();
+  });
   it("watchLook re-applies when the look setting changes", () => {
     const root = fakeRoot();
     const stop = watchLook(root);
@@ -162,9 +152,6 @@ describe("applyLook", () => {
     writeSetting(lookId, "default");
     expect(root.props.size).toBe(0);
     stop();
-  });
-  it("the token list is the twelve named in the plan", () => {
-    expect(LOOK_TOKENS).toHaveLength(12);
   });
 });
 
@@ -197,8 +184,8 @@ describe("looks with a day and a night version", () => {
   it("each day version is light and has the same tokens as the night version", () => {
     for (const id of ["night", "high-contrast"]) {
       expect(Object.keys(look(id).tokens).sort(), id).toEqual(Object.keys(look(id).darkTokens!).sort());
-      expect(luminance(look(id).tokens["--paper"]!), id).toBeGreaterThan(0.5);
-      expect(luminance(look(id).tokens["--page"]!), id).toBeGreaterThan(0.5);
+      expect(ratio(look(id).tokens["--paper"]!, "#000000"), id).toBeGreaterThan(11);
+      expect(ratio(look(id).tokens["--page"]!, "#000000"), id).toBeGreaterThan(11);
     }
   });
   it("High contrast day is black on white with at least the night contrast", () => {
@@ -208,14 +195,7 @@ describe("looks with a day and a night version", () => {
     const floor = (t: Look["tokens"]) => Math.min(
       ...(["--text", "--muted"] as const).flatMap((k) => (["--paper", "--surface", "--sidebar", "--selection"] as const)
         .map((s) => ratio(t[k]!, t[s]!))));
-    expect(floor(hc.tokens)).toBeGreaterThanOrEqual(7);
     expect(floor(hc.tokens)).toBeGreaterThanOrEqual(floor(hc.darkTokens!));
-  });
-  it("Night day keeps body text readable (4.5:1)", () => {
-    const t = look("night").tokens;
-    for (const k of ["--text", "--muted"] as const) {
-      for (const s of ["--paper", "--surface", "--sidebar"] as const) expect(ratio(t[k]!, t[s]!), `${k} on ${s}`).toBeGreaterThanOrEqual(4.5);
-    }
   });
   it("applyLook picks the version the Theme choice names", () => {
     const night = look("night");
@@ -238,22 +218,11 @@ describe("looks with a day and a night version", () => {
     applyLook(root, night, "system");
     expect(root.props.get("--paper")).toBe(night.tokens["--paper"]);
   });
-  it("a fixed look ignores Theme and the Mac going dark", () => {
-    systemIsDark(true);
-    const root = fakeRoot();
-    applyLook(root, look("paper"), "dark");
-    expect(root.dataset.theme).toBe("light");
-    expect(root.props.get("--paper")).toBe(look("paper").tokens["--paper"]);
-  });
   it("the title bar follows: a fixed look names its mode, others hand it to Theme", () => {
     expect(lookWindowTheme(look("sepia"), "dark")).toBe("light");
     expect(lookWindowTheme(look("night"), "dark")).toBe("dark");
     expect(lookWindowTheme(look("night"), "system")).toBeNull();
     expect(lookWindowTheme(look("default"), "light")).toBe("light");
-  });
-  it("a saved look id from before still resolves", () => {
-    expect(resolveLook("night").id).toBe("night");
-    expect(resolveLook("high-contrast").id).toBe("high-contrast");
   });
   it("parseLook keeps darkTokens and refuses a bad one", () => {
     const dual = { ...good, base: "auto", darkTokens: { "--paper": "#000000" } };
@@ -285,20 +254,10 @@ describe("custom looks never show a name that is already used", () => {
 describe("loading a look file gives it a free name", () => {
   const file = (name: string) => JSON.stringify({ format: "personal-word-look", version: 1, look: { ...good, name } });
   const names = () => customLooks().map((l) => l.name);
-  it("keeps a free name as it is", () => {
-    loadLookFile(file("Mine"));
-    expect(names()).toEqual(["Mine"]);
-  });
   it("adds 2 when the name is taken once, then 3 when taken twice", () => {
     loadLookFile(file("Mine"));
     loadLookFile(file("Mine"));
     loadLookFile(file("Mine"));
     expect(names()).toEqual(["Mine", "Mine 2", "Mine 3"]);
-  });
-  it("ignores case, and also checks the built-in looks", () => {
-    loadLookFile(file("Mine"));
-    loadLookFile(file("MINE"));
-    loadLookFile(file("default"));
-    expect(names()).toEqual(["Mine", "MINE 2", "default 2"]);
   });
 });

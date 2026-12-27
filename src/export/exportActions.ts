@@ -1,12 +1,12 @@
+import { cleanText } from "./cleanText";
 import { saveExport, safeFilename, type ExportProject } from "./document";
+import { missingImage } from "./document/images";
 import { projectMarkdown, projectPlainText } from "./textExport";
 import { citationStyleOf } from "../research/citationStyle";
 import { working } from "../app/atWork";
 import { storage } from "../storage";
 import { collectAssetIds } from "../assets/assets";
 import type { AssetId, PendingAsset } from "../assets/types";
-import { citationCheck } from "../research/citationCheck";
-import type { CitationCheckIssue } from "../research/citationCheck";
 
 export type ExportFormat =
   | "docx"
@@ -14,11 +14,6 @@ export type ExportFormat =
   | "markdown"
   | "markdown-bundle"
   | "plain";
-
-/** Issues to review before an export starts. Kept separate so UI callers can offer Export anyway. */
-export function citationIssuesForExport(project: ExportProject): CitationCheckIssue[] {
-  return citationCheck(project);
-}
 
 /** Short name used in "<name> exported." messages. */
 export const exportFormatLabel: Record<ExportFormat, string> = {
@@ -39,9 +34,7 @@ export async function collectAndResolveAssets(
       const asset = await storage.readAsset(project.id, id);
       assets.set(id, asset);
     } catch {
-      throw new Error(
-        `An image is missing from this export (asset ${id.slice(0, 12) || "unknown"}). Restore the image or remove it from the document before exporting.`,
-      );
+      throw missingImage(id);
     }
   }
   return assets;
@@ -49,11 +42,11 @@ export async function collectAndResolveAssets(
 
 // Only an APA project loads the APA code.
 async function formattedForText(project: ExportProject): Promise<ExportProject> {
-  return citationStyleOf(project.research) === "apa" ? (await import("./apaExport")).withApaFormatting(project) : project;
+  return citationStyleOf(project.research) === "apa" ? (await import("./apaExport")).withApaFormatting(project) : cleanText(project);
 }
 
 /** Builds the chosen export and hands it to the save dialog (or download).
- * Resolves "canceled" when the user dismisses the dialog; throws an Error with
+ * Resolves "canceled" when the user dismisses the dialog; rejects with
  * a readable message on failure. */
 export const exportProject = (project: ExportProject, format: ExportFormat): Promise<"saved" | "canceled"> =>
   working(() => makeExport(project, format));

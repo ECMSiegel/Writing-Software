@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { Editor, getSchema, type JSONContent } from "@tiptap/core";
-import { Fragment, Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { Editor, type JSONContent } from "@tiptap/core";
+import { Fragment, Slice } from "@tiptap/pm/model";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { closeHistory, history, redo, undo } from "@tiptap/pm/history";
 import { ReplaceAroundStep, StepMap, dropPoint } from "@tiptap/pm/transform";
@@ -8,48 +8,21 @@ import { CellSelection, handlePaste, mergeCells } from "@tiptap/pm/tables";
 import { type Annotation, type Project, validateProject } from "../model";
 import { replaceInProject } from "../organization/replaceAll";
 import { mergeEntries, splitEntry } from "../organization/splitMerge";
+import { change, commentedSection, schema } from "../test/commentedSection";
+import { posOf as find } from "../test/posOf";
 import { documentExtensions } from "./extensions";
 import { mapAt, mapSpan } from "./commentMapping";
 import { forgetProject, recall } from "./commentMemory";
-import { createCommentAnchor, matchingRanges, migrateLegacyCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "./commentAnchors";
+import { matchingRanges, migrateLegacyCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "./commentAnchors";
 
-const schema = getSchema(documentExtensions());
 const P = "11111111-1111-4111-8111-111111111111";
 const S = "22222222-2222-4222-8222-222222222222";
-const STAMP = "2026-12-22T12:00:00.000Z";
 const text = (value: string): JSONContent => ({ type: "text", text: value });
 const para = (value: string): JSONContent => ({ type: "paragraph", ...(value ? { content: [text(value)] } : {}) });
 const docOf = (...content: JSONContent[]): JSONContent => ({ type: "doc", content });
 const cell = (value: string): JSONContent => ({ type: "tableCell", content: [para(value)] });
 
-/** Where the first text node that holds `words` has them. */
-function find(doc: ProseMirrorNode, words: string): number {
-  let at = -1;
-  doc.descendants((n, pos) => { if (at < 0 && n.isText && n.text!.includes(words)) at = pos + n.text!.indexOf(words); });
-  if (at < 0) throw new Error(`no "${words}"`);
-  return at;
-}
-
-/** A project of one section at revision 4, one comment on [from, to), and the section's editor state. */
-function start(content: JSONContent, from: number, to: number) {
-  const doc = schema.nodeFromJSON(content);
-  const annotation: Annotation = {
-    id: "c", entryId: S, quote: doc.textBetween(from, to, "\n"), text: "Check", resolved: false, createdAt: STAMP,
-    kind: "comment", anchor: createCommentAnchor(doc, from, to, 4)!,
-  };
-  const project = {
-    id: P, title: "C1", createdAt: STAMP, updatedAt: STAMP, revision: 1, order: [S],
-    entries: [{ id: S, kind: "section", title: "One", content, contentRevision: 4, text: "", updatedAt: STAMP, origin: null }],
-    annotations: [annotation],
-  } as Project;
-  return { state: EditorState.create({ doc }), project };
-}
-/** One change as the app hands it on: the new content with its own transaction. */
-function change(now: { state: EditorState; project: Project }, edit: (tr: Transaction) => Transaction) {
-  const transaction = edit(now.state.tr);
-  const next = { ...now.project, entries: now.project.entries.map((e) => e.id === S ? { ...e, content: transaction.doc.toJSON() } : e) };
-  return { state: now.state.apply(transaction), project: withCommentRevisions(now.project, next, { entryId: S, transaction }) };
-}
+const start = (content: JSONContent, from: number, to: number) => commentedSection(content, from, to, P, S);
 const comment = (now: { project: Project }) => now.project.annotations![0];
 /** The words an attached comment is on, as the app finds them; null when it is on none. */
 function words(now: { state: EditorState; project: Project }) {
@@ -105,11 +78,6 @@ describe("C1: a comment stays on the words that remain", () => {
     let now = change(echo(), (tr) => tr.delete(8, 9));
     now = change(now, (tr) => tr.delete(5, 8));
     expectLost(now, 5, "Ech");
-  });
-
-  it("does not take the only other place with the same words", () => {
-    const now = start(docOf(para("Echo gap Echo")), 1, 5);
-    expectLost(change(now, (tr) => tr.delete(1, 5)), 1, "Echo");
   });
 
   it("nothing but a space or a paragraph break left counts as gone", () => {
@@ -233,14 +201,13 @@ it("C1: 1000 random changes of several steps: only its own letters at its ends, 
     const doc = schema.nodeFromJSON(content);
     const first = random(40);
     const own = LETTERS.slice(first, first + 1 + random(5));
-    const at = (d: ProseMirrorNode, letter: string) => find(d, letter);
-    const now = start(content, at(doc, own[0]), at(doc, own[own.length - 1]) + 1);
+    const now = start(content, find(doc, own[0]), find(doc, own[own.length - 1]) + 1);
     const after = change(now, (tr) => {
       for (let step = 0; step <= random(6); step++) {
         const from = 1 + random(tr.doc.content.size - 1);
         const to = Math.min(tr.doc.content.size - 1, from + random(22));
         const kind = random(4);
-        if (kind === 0) tr.insertText("#".repeat(1 + random(3)), at(doc, "A") + random(3));
+        if (kind === 0) tr.insertText("#".repeat(1 + random(3)), find(doc, "A") + random(3));
         else if (kind === 1 && tr.doc.resolve(from).parent.isTextblock) tr.insertText("##", from);
         else if (kind === 2 && tr.doc.resolve(from).parent.isTextblock) tr.split(from);
         else if (tr.doc.resolve(from).parent.isTextblock && tr.doc.resolve(to).parent.isTextblock) {
@@ -265,8 +232,8 @@ it("C1: 1000 random changes of several steps: only its own letters at its ends, 
       // Its spot is between the nearest letters left of what stood before it and after it.
       const before = [...LETTERS.slice(0, first)].filter((letter) => all.includes(letter)).pop();
       const next = [...LETTERS.slice(first + own.length)].find((letter) => all.includes(letter));
-      if (before) expect(spot).toBeGreaterThan(at(after.state.doc, before));
-      if (next) expect(spot).toBeLessThanOrEqual(at(after.state.doc, next));
+      if (before) expect(spot).toBeGreaterThan(find(after.state.doc, before));
+      if (next) expect(spot).toBeLessThanOrEqual(find(after.state.doc, next));
       seen.lost++;
     }
   }
@@ -312,24 +279,26 @@ describe("C1: the editor's own commands", () => {
   const editors: Editor[] = [];
   afterEach(() => { for (const e of editors.splice(0)) e.destroy(); });
   function open(content: JSONContent, quote: string) {
-    const editor = new Editor({ element: null, extensions: documentExtensions({ smart: true }), content });
+    const editor = new Editor({ element: null, extensions: documentExtensions(), content });
     editors.push(editor);
     editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }));
     const from = find(editor.schema.nodeFromJSON(content), quote);
-    let { project } = start(content, from, from + quote.length);
+    return { editor, at: from, now: follow(editor, start(content, from, from + quote.length).project) };
+  }
+  /** Hands every change of `editor` on to `project`; the answer reads both as they are then. */
+  function follow(editor: Editor, project: Project) {
     editor.on("update", ({ transaction }) => {
       if (!transaction.docChanged) return;
       const next = { ...project, entries: [{ ...project.entries[0], content: editor.getJSON() }] };
       project = withCommentRevisions(project, next, { entryId: S, transaction });
     });
-    return { editor, at: from, now: () => ({ state: editor.state, project }) };
+    return () => ({ state: editor.state, project });
   }
   const select = (editor: Editor, from: number, to = from) =>
     editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, from, to)));
 
-  // R03 8.1. What it showed: Return is an insertion, so a comment always stayed attached across the new paragraph; with
-  // a selection inside the words the old rule detached it (the deletion comes first), and now the rest stays. In a list
-  // item the item is split the same way.
+  // Return is an insertion, so a comment stays across the new paragraph; with a selection inside the words the
+  // deletion comes first and the rest still stays, also in a list item.
   it("Return inside the words, with a selection inside them, and in a list item", () => {
     const plain = open(docOf(para("Say Echo now.")), "Echo");
     select(plain.editor, plain.at + 2);
@@ -447,14 +416,10 @@ describe("C1: the editor's own commands", () => {
       const doc = s.editor.state.doc;
       const from = find(doc, "item") + 2;
       const to = find(doc, "Say") + 3;
-      let now = start(content, from, to);
-      s.editor.on("update", ({ transaction }) => {
-        const next = { ...now.project, entries: [{ ...now.project.entries[0], content: s.editor.getJSON() }] };
-        now = { state: s.editor.state, project: withCommentRevisions(now.project, next, { entryId: S, transaction }) };
-      });
-      expect(comment(now).quote).toBe("em\nSay");
+      const now = follow(s.editor, start(content, from, to).project);
+      expect(comment(now()).quote).toBe("em\nSay");
       join(s.editor, key, where);
-      expect(words(now)).toBe(key === "Backspace" ? "emSay" : "em\nSay");
+      expect(words(now())).toBe(key === "Backspace" ? "emSay" : "em\nSay");
     });
 
     it.each(joins)("%s: the spot of a lost comment and the memory of a shortened one go along, and come back with undo", (_name, content, key, where) => {
@@ -635,14 +600,10 @@ describe("C1: the editor's own commands", () => {
       const content = docOf(table, para("end"));
       const s = open(content, "cc");
       const doc = s.editor.state.doc;
-      let now = start(content, find(doc, "cc"), find(doc, "dd") + 2);
-      s.editor.on("update", ({ transaction }) => {
-        const next = { ...now.project, entries: [{ ...now.project.entries[0], content: s.editor.getJSON() }] };
-        now = { state: s.editor.state, project: withCommentRevisions(now.project, next, { entryId: S, transaction }) };
-      });
+      const now = follow(s.editor, start(content, find(doc, "cc"), find(doc, "dd") + 2).project);
       merge(s.editor, "aa", "cc");
       expect(s.editor.state.doc.textContent).toBe("aaccbbddend");
-      expect(words(now)).toBe("dd");
+      expect(words(now())).toBe("dd");
       expect(words(s.now())).toBe("cc");
     });
   });

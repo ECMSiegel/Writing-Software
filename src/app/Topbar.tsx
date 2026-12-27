@@ -70,7 +70,7 @@ export function Topbar({
   setError: (text: string) => void;
   mutate: Mutate;
   exportCompleteProject: () => Promise<void>;
-  goToFootnote: (footnoteId: string) => void;
+  goToFootnote: (footnoteId: string, entryId?: string) => void;
   snapshot: () => void;
 }) {
   const savedRef = useRef<HTMLButtonElement>(null);
@@ -183,7 +183,7 @@ export function Topbar({
               })
             }
             onExportComplete={exportCompleteProject}
-            onGoToCitation={(i) => { if (i.footnoteId) goToFootnote(i.footnoteId); }}
+            onGoToCitation={(i) => { if (i.footnoteId) goToFootnote(i.footnoteId, i.entryId); }}
           />
         </div>
       </header>

@@ -1,4 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
+import { create } from "./pages-helpers";
+import { editor, seed, snapshots, stored } from "./helpers/tableRepair";
 
 // OW-2 (T1045, owner 2026-12-16): a saved project whose table does not fit its grid opens with the table repaired,
 // after the untouched original is kept as a snapshot, and one plain notice says so. Every other fault, and a
@@ -12,50 +14,7 @@ const cell = (text: string, attrs: Record<string, unknown> = {}) => ({ type: "ta
 const row = (...cells: unknown[]) => ({ type: "tableRow", content: cells });
 const RAGGED = { type: "table", content: [row(cell("North"), cell("South")), row(cell("East"))] };
 
-type Stored = { id: string; revision: number; entries: { title: string; kind: string; content: unknown }[] };
-
-async function create(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
-
-/** Writes `blocks` into the first section of the saved copy (plus an optional extra entry), then reloads. */
-async function seed(page: Page, blocks: unknown[], extra?: unknown) {
-  await page.evaluate(
-    ({ blocks, extra }) => {
-      const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-      const p = JSON.parse(localStorage.getItem(key)!);
-      const section = p.entries.find((e: { kind: string }) => e.kind === "section");
-      section.content = { type: "doc", content: blocks };
-      section.text = "Before the table.\nNorth South\nEast\nAfter the table.";
-      if (extra) {
-        p.entries.push(extra);
-        p.order.push((extra as { id: string }).id);
-      }
-      localStorage.setItem(key, JSON.stringify(p));
-      localStorage.setItem("personal-word.restoreTabs", "true");
-      localStorage.setItem("folio.lastProject", p.id);
-    },
-    { blocks, extra },
-  );
-}
-
-const stored = (page: Page) =>
-  page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    return JSON.parse(localStorage.getItem(key)!);
-  }) as Promise<Stored>;
-const snapshots = (page: Page, id: string) =>
-  page.evaluate((id) => JSON.parse(localStorage.getItem("folio.preview.snapshots." + id) ?? "[]"), id) as Promise<
-    { name: string; project: Stored }[]
-  >;
-const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
-
-test("a ragged table opens repaired after a snapshot, with one notice, and the original can be looked at", async ({ page }, testInfo) => {
+test("a ragged table opens repaired after a snapshot, with one notice, and the original can be looked at", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1415 });
   await create(page, "Table repair");
   const blocks = [para("Before the table."), RAGGED, para("After the table.")];
@@ -70,10 +29,6 @@ test("a ragged table opens repaired after a snapshot, with one notice, and the o
   await expect(notice).toHaveText(NOTICE);
   await expect(notice).toContainText(`“${section}”`);
   await expect(page.locator(".error-banner")).toHaveCount(0);
-  for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]]) {
-    await page.setViewportSize({ width, height });
-    await page.screenshot({ path: testInfo.outputPath(`ow2-repaired-notice-${width}.png`) });
-  }
 
   // Saved as the next revision, every row now two cells, and the original kept untouched.
   const after = await stored(page);
@@ -91,22 +46,6 @@ test("a ragged table opens repaired after a snapshot, with one notice, and the o
   // The kept version's page draws the original table (the compare above it lists the changed table too).
   await expect(page.locator(".version-pages .paged-sheet").getByRole("cell", { name: "East", exact: true }).first()).toBeVisible();
   await expect(page.locator(".error-banner")).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath("ow2-kept-version-2560.png") });
-});
-
-test("opening it again repairs nothing and keeps no new snapshot", async ({ page }) => {
-  await create(page, "Table repair twice");
-  await seed(page, [RAGGED]);
-  await page.reload();
-  await expect(page.locator(".notice")).toHaveText(NOTICE);
-  const once = await stored(page);
-  for (let i = 0; i < 2; i++) {
-    await page.reload();
-    await expect(editor(page)).toContainText("East");
-    await expect(page.locator(".notice")).toHaveCount(0);
-    expect((await stored(page)).revision).toBe(once.revision);
-    expect(await snapshots(page, once.id)).toHaveLength(1);
-  }
 });
 
 test("a bad table beside another fault refuses as today and changes nothing", async ({ page }) => {

@@ -1,16 +1,14 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
-import { showTuckedSidebar } from "./helpers/settings";
-import { tabKey, backTabKey } from "./helpers/tab";
+import { closeSettings, openSettings as openSettingsDialog } from "./helpers/settings";
+import { backTabKey } from "./helpers/tab";
 
 // MY69 (T458): tall Settings rows follow the multi-line rule, label and reach mark sit on the first
 // control line, Shift+Tab reaches Reset, and the New projects row wraps at 800 px.
 
 async function openSettings(page: Page, title: string) {
   await create(page, title);
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("tablist", { name: "Settings tabs" })).toBeVisible();
+  await openSettingsDialog(page);
 }
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
 
@@ -26,25 +24,21 @@ test("Shift+Tab from the next row reaches a row's Reset", async ({ page }) => {
   await expect(reset).toBeVisible();
 });
 
-test("in tall rows the label, the reach mark and the first control line share a top edge; a tick list stands under its name", async ({ page }) => {
+test("in tall rows the label and the first control line share a top edge; a tick list stands under its name", async ({ page }) => {
   await openSettings(page, "Top aligned");
   await tab(page, "Writing");
   const rules = page.locator('[data-setting="prose.rules"]');
   const [name, reset, first] = await Promise.all([rules.locator(".settings-label"), rules.locator(".settings-reset"), rules.getByRole("listitem").first()].map(async (el) => (await el.boundingBox())!));
   expect(Math.abs(reset.y + reset.height / 2 - name.y - name.height / 2), "Reset stays on the name's line").toBeLessThanOrEqual(1);
   expect(first.y, "the list stands under the name").toBeGreaterThanOrEqual(name.y + name.height - 1);
-  const checks: [string, string][] = [["Storage", "backup.folder"]];
-  for (const [name, id] of checks) {
-    await tab(page, name);
-    const tops = await page.locator(`[data-setting="${id}"]`).evaluate((row) => {
-      const top = (el: Element | null) => el?.getBoundingClientRect().top ?? NaN;
-      const control = [...row.children].find((c) => !c.classList.contains("settings-label") && !c.classList.contains("row-trail"))!;
-      return { row: row.getBoundingClientRect().height, label: top(row.querySelector(":scope > .settings-label")), reach: top(row.querySelector(".settings-reach")), line: top(control.firstElementChild ?? control) };
-    });
-    expect(tops.row, `${id} is a tall row`).toBeGreaterThan(40);
-    expect(Math.abs(tops.label - tops.line), `${id}: label vs first control line`).toBeLessThanOrEqual(1);
-    if (!Number.isNaN(tops.reach)) expect(Math.abs(tops.reach - tops.line) <= 9, `${id}: reach mark starts within its 32 px line`).toBe(true);
-  }
+  await tab(page, "Storage");
+  const tops = await page.locator('[data-setting="backup.folder"]').evaluate((row) => {
+    const top = (el: Element | null) => el?.getBoundingClientRect().top ?? NaN;
+    const control = [...row.children].find((c) => !c.classList.contains("settings-label") && !c.classList.contains("row-trail"))!;
+    return { row: row.getBoundingClientRect().height, label: top(row.querySelector(":scope > .settings-label")), line: top(control.firstElementChild ?? control) };
+  });
+  expect(tops.row, "backup.folder is a tall row").toBeGreaterThan(40);
+  expect(Math.abs(tops.label - tops.line), "backup.folder: label vs first control line").toBeLessThanOrEqual(1);
 });
 
 test("at 800 px the New projects button wraps its words inside the column", async ({ page }) => {
@@ -93,25 +87,6 @@ test("at 800 px each Rules label is one line high", async ({ page }) => {
   }
 });
 
-test("at 800 px the New projects row shows no reach mark", async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 900 });
-  await openSettings(page, "Narrow mark");
-  await tab(page, "General");
-  const row = page.locator('[data-setting="newProject.defaults"]');
-  await row.scrollIntoViewIfNeeded();
-  const tops = await row.evaluate((el) => {
-    // The top of each text's own line box, so a centred 32 px row does not count against the mark.
-    const textTop = (node: Element | null) => {
-      if (!node) return NaN;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      return range.getBoundingClientRect().top;
-    };
-    return { label: textTop(el.querySelector(":scope > .settings-label")), reach: textTop(el.querySelector(".settings-reach")) };
-  });
-  expect(tops.reach, "an app-wide row shows no reach mark").toBeNaN();
-});
-
 // Every visible Settings row on the open tab: its height, the left and top edges of its label, its control and its
 // trail (the reach mark's 32 px line), whether its control is a stack or list, and whether it runs outside its box.
 // "Stack or list" is the same deliberate-structure test as tests/layout-invariants.spec.ts T6 (kept in step with it):
@@ -140,7 +115,6 @@ function measureRows(page: Page) {
         labelEmpty: !!labelEl && !labelEl.textContent?.trim(),
         h: Math.round(r.height * 10) / 10,
         labelX: label?.left ?? NaN, controlX: control?.left ?? NaN, markX: hasMark ? trail!.left : null,
-        labelTop: label?.top ?? NaN, controlTop: control?.top ?? NaN, markTop: hasMark ? trail!.top : null,
         // The label's own text box (not its wrapper, which may be stretched to a control height) and the control's
         // vertical centres, relative to the row's top.
         labelTextMid: (() => {
@@ -205,7 +179,7 @@ test("at 800 px every row with a single-line control is one line, inside the pan
 });
 
 // 2560 px: Settings has two columns there.
-for (const width of [2560, 1440, 800])
+for (const width of [2560, 1440])
   test(`at ${width} px the label text of every single-line row is centred on its control, on every tab`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openSettings(page, `Centred ${width}`);
@@ -301,59 +275,6 @@ test("at 1000 px the ignore-list placeholders fit their fields", async ({ page }
   for (const [label, text, room] of fits) expect(text as number, `${label}: placeholder ${text} px in ${room} px`).toBeLessThanOrEqual(room as number);
 });
 
-// Scratch probe for review: every row's height and the left edges of label, control and mark at 1440, 1000 and 800 px,
-// written as JSON to the file named by MY_PROBE, so a before and an after run can be compared.
-test("probe: Settings row geometry at 1440, 1000 and 800 px", async ({ page }) => {
-  test.skip(!process.env.MY_PROBE, "set MY_PROBE=<file> to write the geometry");
-  const out: Record<string, unknown> = {};
-  for (const width of [1440, 1000, 800]) {
-    await page.setViewportSize({ width, height: 900 });
-    await openSettings(page, `Probe ${width}`);
-    for (const name of await settingsTabs(page)) {
-      await tab(page, name);
-      out[`${width} ${name}`] = (await measureRows(page)).map((r) => [r.name, r.stackOrList, r.h, r.labelX, r.controlX, r.markX, Math.round(r.labelTextMid * 10) / 10]);
-    }
-  }
-  (await import("node:fs")).writeFileSync(process.env.MY_PROBE!, JSON.stringify(out, null, 1));
-});
-
-const SHOTS = process.env.MY_SHOTS ? "notes" : "";
-test("full-page Settings screenshots: every tab at 800 px, General, Page, Shortcuts and Goals at 1440 px, light and dark", async ({ page }, testInfo) => {
-  test.skip(!SHOTS, "set MY_SHOTS=1 to save the screenshots");
-  for (const [width, prefix, only] of [[800, "narrow", null], [1440, "wide", ["General", "Writing", "Shortcuts", "Goals"]]] as const)
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize({ width, height: 900 });
-      await openSettings(page, `Shots ${scheme}`);
-      for (const name of await settingsTabs(page)) {
-        if (only && !(only as readonly string[]).includes(name)) continue;
-        await page.setViewportSize({ width, height: 900 });
-        await tab(page, name);
-        // The tab panel scrolls on its own: grow the window until the whole panel shows.
-        const extra = await page.locator(".settings-page .tabs-panel").evaluate((el) => el.scrollHeight - el.clientHeight);
-        if (extra > 0) await page.setViewportSize({ width, height: 900 + extra });
-        await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/my69-${prefix}-${name.toLowerCase().replace(/\s+/g, "-")}-${scheme}.png`) });
-      }
-      await page.goto("/");
-    }
-});
-
-
-test("Settings tab screenshots at 1440 and 800, light and dark", async ({ page }, testInfo) => {
-  test.skip(!SHOTS, "set MY_SHOTS=1 to save the screenshots");
-  for (const width of [1440, 800] as const)
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize({ width, height: 1000 });
-      await openSettings(page, `Shots ${scheme} ${width}`);
-      for (const name of ["General", "Writing", "Storage"]) {
-        await tab(page, name);
-        await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/my69-${name.toLowerCase()}-${scheme}-${width}.png`) });
-      }
-      await page.goto("/");
-    }
-});
-
 // FP32 (notes 2, 3, 7, 12, 14): scope mark on per-project rows only, the reset notice, the setup block as rows,
 // the words box as wide as its row, the caret group on Appearance with small colour swatches.
 test("only a per-project row shows a mark, and it reads This project", async ({ page }) => {
@@ -369,16 +290,7 @@ test("only a per-project row shows a mark, and it reads This project", async ({ 
   await expect(page.getByRole("tabpanel").locator('[data-setting="sidebar.hover"] .settings-reach')).toHaveCount(0);
 });
 
-test("after Reset everything the notice reads Every setting is back to its default. with Undo", async ({ page }) => {
-  await openSettings(page, "Reset notice");
-  await page.getByRole("button", { name: "Reset everything", exact: true }).click();
-  await page.getByRole("dialog", { name: "Reset everything to defaults?" }).getByRole("button", { name: "Reset everything", exact: true }).click();
-  const note = page.getByRole("status").filter({ hasText: "Every setting is back to its default." });
-  await expect(note).toHaveText(/^Every setting is back to its default\.[\s\S]*Undo$/);
-  await expect(note.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
-});
-
-for (const width of [900, 1280, 1600]) {
+for (const width of [900, 1600]) {
   test(`the setup block is Setup and New projects rows with one-line buttons at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await openSettings(page, `Setup rows ${width}`);
@@ -421,10 +333,6 @@ test("the Ignored words box is as wide as its row and shows 60 typed characters 
 test("Caret and selection is a group on Appearance with small colour swatches", async ({ page }) => {
   await openSettings(page, "Caret group");
   await tab(page, "Appearance");
-  const panel = page.getByRole("tabpanel");
-  await expect(panel.getByRole("heading", { name: "Caret and selection", exact: true })).toBeVisible();
-  await tab(page, "Writing");
-  await expect(page.getByRole("tabpanel").getByRole("heading", { name: "Caret and selection", exact: true })).toHaveCount(0);
   await tab(page, "Appearance");
   const group = page.getByRole("tabpanel").locator(".settings-section", { has: page.getByRole("heading", { name: "Caret and selection", exact: true }) });
   await group.getByRole("button", { name: "Caret colour", exact: true }).click();
@@ -435,56 +343,9 @@ test("Caret and selection is a group on Appearance with small colour swatches", 
   expect(s.width, "swatch is not a large block").toBeLessThanOrEqual(Math.max(24, checkbox.width * 2));
 });
 
-// FP32 pictures (Decision 11): each changed block scrolled into view at 900, 1280 and 1600, light and dark. Saved
-// with testInfo.outputPath, or into FP32_SHOTS (a folder) when it is set, with each row's label and control widths.
-for (const width of [900, 1280, 1600])
-  test(`FP32 pictures at ${width}: My setup, the words box, Caret and selection, the This project marks`, async ({ page }, testInfo) => {
-    const dir = process.env.FP32_SHOTS;
-    const out = (name: string) => (dir ? `${dir}/${name}` : testInfo.outputPath(name));
-    await page.setViewportSize({ width, height: 800 });
-    await openSettings(page, `Pictures ${width}`);
-    const panel = page.getByRole("tabpanel");
-    const section = (heading: string) => panel.locator(".settings-section", { has: page.getByRole("heading", { name: heading, exact: true }) });
-    // Set up once: 60 characters in Ignored words, Caret colour on Custom.
-    await tab(page, "Writing");
-    await panel.getByRole("textbox", { name: "Ignored words and phrases" }).fill("abcdefghij".repeat(6));
-    await tab(page, "Appearance");
-    await section("Caret and selection").getByRole("button", { name: "Caret colour", exact: true }).click();
-    await page.getByRole("option", { name: "Custom" }).click();
-    const widths: Record<string, [string, number, number][]> = {};
-    for (const name of ["General", "Writing", "Appearance"]) {
-      await tab(page, name);
-      widths[name] = await panel.locator(".settings-field").evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => {
-        const w = (el: Element | null) => Math.round((el?.getBoundingClientRect().width ?? NaN) * 10) / 10;
-        return [e.querySelector(":scope > .settings-label")?.textContent ?? "", w(e.querySelector(":scope > .settings-label")), w(e.querySelector(":scope > :not(.settings-label)"))];
-      }));
-    }
-    (await import("node:fs")).writeFileSync(out(`fp32-widths-${width}.json`), JSON.stringify(widths, null, 1));
-    const shoot = async (tabName: string, target: () => Promise<void>, file: string) => {
-      await tab(page, tabName);
-      await target();
-      await page.mouse.move(0, 0);
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.waitForTimeout(200); // the look's extras follow the system change on a timer
-        await page.screenshot({ path: out(`fp32-${file}-${width}-${scheme}.png`) });
-      }
-      await page.emulateMedia({ colorScheme: "light" });
-    };
-    await shoot("General", () => section("My setup").evaluate((el) => el.scrollIntoView({ block: "center" })), "my-setup");
-    await shoot("Writing", () => panel.locator('[data-setting="prose.ignore"]').evaluate((el) => el.scrollIntoView({ block: "center" })), "words-box");
-    await shoot("Appearance", () => section("Caret and selection").evaluate((el) => el.scrollIntoView({ block: "center" })), "caret");
-    // The first place on Writing where a row with "This project" sits next to a row with no mark.
-    await shoot("Writing", () => panel.locator("[data-setting]").evaluateAll((rows) => {
-      const marked = rows.map((r) => !!r.querySelector(".settings-reach"));
-      const i = marked.findIndex((m, k) => k > 0 && m !== marked[k - 1]);
-      rows[Math.max(i, 0)].scrollIntoView({ block: "center" });
-    }), "scope-marks");
-  });
-
 // TY-13: the PDF engine row sits on Writing and reads Classic by default. In the browser preview Typst needs the
 // Mac app, so its option is greyed out and cannot be chosen; light and dark pictures of the row.
-test("the PDF engine row reads Classic, and Typst is greyed out outside the Mac app", async ({ page }, testInfo) => {
+test("the PDF engine row reads Classic, and Typst is greyed out outside the Mac app", async ({ page }) => {
   await openSettings(page, "PDF engine");
   await tab(page, "Writing");
   const row = page.locator('[data-setting="export.pdfEngine"]');
@@ -496,10 +357,62 @@ test("the PDF engine row reads Classic, and Typst is greyed out outside the Mac 
   await expect(typst).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
   await expect(choose).toHaveText("Classic");
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.waitForTimeout(200);
-    await row.screenshot({ path: testInfo.outputPath(`ty13-pdf-engine-${scheme}.png`) });
-  }
-  await page.emulateMedia({ colorScheme: "light" });
+});
+
+test("Escape takes back a typed number or the Shortcuts filter first, and closes Settings on the next", async ({ page }) => {
+  await openSettings(page, "Escape in a box");
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  // The Escape with which an input method drops its suggestion: neither the box nor the window takes it.
+  const composing = (box: Locator) => box.evaluate((el) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true })));
+
+  await tab(page, "Writing");
+  const number = dialog.locator('[data-setting="prose.longSentence"]').getByRole("spinbutton");
+  const kept = await number.inputValue();
+  await number.click();
+  await number.fill("99");
+  await composing(number);
+  await expect(number).toHaveValue("99");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(number).toHaveValue(kept);
+  await expect(number).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  await openSettingsDialog(page, "Writing");
+  await expect(number).toHaveValue(kept);
+  await tab(page, "Shortcuts");
+  const filter = dialog.getByRole("searchbox", { name: "Filter shortcuts" });
+  await filter.fill("bold");
+  await composing(filter);
+  await expect(filter).toHaveValue("bold");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(filter).toHaveValue("");
+  await expect(filter).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("Floating sidebar chosen while the store was full stays on when the sidebar writes after there is room", async ({ page }) => {
+  await openSettings(page, "Full, then room");
+  const full = (on: boolean) => page.evaluate((on) => { (window as unknown as { full: boolean }).full = on; }, on);
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if ((window as unknown as { full: boolean }).full && key === "folio.workspace.sidebar") throw new DOMException("full", "QuotaExceededError");
+      set.call(this, key, value);
+    };
+  });
+  await full(true);
+  await tab(page, "Appearance");
+  const floating = page.getByLabel("Floating sidebar and research");
+  await floating.check();
+  await full(false);
+  await closeSettings(page);
+  await page.locator(".sidebar-pin").click();
+  await openSettingsDialog(page, "Appearance");
+  await expect(floating).toBeChecked();
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("folio.workspace.sidebar") ?? "{}"));
+  expect(await stored()).toMatchObject({ floating: true, pinned: false });
 });

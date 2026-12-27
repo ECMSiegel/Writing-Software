@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { AppContext } from "../../actions/context";
-import { backupError, backupNow, dailyBackupDue, listBackups } from "../../native/backup";
+import { backupError, backupNow, dailyBackupDue, listBackups, movedAway } from "../../native/backup";
 import { backupFolder, backupKeep } from "../../settings/defs/backup";
 import { useSetting } from "../../settings/store";
 import { takeSetAside } from "../setAside";
@@ -80,6 +80,7 @@ function BackupTimer({ ctx }: { ctx: AppContext }) {
         window.dispatchEvent(new Event("personal-word:backup-made"));
       })
       .catch((error) => {
+        if (movedAway(error)) return;
         if (failures.current.recordFailure(config.folder, config.project.id)) {
           notify.current(`Automatic backup of ${config.project.title} could not be made: ${backupError(error)}`);
         }
@@ -151,6 +152,7 @@ function BackupTimer({ ctx }: { ctx: AppContext }) {
               window.dispatchEvent(new Event("personal-word:backup-made"));
             }
           } catch (error) {
+            if (movedAway(error)) continue;
             if (failures.current.recordFailure(config.folder, id) && live) {
               notify.current(`Automatic backup of ${config.project.title} could not be made: ${backupError(error)}`);
             }

@@ -1,17 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 // MY46b: Block quote, Heading 1, Heading 2 and a paste each start their own undo step. Everything that matters
 // happens inside ONE page.evaluate, so the typing, the command and the undo are all within the same tick and
 // well under the 500 ms grouping window. A real-time sequence would pass under load, when the gap is longer.
-
-async function createProject(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Undo steps");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-}
 
 type Probe = { text: string; blockquote: boolean; heading1: boolean; heading2: boolean };
 
@@ -49,7 +41,7 @@ const afterTypingThen = (page: Page, chord: { code: string; key: string; shift?:
   );
 
 test("Block quote, Heading 1 and Heading 2 each undo on their own, keeping the typing before them", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Undo steps");
   const cases: [string, { code: string; key: string; shift?: boolean; alt?: boolean }, keyof Omit<Probe, "text">][] = [
     ["blockquote", { code: "KeyB", key: "b", shift: true }, "blockquote"],
     ["heading1", { code: "Digit1", key: "1", alt: true }, "heading1"],
@@ -68,7 +60,7 @@ test("Block quote, Heading 1 and Heading 2 each undo on their own, keeping the t
 });
 
 test("a paste made right after typing undoes on its own, keeping the typing", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Undo steps");
   const result = await page.evaluate(() => {
     const el = document.querySelector<HTMLElement>(".ProseMirror")!;
     const ed = (el as any).editor;

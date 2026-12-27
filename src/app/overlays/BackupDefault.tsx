@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import type { AppContext } from "../../actions/context";
 import { backupError, defaultBackupFolder, seedBackupFolder } from "../../native/backup";
 import { backupFolder } from "../../settings/defs/backup";
-import { hasStoredSetting, writeSetting } from "../../settings/store";
+import { hasStoredSetting, resetSetting, writeSetting } from "../../settings/store";
 import { desktop } from "../../storage";
 import { defineOverlay } from "../overlays";
 
@@ -21,7 +21,12 @@ export function createBackupDefault(): (notify: (text: string) => void) => Promi
       const path = await seedBackupFolder({
         has: () => hasStoredSetting(backupFolder),
         folder: defaultBackupFolder,
-        write: (folder) => writeSetting(backupFolder, folder),
+        write: (folder) => {
+          const stored = writeSetting(backupFolder, folder);
+          // Not stored: the folder is not put to use either, and the next launch asks again.
+          if (!stored) resetSetting(backupFolder);
+          return stored;
+        },
       });
       if (path) notify(BACKUPS_ON);
     } catch (error) {

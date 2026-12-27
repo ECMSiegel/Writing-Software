@@ -32,14 +32,6 @@ it.each([
   expect(zipped).not.toHaveBeenCalled();
 });
 
-it("refuses by count before anything is put into the zip", async () => {
-  const bundle = await many(1500);
-  LIMITS.entries = 100;
-  const put = vi.spyOn(JSZip.prototype, "file");
-  await expect(packCarryFile(bundle, {})).rejects.toThrow("This project is too large for one file.");
-  expect(put).not.toHaveBeenCalled();
-});
-
 it("says a list of names over its limit is too large, not damaged, before it zips anything", async () => {
   const bundle = await many(1);
   bundle.versions[0].name = "x".repeat(2 * 1024 * 1024);

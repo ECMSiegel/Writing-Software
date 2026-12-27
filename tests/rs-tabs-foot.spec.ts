@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { createUnpaged as create } from "./pages-helpers";
 import { textPdf } from "../src/research/pdf/testPdfs";
+import { openResearch } from "./helpers/research";
 
 // RS-3: the Research tabs hold still when one is chosen (a hidden bold copy reserves each label's width), keep the
 // 40 px strip on one line and wrap as a group at a compact panel (the `.bar-wrap` primitive); the Chicago foot is
@@ -11,22 +12,8 @@ const FUTURA = 'Futura, "Avenir Next", -apple-system, BlinkMacSystemFont, sans-s
 const FONTS = [["System", null], ["Futura", FUTURA]] as const;
 const TAB_NAMES = ["Sources", "Notes", "From this folder", "PDFs"] as const;
 
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await setPageView(page, false);
-}
-
-const openResearch = async (page: Page) => {
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-};
-
 /** A project with one hand-entered source carrying a PDF (so the PDFs tab shows) and 30 imported sources. */
 async function setUp(page: Page, title: string) {
-  await page.goto("/");
   await create(page, title);
   await openResearch(page);
   await page.getByRole("button", { name: "Enter manually" }).click();
@@ -118,9 +105,8 @@ for (const [fontName, stack] of FONTS) {
         expect.soft(new Set(g.tabs.map((t) => Math.round(t.top))).size, "tabs on one line").toBe(1);
         expect.soft(Math.abs(g.strip.height - 40), "strip height").toBeLessThanOrEqual(1);
         const mid = (g.strip.top + g.strip.bottom) / 2;
-        // The card asks within 1 px. The tab keeps a 2 px (transparent) underline at its bottom, so its label box sits
+        // The tab keeps a 2 px (transparent) underline at its bottom, so its label box sits
         // 1 px above the strip's mid-line before the font's own ascent and descent: measured 1.4 (System) and 1.9 (Futura).
-        console.log(`RS-3 label offset ${width} ${fontName}: ${Math.max(...g.tabs.map((t) => Math.abs(t.mid - mid))).toFixed(2)} px`);
         g.tabs.forEach((t, i) => expect.soft(Math.abs(t.mid - mid), `tab ${i} label centred`).toBeLessThanOrEqual(2));
         const chosen = g.tabs.find((t) => t.pressed)!;
         expect.soft(Math.abs(chosen.bottom - g.strip.bottom), "chosen underline on the rule").toBeLessThanOrEqual(1);
@@ -160,50 +146,5 @@ for (const [fontName, stack] of FONTS) {
       expect.soft(Math.abs((await foot(page)).lines - firstFoot.lines)).toBeLessThan(0.01);
       await expect(page.locator("button.source-toggle.row").nth(2)).toHaveAttribute("aria-expanded", "true");
     });
-  }
-}
-
-// SHOTS (Decision 8): 2560 x 1415 first (panel 390), then 1440 x 900 at panel 390 and 260; System and Futura, light
-// and dark, Plain and Color. Sources with 30 sources just after opening the panel, then after a click on the fourth
-// tab; at 260 a first-line tab chosen and then a second-line tab chosen. The 260 px pictures set the aside's width
-// in the page (the checks above set it through the stored preference, as a person's drag would).
-for (const [fontName, stack] of FONTS) {
-  for (const scheme of ["light", "dark"] as const) {
-    for (const palette of ["Plain", "Color"] as const) {
-      test(`pictures: ${fontName}, ${scheme}, ${palette}`, async ({ page }, testInfo) => {
-        test.setTimeout(90_000);
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.addInitScript(({ s }) => {
-          localStorage.setItem("personal-word.asidePanelWidth", "390");
-          // The one-time move from Futura to the System font (src/fonts/migrateInterfaceFont.ts) has already run.
-        if (s) { localStorage.setItem("personal-word.migrated.systemFont", "1"); localStorage.setItem("folio.workspace.interfaceFont", s); }
-        }, { s: stack });
-        await page.setViewportSize({ width: 2560, height: 1415 });
-        await setUp(page, `Shots ${fontName} ${scheme} ${palette}`);
-        await page.getByRole("button", { name: "Settings", exact: true }).click();
-        await page.getByRole("tab", { name: "Appearance", exact: true }).click();
-        await page.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();
-        await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-        const tag = `${fontName}-${scheme}-${palette}`;
-        const shoot = async (name: string) => {
-          await page.mouse.move(5, 5);
-          await page.screenshot({ path: testInfo.outputPath(`${name}-${tag}.png`) });
-        };
-        for (const [w, h] of [[2560, 1415], [1440, 900]] as const) {
-          await page.setViewportSize({ width: w, height: h });
-          await page.getByRole("button", { name: "Close research" }).click();
-          await openResearch(page);
-          await shoot(`sources-opened-${w}x${h}-390`);
-          await tab(page, "PDFs").click();
-          await shoot(`fourth-tab-${w}x${h}-390`);
-          await tab(page, "Sources").click();
-        }
-        await page.locator(".research-aside").evaluate((el) => { (el as HTMLElement).style.width = "260px"; });
-        await expect(page.locator(".research-aside")).toHaveCSS("width", "260px");
-        await shoot("first-line-chosen-1440x900-260");
-        await tab(page, "PDFs").click();
-        await shoot("second-line-chosen-1440x900-260");
-      });
-    }
   }
 }

@@ -1,4 +1,5 @@
 import { Extension, type CommandProps, type Editor } from "@tiptap/core";
+import { cellAround } from "@tiptap/pm/tables";
 
 export const INDENT_STEP = 0.5;
 export const MAX_INDENT = 4;
@@ -142,7 +143,7 @@ export function changeIndent(editor: Editor, delta: 1 | -1) {
 
 /**
  * Word/Docs-style Tab handling. Screenplay (mono) projects keep their own
- * style-cycling handler, so this extension steps aside when `isScreenplay()`.
+ * style-cycling handler, so this extension steps aside when `isScreenplay()`, and in a table only keeps Tab in the page.
  */
 export function indentKeys(
   isScreenplay: () => boolean,
@@ -154,11 +155,11 @@ export function indentKeys(
       return {
         Tab: () =>
           isScreenplay()
-            ? false
+            ? !!cellAround(this.editor.state.selection.$from)
             : handleIndent(this.editor, 1, documentIndent()),
         "Shift-Tab": () =>
           isScreenplay()
-            ? false
+            ? !!cellAround(this.editor.state.selection.$from)
             : handleIndent(this.editor, -1, documentIndent()),
         Backspace: () => {
           if (isScreenplay()) return false;
@@ -176,10 +177,7 @@ export function indentKeys(
           }
           const attrs = $from.parent.attrs as Attrs;
           const hasLeftIndent = parseInches(attrs.indentLeft) > 0;
-          const hasFirstLineIndent =
-            attrs.firstLineIndent !== null &&
-            attrs.firstLineIndent !== undefined &&
-            parseInches(attrs.firstLineIndent) > 0;
+          const hasFirstLineIndent = parseInches(attrs.firstLineIndent) > 0;
           if (!hasLeftIndent && !hasFirstLineIndent) return false;
           return handleIndent(this.editor, -1, documentIndent());
         },

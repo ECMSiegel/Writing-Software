@@ -4,7 +4,6 @@ import type { CitationPart } from "../research/citations";
 import { drawCitationMark } from "./citationMark";
 
 // Writes each footnote marker's number, label and role into the editor's DOM, and again after every transaction.
-// Parts AP and CH edit this file.
 export function useFootnoteNumbers(
   editor: Editor | null,
   footnoteNumbers: Record<string, number> | undefined,
@@ -17,7 +16,13 @@ export function useFootnoteNumbers(
     // empty parts of a joined cluster draw nothing, so they get none.
     const spaceBefore = (el: HTMLElement, parts: CitationPart[]) => {
       if (!parts.length) return false;
-      const pos = editor.view.posAtDOM(el, 0);
+      let pos = editor.view.posAtDOM(el, 0);
+      // Right after another citation, past the ones that draw nothing: a space only between two brackets, as the files print.
+      for (let at = pos, mark; (mark = editor.state.doc.resolve(at--).nodeBefore)?.type.name === "footnoteReference"; ) {
+        const other = inlineCitations?.[mark!.attrs.id];
+        if (!other) break;
+        if (other.length) return parts[0].text.startsWith("(") && other.at(-1)!.text.endsWith(")");
+      }
       const before = pos > 0 ? editor.state.doc.textBetween(pos - 1, pos) : "";
       return before !== "" && !/\s|\(/.test(before);
     };

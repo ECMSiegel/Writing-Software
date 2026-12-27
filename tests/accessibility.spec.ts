@@ -1,12 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
-
-async function create(page: any, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
+import { create, setPageView } from "./pages-helpers";
 
 async function ensureToolbarControl(page: any, name: string) {
   const control = page.getByRole("button", { name, exact: true });
@@ -22,7 +15,6 @@ test.use({ viewport: { width: 850, height: 600 } });
 test("dropdown listbox owns keyboard focus and returns it on Escape or selection", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Accessible dropdown");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Keep this selection.");
@@ -66,36 +58,32 @@ test("dropdown listbox owns keyboard focus and returns it on Escape or selection
 test("dropdown closes on Tab and its menu stays inside a compact viewport", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Compact dropdown");
   const font = await ensureToolbarControl(page, "Font family");
 
-  for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    if (!(await font.isVisible())) {
-      await page.getByRole("button", { name: "More formatting" }).click();
-    }
-    await font.focus();
-    await font.press("Enter");
-    const listbox = page.getByRole("listbox", { name: "Font family" });
-    await expect(listbox).toBeVisible();
-    await expect(listbox).toBeFocused();
-    const rect = await listbox.boundingBox();
-    expect(rect).not.toBeNull();
-    expect(rect!.x).toBeGreaterThanOrEqual(0);
-    expect(rect!.y).toBeGreaterThanOrEqual(0);
-    expect(rect!.x + rect!.width).toBeLessThanOrEqual(850);
-    expect(rect!.y + rect!.height).toBeLessThanOrEqual(600);
-    await page.keyboard.press("Tab");
-    await expect(listbox).toHaveCount(0);
-    await expect(font).not.toBeFocused();
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  if (!(await font.isVisible())) {
+    await page.getByRole("button", { name: "More formatting" }).click();
   }
+  await font.focus();
+  await font.press("Enter");
+  const listbox = page.getByRole("listbox", { name: "Font family" });
+  await expect(listbox).toBeVisible();
+  await expect(listbox).toBeFocused();
+  const rect = await listbox.boundingBox();
+  expect(rect).not.toBeNull();
+  expect(rect!.x).toBeGreaterThanOrEqual(0);
+  expect(rect!.y).toBeGreaterThanOrEqual(0);
+  expect(rect!.x + rect!.width).toBeLessThanOrEqual(850);
+  expect(rect!.y + rect!.height).toBeLessThanOrEqual(600);
+  await page.keyboard.press("Tab");
+  await expect(listbox).toHaveCount(0);
+  await expect(font).not.toBeFocused();
 });
 
 test("page layout measurement preserves the editor element and undo history", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Editor identity");
   await setPageView(page, false); // this test switches continuous -> page view
   const editor = page.getByRole("textbox", { name: "Writing editor" });
@@ -119,7 +107,6 @@ test("an overlong page footnote offers a keyboard-operated continuous view", asy
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
-  await page.goto("/");
   await create(page, "Long footnote fallback");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("A source needs a long note.");

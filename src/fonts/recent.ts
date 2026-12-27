@@ -26,21 +26,12 @@ export function loadRecentFonts(storage: Storage | undefined = defaultStorage())
   try {
     const parsed: unknown = JSON.parse(storage?.getItem(RECENT_FONTS_KEY) ?? "null");
     if (!Array.isArray(parsed)) return [];
-    return pushOrder(parsed);
+    return parsed
+      .filter((item): item is string => typeof item === "string" && !!item.trim())
+      .reduceRight(pushRecentFont, [] as string[]);
   } catch {
     return [];
   }
-}
-
-function pushOrder(parsed: unknown[]): string[] {
-  const out: string[] = [];
-  for (const item of parsed) {
-    if (typeof item !== "string" || !item.trim()) continue;
-    if (out.some((existing) => sameFont(existing, item))) continue;
-    out.push(item);
-    if (out.length === MAX_RECENT_FONTS) break;
-  }
-  return out;
 }
 
 export function saveRecentFonts(list: string[], storage: Storage | undefined = defaultStorage()): void {
@@ -57,10 +48,5 @@ export function recentFontOptions<T extends { value: string }>(
   recent: string[],
   options: T[],
 ): T[] {
-  const out: T[] = [];
-  for (const font of recent) {
-    const match = options.find((option) => sameFont(option.value, font));
-    if (match && !out.includes(match)) out.push(match);
-  }
-  return out;
+  return recent.flatMap((font) => options.find((option) => sameFont(option.value, font)) ?? []);
 }

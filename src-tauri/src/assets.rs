@@ -74,7 +74,7 @@ pub fn inspect(bytes: &[u8]) -> Result<AssetMeta> {
             height: 0,
         });
     }
-    if bytes.len() <= MAX_PAGE_COPY_BYTES && !bytes.is_empty() {
+    if bytes.len() <= MAX_PAGE_COPY_BYTES {
         if let Ok(html) = std::str::from_utf8(bytes) {
             if html.contains('<') && html.contains('>') {
                 return Ok(AssetMeta {
@@ -168,7 +168,6 @@ fn hex(bytes: &[u8]) -> String {
 pub mod tests {
     use super::*;
 
-    /// A valid 2x3 PNG (one IDAT, no compression concerns for header parsing).
     pub fn png(width: u32, height: u32) -> Vec<u8> {
         let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
         b.extend(width.to_be_bytes());

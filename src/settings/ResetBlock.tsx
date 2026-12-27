@@ -4,7 +4,7 @@ import { DEFAULT_FONT, setInterfaceFont } from "../fonts/registry";
 import type { ShortcutOverrides } from "../shortcuts/store";
 import { defaultSidebarPreferences, readSidebarPreferences, writeSidebarPreferences } from "../sidebarPreferences";
 import { RESET_LABELS } from "./defs/defaults";
-import { allSettings, hasStoredSetting, readSetting, resetSetting, writeSetting } from "./store";
+import { allSettings, hasStoredSetting, readSetting, resetSetting, settingsStorage, writeSetting } from "./store";
 import { EVERYTHING_KEEPS } from "./pageConfig";
 
 /** Sent after the sidebar's stored width and pin change, so an open sidebar reads them again. */
@@ -26,12 +26,12 @@ export function useReset({ shortcuts, onShortcuts }: { shortcuts: ShortcutOverri
     const font = document.documentElement.style.getPropertyValue("--ui-font");
     const priorShortcuts = shortcuts;
     // The sidebar's width and pin sit in the sidebar's own stored object (not a setting); the open sidebar is told.
-    const priorSidebar = readSidebarPreferences(localStorage);
+    const priorSidebar = readSidebarPreferences(settingsStorage);
     for (const def of defs) resetSetting(def);
     setInterfaceFont(DEFAULT_FONT);
     onShortcuts({});
     const setSidebar = (width: number, pinned: boolean) => {
-      writeSidebarPreferences(localStorage, { width, pinned });
+      writeSidebarPreferences(settingsStorage, { width, pinned });
       window.dispatchEvent(new Event(SIDEBAR_PREFS_EVENT));
     };
     setSidebar(defaultSidebarPreferences.width, defaultSidebarPreferences.pinned);

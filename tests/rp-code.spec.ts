@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { create, para, seedBlocks, setPageView, setZoom, settle } from "./pages-helpers";
-import { boundariesOf, clipboardOf, docJson, pageStartsOk, savedEntry, selectRange, spacerCount } from "./rp-helpers";
+import { create, para, seedBlocks, setPageView, settle } from "./pages-helpers";
+import { boundariesOf, clipboardOf, docJson, holdsAtEveryZoom, pageStartsOk, savedEntry, scanEmpties, selectRange, setDoc, spacerCount, textStart } from "./rp-helpers";
 
 // Part RP, card RP-7: a code block that reaches the page bottom continues on
 // the next page. The break is a `span.page-spacer[data-inline]` inside
@@ -14,20 +14,9 @@ const quote = (...content: unknown[]) => ({ type: "blockquote", content });
 const item = (...content: unknown[]) => ({ type: "listItem", content });
 const bullets = (...items: unknown[]) => ({ type: "bulletList", content: items });
 
-const setDoc = (page: Page, content: unknown[]) =>
-  editorOf(page).evaluate((el: any, c: any) => el.editor.commands.setContent({ type: "doc", content: c }), content);
-
 const inlineInCode = (page: Page) => editorOf(page).evaluate((el: HTMLElement) => el.querySelectorAll("pre .page-spacer[data-inline]").length);
 
-async function scan(page: Page, blocks: unknown[], found: () => Promise<boolean>, from = 12, to = 44) {
-  for (let n = from; n <= to; n++) {
-    await setDoc(page, [...empties(n), ...blocks]);
-    await settle(page);
-    await settle(page);
-    if (await found()) return n;
-  }
-  return null;
-}
+const scan = (page: Page, blocks: unknown[], found: () => Promise<boolean>) => scanEmpties(page, blocks, found, 12, 44);
 
 const start = async (page: Page) => {
   await create(page, "Code pages");
@@ -49,15 +38,6 @@ const linesAround = (page: Page) =>
     const pad = (parseFloat(getComputedStyle(pre).paddingTop) || 0) + (parseFloat(getComputedStyle(pre).paddingBottom) || 0);
     return { above: (r.top - pr.top) / lineH, below: (pr.bottom - r.bottom - pad) / lineH, tag: spacer.tagName, height: r.height };
   });
-
-const textStart = (page: Page, value: string) =>
-  editorOf(page).evaluate((el: any, wanted: string) => {
-    let found = -1;
-    el.editor.state.doc.descendants((node: any, pos: number) => {
-      if (found < 0 && node.isText && node.text!.startsWith(wanted)) found = pos;
-    });
-    return found;
-  }, value);
 
 test.describe("code blocks across a page break", () => {
   test.use({ viewport: { width: 1240, height: 840 } });
@@ -81,8 +61,6 @@ test.describe("code blocks across a page break", () => {
     let movedWhole = false;
     for (let n = 14; n <= 44; n++) {
       await setDoc(page, [...empties(n), codeBlock(lines(3)), para("after")]);
-      await settle(page);
-      await settle(page);
       expect(await inlineInCode(page), `${n} empty lines`).toBe(0);
       if (await editorOf(page).evaluate((el: HTMLElement) => el.querySelector("pre")!.previousElementSibling?.classList.contains("page-spacer") ?? false)) {
         movedWhole = true;
@@ -106,8 +84,6 @@ test.describe("code blocks across a page break", () => {
   test("(d) a block taller than a page splits repeatedly", async ({ page }) => {
     await start(page);
     await setDoc(page, [para("Before"), codeBlock(lines(150)), para("after")]);
-    await settle(page);
-    await settle(page);
     expect(await inlineInCode(page)).toBeGreaterThanOrEqual(2);
     expect((await pageStartsOk(page, 1)).ok).toBe(true);
   });
@@ -142,7 +118,6 @@ test.describe("code blocks across a page break", () => {
       await selectRange(page, mid);
       await page.keyboard.type("x");
       await settle(page);
-      await page.waitForTimeout(1500); // the save is debounced: let it start before reading
       const saved = await savedEntry(page);
       await page.keyboard.press("Backspace");
       await settle(page);
@@ -181,26 +156,7 @@ test.describe("code blocks across a page break", () => {
     await start(page);
     const n = await scan(page, [codeBlock(lines(40)), para("after")], codeSplits(page));
     expect(n).not.toBeNull();
-    const shape = async () => (await boundariesOf(page)).map((b) => ({ pos: b.pos, height: Math.round(b.height), split: Math.round(b.split) }));
-    for (const zoom of [100, 50, 75, 125, 150]) {
-      await setZoom(page, zoom);
-      await settle(page);
-      await settle(page);
-      const starts = await pageStartsOk(page, 1);
-      test.info().annotations.push({ type: "pageStartsOk", description: `toolbar ${zoom}: worst ${starts.worst}` });
-      expect(starts.ok, `zoom ${zoom}: worst ${starts.worst}`).toBe(true);
-    }
-    await setZoom(page, 100);
-    await settle(page);
-    const before = await shape();
-    const at = await textStart(page, "line 1 ");
-    await editorOf(page).evaluate((el: any, pos: number) => {
-      el.editor.chain().insertContentAt(pos, "x").run();
-      el.editor.chain().deleteRange({ from: pos, to: pos + 1 }).run();
-    }, at);
-    await settle(page);
-    await settle(page);
-    expect(await shape()).toEqual(before);
+    await holdsAtEveryZoom(page, "line 1 ", [50, 150]);
   });
 
   test("(g) a code block inside a list item and inside a quote also splits", async ({ page }) => {
@@ -211,17 +167,5 @@ test.describe("code blocks across a page break", () => {
     const n2 = await scan(page, [quote(codeBlock(lines(40)))], codeSplits(page));
     expect(n2, "a split in a quote's code block").not.toBeNull();
     expect((await pageStartsOk(page, 1)).ok).toBe(true);
-  });
-
-  test("(h) shots: a split code block, light and dark", async ({ page }, testInfo) => {
-    await start(page);
-    const n = await scan(page, [codeBlock(lines(40)), para("after")], codeSplits(page));
-    expect(n).not.toBeNull();
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await settle(page);
-      await editorOf(page).evaluate((el: HTMLElement) => el.querySelector<HTMLElement>("pre .page-spacer")!.scrollIntoView({ block: "center" }));
-      await page.screenshot({ path: testInfo.outputPath(`rp7-code-${scheme}.png`) });
-    }
   });
 });

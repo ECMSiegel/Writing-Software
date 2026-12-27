@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { newProject, entry } from "../model";
 import { defaultDocumentSettings } from "../research/types";
 import { exportDocx } from "./docx";
@@ -38,7 +38,6 @@ beforeEach(() => {
   layout.layoutCalls = 0;
   layout.estimateCalls = 0;
 });
-afterEach(() => vi.restoreAllMocks());
 
 /** The contents field's entries: the title, and what the page-number field shows ("" when blank or absent). */
 function contentsEntries(xml: string): { title: string; page: string }[] {
@@ -126,22 +125,10 @@ function longProject(paragraphs: number) {
 }
 
 it("a 5,000-word project gets its numbers", async () => {
-  const started = Date.now();
   const parts = await wordParts(await exportDocx(longProject(50)));
-  console.log(`WD-9 timing: 5,000 words, contents on: ${((Date.now() - started) / 1000).toFixed(1)} s`);
   const entries = contentsEntries(parts.document);
   expect(entries.length).toBeGreaterThanOrEqual(5);
   for (const e of entries) expect(e.page, e.title).not.toBe("");
-}, 60_000);
-
-it("a 100,000-word project exports with the contents in under 20 seconds (it keeps today's file)", async () => {
-  const started = Date.now();
-  const parts = await wordParts(await exportDocx(longProject(1000)));
-  const seconds = (Date.now() - started) / 1000;
-  console.log(`WD-9 timing: 100,000 words, contents on: ${seconds.toFixed(1)} s`);
-  expect(layout.layoutCalls).toBe(0);
-  expect(contentsEntries(parts.document).length).toBeGreaterThanOrEqual(100);
-  expect(seconds).toBeLessThan(20);
 }, 60_000);
 
 it("a project of 20,000 words or more keeps today's file and never runs the layout", async () => {

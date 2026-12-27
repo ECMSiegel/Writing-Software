@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { seedSections } from "./helpers/sectionScroll";
 import { insertAction } from "./helpers/toolbarMenus";
+import { frames } from "./pages-helpers";
 
 // Card B4: undoing a Move to Fragments puts the writer back on the passage, selected, at the height it had, and the
 // move leaves no empty line behind.
@@ -28,10 +29,6 @@ const stateOf = (surface: Locator) => surface.evaluate((el: any): State => {
 });
 /** Where the line at `pos` is drawn, from the top of the window. */
 const heightOf = (surface: Locator, pos: number) => surface.evaluate((el: any, pos) => el.editor.view.coordsAtPos(pos, 1).top as number, pos);
-const frames = (page: Page, n = 10) => page.evaluate((n) => new Promise<void>((done) => {
-  const step = (left: number) => (left ? requestAnimationFrame(() => step(left - 1)) : done());
-  step(n);
-}), n);
 
 async function start(page: Page, view: View = "one pane") {
   await page.setViewportSize({ width: 1600, height: 900 });
@@ -48,7 +45,7 @@ async function aim(page: Page) {
   const surface = part(page, 1);
   const line = surface.locator("p", { hasText: PASSAGE });
   await line.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await frames(page);
+  await frames(page, 10);
   await line.click();
   await editorCaughtUp(surface);
   const range = await surface.evaluate((el: any) => {
@@ -67,7 +64,7 @@ async function moved(page: Page, surface: Locator, rows = 1) {
 async function back(page: Page, at: Awaited<ReturnType<typeof aim>>, what: string) {
   await expect(fragments(page), what).toHaveCount(0);
   await expect.poll(async () => (await stateOf(at.surface)).count, what).toBe(60);
-  await frames(page);
+  await frames(page, 10);
   const now = await stateOf(at.surface);
   expect.soft(now.selected, `${what}: the passage is selected`).toBe(PASSAGE);
   expect.soft([now.from, now.to], `${what}: from and to`).toEqual([at.from, at.to]);
@@ -98,7 +95,7 @@ for (const view of VIEWS) {
     await back(page, at, "the second Cmd+Z");
     await page.keyboard.press("ControlOrMeta+Shift+z");
     await moved(page, at.surface);
-    await frames(page);
+    await frames(page, 10);
     const redone = await stateOf(at.surface);
     expect.soft([redone.from, redone.to], "redo: the caret where the passage was").toEqual([at.from, at.from]);
     expect.soft(redone.focused, "redo: the keyboard is in the text").toBe(true);
@@ -113,7 +110,7 @@ test("the Undo of the notice does the same, also after the view was scrolled awa
   await move(page).click();
   await moved(page, at.surface);
   await at.surface.locator("p").first().evaluate((el) => el.scrollIntoView({ block: "start" }));
-  await frames(page);
+  await frames(page, 10);
   await noticeUndo(page).click();
   await expect.poll(async () => (await stateOf(at.surface)).count).toBe(60);
   await expect.poll(async () => (await stateOf(at.surface)).selected, "the passage is selected").toBe(PASSAGE);
@@ -149,7 +146,7 @@ test("redo after a whole list was moved: the caret is at the start of the line t
   await expect(surface.locator("li")).toHaveCount(2);
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(surface.locator("li")).toHaveCount(0);
-  await frames(page);
+  await frames(page, 10);
   await page.keyboard.type("x");
   await expect(surface.locator("p")).toHaveText(["Before the list.", "xAfter the list."]);
 });
@@ -191,7 +188,7 @@ test("undone from another section, the writer stays there", async ({ page }) => 
   // Back in the first section: the passage is there, and no selection has been waiting for it.
   await page.locator(".sidebar .entry-row .entry-main").filter({ hasText: "Section 1" }).click();
   await expect.poll(async () => (await stateOf(at.surface)).count).toBe(60);
-  await frames(page);
+  await frames(page, 10);
   expect((await stateOf(at.surface)).selected).toBe("");
 });
 
@@ -206,7 +203,7 @@ test("while edits are held, Move to Fragments takes nothing out of the page", as
   });
   // A held page takes no click or key; the menu bar of the Mac still reaches the app.
   await page.evaluate(() => void window.dispatchEvent(new CustomEvent("personal-word:preview-menu-click", { detail: "keepAsFragment" })));
-  await frames(page);
+  await frames(page, 10);
   expect((await stateOf(at.surface)).count, "the passage is still on the page").toBe(60);
   await expect(notice(page).filter({ hasText: "Moved to Fragments." })).toHaveCount(0);
   await expect(fragments(page)).toHaveCount(0);
@@ -238,7 +235,7 @@ test("a picture moved and undone is selected as a picture: a letter takes its pl
   await expect(picture).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+z");
   await expect(picture).toHaveCount(1);
-  await frames(page);
+  await frames(page, 10);
   expect.soft(await surface.evaluate((el: any) => el.editor.state.selection.toJSON().type)).toBe("node");
   await page.keyboard.type("q");
   await expect(picture).toHaveCount(0);
@@ -259,7 +256,7 @@ for (const [where, n, line] of [["another section", 2, 5], ["its own section", 1
     await expect(at.surface.locator("p", { hasText: paragraph(1, 29) })).not.toBeInViewport();
     await page.keyboard.press("ControlOrMeta+z");
     await expect(fragments(page)).toHaveCount(0);
-    await frames(page);
+    await frames(page, 10);
     await expect(here).toBeInViewport();
     expect((await stateOf(part(page, n))).focused, "the keyboard stays").toBe(true);
     await page.keyboard.type("Q");

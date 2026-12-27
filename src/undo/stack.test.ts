@@ -4,12 +4,16 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { holdEdits, setGateDomForTesting } from "../app/saveGate";
+import type { AppContext } from "../actions/context";
+import { getAction } from "../actions/registry";
 import { useProjectMutation } from "../app/useProjectMutation";
 import { current as onScreen } from "../components/noticeQueue";
 import { createCommentAnchor } from "../editor/commentAnchors";
 import { documentExtensions } from "../editor/extensions";
 import { entry, newProject, textOf, validateProject, type Annotation, type Entry, type Project } from "../model";
-import { onUndone, type ChangeOptions } from "./stack";
+import { addComment, deleteComment, reattachComment, setResolved } from "../organization/commentOps";
+import { mergeEntries, splitEntry } from "../organization/splitMerge";
+import type { ChangeOptions } from "./stack";
 import { adoptTimeline, onStepApplied, redoAvailable, setMarkPort, setUndoProject, timelineOf, undoAvailable, type MarkPort } from "./timeline";
 
 const schema = getSchema(documentExtensions());
@@ -43,14 +47,17 @@ function open(start: Project) {
     other: (change: (p: Project) => Project) => app.api.mutate(change),
     rename: (title: string, more?: ChangeOptions) => app.step("Rename project", (p) => ({ ...p, title }), more),
     /** Typing at the end of a section, as its editor sends it. */
-    type(id: string, text: string) {
+    type: (id: string, text: string) => app.write(id, text, schema.nodeFromJSON(at(app.project, id).content).content.size - 1),
+    /** `text` in the place of from..to, as the editor of the section sends it; its editor is then gone (no mark). */
+    write(id: string, text: string, from: number, to = from, history?: "undo" | "redo") {
       const state = EditorState.create({ doc: schema.nodeFromJSON(at(app.project, id).content) });
-      const tr = state.tr.insertText(text, state.doc.content.size - 1);
+      const tr = state.tr.insertText(text, from, to);
+      if (history) tr.setMeta("history$", { redo: history === "redo" });
       const content = tr.doc.toJSON() as Entry["content"];
       app.api.mutate((p) => edited(p, id, { content, text: textOf(content) }), { entryId: id, transaction: tr }, { undo: false });
     },
-    undo: () => app.api.performUndo("button"),
-    redo: () => app.api.performRedo("button"),
+    undo: () => app.api.performUndo(),
+    redo: () => app.api.performRedo(),
   };
   const ref = <T,>(value: T) => ({ current: value });
   function Probe() {
@@ -229,8 +236,6 @@ describe("the open editors", () => {
   it("are drawn again once for an undo that changed their words, and not for any other", () => {
     const one = section("One", "alpha");
     const app = open(book(one));
-    const seen: unknown[] = [];
-    const off = onUndone((info) => seen.push(info));
     app.step("Replace", removeWords(one.id));
     app.undo();
     app.redo();
@@ -238,9 +243,7 @@ describe("the open editors", () => {
     later();
     app.rename("A");
     app.undo();
-    off();
     expect(app.remounts).toBe(3);
-    expect(seen).toEqual([{ contentChanged: true, entryIds: [one.id] }, { contentChanged: true, entryIds: [one.id] }, { contentChanged: false, entryIds: [] }]);
   });
 
   it("take the words in place where the port can, and the port is asked before a step with an editor's change is done", () => {
@@ -269,7 +272,6 @@ describe("the open editors", () => {
   });
 });
 
-// MY11d: an undo puts comments back exactly as they were.
 it("comments on a changed section come back attached to the same words after an undo, and go again with redo", () => {
   const one = section("One", "alpha beta");
   const comment: Annotation = {
@@ -287,7 +289,214 @@ it("comments on a changed section come back attached to the same words after an 
   expect(app.project.annotations![0].anchor).toMatchObject({ status: "detached" });
 });
 
-// cards/E5.md, Review 1, weak spot 1: a press while edits are held must not eat the history.
+// A comment a step puts back stands where it last stood, moved by what was written since, or it is lost.
+describe("the place of a comment a step puts back, when the typing since is no longer in the list", () => {
+  const [A, Z] = ["a".repeat(60), "z".repeat(60)];
+  const PASSAGE = A + "beta" + Z;
+  /** A project whose one section holds `text`, with a comment put on `quote` as a step (`nth`: on which of them). */
+  function commented(text: string, quote = "beta", nth = 0) {
+    const one = section("One", text);
+    const app = open(book(one, section("Two", "elsewhere")));
+    app.step("Add comment", (p) => addComment(p, { id: "c", entryId: one.id, quote, text: "Check", anchor: anchorOn(p, one.id, quote, nth) }), { discrete: true });
+    return { app, id: one.id };
+  }
+  function anchorOn(p: Project, id: string, quote: string, nth = 0) {
+    let from = -1;
+    for (let i = 0; i <= nth; i++) from = at(p, id).text.indexOf(quote, from + 1);
+    return createCommentAnchor(schema.nodeFromJSON(at(p, id).content), from + 1, from + 1 + quote.length, at(p, id).contentRevision ?? 0)!;
+  }
+  /** "beta at 10", "lost at 7", "detached" (its spot is not known), or "none"; "stale" when its stamp is not its section's. */
+  function stands(p: Project): string {
+    validateProject(structuredClone(p));
+    const c = p.annotations!.find((a) => a.id === "c");
+    if (!c) return "none";
+    const [e, a] = [at(p, c.entryId), c.anchor!];
+    if (a.status !== "attached" && !a.lost) return a.status;
+    if (a.entryRevision !== (e.contentRevision ?? 0)) return "stale";
+    if (a.lost) return `lost at ${a.from}`;
+    const words = schema.nodeFromJSON(e.content).textBetween(a.from, a.to, "\n");
+    return words === c.quote ? `${words} at ${a.from}` : `${c.quote} on ${words}`;
+  }
+  /** Undo takes the comment out, Redo puts it back exactly as it was. */
+  function thereAndBack(app: ReturnType<typeof open>, where: string) {
+    const before = app.project;
+    expect(stands(before)).toBe(where);
+    app.undo();
+    expect(stands(app.project)).toBe("none");
+    expect(app.project.entries).toEqual(before.entries);
+    app.redo();
+    expect(stands(app.project)).toBe(where);
+    expect(app.project.annotations).toEqual(before.annotations);
+  }
+
+  it("typing before it", () => {
+    const { app, id } = commented("alpha beta");
+    app.write(id, "My ", 1);
+    thereAndBack(app, "beta at 10");
+    thereAndBack(app, "beta at 10");
+  });
+  it("an equal passage put in before it: not the copy", () => {
+    const { app, id } = commented(PASSAGE);
+    app.write(id, PASSAGE, 1);
+    thereAndBack(app, "beta at 185");
+  });
+  it.each(["constructor", "__proto__"])("a comment whose id is %s, as an imported project may have it", (id) => {
+    const app = open(book(section("One", "alpha beta")));
+    app.step("Add comment", (p) => addComment(p, { id, entryId: p.order[0], quote: "beta", text: "Check", anchor: anchorOn(p, p.order[0], "beta") }), { discrete: true });
+    app.write(app.project.order[0], "My ", 1);
+    app.step("Resolve comment", (p) => setResolved(p, id, true), { discrete: true });
+    const { annotations } = app.project;
+    app.undo();
+    app.undo();
+    expect(app.project.annotations).toEqual([]);
+    app.redo();
+    app.redo();
+    expect(app.project.annotations).toEqual(annotations);
+  });
+  it("typing inside its words", () => {
+    const { app, id } = commented("alpha beta gamma");
+    app.write(id, "-", 9);
+    thereAndBack(app, "be-ta at 7");
+  });
+  it("some of its letters deleted, and it is whole again when they are typed again", () => {
+    const { app, id } = commented("alpha beta gamma");
+    app.write(id, "", 7, 9);
+    thereAndBack(app, "ta at 7");
+    app.write(id, "be", 7);
+    expect(stands(app.project)).toBe("beta at 7");
+  });
+  it("its words deleted: lost where they stood, not on the equal ones after them, and back when typed again", () => {
+    const { app, id } = commented("beta beta");
+    app.write(id, "", 1, 6);
+    thereAndBack(app, "lost at 1");
+    app.write(id, "beta ", 1);
+    expect(stands(app.project)).toBe("beta at 1");
+  });
+  it("its words gone, and an equal line written at the end so that the text is what it was: still lost", () => {
+    const { app, id } = commented("beta beta");
+    app.write(id, "", 1, 6);
+    app.write(id, " beta", 5);
+    expect(at(app.project, id).text).toBe("beta beta");
+    thereAndBack(app, "lost at 1");
+  });
+  // The typing was passed over, off the screen, when the comment was undone, and is itself undone before the Redo.
+  it.each([
+    ["its words deleted", ["", 7, 12], ["beta ", 7], "lost at 10"],
+    ["a letter put in them", ["-", 9, 9], ["", 9, 10], "lost at 10"], // no longer known, but never on other words
+    ["an equal word put in before it", ["beta ", 7, 7], ["", 7, 12], "beta at 15"],
+  ] as const)("typing that is taken back while the comment is out: %s", (_, there, back, again) => {
+    const { app, id } = commented("alpha beta gamma");
+    app.write(id, "My ", 1);
+    const moved = (at: number) => at + 3;
+    app.write(id, there[0], moved(there[1]), moved(there[2]));
+    app.undo();
+    app.write(id, back[0], moved(back[1]), moved(back[2] ?? back[1]), "undo");
+    app.redo();
+    expect(stands(app.project)).toBe("beta at 10");
+    app.undo();
+    app.write(id, there[0], moved(there[1]), moved(there[2]), "redo");
+    app.redo();
+    expect(stands(app.project)).toBe(again);
+  });
+  it("its section split before it and in its own half", () => {
+    const { app, id } = commented("alpha beta gamma");
+    app.write(id, "My ", 1);
+    app.step("Split section", (p) => splitEntry(p, id, 14, "New section"), { discrete: true });
+    expect(stands(app.project)).toBe("beta at 10");
+    app.undo();
+    thereAndBack(app, "beta at 10");
+    app.redo();
+    expect(stands(app.project)).toBe("beta at 10");
+    expect(app.project.entries).toHaveLength(3);
+  });
+  it("cut and pasted elsewhere before Undo it stays lost; a cut between Undo and Redo ends Redo", () => {
+    const { app, id } = commented("alpha beta gamma");
+    app.write(id, "", 7, 12);
+    app.write(id, " beta", 12);
+    expect(at(app.project, id).text).toBe("alpha gamma beta");
+    thereAndBack(app, "lost at 7");
+    app.undo();
+    app.write(id, "", 1, 7);
+    app.write(id, "alpha ", 1);
+    expect(app.redo()).toBe(false);
+    expect(stands(app.project)).toBe("none");
+  });
+  it("Delete comment, undone and redone, then undone again, after typing inside its words", () => {
+    const { app, id } = commented("alpha beta gamma");
+    app.step("Delete comment", (p) => deleteComment(p, "c"), { discrete: true });
+    app.write(id, "My ", 1);
+    app.undo();
+    expect(stands(app.project)).toBe("beta at 10");
+    app.redo();
+    expect(stands(app.project)).toBe("none");
+    app.undo();
+    expect(stands(app.project)).toBe("beta at 10");
+  });
+  it.each([["further on", PASSAGE, 61], ["at the start", "alpha beta" + Z, 7]])("Delete comment is undone after an equal passage was put in (%s): it cannot be told which was its own, so neither gets it", (_, text, from) => {
+    const { app, id } = commented(text);
+    app.step("Delete comment", (p) => deleteComment(p, "c"), { discrete: true });
+    app.write(id, text, 1);
+    app.undo();
+    expect(stands(app.project)).toBe("detached");
+    app.write(id, "", from, from + 4); // the copy's word deleted and typed again: still not its own
+    app.write(id, "beta", from);
+    expect(stands(app.project)).toBe("detached");
+  });
+  it.each([
+    ["before both", "My ", 1, "gamma at 15", "beta at 4"],
+    ["inside the new ones", "-", 14, "ga-mma at 12", "beta at 1"],
+  ])("Attach to selection goes back to the words it was on, and Redo to those it was put on: typing %s", (_, text, from, put, was) => {
+    const { app, id } = commented("beta alpha gamma");
+    app.step("Attach comment", (p) => reattachComment(p, "c", id, "gamma", anchorOn(p, id, "gamma")), { discrete: true });
+    app.write(id, text, from);
+    for (let i = 0; i < 2; i++) {
+      expect(stands(app.project)).toBe(put);
+      app.undo();
+      expect(stands(app.project)).toBe(was);
+      app.redo();
+    }
+  });
+  it("Attach from one of two equal words to the other, after an equal passage was put in before both", () => {
+    const { app, id } = commented(PASSAGE + PASSAGE);
+    app.step("Attach comment", (p) => reattachComment(p, "c", id, "beta", anchorOn(p, id, "beta", 1)), { discrete: true });
+    app.write(id, "My " + A, 1);
+    expect(stands(app.project)).toBe("beta at 248");
+    app.undo();
+    expect(stands(app.project)).toBe("beta at 124");
+    app.redo();
+    expect(stands(app.project)).toBe("beta at 248");
+  });
+  it("Attach to words of another section is not undone into a section the comment has left since", () => {
+    const { app, id } = commented("beta and gamma");
+    app.step("Attach comment", (p) => reattachComment(p, "c", id, "gamma", anchorOn(p, id, "gamma")), { discrete: true });
+    app.step("Split section", (p) => splitEntry(p, id, 10, "New section"), { discrete: true });
+    const second = app.project.annotations![0].entryId;
+    expect(second).not.toBe(id);
+    app.write(second, "beta ", 1);
+    app.undo(); // the split: typed in since
+    app.undo(); // the attaching: its old words are in the other section
+    expect(stands(app.project)).toBe("gamma at 6");
+  });
+  // Delete comment can be undone while its section is merged away (the merge being passed over), and then redone.
+  it("a comment redone out while its section was gone: Undo still works once the section is back", () => {
+    const app = open(book(section("One", "alpha"), section("Two", "beta gamma")));
+    const [first, id] = app.project.order;
+    app.step("Add comment", (p) => addComment(p, { id: "c", entryId: id, quote: "gamma", text: "Check", anchor: anchorOn(p, id, "gamma") }), { discrete: true });
+    const kept = app.project;
+    app.step("Delete comment", (p) => deleteComment(p, "c"), { discrete: true });
+    app.step("Merge sections", (p) => mergeEntries(p, first, id), { discrete: true });
+    app.write(first, "My ", 1);
+    app.undo(); // the merge: refused
+    app.undo(); // the delete
+    app.redo();
+    app.step("Restore version", (p) => ({ ...p, entries: kept.entries, order: kept.order }), { discrete: true });
+    app.write(id, "So ", 1);
+    app.undo(); // the restore: refused
+    app.undo();
+    expect(stands(app.project)).toBe("gamma at 9");
+  });
+});
+
 it("while edits are held every undo and redo is refused, nothing is told, and both steps are there afterwards", async () => {
   setGateDomForTesting({ root: () => null, active: () => null, selection: () => () => {}, listen: () => () => {} });
   try {
@@ -371,4 +580,38 @@ it("property: no sequence loses writing nobody undid", () => {
     }
     off();
   }
+});
+
+describe("two commands in quick succession are two steps", () => {
+  /** The commands' own `run`, on the app's own `mutate`; no time passes in between. */
+  const command = async (app: ReturnType<typeof open>, action: string, id: string, caret = 0) =>
+    getAction(action)!.run({
+      get project() { return app.project; }, activeEntryId: id, editor: { state: { selection: { from: caret } } },
+      mutate: (change: (p: Project) => Project, opts?: ChangeOptions) => app.api.mutate(change, undefined, opts),
+      snapshot: async () => {}, select: () => {}, notify: (text: string) => { throw new Error(text); },
+    } as unknown as AppContext, { kind: "section", id } as never);
+
+  it("Split section, Merge sections and Duplicate section", async () => {
+    const one = section("One", "alpha beta gamma");
+    const app = open(book(one));
+    const texts = () => app.project.order.map((id) => at(app.project, id).text);
+    await command(app, "section.split", one.id, 12);
+    await command(app, "section.split", one.id, 7);
+    expect(texts()).toEqual(["alpha ", "beta ", "gamma"]);
+    app.undo();
+    expect(texts()).toEqual(["alpha beta ", "gamma"]);
+    app.redo();
+    await command(app, "section.mergeNext", one.id);
+    await command(app, "section.mergeNext", one.id);
+    expect(texts()).toHaveLength(1);
+    app.undo();
+    expect(texts()).toHaveLength(2);
+    app.undo();
+    expect(texts()).toHaveLength(3);
+    await command(app, "section.duplicate", one.id);
+    await command(app, "section.duplicate", one.id);
+    expect(texts()).toHaveLength(5);
+    app.undo();
+    expect(texts()).toHaveLength(4);
+  });
 });

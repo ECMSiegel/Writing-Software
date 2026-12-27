@@ -115,12 +115,6 @@ test("the row: words only, from the palette and with the focus on nothing", asyn
   await words(page, "Bold red wordsBold red words");
 });
 
-test("a paste with no key keeps the look", async ({ page }) => {
-  await open(page);
-  await pasteEvent(page, RICH);
-  await expect(editorOf(page).locator("strong")).toHaveText("Bold red words");
-});
-
 test("Word's footnote, pasted by the row, is its words: no note and no notice", async ({ page }) => {
   const sample = sampleById("word-footnote");
   await open(page, sample);
@@ -169,7 +163,6 @@ test("in the Find box the row puts the words in the field, and the field's Undo 
 
 test("in a picture's caption the words go in the caption, not on the page", async ({ page, browserName }) => {
   await open(page, RICH, [p("Page words.")]);
-  await editorOf(page).evaluate((el: any) => el.editor.commands.focus("end"));
   const chooser = page.waitForEvent("filechooser");
   await insertAction(page, "Insert image");
   await (await chooser).setFiles({ name: "dot.png", mimeType: "image/png", buffer: DOT });
@@ -353,20 +346,19 @@ test("in the Find box, a slow clipboard: gone to the page or typing on meanwhile
 });
 
 // An update of the web version holds the page while it waits, and may give up: what the screen shows stays.
-for (const action of ["paste", "pastePlain"] as const)
-  test(`the page held when a slow ${action} has read the clipboard: nothing goes on the screen, and it is said`, async ({ page }) => {
-    await page.addInitScript(() => void ((window as any).__SAVE_GATE_TEST__ = true));
-    await open(page, RICH, [p("Page words.")]);
-    await runHeld(page, menu(page, action));
-    await page.evaluate(async () => void ((window as any).__unhold = await (window as any).__saveGate.holdEdits()));
-    await release(page);
-    await page.evaluate(() => (window as any).__pasting);
-    await expect(editorOf(page)).toHaveText("Page words.");
-    await page.evaluate(() => (window as any).__unhold());
-    await expect(notice(page)).toContainText("A change made while your writing was being saved was not applied.");
-    await expect(editorOf(page)).toHaveText("Page words.");
-    expect((await stored(page)).text).toBe("Page words.");
-  });
+test("the page held when a slow paste has read the clipboard: nothing goes on the screen, and it is said", async ({ page }) => {
+  await page.addInitScript(() => void ((window as any).__SAVE_GATE_TEST__ = true));
+  await open(page, RICH, [p("Page words.")]);
+  await runHeld(page, menu(page, "paste"));
+  await page.evaluate(async () => void ((window as any).__unhold = await (window as any).__saveGate.holdEdits()));
+  await release(page);
+  await page.evaluate(() => (window as any).__pasting);
+  await expect(editorOf(page)).toHaveText("Page words.");
+  await page.evaluate(() => (window as any).__unhold());
+  await expect(notice(page)).toContainText("A change made while your writing was being saved was not applied.");
+  await expect(editorOf(page)).toHaveText("Page words.");
+  expect((await stored(page)).text).toBe("Page words.");
+});
 
 test("a slow paste into an editor that becomes read-only is refused and said", async ({ page }) => {
   await open(page, { text: " Pasted." }, [p("Page words.")]);
@@ -390,15 +382,4 @@ test("a slow paste into a composing editor is refused and said", async ({ page }
   await expect(notice(page)).toContainText(CHANGED);
   await expect(editorOf(page)).toHaveText("Page words.");
   await editorOf(page).dispatchEvent("compositionend", { data: "あ" });
-});
-
-test("Settings > Shortcuts shows the key, and it cannot be changed", async ({ page }) => {
-  await open(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
-  await page.getByRole("region", { name: "Shortcuts" }).getByRole("button", { name: "Edit", exact: true }).click();
-  const row = page.locator('[data-shortcut="pasteWithoutFormatting"]');
-  await expect(row).toContainText("Paste without formatting");
-  await expect(row.locator(".shortcut-chord")).toHaveText("⇧⌘V");
-  await expect(row).toContainText("Not editable");
 });

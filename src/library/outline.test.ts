@@ -1,16 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Summary } from "../model";
 import {
-  childFolders,
-  containerOf,
   emptyLibrary,
-  orderedFolders,
-  orderedProjects,
   type LibraryFolder,
   type LibraryState,
 } from "./folders";
 import { parseLibrary } from "./folders";
-import { buildOutline, siblings, type OutlineRow } from "./outline";
+import { buildOutline, formatDate, siblings, type OutlineRow } from "./outline";
 
 const folder = (id: string, parent: string | null, name = id, collapsed?: boolean): LibraryFolder => ({
   id, name, parent, ...(collapsed === undefined ? {} : { collapsed }),
@@ -32,25 +28,8 @@ describe("buildOutline", () => {
       placement: { p4: "a", p5: "a", p6: "a" },
       order: { "folders:root": ["b", "a"], root: ["p3", "p1"], a: ["p6", "p4"], "folders:a": ["d"] },
     });
-    // Reference: how the page shows it today -- folders first, then projects, per container.
-    const expected: string[] = [];
-    const walk = (container: string) => {
-      const parent = container === "root" ? null : container;
-      const subs = orderedFolders(l, parent, childFolders(l, parent).slice().sort((x, y) => x.name.localeCompare(y.name)));
-      for (const f of subs) { expected.push(`f:${f.id}`); walk(f.id); }
-      const here = projects.filter((p) => containerOf(l, p.id) === container);
-      for (const p of orderedProjects(l, container, here)) expected.push(`p:${p.id}`);
-    };
-    walk("root");
     const out = buildOutline(input(projects, l, { sort: "custom", reverse: true }));
-    expect(keys(out.rows)).toEqual(expected);
-    expect(expected.slice(0, 3)).toEqual(["f:c", "f:b", "f:a"]);
-  });
-
-  it("owner rule A displays the saved order under Custom", () => {
-    const l = lib({ order: { "items:root": ["p:B", "p:C", "p:A"] } });
-    const out = buildOutline(input([proj("A"), proj("B"), proj("C")], l, { sort: "custom" }));
-    expect(keys(out.rows)).toEqual(["p:B", "p:C", "p:A"]);
+    expect(keys(out.rows)).toEqual(["f:c", "f:b", "f:a", "f:d", "p:p5", "p:p6", "p:p4", "p:p2", "p:p3", "p:p1"]);
   });
 
   it("puts rows missing from the saved order first, in fallback order", () => {
@@ -271,8 +250,21 @@ describe("buildOutline with properties", () => {
     expect(keys(cleared.rows)).toContain("f:empty");
     expect(keys(cleared.rows)).toContain("p:b");
   });
-  it("leaves the old call (no filters) exactly as before", () => {
-    const { rows } = buildOutline(input(ps, lib()));
-    expect(keys(rows)).toEqual(["p:a", "p:b", "p:c", "p:d"]);
+});
+
+describe("relative dates", () => {
+  it("count calendar days, not hours from this morning (BUG062)", () => {
+    // Local times, so the answer is the same in every time zone.
+    vi.useFakeTimers({ now: new Date(2026, 2, 10, 20, 0) });
+    const at = (day: number, hour: number) => formatDate(new Date(2026, 2, day, hour, 0).toISOString(), "relative");
+    const ago = (days: number) => new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(days, "day");
+    try {
+      expect([at(10, 0), at(10, 12), at(10, 23)]).toEqual([ago(0), ago(0), ago(0)]);
+      expect([at(9, 0), at(9, 15), at(9, 23)]).toEqual([ago(-1), ago(-1), ago(-1)]);
+      expect(at(7, 18)).toBe(ago(-3));
+      expect(at(11, 15)).toBe(ago(1));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

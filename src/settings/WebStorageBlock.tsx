@@ -10,6 +10,7 @@ import { home } from "../storeHomes/home";
 import type { RecoveryCopy } from "../storeHomes/types";
 import { CopyList, copyWords, MAKING } from "../web/CopyList";
 import { persisted, storageEstimate } from "../web/persist";
+import { recoveryFile } from "../web/recoveryFile";
 import { leftoverJournals, removeEverything } from "../web/wipe";
 
 const size = (bytes: number) =>
@@ -61,11 +62,9 @@ function RemoveDialog({ onClose }: { onClose: () => void }) {
     await working(async () => {
       await saveEverything();
       const copies = [...leftoverJournals(localStorage), ...(await home().listKeptCopies!())];
-      setLine(copyWords(await saveFile({
-        name: "Writing Software recovery copies.json",
-        data: JSON.stringify(copies),
-        type: "application/json",
-      })));
+      const { file, missing } = await recoveryFile(copies);
+      const lacked = missing.length ? ` Not in it, because this browser cannot read them: ${missing.join(", ")}.` : "";
+      setLine(copyWords(await saveFile(file)) + lacked);
     }).catch((e) => setLine("A copy could not be made: " + wordsOf(e)));
   };
   const remove = async () => {

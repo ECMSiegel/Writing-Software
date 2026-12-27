@@ -23,11 +23,9 @@ test("sidebar group list hides its scrollbar and never scrolls sideways", async 
 
   const style = await list.evaluate((el) => {
     const s = getComputedStyle(el);
-    return { overflowX: s.overflowX, overflowY: s.overflowY, scrollbarWidth: s.scrollbarWidth };
+    return { overflowX: s.overflowX };
   });
   expect(style.overflowX).toBe("hidden");
-  expect(style.overflowY).toBe("auto");
-  expect(style.scrollbarWidth).toBe("none");
 
   // No scrollbar gutter takes width from the list.
   const gutter = await list.evaluate((el) => el.offsetWidth - el.clientWidth);

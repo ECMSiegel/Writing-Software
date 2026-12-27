@@ -38,7 +38,4 @@ test("the Trash row recounts after the startup sweep removes an old set-aside pr
   await expect(page.locator(".library")).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __trashChanged: number }).__trashChanged)).toBeGreaterThanOrEqual(1);
   await expect(page.getByRole("button", { name: /Recently deleted \(1\)/ })).toHaveCount(0);
-  if (process.env.MY_SHOTS) {
-    await page.screenshot({ path: `${process.env.MY_SHOTS}/trash-sweep-recount.png` });
-  }
 });

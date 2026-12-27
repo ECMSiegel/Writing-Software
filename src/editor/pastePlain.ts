@@ -1,6 +1,7 @@
 // Paste without formatting (K9). In the writing it is the plain paste; a text field holds only words, so it gets an
 // ordinary one.
 import type { AppContext } from "../actions/context";
+import { dialogUp } from "../app/dialogUp";
 import { runClipboard } from "../native/clipboard";
 import { inTextField } from "../undo/undoKeys";
 import type { PaletteOrigin } from "../actions/core";
@@ -12,8 +13,8 @@ export async function pasteWithoutFormatting(ctx: AppContext, origin?: PaletteOr
   const focus = active?.closest(".command-palette") ? null : active;
   // A Fragment is writing too.
   const writing = !!focus?.matches(".writing-surface, .fragment-text");
-  // A dialog's button must not put words into the page behind it.
-  const elsewhere = !writing && (inTextField(focus) || !!focus?.closest('[role="dialog"]'));
+  // A dialog's button must not put words into the page behind it, nor a press beside the dialog.
+  const elsewhere = !writing && (inTextField(focus) || !!focus?.closest('[role="dialog"]') || dialogUp());
   const lostField = !!origin?.openedFromTextField && !origin.openerConnected;
   // Writing that has the focus keeps it: a split or "Scroll through sections" has several.
   if (!writing && !elsewhere && !lostField) ctx.editor?.view.focus();
@@ -23,8 +24,7 @@ export async function pasteWithoutFormatting(ctx: AppContext, origin?: PaletteOr
       ...(lostField ? { refuseTarget: true } : {}),
     };
     const action = elsewhere ? "paste" : "pastePlain";
-    if (Object.keys(options).length) await runClipboard(action, options);
-    else await runClipboard(action);
+    await runClipboard(action, options);
   } catch (error) {
     ctx.notify((error as Error).message);
   }

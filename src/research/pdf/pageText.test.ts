@@ -21,7 +21,7 @@ describe("buildPageText text", () => {
   it("joins a line-end hyphen in joined and keeps it in kept", () => {
     const page = buildPageText(0, HYPHEN_ITEMS, SIZE);
     expect(page.joined.text).toBe("The government of the colony was wellknown to all.");
-    // The card's step 3(a) wrote "The government" here, but a rule cannot tell "govern-ment" from "well-known"; D5 says kept only drops the line end.
+    // A rule cannot tell "govern-ment" from "well-known", so kept drops only the line end.
     expect(page.kept.text).toBe("The govern-ment of the colony was well-known to all.");
     expect(page.text("joined")).toBe(page.joined);
     expect(page.text("kept")).toBe(page.kept);
@@ -87,7 +87,7 @@ describe("rectsFor", () => {
     const line = "known resource of the committee and more words";
     measure.mockImplementation((text: string) => ({ width: text === line ? 100 : text === "known resource" ? 50 : 0 }));
     stubCanvas();
-    const textItem = { ...item(line, 50, 700, true, 200), fontFamily: "TestFont" } as PdfTextItem;
+    const textItem = { ...item(line, 50, 700, true, 200), fontFamily: "TestFont" };
     const page = buildPageText(0, [textItem], SIZE);
     const start = page.joined.text.indexOf("known resource");
     const rect = page.rectsFor("joined", start, start + "known resource".length)[0];
@@ -98,7 +98,7 @@ describe("rectsFor", () => {
     stubCanvas();
     const used: string[] = [];
     for (const fontFamily of ["sans-serif", "monospace", "Test Font"]) {
-      const page = buildPageText(0, [{ ...item("alpha beta", 50, 700, true), fontFamily } as PdfTextItem], SIZE);
+      const page = buildPageText(0, [{ ...item("alpha beta", 50, 700, true), fontFamily }], SIZE);
       page.rectsFor("joined", 0, 5);
       used.push(fakeContext.font);
     }

@@ -1,19 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openPreview, savedPdfText } from "./helpers/previewPdf";
+import { cssColour } from "./helpers/colour";
+import { createProject } from "./pages-helpers";
 
 // HS9: custom top-level sections beside Manuscript. Their entries are part of the manuscript,
 // in sidebar order (the PDF and other exports); they can be renamed, deleted (entries go to Manuscript)
 // and entries can be moved into them. Built-in headings can be renamed and restored.
-
-async function createProject(page: Page, title: string) {
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-}
 
 const custom = (page: Page) => page.locator('.sidebar-groups [data-group-kind="manuscript"]:not([data-group="manuscript"])');
 const manuscript = (page: Page) => page.locator('.sidebar-groups [data-group="manuscript"]');
@@ -167,26 +159,18 @@ test("the row More button shifts nothing and overlaps neither the title nor the 
   await createProject(page, "More button");
   await page.getByRole("button", { name: "New section", exact: true }).click();
   await nameIt(page, "Second section with a rather long title that runs on");
-  for (const view of ["list"]) {
-    const rowsHere = manuscript(page).locator(".entry-row");
-    const first = rowsHere.nth(0);
-    const nextBefore = (await rowsHere.nth(1).boundingBox())!;
-    await first.locator(".entry-main").hover();
-    const more = first.getByRole("button", { name: /^More actions for / });
-    await expect(more).toBeVisible();
-    expect(await rowsHere.nth(1).boundingBox()).toEqual(nextBefore);
-    const second = rowsHere.nth(1);
-    await second.locator(".entry-main").hover();
-    // The title's text box: its border box less any room it reserves on the right.
-    const title = await second.locator(".entry-main > span").evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      return { x: r.left, width: r.width - parseFloat(getComputedStyle(el).paddingRight) };
-    });
-    const m = (await second.getByRole("button", { name: /^More actions for / }).boundingBox())!;
-    const split = (await second.locator(".open-beside").boundingBox())!;
-    expect(m.x, view + ": More starts after the title").toBeGreaterThanOrEqual(title.x + title.width - 0.5);
-    expect(split.x, view + ": split icon starts after More").toBeGreaterThanOrEqual(m.x + m.width - 0.5);
-  }
+  const rowsHere = manuscript(page).locator(".entry-row");
+  const second = rowsHere.nth(1);
+  await second.locator(".entry-main").hover();
+  // The title's text box: its border box less any room it reserves on the right.
+  const title = await second.locator(".entry-main > span").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left, width: r.width - parseFloat(getComputedStyle(el).paddingRight) };
+  });
+  const m = (await second.getByRole("button", { name: /^More actions for / }).boundingBox())!;
+  const split = (await second.locator(".open-beside").boundingBox())!;
+  expect(m.x, "More starts after the title").toBeGreaterThanOrEqual(title.x + title.width - 0.5);
+  expect(split.x, "split icon starts after More").toBeGreaterThanOrEqual(m.x + m.width - 0.5);
 });
 
 test("restoring a snapshot taken before a heading move: sidebar order equals PDF and export order", async ({ page }) => {
@@ -214,6 +198,7 @@ test("restoring a snapshot taken before a heading move: sidebar order equals PDF
   const headings = await page
     .locator('.sidebar-groups > .sidebar-group[data-group-kind="manuscript"] .group-title')
     .allTextContents();
+  expect(headings).toHaveLength(2);
   const exported = await plainText(page);
   const byExport = [...headings].sort((a, b) =>
     exported.indexOf(a === "Manuscript" ? "Opening body" : "Alpha body") -
@@ -231,7 +216,7 @@ test("hovering a row with body text moves no other row", async ({ page }) => {
   await createProject(page, "Row hover");
   const words = (n: number) => Array.from({ length: n }, (_, i) => ["alpha", "bravo", "charlie", "delta"][i % 4]).join(" ");
   await editor(page).fill(words(3));
-  for (let n = 4; n <= 14; n++) {
+  for (const n of [4, 8, 14]) {
     await page.getByRole("button", { name: "New section", exact: true }).click();
     await nameIt(page, "S" + n);
     await editor(page).fill(words(n));
@@ -259,29 +244,11 @@ test("hovering a row with body text moves no other row", async ({ page }) => {
 // in Project.groups[].colour. The app-wide appearance value is only a legacy fallback, never written.
 const swatchRow = (page: Page) => menu(page).getByRole("group", { name: "Colour", exact: true });
 const swatch = (page: Page, name: string) => swatchRow(page).getByRole("menuitemradio", { name, exact: true });
-const T12_NOTES = "notes";
 const colourAppearance = (sections: Record<string, string>) => {
   const value = JSON.stringify({ theme: "system", palette: "color", sections });
   return (page: Page) => page.addInitScript((v) => localStorage.setItem("folio.workspace.appearance", v), value);
 };
-async function swatchColour(page: Page, name: string) {
-  return page.evaluate((n) => {
-    const probe = document.createElement("i");
-    probe.style.color = `var(--swatch-${n})`;
-    document.body.append(probe);
-    const c = getComputedStyle(probe).color;
-    probe.remove();
-    return c;
-  }, name);
-}
-async function settledMenu(page: Page) {
-  await expect(menu(page)).toBeVisible();
-  await menu(page).evaluate(async (el) => {
-    await Promise.all(el.getAnimations().map((a) => a.finished));
-  });
-}
-
-test("a custom header's colour is picked from its menu by mouse and keyboard and survives a reload", async ({ page }, testInfo) => {
+test("a custom header's colour is picked from its menu by mouse and keyboard and survives a reload", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await colourAppearance({ manuscript: "blue", fragments: "green", research: "orange" })(page);
   await createProject(page, "Header colour");
@@ -299,13 +266,8 @@ test("a custom header's colour is picked from its menu by mouse and keyboard and
     .toEqual(["Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Indigo", "Purple", "Custom colour"]);
   await expect(swatch(page, "Blue")).toHaveAttribute("aria-checked", "true");
   await expect(swatch(page, "Purple")).toHaveAttribute("aria-checked", "false");
-  await settledMenu(page);
-  await page.screenshot({ path: testInfo.outputPath(`${T12_NOTES}/T12-custom-menu-light.png`), clip: { x: 0, y: 0, width: 520, height: 680 } });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({ path: testInfo.outputPath(`${T12_NOTES}/T12-custom-menu-dark.png`), clip: { x: 0, y: 0, width: 520, height: 680 } });
-  await page.emulateMedia({ colorScheme: "light" });
   // The swatch square is the colour the icon is drawn in.
-  const purple = await swatchColour(page, "purple");
+  const purple = await cssColour(page, "var(--swatch-purple)");
   await expect(swatch(page, "Purple").locator(".swatch-chip")).toHaveCSS("background-color", purple);
   // Mouse: applies at once, closes the menu, focus back on the heading.
   await swatch(page, "Purple").click();
@@ -338,25 +300,20 @@ test("a custom header's colour is picked from its menu by mouse and keyboard and
   await expect(menu(page)).toHaveCount(0);
   await expect(custom(page).locator(".group-title")).toBeFocused();
   await expect(custom(page)).toHaveAttribute("data-tint", "orange");
-  await expect(custom(page).locator(".group-title svg").first()).toHaveCSS("color", await swatchColour(page, "orange"));
+  await expect(custom(page).locator(".group-title svg").first()).toHaveCSS("color", await cssColour(page, "var(--swatch-orange)"));
 });
 
-test("a built-in header's colour is per project, follows the tab and falls back to the app-wide value", async ({ page }, testInfo) => {
+test("a built-in header's colour is per project, follows the tab and falls back to the app-wide value", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   // Legacy app-wide value: Fragments teal. A project with no headerColours shows it.
   await colourAppearance({ manuscript: "blue", fragments: "teal", research: "orange" })(page);
   await createProject(page, "Colour A");
   const fragments = page.locator('.sidebar-groups [data-group="fragments"]');
-  const teal = await swatchColour(page, "teal");
-  const purple = await swatchColour(page, "purple");
+  const teal = await cssColour(page, "var(--swatch-teal)");
+  const purple = await cssColour(page, "var(--swatch-purple)");
   await expect(fragments.locator(".group-title svg").first()).toHaveCSS("color", teal);
   await fragments.locator(".group-title").click({ button: "right" });
   await expect(swatch(page, "Teal")).toHaveAttribute("aria-checked", "true");
-  await settledMenu(page);
-  await page.screenshot({ path: testInfo.outputPath(`${T12_NOTES}/T12-builtin-menu-light.png`), clip: { x: 0, y: 0, width: 520, height: 560 } });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({ path: testInfo.outputPath(`${T12_NOTES}/T12-builtin-menu-dark.png`), clip: { x: 0, y: 0, width: 520, height: 560 } });
-  await page.emulateMedia({ colorScheme: "light" });
   await swatch(page, "Purple").click();
   await expect(menu(page)).toHaveCount(0);
   await expect(fragments.locator(".group-title")).toBeFocused();

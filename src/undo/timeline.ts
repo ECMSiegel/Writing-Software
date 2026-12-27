@@ -16,7 +16,6 @@ export type Step = {
   patch: Patch;
   /** The project's revision right after the step was made, undone or redone. */
   afterRevision: number;
-  discrete?: boolean;
   group?: string;
   place?: Passage;
   /** The editor changes that belong to the step. */
@@ -25,11 +24,11 @@ export type Step = {
   told?: boolean;
 };
 /** "This section has one more typing step in this editor." `turn`: the synchronous turn it was made in; `revision`: the
- *  project's, before the change was written. */
-export type Mark = { kind: "mark"; id: number; sectionId: string; editorId: string; at: number; turn: number; revision: number };
+ *  project's, before the change was written. `patch`: once it was undone, what it changed in the project. */
+export type Mark = { kind: "mark"; id: number; sectionId: string; editorId: string; at: number; turn: number; revision: number; patch?: Patch };
 export type Item = Step | Mark;
 
-/** The live editors (card B3). Without it there are no marks and no events, and open editors remount. */
+/** The live editors. Without it there are no marks and no events, and open editors remount. */
 export type MarkPort = {
   onScreen(editorId: string): boolean;
   canStep(editorId: string, dir: Direction): boolean;
@@ -114,15 +113,15 @@ export function pushStep({ before, afterProject, label, at, discrete, group, pla
   if (!patch.changes.length && !carried.length) return null;
   const events = [...carried, ...takeTurnMarks(before.id, before.revision).map(({ sectionId, editorId }) => ({ sectionId, editorId }))];
   const id = first?.id ?? ++lastId;
-  t.done.push({ kind: "step", id, label, at, patch, afterRevision: afterProject.revision, discrete, group, place, events: events.length ? events : undefined });
+  t.done.push({ kind: "step", id, label, at, patch, afterRevision: afterProject.revision, group, place, events: events.length ? events : undefined });
   t.undone = [];
   if (!discrete) base = { id, before: first?.before ?? before };
-  if (t.done.filter((item) => item.kind === "step").length > LIMIT) forgetItem(t, t.done.findIndex((item) => item.kind === "step"));
+  while (t.done.filter((item) => item.kind === "step").length > LIMIT) forgetItem(t, t.done.findIndex((item) => item.kind === "step"));
   tell({ kind: "push", projectId: before.id, stepId: id });
   return id;
 }
 
-/** The writer comes to a note, or leaves it: the next change starts a new step. */
+/** The writer comes to a note: the next change starts a new step. */
 export function endTypingVisit(): void {
   base = null;
 }
@@ -150,7 +149,7 @@ export function pushMark(projectId: string, { sectionId, editorId, at }: { secti
  * Takes out the marks made in this same turn: they belong to the step that is being made (K6.9), unless the project it
  * starts from, at revision `from`, already has their change: a letter typed just before it.
  */
-export function takeTurnMarks(projectId: string, from = 0): Mark[] {
+function takeTurnMarks(projectId: string, from: number): Mark[] {
   const t = timelineOf(projectId);
   const mine = (item: Item): item is Mark => item.kind === "mark" && item.turn === turn && item.revision >= from;
   const marks = t.done.filter(mine);
@@ -182,6 +181,17 @@ export function dropMarksOf(editorId: string): void {
       return { ...item, events: events.length ? events : undefined };
     });
   for (const t of timelines.values()) [t.done, t.undone] = [without(t.done), without(t.undone)];
+}
+
+/**
+ * An undo or a redo takes these editors off the page for good, with their section or by drawing all again: their typing
+ * that was undone or redone before becomes steps, done from what it changed.
+ */
+export function marksToSteps(projectId: string, goes: (mark: Mark) => boolean): void {
+  const t = timelineOf(projectId);
+  const steps = (items: Item[]) => items.map((item): Item => item.kind === "mark" && item.patch?.changes.length && goes(item)
+    ? { kind: "step", id: item.id, label: "Typing", at: item.at, patch: item.patch, afterRevision: t.knownRevision } : item);
+  [t.done, t.undone] = [steps(t.done), steps(t.undone)];
 }
 
 /** `items` from the newest, without those that must wait for a newer one of the same editor. */
@@ -229,7 +239,6 @@ const stepIn = (items: Iterable<Item>, stepId: number) => {
   for (const item of items) if (item.kind === "step" && item.id === stepId) return item;
   return null;
 };
-export const hasStep = (projectId: string, stepId: number): boolean => !!stepIn(listOf(projectId, "undo"), stepId);
 /** The step, and whether a newer change of one of its editors has to go first. */
 export function findStep(projectId: string, stepId: number): { step: Step; waits: boolean } | null {
   const step = stepIn(listOf(projectId, "undo"), stepId);

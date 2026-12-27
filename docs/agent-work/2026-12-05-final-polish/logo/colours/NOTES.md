@@ -10,8 +10,6 @@ the board task for FP04 (T515) has not been claimed.
 - `icon-on-the-dock.png` -- the same eight on a light and a dark desktop strip, at 128, 64 and 32 px.
 - `top-left-logo.png` -- four ways to do the logo at the top left of the Projects page, light and dark.
 - `icon-A.svg` to `icon-G.svg` and `.png` -- each set at 1024 px. The letters are plain outlines.
-- `gen.js` -- how they were made (`node gen.js <outdir>` from the project folder, then
-  `../round1/tools/shot.js` for the pictures).
 
 Every icon sits on the same tile as today's icon (a 64 px margin, 896 px wide, corner radius 176
 of 1024), so the sizes compare fairly.

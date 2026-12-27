@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { Project } from "../../model";
 import { loadDocumentText } from "./documentText";
 import type { PdfJump } from "./jump";
-import { MAX_HITS_IN_ALL, MAX_HITS_PER_PDF, searchProject, type SearchGroup } from "./projectSearch";
+import { holders, MAX_HITS_IN_ALL, MAX_HITS_PER_PDF, searchProject, type SearchGroup } from "./projectSearch";
 import "./pdf.css";
 
-const UNREADABLE = { "not-stored": "not stored", "no-reader": "the PDF reader did not start" };
+const UNREADABLE = { "cannot-read": "could not be read", "not-stored": "not stored", "no-reader": "the PDF reader did not start" };
 
 /** "Search all PDFs": a phrase, searched in every PDF of the project one at a time; a result opens that PDF beside the editor at the hit. */
 export function PdfSearchPanel({ project, onShowInPdf }: {
@@ -26,7 +26,7 @@ export function PdfSearchPanel({ project, onShowInPdf }: {
     const controller = new AbortController();
     job.current = controller;
     const current = projectRef.current;
-    const total = (current.research?.sources ?? []).filter((s) => s.pdf).length + (current.research?.pdfs ?? []).length;
+    const total = holders(current).length;
     setGroups(null);
     setProgress({ done: 0, total });
     const result = await searchProject(current, (assetId) => loadDocumentText(current.id, assetId, { signal: controller.signal }), query, {
@@ -67,7 +67,7 @@ export function PdfSearchPanel({ project, onShowInPdf }: {
         <button type="button" disabled={progress !== null || query.trim() === ""} onClick={() => void search()}>Search</button>
         {progress ? <button type="button" onClick={cancel}>Cancel</button> : null}
       </div>
-      {progress ? <p role="status" className="research-hint">Searching {Math.min(progress.done + 1, progress.total)} of {progress.total} PDFs</p> : null}
+      {progress ? <p role="status" className="research-hint">Searching {Math.min(progress.done + 1, progress.total)} of {progress.total} {progress.total === 1 ? "PDF" : "PDFs"}</p> : null}
       {groups && groups.length === 0 ? <p role="status" className="research-hint">No matches</p> : null}
       {groups && groups.length > 0 ? (
         <ul className="pdf-list stack gap-4">

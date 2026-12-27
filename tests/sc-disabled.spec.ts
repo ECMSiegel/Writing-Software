@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { seedSections } from "./helpers/sectionScroll";
+import { digest, fingerprint, RECORDED, seedSections, storedProjects } from "./helpers/sectionScroll";
 import { openSettings } from "./helpers/settings";
 import { editorCaughtUp } from "./editor-sync";
 import { closeDocumentSetup, openDocumentSetup, setupRow } from "./helpers/documentSetup";
@@ -17,49 +17,14 @@ const roundTrip = process.env.SC_ROUNDTRIP === "1";
 // Outside every Playwright output folder (`v7/SC-18*` are emptied by their own runs).
 const FIXTURE_DIR = "node_modules/.cache/personal-word-beta/v7/SC-18-fixture";
 const FIXTURE = join(FIXTURE_DIR, "fixture.json");
-// T1078 finding 5: the gate names its run (SC_FIXTURE_ID, the same value for the withdrawn run and the round trip); the
+// The gate names its run (SC_FIXTURE_ID, the same value for the withdrawn run and the round trip); the
 // withdrawn run writes it into the fixture and the round trip refuses a fixture written by any other run.
 const RUN = process.env.SC_FIXTURE_ID ?? "";
 
-// The ordinary writer's tree (the same fingerprint and recorded digest as tests/sc-off.spec.ts, so: the default window).
-const VOLATILE = /^(ProseMirror-focused|focus-visible|is-hover|is-revealed)$/;
-async function fingerprint(page: Page): Promise<string[]> {
-  return page.locator(".writer").first().evaluate((root, volatile) => {
-    const skip = new RegExp(volatile);
-    const out: string[] = [];
-    const walk = (el: Element, depth: number) => {
-      const classes = [...el.classList].filter((c) => !skip.test(c)).sort().join(".");
-      const label = el.getAttribute("aria-label");
-      out.push(`${depth} ${el.tagName.toLowerCase()}${classes ? "." + classes : ""}${label ? ` [${label}]` : ""}`);
-      for (const child of el.children) walk(child, depth + 1);
-    };
-    walk(root, 0);
-    return out;
-  }, VOLATILE.source);
-}
-function digest(lines: string[]): string {
-  let h = 0x811c9dc5;
-  for (const ch of lines.join("\n")) {
-    h ^= ch.codePointAt(0)!;
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return `${lines.length}:${h.toString(16)}`;
-}
-// Recorded again 2026-12-24: the same tree as sc-off.spec.ts, line for line; the changes since 0.7.0 are named there.
-const RECORDED = "169:c8c18497";
-
-type Stored = { id: string; title: string; settings?: Record<string, unknown> };
-const storedProjects = (page: Page) =>
-  page.evaluate(() =>
-    Object.keys(localStorage)
-      .filter((k) => k.startsWith("folio.preview.project."))
-      .map((k) => JSON.parse(localStorage.getItem(k)!) as Stored),
-  );
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
 /** What an ordinary or withdrawn build must not hold: the trial harness, its probes and its forced occupancy (SC-21, SC-8, SC-20). */
 const TRIAL_MARKERS = ["sc-trial-harness", "__scTrial", "__scWindow", "__scCounts"];
 function expectNoTrial(scripts: string[]) {
-  expect(scripts.filter((f) => /sectionTrial/i.test(f)), "no trial chunk").toEqual([]);
   for (const marker of TRIAL_MARKERS) expect(scripts.filter((f) => readFileSync(f, "utf-8").includes(marker)), marker).toEqual([]);
 }
 function files(dir: string): string[] {
@@ -148,12 +113,12 @@ test.describe("withdrawn build", () => {
     writeFileSync(FIXTURE, JSON.stringify({ run: RUN, storage: snapshot }));
   });
 
-  test("the withdrawn bundle holds neither the row's explanation nor the action, and no trial chunk, probe or forced occupancy", async () => {
+  // What a writer is promised (no row, no search hit, no command) is the case above. The bundle may name the setting and
+  // the action: Document setup imports the definition and the menu bridge names the action's id.
+  test("the withdrawn bundle holds no trial chunk, probe or forced occupancy", async () => {
     const out = process.env.PW_OUTDIR || "dist";
     const scripts = files(out).filter((f) => f.endsWith(".js"));
     expect(scripts.length).toBeGreaterThan(0);
-    expect(scripts.filter((f) => readFileSync(f, "utf-8").includes("one after another in one scroll")), "no explanation").toEqual([]);
-    expect(scripts.filter((f) => readFileSync(f, "utf-8").includes("view.scrollThroughSections")), "no action id").toEqual([]);
     expectNoTrial(scripts);
   });
 });

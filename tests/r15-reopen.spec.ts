@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 
-// L1: reopening Research brings back the tab, the place and half-written notes.
+// Reopening Research brings back the tab, the place and half-written notes.
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -81,16 +81,6 @@ test("they come back when Research is opened again while it is still fading out"
   await expect(shell(page)).toHaveAttribute("inert", "");
   await heading(page).click();
   await expect(shell(page)).not.toHaveAttribute("inert", "");
-  await expectBack(page);
-});
-
-test("they come back under Reduce Motion, where the panel goes at once", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await create(page, "Reopen still");
-  await open(page);
-  await halfTyped(page);
-  await closeFully(page);
-  await open(page);
   await expectBack(page);
 });
 

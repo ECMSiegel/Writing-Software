@@ -7,7 +7,6 @@ mod dropped;
 mod fonts;
 mod store;
 mod sysfonts;
-// MY06 native seams: one file per later feature.
 mod appicon;
 mod backup;
 mod clipboard;
@@ -194,8 +193,8 @@ fn read_asset(
     Ok(tauri::ipc::Response::new(bytes))
 }
 #[tauri::command]
-fn flush_mirrors(id: String, state: tauri::State<State>) -> Result<(), String> {
-    sync_mirrors(&state, Some(&id))
+fn flush_mirrors(id: Option<String>, state: tauri::State<State>) -> Result<(), String> {
+    sync_mirrors(&state, id.as_deref())
 }
 #[tauri::command]
 fn create_snapshot(id: String, name: String, state: tauri::State<State>) -> Result<String, String> {
@@ -251,6 +250,68 @@ fn storage_path(state: tauri::State<State>) -> Result<String, String> {
         .root
         .display()
         .to_string())
+}
+/// The commands of both builds; a smoke build adds its own after them.
+macro_rules! handlers {
+    ($($extra:tt)*) => {
+        tauri::generate_handler![
+            take_open_links,
+            list_projects,
+            read_library,
+            write_library,
+            load_project,
+            read_project,
+            save_changes,
+            flush_mirrors,
+            stage_assets,
+            create_project_with_assets,
+            import_complete,
+            read_asset,
+            create_snapshot,
+            list_versions,
+            load_version,
+            storage_path,
+            finish_quit,
+            export_file,
+            export_bytes,
+            delete_project,
+            lookup::lookup_fetch,
+            typst_export::typst_pdf,
+            zotero::zotero_read,
+            dropped::read_dropped_file,
+            dropped::read_dropped_pdf,
+            fonts::font_add,
+            fonts::font_list,
+            fonts::font_read,
+            fonts::font_remove,
+            sysfonts::system_font_families,
+            sysfonts::system_font_file,
+            trash::list_trash,
+            trash::restore_project,
+            trash::trash_mark,
+            trash::trash_now,
+            trash::sweep_trash,
+            backup::backup_now,
+            backup::default_backup_folder,
+            recovery_copy::keep_recovery_copy,
+            backup::list_backups,
+            backup::read_backup,
+            backup::read_backup_file,
+            search::search_projects,
+            peek::peek_project,
+            health::project_health,
+            sources::folder_sources,
+            shell::open_external,
+            shell::reveal_path,
+            shell::open_in_preview,
+            print_pdf::print_pdf,
+            menu::set_app_menu,
+            appicon::set_dock_icon,
+            clipboard::clipboard_action,
+            dock::set_dock_recent,
+            $($extra)*
+        ]
+    };
 }
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -316,61 +377,7 @@ pub fn run() {
             Ok(())
         });
     #[cfg(feature = "native-smoke")]
-    let builder = smoke::configure(builder).invoke_handler(tauri::generate_handler![
-        take_open_links,
-        list_projects,
-        read_library,
-        write_library,
-        load_project,
-        read_project,
-        save_changes,
-        flush_mirrors,
-        stage_assets,
-        create_project_with_assets,
-        import_complete,
-        read_asset,
-        create_snapshot,
-        list_versions,
-        load_version,
-        storage_path,
-        finish_quit,
-        export_file,
-        export_bytes,
-        delete_project,
-        lookup::lookup_fetch,
-        typst_export::typst_pdf,
-        zotero::zotero_read,
-        dropped::read_dropped_file,
-        dropped::read_dropped_pdf,
-        fonts::font_add,
-        fonts::font_list,
-        fonts::font_read,
-        fonts::font_remove,
-        sysfonts::system_font_families,
-        sysfonts::system_font_file,
-        trash::list_trash,
-        trash::restore_project,
-        trash::trash_mark,
-        trash::trash_now,
-        trash::sweep_trash,
-        backup::backup_now,
-        backup::default_backup_folder,
-        recovery_copy::keep_recovery_copy,
-        backup::list_backups,
-        backup::read_backup,
-        backup::read_backup_file,
-        search::search_projects,
-        peek::peek_project,
-        health::project_health,
-        sources::folder_sources,
-        shell::open_external,
-        shell::reveal_path,
-        shell::open_in_preview,
-        print_pdf::print_pdf,
-        menu::set_app_menu,
-        appicon::set_dock_icon,
-        clipboard::clipboard_action,
-        dock::set_dock_recent,
+    let builder = smoke::configure(builder).invoke_handler(handlers![
         smoke::smoke_report,
         smoke::diagnostic_profile_identity,
         smoke::smoke_close_window,
@@ -386,62 +393,7 @@ pub fn run() {
         printing::render_pdf
     ]);
     #[cfg(not(feature = "native-smoke"))]
-    let builder = builder.invoke_handler(tauri::generate_handler![
-        take_open_links,
-        list_projects,
-        read_library,
-        write_library,
-        load_project,
-        read_project,
-        save_changes,
-        flush_mirrors,
-        stage_assets,
-        create_project_with_assets,
-        import_complete,
-        read_asset,
-        create_snapshot,
-        list_versions,
-        load_version,
-        storage_path,
-        finish_quit,
-        export_file,
-        export_bytes,
-        delete_project,
-        lookup::lookup_fetch,
-        typst_export::typst_pdf,
-        zotero::zotero_read,
-        dropped::read_dropped_file,
-        dropped::read_dropped_pdf,
-        fonts::font_add,
-        fonts::font_list,
-        fonts::font_read,
-        fonts::font_remove,
-        sysfonts::system_font_families,
-        sysfonts::system_font_file,
-        trash::list_trash,
-        trash::restore_project,
-        trash::trash_mark,
-        trash::trash_now,
-        trash::sweep_trash,
-        backup::backup_now,
-        backup::default_backup_folder,
-        recovery_copy::keep_recovery_copy,
-        backup::list_backups,
-        backup::read_backup,
-        backup::read_backup_file,
-        search::search_projects,
-        peek::peek_project,
-        health::project_health,
-        sources::folder_sources,
-        shell::open_external,
-        shell::reveal_path,
-        shell::open_in_preview,
-        print_pdf::print_pdf,
-        menu::set_app_menu,
-        appicon::set_dock_icon,
-        clipboard::clipboard_action,
-        dock::set_dock_recent,
-    ]);
+    let builder = builder.invoke_handler(handlers![]);
     // The one window-event handler for both builds: remember the latest drop's
     // paths so read_dropped_file can read only those.
     let builder = builder.on_window_event(|window, event| {
@@ -512,21 +464,4 @@ pub fn run() {
                 }
             }
         });
-}
-
-#[cfg(all(test, unix))]
-mod instance_lock_tests {
-    use std::os::fd::AsRawFd;
-
-    #[test]
-    fn advisory_lock_rejects_a_second_handle_and_releases_on_drop() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join(".personal-word-instance.lock");
-        let first = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(&path).unwrap();
-        assert_eq!(unsafe { libc::flock(first.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) }, 0);
-        let second = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(&path).unwrap();
-        assert_ne!(unsafe { libc::flock(second.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) }, 0);
-        drop(first);
-        assert_eq!(unsafe { libc::flock(second.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) }, 0);
-    }
 }

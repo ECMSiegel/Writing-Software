@@ -34,3 +34,36 @@ export async function editorCaughtUp(editor: Locator) {
     )
     .toBe("caught up");
 }
+
+/** Selects from `from` to `to` (a caret without `to`), once the editor has the keyboard. */
+export async function selectRange(editor: Locator, from: number, to = from) {
+  await editor.focus();
+  await editorCaughtUp(editor);
+  await editor.evaluate((el: any, range) => el.editor.commands.setTextSelection(range), { from, to });
+  await editorCaughtUp(editor);
+}
+
+/**
+ * Selects the `nth` place where `words` stand inside one run of text, as a writer would, on to the end of the first
+ * `last` if the range ends at other words; `caret` puts only the caret at that end. Answers with the range's positions.
+ */
+export async function selectWords(editor: Locator, words: string, nth = 0, { last = words, caret }: { last?: string; caret?: "end" } = {}): Promise<number[]> {
+  await editor.focus();
+  await editorCaughtUp(editor);
+  const range = await editor.evaluate((el: any, { words, nth, last, caret }) => {
+    const place = (words: string, nth: number) => {
+      const found: number[] = [];
+      el.editor.state.doc.descendants((n: any, pos: number) => {
+        if (!n.isText) return;
+        for (let at = n.text.indexOf(words); at >= 0; at = n.text.indexOf(words, at + 1)) found.push(pos + at);
+      });
+      if (found[nth] === undefined) throw new Error(`Words not found: ${words}`);
+      return found[nth];
+    };
+    const from = place(words, nth), to = place(last, last === words ? nth : 0) + last.length;
+    el.editor.commands.setTextSelection(caret ? to : { from, to });
+    return [from, to];
+  }, { words, nth, last, caret });
+  await editorCaughtUp(editor);
+  return range;
+}

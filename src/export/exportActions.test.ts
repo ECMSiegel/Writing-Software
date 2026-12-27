@@ -12,10 +12,7 @@ vi.mock("../assets/assets", () => ({
 }));
 vi.mock("../storage", () => ({
   storage: {
-    readAsset: async () => {
-      if (mockedAssets.missing) throw new Error("asset unavailable");
-      throw new Error("Unexpected asset read");
-    },
+    readAsset: async () => { throw new Error("asset unavailable"); },
   },
 }));
 

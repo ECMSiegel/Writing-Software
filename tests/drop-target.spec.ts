@@ -1,9 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
+import { cssColour } from "./helpers/colour";
 
 // File drops are scoped: the Projects list and each source's PDF slot outline themselves
 // while a matching drag is over the window; the page body stays untouched.
 
-const SHOTS = process.env.N4_SHOTS;
 const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n", "ascii");
 
 type DropFile = { name: string; body?: string; size?: number; type?: string };
@@ -17,13 +18,6 @@ function transfer(page: Page, files: DropFile[]) {
     }
     return data;
   }, files);
-}
-
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
 }
 
 async function sourceCard(page: Page, title: string) {
@@ -51,16 +45,8 @@ test("the Projects list outlines for a .docx, rejects a .pdf with the reason, an
   expect(await region.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
   expect(await library.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
   // No tint: the page keeps its plain paper colour.
-  const paper = await page.evaluate(() => {
-    const probe = document.createElement("span");
-    probe.style.color = "var(--paper)";
-    document.body.append(probe);
-    const c = getComputedStyle(probe).color;
-    probe.remove();
-    return c;
-  });
+  const paper = await cssColour(page, "var(--paper)");
   expect(await library.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(paper);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/projects-accept-${process.env.N4_SCHEME ?? "light"}.png` });
   await library.dispatchEvent("dragleave", { dataTransfer: docx });
   await expect(region).not.toHaveAttribute("data-state");
 
@@ -70,15 +56,13 @@ test("the Projects list outlines for a .docx, rejects a .pdf with the reason, an
   await expect(region.locator(".drop-target-label")).toHaveText(
     "Writing Software can import .txt, .md, .docx, .html or .zip files.",
   );
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/projects-reject-${process.env.N4_SCHEME ?? "light"}.png` });
-});
+  await library.dispatchEvent("dragleave", { dataTransfer: pdf });
 
-test("a project.json is not taken by the writing importer", async ({ page }) => {
-  await page.goto("/");
-  const region = page.locator(".library .drop-target");
-  const json = await transfer(page, [{ name: "project.json", type: "application/json" }]);
-  await page.locator(".library").dispatchEvent("dragenter", { dataTransfer: json });
-  await expect(region).toHaveAttribute("data-state", "reject");
+  const json = await transfer(page, [{ name: "HT Chicago.json", type: "application/json" }]);
+  await library.dispatchEvent("dragenter", { dataTransfer: json });
+  await expect(region.locator(".drop-target-label")).toHaveText(
+    "A project.json file is recovered, not imported: use Recover from a project.json file in the Start new project panel.",
+  );
 });
 
 const IMPORT_NAME = "Import writing (text, Markdown, Word, HTML or a .zip bundle)";
@@ -108,11 +92,6 @@ test("the Projects import control is a labelled toolbar button at control height
   expect(Math.abs(box.y + box.height / 2 - (start.y + start.height / 2))).toBeLessThanOrEqual(1);
   expect(box.x).toBeGreaterThan(start.x + start.width);
 
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/projects-import-${scheme}.png` });
-  }
-
   const chooser = page.waitForEvent("filechooser");
   await button.click();
   await (await chooser).setFiles({ name: "picked.md", mimeType: "text/markdown", buffer: Buffer.from("# Picked\n\nBody") });
@@ -132,18 +111,15 @@ test("the Projects import control is reachable by keyboard", async ({ page }) =>
 
 test("a source's PDF slot outlines for a PDF, rejects a .txt, and a drop attaches the PDF", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
-  await page.goto("/");
   await create(page, "Drop PDF fixture");
   const source = await sourceCard(page, "Slot source");
   const slot = source.locator(".source-pdf-field .drop-target");
-  if (!(await slot.isVisible())) await source.locator(".source-toggle").click();
   await expect(slot).toBeVisible();
 
   const txt = await transfer(page, [{ name: "notes.txt", type: "text/plain" }]);
   await page.locator(".research-panel").dispatchEvent("dragenter", { dataTransfer: txt });
   await expect(slot).toHaveAttribute("data-state", "reject");
   await expect(slot.locator(".drop-target-label")).toHaveText("Only PDF files can be attached.");
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/slot-reject-${process.env.N4_SCHEME ?? "light"}.png` });
   await page.locator(".research-panel").dispatchEvent("dragleave", { dataTransfer: txt });
   await expect(slot).not.toHaveAttribute("data-state");
 
@@ -153,7 +129,6 @@ test("a source's PDF slot outlines for a PDF, rejects a .txt, and a drop attache
   await expect(slot.locator(".drop-target-label")).toHaveText("Drop to attach");
   // The Projects-style whole-page tint does not exist anywhere in the writing workspace.
   expect(await page.locator("main.workspace").evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/slot-accept-${process.env.N4_SCHEME ?? "light"}.png` });
   await slot.dispatchEvent("dragover", { dataTransfer: pdf });
   await slot.dispatchEvent("drop", { dataTransfer: pdf });
   await expect(source.getByText("source.pdf", { exact: true })).toBeVisible();
@@ -163,11 +138,9 @@ test("a source's PDF slot outlines for a PDF, rejects a .txt, and a drop attache
 });
 
 test("a PDF over 25 MB or a second file is refused on drop with a message", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Drop refusal fixture");
   const source = await sourceCard(page, "Refusal source");
   const slot = source.locator(".source-pdf-field .drop-target");
-  if (!(await slot.isVisible())) await source.locator(".source-toggle").click();
   const big = await transfer(page, [{ name: "big.pdf", type: "application/pdf", size: 25 * 1024 * 1024 + 1 }]);
   await slot.dispatchEvent("dragenter", { dataTransfer: big });
   await expect(slot).toHaveAttribute("data-state", "reject");
@@ -184,11 +157,9 @@ test("a PDF over 25 MB or a second file is refused on drop with a message", asyn
 });
 
 test("Select files in the PDF slot opens the picker and attaches the chosen PDF", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Picker fixture");
   const source = await sourceCard(page, "Picker source");
   const slot = source.locator(".source-pdf-field .drop-target");
-  if (!(await slot.isVisible())) await source.locator(".source-toggle").click();
   const chooser = page.waitForEvent("filechooser");
   await slot.getByRole("button", { name: "Select files" }).click();
   await (await chooser).setFiles({ name: "picked.pdf", mimeType: "application/pdf", buffer: pdfBytes });

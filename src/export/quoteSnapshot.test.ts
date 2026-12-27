@@ -6,7 +6,7 @@ import { documentBlocks, type ExportProject } from "./document";
 import { exportDocx } from "./docx";
 import { para, text } from "./media-fixtures";
 
-// MY68 guard: a block quote of two paragraphs, a centred line and a list, kept apart from
+// guard: a block quote of two paragraphs, a centred line and a list, kept apart from
 // createExportFixture so that fixture's snapshot keeps proving default output is unchanged.
 function quoteFixture(): ExportProject {
   const project = newProject("Quote snapshot fixture");
@@ -22,7 +22,7 @@ function quoteFixture(): ExportProject {
       { type: "bulletList", content: [{ type: "listItem", content: [para(text("A list item"))] }] },
       para(text("Body after.")),
     ],
-  } as never;
+  };
   return project;
 }
 

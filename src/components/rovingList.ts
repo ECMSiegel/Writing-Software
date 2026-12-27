@@ -74,10 +74,6 @@ function rowStops(row: HTMLElement, rowSelector: string): HTMLElement[] {
   );
 }
 
-function stopsInList(list: HTMLElement, rows: readonly HTMLElement[], rowSelector: string): HTMLElement[] {
-  return rows.flatMap((row) => rowStops(row, rowSelector)).filter((stop) => list.contains(stop));
-}
-
 /** A line's stops: every usable control with a box, leaving out what an open panel inside the line holds.
  * `all` also keeps greyed and boxless controls, so a remembered stop that greys out gives up its tabindex. */
 function lineStops(list: HTMLElement, all = false): HTMLElement[] {
@@ -99,7 +95,7 @@ export function useRovingLists(root: RefObject<HTMLElement | null>, spec: Roving
     const container = root.current;
     if (!container) return;
     for (const list of listElements(container, spec.lists)) {
-      const stops = spec.line ? lineStops(list) : stopsInList(list, rowElements(list, spec.rows), spec.rows);
+      const stops = spec.line ? lineStops(list) : rowElements(list, spec.rows).flatMap((row) => rowStops(row, spec.rows));
       for (const stop of spec.line ? lineStops(list, true) : stops) stop.tabIndex = -1;
       const previous = remembered.current.get(list);
       const preferred = spec.preferred?.(list) ?? null;
@@ -118,7 +114,7 @@ export function useRovingLists(root: RefObject<HTMLElement | null>, spec: Roving
     const target = event.target as HTMLElement;
     if (!container || !container.contains(target)) return;
     for (const list of listElements(container, spec.lists)) {
-      const stops = spec.line ? lineStops(list) : stopsInList(list, rowElements(list, spec.rows), spec.rows);
+      const stops = spec.line ? lineStops(list) : rowElements(list, spec.rows).flatMap((row) => rowStops(row, spec.rows));
       if (!stops.includes(target)) continue;
       for (const stop of spec.line ? lineStops(list, true) : stops) {
         if (stop !== target && stop.tabIndex === 0) stop.tabIndex = -1;

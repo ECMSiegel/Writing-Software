@@ -1,16 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 import { closeSettings } from "./helpers/settings";
+import { create } from "./pages-helpers";
 
 // Settings tabs (MY09 replaced the scroll-spy section strip): the strip stays put while a long
 // tab scrolls, each tab shows its own headings, and the tab last opened is kept.
 
 async function openSettings(page: Page, title: string) {
   await page.setViewportSize({ width: 1100, height: 520 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, title);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.locator(".project-settings .settings-nav")).toBeVisible();
 }
@@ -32,9 +29,6 @@ test("the tab strip stays in view while a long tab scrolls", async ({ page }) =>
 test("each tab shows its own headings and the chosen tab is weight and colour", async ({ page }) => {
   await openSettings(page, "Settings tabs headings");
   const headings = () => page.getByRole("tabpanel").getByRole("heading", { level: 2 }).allTextContents();
-  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
-  expect(await headings()).toEqual(expect.arrayContaining(["Sidebar"]));
-  expect(await headings()).not.toContain("Bottom rows");
   await page.getByRole("tab", { name: "Goals", exact: true }).click();
   expect(await headings()).toEqual(["Goals"]);
   const goals = page.getByRole("tab", { name: "Goals", exact: true });

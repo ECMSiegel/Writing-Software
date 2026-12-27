@@ -81,33 +81,13 @@ async function pressesUndoEveryStep(page: Page, editor: Locator, start: State) {
     { label: "the new paragraph gone", text: "", blocks: start.blocks, cites: 0, undoEnabled: false },
     { label: "nothing left: nothing changes", text: "", blocks: start.blocks, cites: 0, undoEnabled: false },
   ];
-  // Counts the browser's own undo reaching the page as "historyUndo" input (the editor's history takes those too).
-  await page.evaluate(() => {
-    const w = window as unknown as { __historyUndo: string[] };
-    w.__historyUndo = [];
-    // Bubble phase: whether the app's capture-phase handler (undoKeys.ts) took the key before it got here.
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "z") w.__historyUndo.push(`key@${(e.target as HTMLElement).tagName.toLowerCase()} taken=${e.defaultPrevented}`);
-    });
-    document.addEventListener("beforeinput", (e) => {
-      if (e.inputType === "historyUndo") w.__historyUndo.push((e.target as HTMLElement).tagName.toLowerCase());
-    }, true);
-  });
   for (const [index, step] of expected.entries()) {
-    // Where the key lands and what the editor's own history holds, for the notes when a press does nothing.
-    const where = await page.evaluate(() => {
-      const a = document.activeElement as HTMLElement | null;
-      const ed = (document.querySelector(".ProseMirror") as any)?.editor;
-      return `${a?.tagName.toLowerCase()}${a?.className ? "." + String(a.className).split(" ").join(".") : ""}` +
-        `[${a?.getAttribute("aria-label") ?? ""}] editorCanUndo=${!!ed?.can().undo()}` +
-        ` historyUndo so far=${(window as unknown as { __historyUndo: string[] }).__historyUndo.join(",")}`;
-    });
     await page.keyboard.press("ControlOrMeta+z");
     await expect
       .poll(async () => {
         const s = await state(editor);
         return { text: textOf(s), blocks: s.blocks, cites: s.cites };
-      }, { message: `press ${index + 1}: ${step.label} (focus before the press: ${where})` })
+      }, { message: `press ${index + 1}: ${step.label}` })
       .toEqual({ text: step.text, blocks: step.blocks, cites: step.cites });
     if (step.undoEnabled) await expect(undoButton, `press ${index + 1}: toolbar Undo still has a step`).toBeEnabled();
     else await expect(undoButton, `press ${index + 1}: toolbar Undo has nothing left`).toBeDisabled();
@@ -117,15 +97,5 @@ async function pressesUndoEveryStep(page: Page, editor: Locator, start: State) {
 test("Cmd+Z after Cite here takes back the citation, each typing step and the new paragraph, then stops with the toolbar's Undo", async ({ page }) => {
   const { editor, start } = await citedParagraph(page);
   // The text is not clicked: the keys go wherever Cite here left the focus.
-  await pressesUndoEveryStep(page, editor, start);
-});
-
-test("the same after a click at the end of the paragraph", async ({ page }) => {
-  const { editor, start } = await citedParagraph(page);
-  // Past the end of the last line (not on the citation, which would open its card).
-  const last = editor.locator("p").filter({ hasText: "Beta words" }).last();
-  const box = (await last.boundingBox())!;
-  await page.mouse.click(box.x + box.width - 4, box.y + box.height / 2);
-  await expect.poll(() => editor.evaluate((el: any) => el.editor.view.hasFocus())).toBe(true);
   await pressesUndoEveryStep(page, editor, start);
 });

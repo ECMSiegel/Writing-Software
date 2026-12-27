@@ -7,13 +7,12 @@ import { parseBibtex } from "../bibtexImport";
 import { parseRis } from "../risImport";
 import { parseEndnoteXml } from "../endnoteImport";
 import { parseEnw } from "../enwImport";
+import { lookupPrivacy, lookupTakes } from "../lookup";
 import type { Source } from "../types";
 import { useResearchPanel } from "./useResearchPanel";
 import { capabilities } from "../../web/capabilities";
 
 const ZOTERO_HINT = "In Zotero, enable the local API in Settings > Advanced before refreshing.";
-const LOOKUP_PRIVACY =
-  "Look up sends only this identifier to Crossref, Open Library or the website. It needs an internet connection; everything else works offline.";
 
 /**
  * Reads one file the writer picked for Import file: checks its size and type, parses it, and says which
@@ -25,33 +24,23 @@ export async function readSourceFile(
 ): Promise<CslImportResult & { format: string }> {
   const lowerName = file.name.toLowerCase();
   const isBib = lowerName.endsWith(".bib") || lowerName.endsWith(".bibtex");
-  try {
-    if (file.size > MAX_MANUSCRIPT_BYTES) throw new Error("Choose a file no larger than 5 MB.");
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-    const isJson = lowerName.endsWith(".json");
-    const isRis = lowerName.endsWith(".ris");
-    const isEndnote = lowerName.endsWith(".enw") || lowerName.endsWith(".xml");
-    const isTagged = lowerName.endsWith(".enw") && !text.replace(/^\uFEFF/, "").trimStart().startsWith("<");
-    if (isBib) return Object.assign(parseBibtex(text, existing), { format: "bibtex" });
-    if (isRis) return Object.assign(parseRis(text, existing), { format: "ris" });
-    if (isEndnote) {
-      const result = isTagged ? parseEnw(text, existing) : parseEndnoteXml(text, existing);
-      return Object.assign(result, { format: "endnote" });
-    }
-    if (isJson) return Object.assign(parseCslJson(text, existing), { format: "csl" });
-    throw new Error("Choose a .json, .bib, .bibtex, .ris, .enw or .xml file.");
-  } catch (error) {
-    throw new Error(
-      error instanceof Error
-        ? error.message
-        : isBib
-          ? "Could not read this BibTeX file."
-          : "Could not read this CSL JSON file.",
-    );
+  if (file.size > MAX_MANUSCRIPT_BYTES) throw new Error("Choose a file no larger than 5 MB.");
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+  const isJson = lowerName.endsWith(".json");
+  const isRis = lowerName.endsWith(".ris");
+  const isEndnote = lowerName.endsWith(".enw") || lowerName.endsWith(".xml");
+  const isTagged = lowerName.endsWith(".enw") && !text.replace(/^\uFEFF/, "").trimStart().startsWith("<");
+  if (isBib) return Object.assign(parseBibtex(text, existing), { format: "bibtex" });
+  if (isRis) return Object.assign(parseRis(text, existing), { format: "ris" });
+  if (isEndnote) {
+    const result = isTagged ? parseEnw(text, existing) : parseEndnoteXml(text, existing);
+    return Object.assign(result, { format: "endnote" });
   }
+  if (isJson) return Object.assign(parseCslJson(text, existing), { format: "csl" });
+  throw new Error("Choose a .json, .bib, .bibtex, .ris, .enw or .xml file.");
 }
 
-/** The Sources tab's add box: Import file, the lookup box, the action row, Zotero, Upload PDF, then the status line. */
+/** The Sources tab's add box: the lookup box, the action row (with Upload PDF and Import file), Zotero, then the status line. */
 export function AddSource() {
   const r = useResearchPanel();
   const { data, openId, input, busy, status, zoteroConnected, zoteroLoading, zoteroMessage, zoteroTipShown } = r;
@@ -82,9 +71,9 @@ export function AddSource() {
           <div className="research-lookup field-row">
             <input
               type="text"
-              aria-label="DOI, ISBN, or web address"
+              aria-label={lookupTakes[0]}
               aria-describedby={r.lookupTipId}
-              placeholder="Paste a DOI, ISBN, or web address"
+              placeholder={`Paste a ${lookupTakes[0]}`}
               value={input}
               onChange={(e) => r.setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -103,8 +92,8 @@ export function AddSource() {
               Look up
             </button>
           </div>
-          <p id={r.lookupTipId} className="quiet-note">{LOOKUP_PRIVACY}</p>
-          {/* RS-6: while a source is open these links are quiet (text colour), so its Cite here is the accent action. */}
+          <p id={r.lookupTipId} className="quiet-note">{lookupPrivacy}</p>
+          {/* While a source is open these links are quiet (text colour), so its Cite here is the accent action. */}
           <div className={"research-actions research-actions-grid" + (openId ? " is-quiet" : "")}>
             <button type="button" className="settings-text-action" onClick={() => { r.setCaptureSourceId(undefined); r.setCapturingQuote(true); }}>
               Capture quote

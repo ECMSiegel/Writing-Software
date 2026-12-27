@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ModalFrame } from "../app/ProjectDialogs";
 import { useAppContext } from "../actions/context";
+import { leftRecentlyDeleted } from "../components/noticeQueue";
 import { listTrash, restoreProject, trashNow, type TrashItem } from "../native/trash";
 import { saveEverything } from "../app/saveGate";
 import { describeLastCopy, readLastCopy } from "../carry/lastCopy";
-import { saveCompleteCopy } from "../carry/saveCopy";
-import { wordsOf } from "../save-queue";
+import { lackedWords, saveCompleteCopy } from "../carry/saveCopy";
+import { whyOf, wordsOf } from "../save-queue";
 import { capabilities } from "../web/capabilities";
 import { formatDate } from "../dates";
 import "./trash.css";
@@ -13,6 +14,7 @@ import "./trash.css";
 export function Trash({ onClose }: { onClose: () => void }) {
   const ctx = useAppContext();
   const [items, setItems] = useState<TrashItem[]>([]);
+  const [unreadable, setUnreadable] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -52,10 +54,12 @@ export function Trash({ onClose }: { onClose: () => void }) {
 
   const reload = async () => {
     try {
-      setItems(await listTrash());
+      const listing = await listTrash();
+      setItems(listing.items);
+      setUnreadable(listing.unreadable);
       setError("");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not load Recently deleted.");
+      setError(whyOf("Could not load Recently deleted", reason));
     } finally {
       setLoading(false);
     }
@@ -67,11 +71,12 @@ export function Trash({ onClose }: { onClose: () => void }) {
     setError("");
     try {
       await action(item.id);
+      leftRecentlyDeleted(item.id);
       await reload();
       window.dispatchEvent(new Event("personal-word:trash-changed"));
       await ctx.refreshLibrary();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "That action failed.");
+      setError(whyOf("That action failed", reason));
     } finally {
       setBusy(false);
     }
@@ -82,13 +87,13 @@ export function Trash({ onClose }: { onClose: () => void }) {
     setError("");
     try {
       const all = await saveEverything();
-      if (!all.saved && all.message.includes(`“${title}”`)) {
+      if (!all.saved && all.unsaved.includes(id)) {
         setError("Your latest changes are not saved yet, so the copy would miss them: " + all.message);
         return;
       }
       const { result, missing } = await saveCompleteCopy({ id, title, record: true });
       if (result.outcome === "failed") setError(result.message);
-      else if (result.outcome !== "cancelled" && missing.length) setError(`The project itself lacked: ${missing.join(", ")}.`);
+      else if (result.outcome !== "cancelled" && missing.length) setError(lackedWords(missing).trim());
     } catch (reason) {
       setError("A copy could not be made: " + wordsOf(reason));
     } finally {
@@ -101,10 +106,17 @@ export function Trash({ onClose }: { onClose: () => void }) {
   return (
     <ModalFrame title="Recently deleted" size="medium" busy={busy} onCancel={onClose}>
       {!(forGood && asking) && line}
+      {unreadable > 0 && (
+        <p className="quiet-note">
+          {unreadable === 1
+            ? "1 deleted project cannot be read. Its folder stays in your writing folder."
+            : `${unreadable} deleted projects cannot be read. Their folders stay in your writing folder.`}
+        </p>
+      )}
       {loading ? (
         <p role="status">Loading Recently deleted…</p>
       ) : items.length === 0 ? (
-        <p className="trash-empty">Nothing is in Recently deleted.</p>
+        !unreadable && <p className="trash-empty">Nothing is in Recently deleted.</p>
       ) : (
         <div ref={list} className="trash-items stack gap-0" role="list" aria-label="Deleted projects">
           <div className="trash-item trash-head row gap-3" aria-hidden="true">

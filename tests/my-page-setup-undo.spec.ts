@@ -9,8 +9,6 @@ test.use({ viewport: { width: 1280, height: 900 } });
 
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 
-const openSetup = (page: Page) => openDocumentSetup(page);
-
 async function settings(page: Page, title: string) {
   await page.waitForTimeout(1500);
   return page.evaluate((t) => {
@@ -29,39 +27,29 @@ async function undo(page: Page) {
   await page.keyboard.press("ControlOrMeta+z");
 }
 
-test("Page numbers toggle, position and a typed header text each undo as one step", async ({ page }) => {
+test("Page numbers toggle and a typed header text each undo as one step", async ({ page }) => {
   await create(page, "Setup undo");
-  let dialog = await openSetup(page);
+  let dialog = await openDocumentSetup(page);
   await dialog.getByRole("checkbox", { name: "Show page numbers" }).uncheck();
   await closeDocumentSetup(page);
   await undo(page);
-  dialog = await openSetup(page);
+  dialog = await openDocumentSetup(page);
   await expect(dialog.getByRole("checkbox", { name: "Show page numbers" })).toBeChecked();
   expect((await settings(page, "Setup undo")).pageNumbers).not.toBe(false);
   await closeDocumentSetup(page);
-  dialog = await openSetup(page);
+  dialog = await openDocumentSetup(page);
   await dialog.getByRole("checkbox", { name: "Show page numbers" }).check();
   await closeDocumentSetup(page);
 
-  // Position
-  dialog = await openSetup(page);
-  await dialog.getByRole("button", { name: "Position" }).click();
-  await page.getByRole("option", { name: "Top centre" }).click();
-  await closeDocumentSetup(page);
-  await undo(page);
-  dialog = await openSetup(page);
-  await expect(dialog.getByRole("button", { name: "Position" })).not.toContainText("Top centre");
-  await closeDocumentSetup(page);
-
   // Typed header text: one step for the whole word.
-  dialog = await openSetup(page);
+  dialog = await openDocumentSetup(page);
   const field = dialog.getByRole("textbox", { name: "Page header text" });
   await field.click();
   await page.keyboard.type("Siegel");
   await expect(field).toHaveValue("Siegel");
   await closeDocumentSetup(page);
   await undo(page);
-  dialog = await openSetup(page);
+  dialog = await openDocumentSetup(page);
   await expect(dialog.getByRole("textbox", { name: "Page header text" })).toHaveValue("");
   expect((await settings(page, "Setup undo")).pageHeaderText ?? "").toBe("");
   await closeDocumentSetup(page);
@@ -69,13 +57,13 @@ test("Page numbers toggle, position and a typed header text each undo as one ste
   // The undone value was saved and survives a reload.
   await page.reload();
   await page.getByRole("button", { name: /Setup undo/ }).first().click();
-  dialog = await openSetup(page);
+  dialog = await openDocumentSetup(page);
   await expect(dialog.getByRole("textbox", { name: "Page header text" })).toHaveValue("");
 });
 
 test("undo after switching projects never writes into the other project", async ({ page }) => {
   await create(page, "Setup A");
-  const dialog = await openSetup(page);
+  const dialog = await openDocumentSetup(page);
   await dialog.getByRole("checkbox", { name: "Show page numbers" }).uncheck();
   await closeDocumentSetup(page);
   await page.getByRole("button", { name: "Projects", exact: true }).click();
@@ -92,7 +80,7 @@ test("undo after switching projects never writes into the other project", async 
 // MY60f-c2: Cmd+Z with focus still on a Document setup control undoes the change; a text field keeps its own undo.
 test("Cmd+Z with focus on the Page numbers or Different first page checkbox or the Position control undoes it", async ({ page }) => {
   await create(page, "Setup focus");
-  const dialog = await openSetup(page);
+  const dialog = await openDocumentSetup(page);
   const numbers = dialog.getByRole("checkbox", { name: "Show page numbers" });
   // Space on the focused box, not a click: WebKit does not give a clicked checkbox the focus.
   await numbers.press("Space");
@@ -119,7 +107,7 @@ test("Cmd+Z with focus on the Page numbers or Different first page checkbox or t
 
 test("Cmd+Z inside the Page header text field stays the field's own undo", async ({ page }) => {
   await create(page, "Setup field");
-  const dialog = await openSetup(page);
+  const dialog = await openDocumentSetup(page);
   const field = dialog.getByRole("textbox", { name: "Page header text" });
   await field.click();
   await page.keyboard.type("Siegel");

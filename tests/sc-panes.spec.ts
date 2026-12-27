@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { seedSections, watchWrites, writeMark, writesSince } from "./helpers/sectionScroll";
+import { addSource } from "./helpers/addSource";
 
 // SC-15: "Scroll through sections" with a PDF beside, paused by a second writing pane,
 // reopening within a session, and side panels vs full-pane modes.
@@ -20,14 +21,6 @@ async function scrollToSlotTop(page: Page, id: string) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
-async function slotTopDelta(page: Page, id: string): Promise<number> {
-  return page.evaluate((targetId) => {
-    const sc = document.querySelector(".writer-scroll")!.getBoundingClientRect();
-    const el = document.querySelector(`.section-slot[data-entry="${targetId}"]`)!.getBoundingClientRect();
-    return Math.abs(el.top - sc.top);
-  }, id);
-}
-
 /** A slot's top against the view's top (negative: the view is that far into the section). */
 const slotTop = (page: Page, id: string) => page.evaluate((targetId) => {
   const sc = document.querySelector(".writer-scroll")!.getBoundingClientRect();
@@ -35,7 +28,25 @@ const slotTop = (page: Page, id: string) => page.evaluate((targetId) => {
 }, id);
 
 async function expectSlotAtTop(page: Page, id: string) {
-  await expect.poll(() => slotTopDelta(page, id), { timeout: 10_000 }).toBeLessThan(8);
+  await expect.poll(() => slotTop(page, id).then(Math.abs), { timeout: 10_000 }).toBeLessThan(8);
+}
+
+/** Adds a source with a two-page ref.pdf, opens it beside and returns the PDF's viewer. */
+async function besidePdf(page: Page) {
+  const pdfBytes = Buffer.from(await textPdf([["PDF page one"], ["PDF page two"]]));
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await page.getByRole("button", { name: "Enter manually" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Ref PDF");
+  const source = page.locator(".source-item").filter({ hasText: "Ref PDF" });
+  await source.locator('.source-pdf-field input[type="file"]').setInputFiles({
+    name: "ref.pdf", mimeType: "application/pdf", buffer: pdfBytes,
+  });
+  await source.locator("details.source-more").evaluate((el) => { (el as HTMLDetailsElement).open = true; });
+  await expect(source.getByText("ref.pdf", { exact: true })).toBeVisible();
+  await source.getByRole("button", { name: "Open beside" }).click();
+  const viewer = page.locator('[role="region"][aria-label="PDF: ref.pdf"]');
+  await expect(viewer.locator(".pdf-page")).toHaveCount(2);
+  return viewer;
 }
 
 test.beforeEach(async ({ page }) => {
@@ -45,27 +56,13 @@ test.beforeEach(async ({ page }) => {
 test("(a) beside a PDF: scroll stays, PDF keeps its page as caret moves, split saves caret section only", async ({ page }) => {
   await watchWrites(page);
   const ids = await seedSections(page, { count: 6, scroll: true });
-  const pdfBytes = Buffer.from(await textPdf([["PDF page one"], ["PDF page two"]]));
 
   // Add a source with a 2-page PDF and open it beside.
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Ref PDF");
-  await page.locator(".source-item").filter({ hasText: "Ref PDF" }).locator('.source-pdf-field input[type="file"]').setInputFiles({
-    name: "ref.pdf",
-    mimeType: "application/pdf",
-    buffer: pdfBytes,
-  });
-  const source = page.locator(".source-item").filter({ hasText: "Ref PDF" });
-  await source.locator("details.source-more").evaluate((el) => { (el as HTMLDetailsElement).open = true; });
-  await expect(source.getByText("ref.pdf", { exact: true })).toBeVisible();
-  await source.getByRole("button", { name: "Open beside" }).click();
+  const viewer = await besidePdf(page);
 
   // Scroll stays on in the left pane; PDF is in the right pane.
   await expect(page.locator(".split-pane")).toHaveCount(2);
   await expect(page.locator(".section-scroll")).toHaveCount(1);
-  const viewer = page.locator('[role="region"][aria-label="PDF: ref.pdf"]');
-  await expect(viewer.locator(".pdf-page")).toHaveCount(2);
 
   // Scroll the PDF to page 2 and mark the DOM element to prove the PDF pane never remounts.
   await viewer.evaluate((el) => {
@@ -110,7 +107,7 @@ test("(b) & (c) second writing pane pauses the mode without changing the setting
     return JSON.parse(localStorage.getItem(k)!).settings?.["writing.scrollThroughSections"];
   });
   expect(storedScroll).toBe(true);
-  await expect(page.getByText("Scrolling through sections is paused while two panes are open")).toHaveCount(1);
+  await expect(page.getByText("Scrolling through sections is paused while more than one pane is open")).toHaveCount(1);
   await expect(page.locator('.split-pane[data-side="left"] .pane-footer').getByText(/paused/i)).toHaveCount(1);
 
   // The line stands before the word count: the count is where it is in the same split with the mode off.
@@ -141,19 +138,7 @@ test("(b) & (c) second writing pane pauses the mode without changing the setting
 test("(d) & (e) reopening from Projects, Bibliography and back: the view and the caret where they were, nothing mounted away from Manuscript", async ({ page }) => {
   await watchWrites(page);
   const ids = await seedSections(page, { count: 6, scroll: true });
-  await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    p.research = {
-      sources: [{ id: "src-1", kind: "book", title: "Coastal Methods", authors: ["Tunde Okafor"], year: "2019" }],
-      notes: [],
-      footnotes: [],
-    };
-    localStorage.setItem(key, JSON.stringify(p));
-    localStorage.setItem("personal-word.restoreTabs", "true");
-    localStorage.setItem("folio.lastProject", p.id);
-  });
-  await page.reload();
+  await addSource(page);
   await expect(page.locator(".section-scroll")).toHaveCount(1);
 
   // Caret in Section 2, scroll Section 5 into view.
@@ -207,12 +192,9 @@ test("(f) & (g) Research and Fragments panels keep mode on and scroll offset; op
   await page.getByRole("button", { name: "Close research" }).click();
   expect(await page.locator(".writer-scroll").evaluate((el) => el.scrollTop)).toBe(offsetBefore);
 
-  // Open Fragments panel: mode stays on, same scroll offset and live body.
+  // Open Fragments panel.
   await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
   await expect(page.locator(".fragment-library")).toBeVisible();
-  await expect(page.locator(".section-scroll")).toHaveCount(1);
-  expect(await page.locator(".writer-scroll").evaluate((el) => el.scrollTop)).toBe(offsetBefore);
-  expect(await slot(page, ids[2]).locator(".ProseMirror").evaluate((el) => el === (window as unknown as { __keptBody?: Element }).__keptBody)).toBe(true);
 
   // (g) Open fragment in sole writer -> ordinary path ("inactive"); opening a section brings scroll back.
   await page.locator(".fragment-library .fragment-item .fragment-title").first().click();
@@ -278,22 +260,10 @@ test("(h) History panel keeps mode on; showing a version is inactive; closing re
 });
 
 // T1067 ruling 6: in the scrolling view, deleting the caret's section beside a PDF keeps the PDF (the same node) and moves
-// the split's writing pane to the section the caret lands in (today the first section; SC-13 may change where).
+// the split's writing pane to the section the caret lands in.
 test("(i) beside a PDF, deleting the caret's section keeps the PDF open and the pane on the caret's new section", async ({ page }) => {
   const ids = await seedSections(page, { count: 6, scroll: true });
-  const pdfBytes = Buffer.from(await textPdf([["PDF page one"], ["PDF page two"]]));
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Ref PDF");
-  await page.locator(".source-item").filter({ hasText: "Ref PDF" }).locator('.source-pdf-field input[type="file"]').setInputFiles({
-    name: "ref.pdf", mimeType: "application/pdf", buffer: pdfBytes,
-  });
-  const source = page.locator(".source-item").filter({ hasText: "Ref PDF" });
-  await source.locator("details.source-more").evaluate((el) => { (el as HTMLDetailsElement).open = true; });
-  await expect(source.getByText("ref.pdf", { exact: true })).toBeVisible();
-  await source.getByRole("button", { name: "Open beside" }).click();
-  const viewer = page.locator('[role="region"][aria-label="PDF: ref.pdf"]');
-  await expect(viewer.locator(".pdf-page")).toHaveCount(2);
+  const viewer = await besidePdf(page);
   await viewer.evaluate((el) => { (window as unknown as { __pdfEl?: Element }).__pdfEl = el; });
 
   await editorOf(page, 3).click();

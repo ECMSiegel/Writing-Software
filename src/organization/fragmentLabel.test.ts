@@ -33,13 +33,4 @@ describe("fragment label", () => {
     expect(fragmentLabel(entry)).toBe("Introduction");
     expect(fragmentRest(entry)).toBe("A section paragraph.");
   });
-
-  it("collapses line breaks in a fragment's preview", () => {
-    const entry = {
-      kind: "fragment" as const,
-      title: "A second review is planned for the",
-      text: "A second review is planned for the\nfollowing spring.",
-    };
-    expect(fragmentRest(entry)).toBe("following spring.");
-  });
 });

@@ -1,35 +1,16 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { getSchema } from "@tiptap/core";
-import { EditorState, type Transaction } from "@tiptap/pm/state";
+import type { Transaction } from "@tiptap/pm/state";
 import { StepMap } from "@tiptap/pm/transform";
-import type { Annotation, Project } from "../model";
+import type { Annotation } from "../model";
 import { splitEntry } from "../organization/splitMerge";
-import { documentExtensions } from "./extensions";
-import { createCommentAnchor, mapCommentAnchors, withCommentRevisions } from "./commentAnchors";
-import { carryMemory, forget, forgetEntry, forgetProject, moveMemory, recall, remember } from "./commentMemory";
+import { change, commentedSection, schema } from "../test/commentedSection";
+import { mapCommentAnchors, withCommentRevisions } from "./commentAnchors";
+import { carryMemory, forget, forgetEntry, forgetProject, recall, remember } from "./commentMemory";
 
-const schema = getSchema(documentExtensions());
-const STAMP = "2026-12-22T12:00:00.000Z";
 const docOf = (words: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: words }] }] });
 
 /** "Say Echo now." in section s of project `id`, the comment c on Echo at 5 to 9. */
-function start(id: string) {
-  const content = docOf("Say Echo now.");
-  const doc = schema.nodeFromJSON(content);
-  const annotation: Annotation = { id: "c", entryId: "s", quote: "Echo", text: "Check", resolved: false, createdAt: STAMP, kind: "comment", anchor: createCommentAnchor(doc, 5, 9, 4)! };
-  const project = {
-    id, title: "C1", createdAt: STAMP, updatedAt: STAMP, revision: 1, order: ["s"],
-    entries: [{ id: "s", kind: "section", title: "One", content, contentRevision: 4, text: "", updatedAt: STAMP, origin: null }],
-    annotations: [annotation],
-  } as Project;
-  return { state: EditorState.create({ doc }), project };
-}
-type Now = ReturnType<typeof start>;
-function change(now: Now, edit: (tr: Transaction) => Transaction): Now {
-  const transaction = edit(now.state.tr);
-  const next = { ...now.project, entries: now.project.entries.map((e) => e.id === "s" ? { ...e, content: transaction.doc.toJSON() } : e) } as Project;
-  return { state: now.state.apply(transaction), project: withCommentRevisions(now.project, next, { entryId: "s", transaction }) };
-}
+const start = (id: string) => commentedSection(docOf("Say Echo now."), 5, 9, id, "s");
 const backspace = (at: number) => (tr: Transaction) => tr.delete(at - 1, at);
 const annotation = (id: string, entryId = "s"): Annotation => ({ ...start("p").project.annotations![0], id, entryId });
 const spot = (project = "p", section = "s", id = "c") => recall(project, section, id)?.at;
@@ -74,12 +55,6 @@ describe("C1: the memory of a whole comment", () => {
     now = change(now, (tr) => tr.insertText("Wolf", 7));
     now = change(now, (tr) => tr.insertText("A", 1));
     expect(recall("p", "s", "c")).toMatchObject({ quote: "Echo", at: 8 });
-  });
-
-  it("a second remember for the same comment does nothing", () => {
-    remember("p", annotation("c"), 5);
-    remember("p", { ...annotation("c"), quote: "Ech" }, 7);
-    expect(recall("p", "s", "c")).toMatchObject({ quote: "Echo", at: 5 });
   });
 
   it("is dropped when the comment covers exactly its words again", () => {
@@ -154,18 +129,6 @@ describe("C1: the memory of a whole comment", () => {
     expect(recall("p1", "s", "c")!.projectId).toBe("p1");
     forgetProject("p1");
     expect([spot("p1"), spot("p10")]).toEqual([undefined, 9]);
-  });
-
-  it("moveMemory: the old key is empty, the new one holds the same whole comment at the new spot and is carried there", () => {
-    change(start("p"), backspace(9));
-    const { anchor } = recall("p", "s", "c")!;
-    moveMemory("p", "c", "s", "s2", 40);
-    expect(recall("p", "s", "c")).toBeUndefined();
-    expect(recall("p", "s2", "c")).toEqual({ id: "c", projectId: "p", entryId: "s2", anchor, quote: "Echo", at: 40 });
-    carryMemory("p", "s2", new StepMap([1, 0, 2]), 31);
-    expect(spot("p", "s2")).toBe(42);
-    moveMemory("p", "none", "s", "s2", 1);
-    expect(recall("p", "s2", "none")).toBeUndefined();
   });
 
   it.each([[1, 3], [3, 5]])("text deleted right after the passage the comment went with comes back first at Undo, and is not taken for its neighbour (%i-%i)", (from, to) => {

@@ -1,19 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
-
-const shotsOn = !!process.env.MY_SHOTS;
-const shots = "node_modules/.cache/personal-word-beta/t471-shots";
-
-async function createProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
+import { create } from "./pages-helpers";
 
 test("slide back through automatic saves, see the earlier text, restore it with a safety snapshot", async ({ page }) => {
-  await createProject(page, "Slider history");
+  await create(page, "Slider history");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   for (const text of ["First draft words", "Second draft words", "Third draft words"]) {
     await editor.fill(text);
@@ -25,12 +15,10 @@ test("slide back through automatic saves, see the earlier text, restore it with 
   await expect(slider).toBeVisible();
   const preview = page.getByLabel("Read-only saved state");
   await expect(preview).toContainText("Second draft words");
-  if (shotsOn) await page.locator(".versions").screenshot({ path: `${shots}/history-light.png` });
 
   for (let i = 0; i < 30 && !(await slider.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
   await expect(slider).toBeFocused();
   expect(await slider.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
-  if (shotsOn) await page.locator(".versions").screenshot({ path: `${shots}/history-focus-light.png` });
 
   const now = async () => Number(await slider.getAttribute("aria-valuenow"));
   expect(await slider.getAttribute("aria-orientation")).toBe("horizontal");
@@ -83,18 +71,6 @@ test("slide back through automatic saves, see the earlier text, restore it with 
   const sizes = await thumb.evaluate((el) => { const c = getComputedStyle(el); return [c.width, c.height, c.borderTopLeftRadius, c.backgroundColor]; });
   expect(sizes.slice(0, 3)).toEqual(["12px", "12px", "0px"]);
   expect(sizes[3]).not.toBe("rgba(0, 0, 0, 0)");
-  await page.emulateMedia({ colorScheme: "dark" });
-  if (shotsOn) await page.locator(".versions").screenshot({ path: `${shots}/history-dark.png` });
-  if (shotsOn) {
-    await page.setViewportSize({ width: 900, height: 700 });
-    await slider.focus();
-    await page.locator(".versions").screenshot({ path: `${shots}/history-dark-900.png` });
-    await page.emulateMedia({ colorScheme: "light" });
-    await page.locator(".versions").screenshot({ path: `${shots}/history-light-900.png` });
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.setViewportSize({ width: 1440, height: 900 });
-  }
-
   await slider.press("ArrowRight");
   await expect(preview).toContainText("First draft words");
   await page.locator(".versions").getByRole("button", { name: "Restore this" }).click();
@@ -107,7 +83,7 @@ test("slide back through automatic saves, see the earlier text, restore it with 
 });
 
 test("a footnote mark in the recovery preview shows its number, not a question mark", async ({ page }) => {
-  await createProject(page, "Preview footnote");
+  await create(page, "Preview footnote");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Evidence here.");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();

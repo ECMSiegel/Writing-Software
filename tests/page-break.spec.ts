@@ -1,25 +1,23 @@
-import { test, expect } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { test, expect, type Page } from "@playwright/test";
+import { png } from "./helpers/docImages";
+import { insertAction, toolbarControl } from "./helpers/toolbarMenus";
+import { create, para, seedBlocks, setPageView } from "./pages-helpers";
 import JSZip from "jszip";
 
-async function createBlankProject(page: any, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
-async function toolbarButton(page: any, name: string) {
-  const button = page.getByRole("button", { name, exact: true });
-  if (!(await button.isVisible())) {
-    await page.getByRole("button", { name: "More formatting", exact: true }).click();
-  }
-  return button;
+async function documentXml(page: Page) {
+  await page.locator(".export-menu-button").click();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Word (.docx)", exact: true }).click();
+  const download = await downloadPromise;
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
+  const archive = await JSZip.loadAsync(Buffer.concat(chunks));
+  return archive.file("word/document.xml")!.async("string");
 }
 
 test("Shift+Enter inserts an exported page break while Cmd+Enter stays soft", async ({ page }) => {
-  await page.goto("/");
-  await createBlankProject(page, "Page break keys");
+  await create(page, "Page break keys");
 
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Before the break.");
@@ -33,7 +31,7 @@ test("Shift+Enter inserts an exported page break while Cmd+Enter stays soft", as
   await expect(editor.locator(":scope > p").last()).toHaveText("After the break.");
 
   await setPageView(page, true);
-  await expect(page.getByLabel("Page count")).toContainText("2");
+  await expect(page.getByLabel("Page count")).toContainText("of 2");
 
   await editor.locator(":scope > p").last().click();
   await page.keyboard.press("End");
@@ -45,16 +43,7 @@ test("Shift+Enter inserts an exported page break while Cmd+Enter stays soft", as
     editor.locator("br:not(.ProseMirror-trailingBreak)"),
   ).toHaveCount(1);
 
-  await page.locator(".export-menu-button").click();
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "Word (.docx)", exact: true }).click();
-  const download = await downloadPromise;
-  const stream = await download.createReadStream();
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
-  const archive = await JSZip.loadAsync(Buffer.concat(chunks));
-  const document = await archive.file("word/document.xml")!.async("string");
-  expect(document.match(/<w:pageBreakBefore(?:\s[^>]*)?\/>/g) ?? []).toHaveLength(1);
+  expect((await documentXml(page)).match(/<w:pageBreakBefore(?:\s[^>]*)?\/>/g) ?? []).toHaveLength(1);
 });
 
 // Page view and the exports only honour top-level page breaks, so inside a
@@ -65,8 +54,7 @@ for (const [name, markdown] of [
   ["a block quote", "> "],
 ] as const) {
   test(`Shift+Enter in ${name} stays a soft break and page view and DOCX agree`, async ({ page }) => {
-    await page.goto("/");
-    await createBlankProject(page, "Page break wrapped");
+    await create(page, "Page break wrapped");
 
     const editor = page.getByRole("textbox", { name: "Writing editor" });
     await editor.click();
@@ -79,18 +67,34 @@ for (const [name, markdown] of [
       editor.locator("br:not(.ProseMirror-trailingBreak)"),
     ).toHaveCount(1);
 
-    await setPageView(page, true);
-    await expect(page.getByLabel("Page count")).toContainText("1");
+    // The same from the Insert menu: its row is dimmed, and choosing it changes nothing.
+    const breakRow = await toolbarControl(page, "Insert page break");
+    await expect(breakRow).toHaveAttribute("aria-disabled", "true");
+    await breakRow.click({ force: true });
+    await expect(editor.locator(".manual-page-break")).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
-    await page.locator(".export-menu-button").click();
-    const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("menuitem", { name: "Word (.docx)", exact: true }).click();
-    const download = await downloadPromise;
-    const stream = await download.createReadStream();
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
-    const archive = await JSZip.loadAsync(Buffer.concat(chunks));
-    const document = await archive.file("word/document.xml")!.async("string");
-    expect(document.match(/<w:pageBreakBefore(?:\s[^>]*)?\/>/g) ?? []).toHaveLength(0);
+    await setPageView(page, true);
+    await expect(page.getByLabel("Page count")).toHaveText("Section page 1 of 1");
+
+    expect((await documentXml(page)).match(/<w:pageBreakBefore(?:\s[^>]*)?\/>/g) ?? []).toHaveLength(0);
   });
 }
+
+// Safari puts the caret at the top of a page that starts with a page break when the writing gets the keyboard back
+// (KeepSelectionOnFocus in src/editor/extensions.ts).
+test("on a page that starts with a page break the caret stays where it was after Escape in a picture's box", async ({ page }) => {
+  await create(page, "Break first");
+  await seedBlocks(page, [{ type: "pageBreak" }, para("First words."), para("Last words.")]);
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.locator(":scope > p").last().click();
+  await page.keyboard.press("End");
+  const chooser = page.waitForEvent("filechooser");
+  await insertAction(page, "Insert image");
+  await (await chooser).setFiles({ name: "dot.png", mimeType: "image/png", buffer: await png(page, "red", 2, 2) });
+  await expect(page.getByRole("textbox", { name: "Image alternative text" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeFocused();
+  await page.keyboard.type(" And more.");
+  await expect(editor.locator(":scope > p").last()).toHaveText("Last words. And more.");
+});

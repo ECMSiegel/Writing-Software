@@ -1,12 +1,11 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
 import type { Fragment } from "@tiptap/pm/model";
-import { createCommentAnchor, resolveCommentAnchor, stretchOf, touches, withCommentRevisions } from "../editor/commentAnchors";
+import { createCommentAnchor, matchingRanges, resolveCommentAnchor, stretchOf, touches, withCommentRevisions, withoutLost } from "../editor/commentAnchors";
 import { forget, holdMemory, recall } from "../editor/commentMemory";
 import { documentExtensions } from "../editor/extensions";
-import { defaultPageLayout } from "../editor/formatting";
 import { now, textOf, type Annotation, type CommentAnchor, type Entry, type Project } from "../model";
-import { editorSettings } from "../research/documentSettingsDefaults";
 import { removeFootnoteMarkers } from "../research/removeFootnote";
+import { layoutOf } from "../setup/rows";
 
 // What one step of undo changed, field by field (CONTRACTS K6.6), so that it can be taken back after later changes
 // elsewhere. A path is the keys to a value, "/" between them; a record in a list is named by its id
@@ -14,11 +13,21 @@ import { removeFootnoteMarkers } from "../research/removeFootnote";
 
 export type Change =
   | { kind: "field"; path: string; before: unknown; after: unknown }
-  /** A whole record of a list, added or removed. `words`: those of its section when the comment was removed. */
-  | { kind: "record"; path: string; before: unknown; after: unknown; words?: unknown }
+  /** A whole record of a list, added or removed. */
+  | { kind: "record"; path: string; before: unknown; after: unknown }
   /** The order of a list and what is in it, by id. */
   | { kind: "ids"; path: string; before: string[]; after: string[] };
-export type Patch = { changes: Change[] };
+/**
+ * Where a comment stood, on which words, and `text`: all its section held then. A place is right for that text only.
+ * None when the step itself writes the section: it is done only when that puts the very text of the place there.
+ */
+type Place = { entryId: string; quote: string; anchor: CommentAnchor; text?: unknown };
+/** Its place when the step was made and, once the step was undone or redone, where it stood right before that. */
+type Known = [made: Place, since?: Place];
+/** By comment. */
+type Places = Map<string, Known>;
+/** `places`: those of the comments the step gave or took a place, on each side of it. */
+export type Patch = { changes: Change[]; places: { before: Places; after: Places } };
 export type Direction = "undo" | "redo";
 
 type Fields = Record<string, unknown>;
@@ -44,15 +53,14 @@ const schema = getSchema(documentExtensions());
 const join = (path: string, key: string) => (path ? path + "/" : "") + encodeURIComponent(key);
 const keysOf = (path: string) => path.split("/").map(decodeURIComponent);
 const isAnchor = (path: string) => /^annotations\/[^/]+\/anchor$/.test(path);
+/** What follows the words of a section: a comment's place and quote. */
+const followsWords = (path: string) => /^annotations\/[^/]+\/(anchor|quote)$/.test(path);
 const isContent = (path: string) => /^entries\/[^/]+\/content$/.test(path);
-/** What follows the words of a section: a comment's place, and in a step that changes words also those it holds. */
-const followsWords = ({ changes }: Patch, path: string) =>
-  isAnchor(path) || (/^annotations\/[^/]+\/quote$/.test(path) && changes.some((c) => isContent(c.path)));
 const idsOf = (list: unknown) => ((list ?? []) as (string | Item)[]).map((x) => (typeof x === "string" ? x : x.id));
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
 /** Equal as JSON, whatever the order of the keys: the Mac's store gives them back in its own. */
-function sameJson(a: unknown, b: unknown): boolean {
+export function sameJson(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
   if (Array.isArray(a) && a.length !== (b as unknown[]).length) return false;
@@ -74,7 +82,7 @@ function written(path: string, record: unknown): unknown {
 /** A project that stores no page layout is drawn with this one; a stored layout must be whole. */
 const withLayout = (p: Project): Project => ({
   ...p,
-  pageLayout: p.pageLayout ?? { ...defaultPageLayout, margin: editorSettings(p.documentSettings).marginInches * 96 },
+  pageLayout: layoutOf(p),
 });
 
 export function diffProject(before: Project, after: Project): Patch {
@@ -102,8 +110,7 @@ export function diffProject(before: Project, after: Project): Patch {
       else if (prior !== record) byKey(join(path, record.id), path, prior, record);
     }
     for (const record of was)
-      if (!kept.has(record.id)) changes.push({ kind: "record", path: join(path, record.id), before: record, after: undefined,
-        ...(path === "annotations" && { words: before.entries.find((e) => e.id === record.entryId)?.content }) });
+      if (!kept.has(record.id)) changes.push({ kind: "record", path: join(path, record.id), before: record, after: undefined });
   };
   const layout = !before.pageLayout !== !after.pageLayout;
   byKey("", "", layout ? withLayout(before) : before, layout ? withLayout(after) : after);
@@ -118,7 +125,29 @@ export function diffProject(before: Project, after: Project): Patch {
       if (!named.has(at)) changes.push({ kind: "field", path: at, before: old[key], after: a[key] });
     }
   }
-  return { changes };
+  const under = (path: RegExp) => new Set(changes.filter((c) => path.test(c.path)).map((c) => keysOf(c.path)[1]));
+  const [moved, writes] = [under(/^annotations\/[^/]+(\/(anchor|quote))?$/), under(/^entries\/[^/]+(\/content)?$/)];
+  return { changes, places: { before: placesIn(before, moved, writes), after: placesIn(after, moved, writes) } };
+}
+
+function placesIn(p: Project, comments: Set<string>, writes?: Set<string>): Places {
+  const placed = comments.size ? p.annotations?.filter((a) => a.anchor && comments.has(a.id)) ?? [] : [];
+  return new Map(placed.map(({ id, entryId, quote, anchor }) =>
+    [id, [{ entryId, quote, anchor: anchor!, text: writes?.has(entryId) ? undefined : p.entries.find((e) => e.id === entryId)?.content }]]));
+}
+
+/**
+ * The step as it is about to be undone or redone in `current`: it remembers where its comments stand now, so that going
+ * the other way puts them back there. The typing that moved them since may no longer be in the list.
+ */
+export function withPlaces(patch: Patch, current: Project, dir: Direction): Patch {
+  const side = dir === "undo" ? "after" : "before";
+  const now = placesIn(current, new Set(patch.places[side].keys()));
+  const places = [...patch.places[side]].map(([id, [made, since]]): [string, Known] => {
+    const is = now.get(id)?.[0]; // of no use without its section, which can be gone for now
+    return [id, [made, made.text ? (is?.text ? is : since) : undefined]];
+  });
+  return { ...patch, places: { ...patch.places, [side]: new Map(places) } };
 }
 
 const read = (project: Project, keys: string[]): unknown =>
@@ -143,8 +172,35 @@ function ready(p: Project, patch: Patch): Project {
   return !p.research && writes("research") ? { ...project, research: { sources: [], notes: [], footnotes: [] } } : project;
 }
 
-/** The same words and marks, though one is written without the attributes an editor adds. */
-const sameWords = (a: unknown, b: unknown) => schema.nodeFromJSON(a).eq(schema.nodeFromJSON(b));
+/**
+ * The same words and marks, though one is written without what an editor adds: attributes, and an empty last line after a
+ * heading, a list, a table and the like, saved with the next letter. Where only one of the two has that line, it is left
+ * out. Any other last line, a second empty one or one with a style too, is the writer's.
+ */
+function sameWords(a: unknown, b: unknown): boolean {
+  const docs = [a, b].map((content) => schema.nodeFromJSON(content));
+  const { paragraph } = schema.nodes;
+  const [one, other] = docs.map((doc, i) => {
+    const added = doc.childCount > 1 && doc.lastChild!.eq(paragraph.create()) && docs[1 - i].lastChild?.type !== paragraph;
+    return added ? doc.cut(0, doc.content.size - 2) : doc;
+  });
+  return one.eq(other);
+}
+/**
+ * What a step puts in a section that holds `is`: the empty last line that was saved since stays, where the editor would
+ * add it again. So page and project stay the same, and the typing can be redone.
+ */
+function withLineSince(is: JSONContent, from: JSONContent, to: JSONContent): JSONContent {
+  const line = is.content?.at(-1);
+  const ended = [from, to].some((content) => content.content?.at(-1)?.type === "paragraph");
+  return line?.type === "paragraph" && !ended ? { ...to, content: [...to.content ?? [], line] } : to;
+}
+/** The same record; the words of a section are compared as such. */
+function sameRecord(path: string, a: unknown, b: unknown): boolean {
+  const [one, other] = [a, b].map((record) => written(path, record) as Fields | undefined);
+  return sameJson(one, other) || !!one && !!other && path.startsWith("entries/") &&
+    sameJson({ ...one, content: 0 }, { ...other, content: 0 }) && sameWords(one.content, other.content);
+}
 
 /**
  * Something made since hangs on this record (a comment on the words of a section, a citation of a source, a section
@@ -201,15 +257,20 @@ export function canApply(current: Project, patch: Patch, dir: Direction): { ok: 
     return notesIn(then as JSONContent).some((id) => !there.has(id) && !notes.has(id) && !own.has(id));
   };
   for (const change of patch.changes) {
-    if (followsWords(patch, change.path)) continue; // never a reason to refuse: `rebuildStamps` checks it against the words
     const keys = keysOf(change.path);
+    if (followsWords(change.path)) { // never a reason to refuse: `rebuildStamps` checks it against the words
+      // But for a comment that has gone to another section since: neither of the step's places is in it.
+      const [on, made] = [read(p, [keys[0], keys[1], "entryId"]), patch.places[from].get(keys[1])];
+      if (on && made && on !== made[0].entryId) return no(CHANGED);
+      continue;
+    }
     const is = read(p, keys);
     if (change.kind === "ids") {
       const [now, then] = [idsOf(is), change[from]];
       const [held, known] = [new Set(now), new Set(then)];
       if (!sameIds(now.filter((id) => known.has(id)), then.filter((id) => held.has(id)))) return no(REORDERED);
     } else if (change.kind === "record") {
-      if (!sameJson(written(change.path, is), written(change.path, change[from]))) return no(CHANGED);
+      if (!sameRecord(change.path, is, change[from])) return no(CHANGED);
       if (change[to] === undefined && usedSince(p, own, keys.at(-1)!, keys[1] === "footnotes")) return no(CHANGED);
       if (keys[0] === "entries" && lacksNote(undefined, (change[to] as Entry | undefined)?.content)) return no(CHANGED);
     } else {
@@ -221,7 +282,7 @@ export function canApply(current: Project, patch: Patch, dir: Direction): { ok: 
       if (words && lacksNote(is, change[to])) return no(CHANGED);
       // A comment made since goes along with its words, or the step waits.
       if (words && p.annotations?.some((a) => a.entryId === keys[1] && a.anchor?.status === "attached" && !own.has(a.id) &&
-        shiftOf(a.anchor, is, change[to]) === null)) return no(CHANGED);
+        shiftOf(a.anchor, is, withLineSince(is as JSONContent, change[from] as JSONContent, change[to] as JSONContent)) === null)) return no(CHANGED);
     }
   }
   return { ok: true };
@@ -251,8 +312,10 @@ export function applyPatch(current: Project, patch: Patch, dir: Direction): Proj
   for (const change of patch.changes) {
     if (change.kind === "ids") continue;
     const keys = keysOf(change.path);
+    const value = isContent(change.path)
+      ? withLineSince(...[read(current, keys), change[from], change[to]] as [JSONContent, JSONContent, JSONContent]) : change[to];
     // A comment deleted since has no place to put back; an editor's own undo may have put the text back already.
-    if (followsWords(patch, change.path) ? read(p, keys.slice(0, 2)) : !sameJson(read(p, keys), change[to])) put(change.path, change[to]);
+    if (followsWords(change.path) ? read(p, keys.slice(0, 2)) : !sameJson(read(p, keys), value)) put(change.path, value);
   }
   for (const change of patch.changes) {
     if (change.kind !== "ids") continue;
@@ -261,14 +324,14 @@ export function applyPatch(current: Project, patch: Patch, dir: Direction): Proj
     if (!RECORDS.has(change.path)) put(change.path, ids);
     else put(change.path, ids.flatMap((id) => (list as Item[]).filter((r) => r.id === id)));
   }
-  return rebuildStamps(current, p, new Map(patch.changes.map((c) => [keysOf(c.path)[1], c.kind === "record" ? c.words : undefined])));
+  return rebuildStamps(current, p, patch.places[to]);
 }
 
 /**
  * Makes again what follows the words: an entry's text and dates, every revision, and each comment's hold on them.
- * `words`: by comment, the words its place was in, when they are not those of `applied`.
+ * `places`: where the comments that the step puts back stood; without it, their places in `applied` are for its words.
  */
-export function rebuildStamps(before: Project, applied: Project, words?: Map<string, unknown>): Project {
+export function rebuildStamps(before: Project, applied: Project, places?: Places): Project {
   const was = new Map(before.entries.map((e) => [e.id, e]));
   // That function lets a changed section's remembered comments go, as after any change with no editor behind it (K7.2).
   // Here the words are known: each spot moves by what changed before it.
@@ -306,7 +369,7 @@ export function rebuildStamps(before: Project, applied: Project, words?: Map<str
     annotations: applied.annotations.map((a, i) => {
       const [e, old] = [entries.get(a.entryId), was.get(a.entryId)];
       if (a.anchor && e && a !== comments.get(a.id)) {
-        const back = held(a, e, words?.get(a.id));
+        const back = held(a, e, places?.get(a.id));
         // Lost again where it was before its words were pasted in this section: what is remembered of another spot is not of this one.
         if (back.anchor!.lost && e.content !== old?.content && recall(before.id, e.id, a.id)?.at !== back.anchor!.from) forget(before.id, e.id, a.id);
         return back;
@@ -325,17 +388,39 @@ export function rebuildStamps(before: Project, applied: Project, words?: Map<str
 
 /**
  * The comment at its own place, or lost there when that place does not hold its words: never moved (K7), but by what
- * was written before its place since its section held `words`.
+ * was written before its place since its section held the text the place is for. The place it stood in last goes first;
+ * the one the step made is for words that went since and came back while the comment was out.
  */
-function held(a: Annotation, e: Entry, words?: unknown): Annotation {
+function held(a: Annotation, e: Entry, [made, since]: Known = [{ entryId: e.id, quote: a.quote, anchor: a.anchor! }]): Annotation {
   const doc = schema.nodeFromJSON(e.content);
-  const by = words ? shiftOf(a.anchor!, words, e.content) : null;
-  const old = { ...a.anchor!, from: a.anchor!.from + (by ?? 0), to: a.anchor!.to + (by ?? 0), entryRevision: e.contentRevision ?? 0 };
-  // The text beside its words can be new too.
-  const anchor = by !== null && old.status === "attached" ? createCommentAnchor(doc, old.from, old.to, old.entryRevision) ?? old : old;
-  const placed = { ...a, anchor };
-  if (anchor.status !== "attached") return placed;
-  if (resolveCommentAnchor(placed, doc)) return placed;
-  const at = Math.min(anchor.from, doc.content.size);
-  return { ...a, anchor: { ...anchor, from: at, to: at, status: "detached", lost: true } };
+  type Placed = Annotation & { anchor: CommentAnchor };
+  const on = ({ quote, anchor }: Place, by: number): Placed =>
+    ({ ...a, quote, anchor: { ...anchor, from: anchor.from + by, to: anchor.to + by, entryRevision: e.contentRevision ?? 0 } });
+  const lost = (c: Placed): Annotation => {
+    const at = Math.min(c.anchor.from, doc.content.size);
+    return { ...c, anchor: { ...c.anchor, from: at, to: at, status: "detached", lost: true } };
+  };
+  const moved = (place?: Place): Placed | null => {
+    const by = !place ? null : place.text ? shiftOf(place.anchor, place.text, e.content) : 0;
+    if (by === null) return null;
+    const c = on(place!, by);
+    // The text beside its words can be new too.
+    const anchor = place!.text && c.anchor.status === "attached" ? createCommentAnchor(doc, c.anchor.from, c.anchor.to, c.anchor.entryRevision) : null;
+    return anchor ? { ...c, anchor } : c;
+  };
+  const [first, last] = [moved(made), moved(since)];
+  const whole = first && !(last && sameWords(since!.text, e.content)) ? resolveCommentAnchor(first, doc) : null;
+  const known = whole && (!last || (last.anchor.from >= whole.from && last.anchor.to <= whole.to)) ? first : last ?? first;
+  if (known) return known.anchor.status !== "attached" || resolveCommentAnchor(known, doc) ? known : lost(known);
+  // How far its place has moved cannot be told. If its words stand there with the same text around them, they are its
+  // own only when they stood nowhere else like that, then or now; else they can be an equal passage's.
+  const place = since ?? made;
+  const then = schema.nodeFromJSON(place.text);
+  const old = on(place, 0);
+  const alike = (page: typeof doc) => matchingRanges(page, place.quote).filter((span) =>
+    resolveCommentAnchor({ ...old, anchor: { ...old.anchor, ...span, status: "attached" } }, page));
+  const found = alike(doc);
+  if (!found.some(({ from }) => from === old.anchor.from)) return old.anchor.status === "attached" ? lost(old) : old;
+  if (old.anchor.status === "attached" && found.length === 1 && alike(then).length === 1 && !touches(old.anchor, stretchOf(then.content, doc.content)?.unsure)) return old;
+  return { ...old, anchor: { ...withoutLost(old.anchor), status: "detached" } };
 }

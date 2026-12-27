@@ -24,7 +24,6 @@ describe("ReadDocument inline citations", () => {
     expect(out).toContain(">1</sup>");
   });
   it("a later mark of a cluster (no parts) draws nothing", () => {
-    expect(html({ inline: { c1: [] } })).not.toContain("data-footnote-id=\"c1\"><sup");
     expect(html({ inline: { c1: [] } })).toContain("<span data-footnote-id=\"c1\"></span>");
   });
   it("without the prop the output is today's: a numbered sup for every mark", () => {

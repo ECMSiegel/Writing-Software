@@ -32,3 +32,22 @@ export async function insertAction(page: Page, name: InsertName) {
 export async function listAction(page: Page, name: ListName) {
   await (await toolbarControl(page, name)).click();
 }
+
+export async function toolbarButton(page: Page, name: string) {
+  const button = page.getByRole("button", { name, exact: true });
+  if (!(await button.isVisible())) {
+    await page.getByRole("button", { name: "More formatting", exact: true }).click();
+  }
+  await expect(button).toBeVisible();
+  return button;
+}
+
+/** Brings the writing aids (Focus mode, Prose check) into reach, opening More formatting when they are inside it. */
+export async function showAids(page: Page) {
+  const focus = page.getByRole("button", { name: "Focus mode", exact: true });
+  if (!(await focus.isVisible().catch(() => false))) {
+    const more = page.getByRole("button", { name: "More formatting", exact: true });
+    if (await more.isVisible().catch(() => false)) await more.click();
+  }
+  await expect(focus).toBeVisible({ timeout: 5_000 });
+}

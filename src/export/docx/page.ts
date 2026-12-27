@@ -43,16 +43,12 @@ const ALIGN = { left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: A
 // Header or footer carrying the page number, the header text (always at the top) and the footer text.
 export function createPageLabels(
   s: DocumentSettings,
-  numbering: Pick<PageNumbering, "footerText" | "style"> & { totalPages?: boolean; ofTotal?: OfTotal } = { footerText: "", style: "n" },
-  textWidthTwips = 0,
+  numbering: Pick<PageNumbering, "footerText" | "style"> & { totalPages?: boolean; ofTotal?: OfTotal },
+  textWidthTwips: number,
 ) {
   const labelPosition = pageLabelPosition(s);
   const numberAtTop = labelPosition.startsWith("top");
-  const numberAlignment = labelPosition.endsWith("left")
-    ? AlignmentType.LEFT
-    : labelPosition.endsWith("center")
-      ? AlignmentType.CENTER
-      : AlignmentType.RIGHT;
+  const numberAlignment = ALIGN[labelPosition.split("-")[1] as keyof typeof ALIGN] ?? AlignmentType.RIGHT;
   // Header words: at the top, on one line with the number only when the number is up there too.
   const band = headerBandOf(s);
   const footerText = numbering.footerText.trim();

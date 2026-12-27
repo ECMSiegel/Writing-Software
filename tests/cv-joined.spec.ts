@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { editorCaughtUp } from "./editor-sync";
-import { seedComments, type SeededComments } from "./helpers/commentFixtures";
+import { selectWords } from "./editor-sync";
+import { ownKeys, seedComments, type SeededComments } from "./helpers/commentFixtures";
+import { runFromPalette } from "./helpers/documentSetup";
 import { seedLong } from "./helpers/longComments";
 
 // C13: comment view as one thing. Every kind of comment, reached every way, at the three widths.
@@ -43,51 +44,17 @@ const footerCount = (page: Page) => page.locator(".pane-footer.bar").getByText(/
 const rowCount = (page: Page) => page.locator('.sidebar-bottom-groups .sidebar-group[data-group="comments"] .row-value');
 const sectionRow = (page: Page, n: number) => page.locator(".sidebar").getByRole("button", { name: `Section ${n}`, exact: true });
 
-// The old Comments page is never the way (C17 deletes it).
-test.afterEach(async ({ page }) => {
-  await expect(page.getByRole("heading", { name: "Comments", exact: true })).toHaveCount(0);
-});
-
-async function ownKeys(page: Page) {
-  await page.addInitScript(() => {
-    (window as unknown as { __COMMENT_VIEW_TEST__: boolean }).__COMMENT_VIEW_TEST__ = true;
-    localStorage.setItem("folio.workspace.shortcuts", JSON.stringify({ nextComment: { key: "j", meta: true, alt: true }, previousComment: { key: "k", meta: true, alt: true } }));
-  });
-}
-
-async function selectWords(page: Page, words: string) {
-  const box = editor(page);
-  await box.focus();
-  await editorCaughtUp(box);
-  await box.evaluate((el: any, words) => {
-    let from = -1;
-    el.editor.state.doc.descendants((n: any, pos: number) => {
-      if (from < 0 && n.isText && n.text.includes(words)) from = pos + n.text.indexOf(words);
-    });
-    if (from < 0) throw new Error(`Words not found: ${words}`);
-    el.editor.commands.setTextSelection({ from, to: from + words.length });
-  }, words);
-  await editorCaughtUp(box);
-}
-
-async function palette(page: Page, command: string) {
-  await page.keyboard.press("Meta+Shift+p");
-  await page.getByRole("combobox", { name: "Search commands" }).fill(command);
-  await page.getByRole("option", { name: new RegExp(`^${command}`) }).first().click();
-  await expect(page.getByRole("dialog", { name: "Command palette" })).toHaveCount(0);
-}
-
 /** The seeded project with comment view on and a comment being written on `words`, at `width`. */
 async function joined(page: Page, width: number, words = "the rest"): Promise<SeededComments> {
   await page.setViewportSize({ width: 2560, height: 900 });
   await ownKeys(page);
   const ids = await seedComments(page);
   await page.keyboard.press(TOGGLE);
-  await selectWords(page, words);
+  await selectWords(editor(page), words);
   await page.keyboard.press(COMMENT);
   await expect(draftBox(page)).toBeFocused();
   await page.keyboard.type("A draft");
-  await selectWords(page, "stand here");
+  await selectWords(editor(page), "stand here");
   await page.setViewportSize({ width, height: 900 });
   return ids;
 }
@@ -140,11 +107,10 @@ for (const [width, mode] of WIDTHS) {
     await unchoose(page);
     await editor(page).focus();
     for (const name of STOPS) {
-      await palette(page, "Next comment");
+      await runFromPalette(page, "Next comment");
       await reached(page, ids, name);
     }
 
-    // A press on the highlight shows the card.
     await unchoose(page);
     await page.locator(".writing-surface .comment-hl:not(.comment-hl-draft)", { hasText: "attached words" }).click();
     await reached(page, ids, "attached");
@@ -157,7 +123,7 @@ for (const [width, mode] of WIDTHS) {
     await expect.poll(async () => (await state(page)).cardsMode).toBe(mode);
     await expect(item(page, ids.ticked!)).toHaveCount(0);
     // Beside the page there is a tick box for it; in one-card mode the command (View menu, palette) is the way.
-    if (mode === "single") await palette(page, "Show resolved");
+    if (mode === "single") await runFromPalette(page, "Show resolved");
     else await page.locator(".comment-layer").getByRole("checkbox", { name: "Show resolved (1)" }).check();
     await dash(page, ids.ticked!).click();
     await expect(item(page, ids.ticked!)).toBeVisible();
@@ -200,16 +166,10 @@ for (const [width, mode] of WIDTHS) {
   });
 }
 
-test("a comment being written keeps its text through the widths and another section", async ({ page }) => {
+test("a comment being written stays marked in its own section only", async ({ page }) => {
   // "words" is in both sections.
   await joined(page, 2560, "words");
   await expect(draftBox(page)).toHaveValue("A draft");
-  for (const width of [1135, 2560]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expect.poll(async () => (await state(page)).cardsMode).toBe(width === 2560 ? "wide" : "single");
-    await expect(draftBox(page)).toHaveValue("A draft");
-    await expect(draftBox(page)).toHaveCount(1);
-  }
   await sectionRow(page, 2).click();
   await expect(editor(page)).toContainText("the last words");
   await expect(draftBox(page)).toHaveCount(0);

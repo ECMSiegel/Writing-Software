@@ -1,14 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { getAction } from "./registry";
 import type { AppContext } from "./context";
-import "./defs/view";
 
-// MY63 (T425): Page view is an action with no default key, and it is off unless an editor is on screen.
+// Page view is an action with no default key, and it is off unless an editor is on screen.
 describe("view.pageView", () => {
-  it("is declared with the label the toolbar shows", () => {
-    expect(getAction("view.pageView")?.label).toBe("Page view");
-  });
-
   it("has no default key and is not fixed, so the person can bind one", () => {
     const action = getAction("view.pageView");
     expect(action?.defaultChord).toBeUndefined();

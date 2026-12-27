@@ -9,7 +9,7 @@ import { PdfFindBar, type PdfFindBarProps } from "./PdfFindBar";
 import { indexForLabel, pageCaption } from "./pageLabels";
 import type { Variant } from "./pageText";
 
-/** The search hit the find bar has current (PV-8 sets it); like a selection, it can be highlighted. */
+/** The search hit the find bar has current; like a selection, it can be highlighted. */
 export type CurrentHit = { page: number; variant: Variant; start: number; end: number };
 
 export type PdfToolbarProps = {
@@ -34,7 +34,7 @@ export type PdfToolbarProps = {
   onRemoveHighlight: () => void;
   /** Said through the toolbar's own live region, for example when the highlight cap is reached. */
   notice: string;
-  /** PV-8 passes the current search hit here; while it is set "Highlight" is enabled. */
+  /** The current search hit; "Highlight" takes it when nothing is selected. */
   currentHit?: CurrentHit | null;
   /** The find box, Previous and Next, and the count. */
   find: PdfFindBarProps;
@@ -83,17 +83,21 @@ export function PdfPageBox({ pageCount, value, toIndex, onGoToPage, holdsEscape 
 /** The three zoom buttons and the percent they set. */
 export function PdfZoomGroup({ percent, onZoomBy, onFitWidth, afterFit, gap = "gap-2" }: { percent: number; onZoomBy: (direction: 1 | -1) => void; onFitWidth: () => void; afterFit?: ReactNode; gap?: "gap-0" | "gap-2" }) {
   return (
-    <div className={`cluster ${gap}`}>
-      <OverflowTip label="Zoom out" always>
-        <button type="button" className="icon-button icon-grow slot" aria-label="Zoom out" onClick={() => onZoomBy(-1)}><ZoomOut size={16} aria-hidden="true" /></button>
-      </OverflowTip>
-      <OverflowTip label="Zoom in" always>
-        <button type="button" className="icon-button icon-grow slot" aria-label="Zoom in" onClick={() => onZoomBy(1)}><ZoomIn size={16} aria-hidden="true" /></button>
-      </OverflowTip>
-      <OverflowTip label="Fit width" always>
-        <button type="button" className="icon-button icon-grow slot" aria-label="Fit width" onClick={onFitWidth}><MoveHorizontal size={16} aria-hidden="true" /></button>
-      </OverflowTip>
-      {afterFit}
+    // The pane's buttons abut (gap-0), so their icons stand a slot's two insets apart; the percent, plain text,
+    // needs a step more to stand as far from the sun.
+    <div className={`cluster ${gap === "gap-0" ? "gap-1" : gap}`}>
+      <div className={`cluster ${gap}`}>
+        <OverflowTip label="Zoom out" always>
+          <button type="button" className="icon-button icon-grow slot" aria-label="Zoom out" onClick={() => onZoomBy(-1)}><ZoomOut size={16} aria-hidden="true" /></button>
+        </OverflowTip>
+        <OverflowTip label="Zoom in" always>
+          <button type="button" className="icon-button icon-grow slot" aria-label="Zoom in" onClick={() => onZoomBy(1)}><ZoomIn size={16} aria-hidden="true" /></button>
+        </OverflowTip>
+        <OverflowTip label="Fit width" always>
+          <button type="button" className="icon-button icon-grow slot" aria-label="Fit width" onClick={onFitWidth}><MoveHorizontal size={16} aria-hidden="true" /></button>
+        </OverflowTip>
+        {afterFit}
+      </div>
       <span className="pdf-zoom-percent">{percent}%</span>
     </div>
   );
@@ -116,8 +120,7 @@ function PdfBrightness({ value, onChange }: { value: number; onChange: (n: numbe
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
-      setOpen(false);
-      focusByKey(sunRef.current);
+      close(true);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -180,9 +183,10 @@ function PdfBrightness({ value, onChange }: { value: number; onChange: (n: numbe
 /** The viewer's controls: a page box that takes a printed label or a number, and the zoom buttons. */
 export function PdfToolbar({ pageCount, labels, nearest, percent, onGoToPage, onZoomBy, onFitWidth, brightness, canHighlight, canRemove, onCapture, canCapture, onHighlight, onRemoveHighlight, notice, currentHit, find }: PdfToolbarProps) {
   return (
-    <nav className="stack pdf-toolbar" aria-label="PDF controls">
+    // .menu for its 4 px above and below: one row stands as high as a bar, and the last of two does not sit on the line.
+    <nav className="stack menu pdf-toolbar" aria-label="PDF controls">
       <div className="row gap-2 bar-main pdf-toolbar-row">
-        <div className="cluster gap-2">
+        <div className="cluster gap-1">
           <PdfPageBox pageCount={pageCount} value={pageCaption(labels, nearest)} toIndex={(typed) => indexForLabel(labels, typed)} onGoToPage={onGoToPage} />
         </div>
         {/* gap-0: four icon buttons here, so that the find group still fits beside the page box in a narrow pane (two rows, not three). */}
@@ -191,7 +195,7 @@ export function PdfToolbar({ pageCount, labels, nearest, percent, onGoToPage, on
         <div className="cluster gap-2">
           {/* mouse down must not move focus or clear the selection that "Highlight" is about to use */}
           {onCapture ? <button type="button" disabled={!canCapture && !currentHit} onMouseDown={(event) => event.preventDefault()} onClick={onCapture}>Capture quote</button> : null}
-          <button type="button" disabled={!canHighlight && !currentHit} onMouseDown={(event) => event.preventDefault()} onClick={onHighlight}>Highlight</button>
+          <button type="button" disabled={!canHighlight && (canCapture || !currentHit)} onMouseDown={(event) => event.preventDefault()} onClick={onHighlight}>Highlight</button>
           <button type="button" disabled={!canRemove} onMouseDown={(event) => event.preventDefault()} onClick={onRemoveHighlight}>Remove highlight</button>
           <span className="pdf-notice" role="status">{notice}</span>
         </div>

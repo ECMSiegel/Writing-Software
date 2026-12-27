@@ -287,14 +287,14 @@ export function usePresence(
   return { mounted: open || exiting, closing: !open && exiting };
 }
 
-export function staggerIn(items: HTMLElement[], step = 15): void {
+export function staggerIn(items: HTMLElement[]): void {
   const rise = spacePx(1);
   items.forEach((item, i) => {
     // fill "backwards" holds the first frame during the delay (no jump); never opacity.
     play(item, [{ transform: `translateY(${-rise}px)` }, { transform: "none" }], {
       speed: "fast",
       easing: "out",
-      delay: Math.min(i, 6) * step,
+      delay: Math.min(i, 6) * 15,
       fill: "backwards",
     });
   });

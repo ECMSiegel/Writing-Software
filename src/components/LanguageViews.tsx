@@ -1,5 +1,5 @@
 import type { Editor } from "@tiptap/react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { LanguageViewsRequest, LanguageViewsResponse } from "../derived/prose.worker";
 import { computeLanguageViews } from "../derived/prose.worker";
 import { proseIgnore, proseProjectIgnore } from "../settings/defs/prose";
@@ -13,7 +13,7 @@ const BAR_WIDTH = 6;
 
 type Block = { start: number; pos: number; length: number };
 
-/** The open section's text: one line per text block, with where each block starts in the text and in the document. */
+/** The open section's text: one line per text block, with where each block starts in the text and in the document (`doc`). */
 function sectionText(editor: Editor) {
   const lines: string[] = [];
   const blocks: Block[] = [];
@@ -27,7 +27,7 @@ function sectionText(editor: Editor) {
     at += line.length + 1;
     return false;
   });
-  return { text: lines.join("\n"), blocks };
+  return { text: lines.join("\n"), blocks, doc: editor.state.doc };
 }
 
 /** Three views of the open section: common words, repeated phrases, and a bar for each sentence's length. The
@@ -36,6 +36,8 @@ export function LanguageViews({ editor }: { editor: Editor }) {
   const [result, setResult] = useState<LanguageViewsResponse | null>(null);
   const [text, setText] = useState(() => sectionText(editor));
   useEffect(() => {
+    // The toolbar has gone to another section with the list open.
+    setText((now) => (now.doc === editor.state.doc ? now : sectionText(editor)));
     let timer: ReturnType<typeof setTimeout> | null = null;
     const refresh = () => {
       if (timer) clearTimeout(timer);
@@ -81,8 +83,10 @@ export function LanguageViews({ editor }: { editor: Editor }) {
     if (worker.current) worker.current.postMessage(message);
     else setResult(computeLanguageViews(message));
   }, [text, request]);
-  const longest = useMemo(() => Math.max(1, ...(result?.sentences.map((s) => s.words) ?? [])), [result]);
+  const longest = Math.max(1, ...(result?.sentences.map((s) => s.words) ?? []));
   const select = (from: number, to: number) => {
+    // Bars of an older text: the new ones are on their way.
+    if (text.doc !== editor.state.doc || result?.requestId !== latest.current) return;
     const place = (offset: number) => {
       const block = [...text.blocks].reverse().find((b) => b.start <= offset) ?? text.blocks[0];
       return block ? block.pos + Math.min(offset - block.start, block.length) : 1;

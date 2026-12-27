@@ -1,29 +1,14 @@
 import { test, expect, type Page } from "@playwright/test";
-import { seedSections } from "./helpers/sectionScroll";
-import { editorCaughtUp } from "./editor-sync";
+import { caretAtEnd, inView, isLive, isPlaceholder, seedSections, setLayout, watchProblems, wheelUntil, type Layout } from "./helpers/sectionScroll";
 
 // SC-9: in "Scroll through sections" a section keeps its own typing history when it leaves the live set (its body is
 // replaced by a place-holder) and comes back: Cmd+Z there undoes its own typing, step by step, and nothing else.
 // A section changed from outside while it is away (Replace in project) never brings its old text back: the change
 // forgets the kept history (App's mutate, evictionsFor) and the keeper refuses a kept document that is not the saved
 // one (resume's content check); each guard alone is enough (doctored copies, notes/SC-9.md).
-// The setting has no row until SC-18, so these tests store it in the project, as SC-3's helper does.
 
-type Layout = "pages" | "continuous";
 const slot = (page: Page, id: string) => page.locator(`.section-slot[data-entry="${id}"]`);
 const editorOf = (page: Page, n: number) => page.getByRole("textbox", { name: `Writing editor, Section ${n}`, exact: true });
-
-async function setLayout(page: Page, layout: Layout) {
-  if (layout === "pages") return;
-  await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const proj = JSON.parse(localStorage.getItem(key)!);
-    proj.pageLayout = { paper: "letter", margin: 96, ...(proj.pageLayout ?? {}), zoom: 100, mode: "continuous" };
-    localStorage.setItem(key, JSON.stringify(proj));
-  });
-  await page.reload();
-  await expect(page.getByRole("textbox", { name: /Writing editor/ }).first()).toBeVisible({ timeout: 60_000 });
-}
 
 async function open(page: Page, layout: Layout) {
   await page.setViewportSize({ width: 2560, height: 1415 });
@@ -31,45 +16,6 @@ async function open(page: Page, layout: Layout) {
   await setLayout(page, layout);
   await expect(page.locator(".section-scroll")).toHaveCount(1);
   return ids;
-}
-
-async function wheelOver(page: Page, dy: number) {
-  const box = (await page.locator(".writer-scroll").boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.wheel(0, dy);
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-}
-
-/** Wheel steps of `dy` until `done` holds (at most `max` steps). */
-async function wheelUntil(page: Page, dy: number, done: () => Promise<boolean>, what: string, max = 80) {
-  for (let i = 0; i < max; i++) {
-    if (await done()) return;
-    await wheelOver(page, dy);
-  }
-  expect(await done(), what).toBe(true);
-}
-
-const isLive = (page: Page, id: string) => slot(page, id).locator(".ProseMirror").count().then((n) => n === 1);
-const isPlaceholder = (page: Page, id: string) => slot(page, id).locator(".section-placeholder").count().then((n) => n === 1);
-const inView = (page: Page, id: string) =>
-  page.evaluate((id) => {
-    const sc = document.querySelector(".writer-scroll")!.getBoundingClientRect();
-    const r = document.querySelector(`.section-slot[data-entry="${id}"]`)!.getBoundingClientRect();
-    return r.bottom > sc.top + 40 && r.top < sc.bottom - 40;
-  }, id);
-
-/** Clicks at the end of the section's first line and waits until the editor has read the caret. */
-async function caretAtEnd(page: Page, n: number) {
-  const line = editorOf(page, n).locator("p").first();
-  await line.scrollIntoViewIfNeeded();
-  const box = (await line.boundingBox())!;
-  await page.mouse.click(box.x + box.width - 4, box.y + box.height / 2);
-  await editorCaughtUp(editorOf(page, n));
-  const atEnd = await editorOf(page, n).evaluate((el) => {
-    const view = (el as unknown as { editor: { view: { state: { selection: { head: number; $head: { end(): number } } } } } }).editor.view;
-    return view.state.selection.head === view.state.selection.$head.end();
-  });
-  expect(atEnd, `the caret at the end of Section ${n}'s line`).toBe(true);
 }
 
 /** The editor instance shown in a section's slot (the same Editor object across a park and a resume). */
@@ -89,21 +35,6 @@ const storedText = (page: Page, id: string) =>
   }, id);
 
 const META_Z = "Meta+z";
-
-/**
- * Page errors, edits a parked editor dropped (it reaches no body), writes the app dropped as stale, and kept histories
- * dropped for a change never saved, seen during a test: there must be none.
- */
-function watchProblems(page: Page): string[] {
-  const seen: string[] = [];
-  page.on("pageerror", (error) => seen.push(`page error: ${error.message}`));
-  page.on("console", (message) => {
-    const text = message.text();
-    if (["An edit from a section editor out of view was dropped", "Stale write dropped", "Section history dropped"].some((s) => text.includes(s)))
-      seen.push(text);
-  });
-  return seen;
-}
 
 /**
  * How many listeners of each kind the section's editor carries (a kept editor must not gather more with each body).
@@ -284,8 +215,6 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       const before = await instanceOf(page, 3);
       await manuscriptRow(page, "Section 3").click({ button: "right" });
       await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-      const confirm = page.getByRole("dialog").getByRole("button", { name: /^Delete/ });
-      if (await confirm.count()) await confirm.first().click();
       await expect(slot(page, ids[2])).toHaveCount(0);
       await page.locator(".notice").getByRole("button", { name: "Undo", exact: true }).click();
       await expect(editorOf(page, 3)).toHaveText("Section 3 body text.three", { timeout: 20_000 });
@@ -342,3 +271,41 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
     });
   });
 }
+
+// These two ran only in a build of their own until the clean-up of 0.8.0's tests.
+test("letters being composed in Section 2 land there though the view has moved on", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium lets a test compose");
+  const ids = await open(page, "continuous");
+  await caretAtEnd(page, 2);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "\u304b\u306a", selectionStart: 2, selectionEnd: 2 });
+  await wheelUntil(page, 1_000, () => isPlaceholder(page, ids[0]), "Section 1's slot becomes a place-holder");
+  expect(await isLive(page, ids[1])).toBe(true);
+  await cdp.send("Input.insertText", { text: "\u4eee\u540d" });
+  await expect(editorOf(page, 2)).toHaveText("Section 2 body text.\u4eee\u540d");
+  await expect.poll(() => storedText(page, ids[1]), { timeout: 10_000 }).toBe("Section 2 body text.\u4eee\u540d");
+});
+
+test("a picture moved in Section 2 goes back with Cmd+Z after the section has left and come back", async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1415 });
+  const words = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+  const picture = { type: "image", attrs: { assetId: "a".repeat(64), alt: "moved" } };
+  const ids = await seedSections(page, { count: 40, scroll: true, blocks: (i) => (i === 1 ? [words("One."), picture, words("Two."), words("Three.")] : [words(`Section ${i + 1} body text.`)]) });
+  await setLayout(page, "continuous");
+  const order = () => editorOf(page, 2).evaluate((el: any) => el.editor.getJSON().content.map((n: any) => n.content?.[0].text ?? n.type).join(" "));
+  await caretAtEnd(page, 2);
+  await editorOf(page, 2).evaluate((el: any) => {
+    const { state, view } = el.editor;
+    const at = state.doc.child(0).nodeSize;
+    const tr = state.tr.delete(at, at + 1);
+    view.dispatch(tr.insert(tr.doc.content.size, state.doc.child(1)));
+  });
+  await expect.poll(order).toMatch(/^One\. Two\. Three\. image/);
+  await wheelUntil(page, 1_000, () => inView(page, ids[29]), "Section 30 comes into view");
+  await caretAtEnd(page, 30);
+  await evictTwo(page, ids);
+  await backToTwo(page, ids);
+  await editorOf(page, 2).getByText("One.").click();
+  await page.keyboard.press(META_Z);
+  await expect.poll(order).toBe("One. image Two. Three.");
+});

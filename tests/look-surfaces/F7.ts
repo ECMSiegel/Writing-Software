@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { create, dense, seedBlocks, setPageView, settle } from "../pages-helpers";
 import type { LookCheck, LookSurface } from "./types";
 
-async function open(page: Page) {
+export async function open(page: Page) {
   await create(page, "Look labels");
   await page.evaluate(() => {
     const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;

@@ -6,7 +6,6 @@ import { sourceKinds, emptyResearch } from "./research/types";
 import { isSwatch, type Swatch } from "./appearance";
 import { tableIsValid } from "./editor/tables";
 import { safeFontFamily, safeFontSize } from "./fontValues";
-export { safeFontFamily, safeFontSize };
 const documentSchema = getSchema(documentExtensions());
 export type Entry = {
   id: string;
@@ -20,7 +19,7 @@ export type Entry = {
   draftStatus?: "notes" | "draft" | "revised";
   tags?: string[];
   /** Id of the custom top-level section (Project.groups) holding this section; absent or
-      unknown = Manuscript (HS9, src/organization/groups.ts). Additive metadata. */
+      unknown = Manuscript (src/organization/groups.ts). Additive metadata. */
   group?: string;
   uses?: { projectId: string; sectionId: string; date: string }[];
   origin: {
@@ -53,11 +52,11 @@ export type Project = {
   sidebarOrder?: string[];
   /** Bottom sidebar features switched off for this project; additive metadata. */
   sidebarHidden?: string[];
-  /** Custom top-level sidebar sections beside Manuscript (HS9); additive metadata. */
+  /** Custom top-level sidebar sections beside Manuscript; additive metadata. */
   groups?: { id: string; title: string; /** Sidebar icon colour in the Color palette; unset = Manuscript's. */ colour?: Swatch }[];
   /** Owner's names for the built-in headings ("manuscript" | "fragments" | "research"). */
   groupTitles?: Record<string, string>;
-  /** Per-project icon colours of the built-in headers (T12); unset = the app-wide legacy value. */
+  /** Per-project icon colours of the built-in headers; unset = the app-wide legacy value. */
   headerColours?: { manuscript?: Swatch; fragments?: Swatch; research?: Swatch };
   annotations?: Annotation[];
   goals?: { totalWords?: number; dailyWords?: number; deadline?: string; scope?: "manuscript" | "manuscript-and-fragments"; dayMode?: "local" | "utc" };
@@ -83,7 +82,7 @@ export type Annotation = {
   text: string;
   resolved: boolean;
   createdAt: string;
-  /** "task" only in what was saved before 0.8.0: it reads as a comment, and nothing writes it (C16). */
+  /** "task" only in what was saved before 0.8.0: it reads as a comment, and nothing writes it. */
   kind: "comment" | "task";
   anchor?: CommentAnchor;
 };
@@ -191,7 +190,7 @@ export function validateProject(value: unknown): asserts value is Project {
         throw new Error("Invalid writing goals");
     }
   }
-  // MY02: every field below is optional; a project without them validates as before.
+  // Every field below is optional; a project without them validates as before.
   if (p.settings !== undefined && (!p.settings || typeof p.settings !== "object" || Array.isArray(p.settings)))
     throw new Error("Invalid project settings.");
   if (p.bottomOrder !== undefined && (!Array.isArray(p.bottomOrder) || p.bottomOrder.some((id) => typeof id !== "string")))
@@ -355,14 +354,14 @@ export function validateProject(value: unknown): asserts value is Project {
         !["manuscript", "fragments", "research"].includes(key) || typeof title !== "string" || !title.trim()))
   )
     throw new Error("Invalid header names.");
-  // T12: an unknown key or colour is dropped, never rejected: it is only a tint.
+  // An unknown key or colour is dropped, never rejected: it is only a tint.
   if (p.headerColours !== undefined) {
     const raw: unknown = p.headerColours;
     const kept: NonNullable<Project["headerColours"]> = {};
     if (raw && typeof raw === "object" && !Array.isArray(raw))
       for (const key of ["manuscript", "fragments", "research"] as const) {
         const colour = (raw as Record<string, unknown>)[key];
-        if (isSwatch(colour)) kept[key] = colour as Swatch;
+        if (isSwatch(colour)) kept[key] = colour;
       }
     if (Object.keys(kept).length) p.headerColours = kept;
     else delete p.headerColours;
@@ -384,7 +383,7 @@ export function validateProject(value: unknown): asserts value is Project {
       !Array.isArray(e.content.content)
     )
       throw new Error("Project contains an invalid entry.");
-    // MY62a: refuse over-deep JSON before anything recurses into it, and drop hostile font values first.
+    // Refuse over-deep JSON before anything recurses into it, and drop hostile font values first.
     if (!jsonDepthOk(e.content)) throw new RangeError("Section content is nested too deeply to save.");
     sanitiseTextFormats(e.content);
     const doc = documentSchema.nodeFromJSON(e.content);
@@ -402,8 +401,6 @@ export function validateProject(value: unknown): asserts value is Project {
     throw new Error("Project section order is invalid.");
 }
 
-// A cell's blockquote/list can contain a table even though direct table children
-// are excluded by the schema. Check descendants to enforce unnested tables.
 function isSourcePdf(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const pdf = value as Record<string, unknown>;
@@ -436,7 +433,7 @@ function isFourSides(value: unknown): boolean {
 }
 
 /**
- * MY62a. store.rs refuses rich text deeper than 100 nodes, but serde_json stops first: it allows 127 nested JSON
+ * store.rs refuses rich text deeper than 100 nodes, but serde_json stops first: it allows 127 nested JSON
  * levels, and the save payload wraps a section's content in 4 (the args object, the change, the entries array, the
  * entry), so content may be 123 levels deep, counted here with the doc object as level 1. A node costs two levels (the
  * node and its content list), so a bullet list nested 29 deep still saves and 30 does not. The count covers every array
@@ -462,7 +459,7 @@ function sanitiseTextFormats(node: JSONContent): void {
   for (const child of node.content ?? []) sanitiseTextFormats(child);
 }
 
-/** OW-2: the one refusal opening may repair (a table whose cells, spans or widths do not fit); message unchanged. */
+/** The one refusal opening may repair (a table whose cells, spans or widths do not fit); message unchanged. */
 export class TableShapeError extends RangeError {}
 
 /** The Rust rules the editor schema does not state: table geometry (tableIsValid) and image text attributes. */
@@ -479,6 +476,8 @@ function checkRustRules(node: ReturnType<typeof documentSchema.nodeFromJSON>): v
   });
 }
 
+// A cell's blockquote/list can contain a table even though direct table children
+// are excluded by the schema. Check descendants to enforce unnested tables.
 function validateTableNesting(node: JSONContent, insideTable = false): void {
   if (node.type === "table" && insideTable)
     throw new RangeError("Tables cannot be nested.");

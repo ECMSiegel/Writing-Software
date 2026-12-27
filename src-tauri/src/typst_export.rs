@@ -168,8 +168,6 @@ pub fn compile_answer(
     serde_json::from_str::<serde_json::Value>(json)
         .map_err(|e| EngineError::new("data", format!("the document data is not valid JSON: {e}")))?;
 
-    // The fixed list first, then the writer's extra faces in the order given (restricted
-    // faces are dropped inside `assemble`).
     let faces = fonts::assemble(fonts);
     if !faces.iter().any(|font| font.info().family == "Times New Roman") {
         return Err(EngineError::new(

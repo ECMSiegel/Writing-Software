@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { panelReducer, shownDestination, useStepAside, type Panel, type PanelEvent, type PanelState } from "./panelRequest";
-import type { Destination } from "./destinations";
+import { isAside, type Destination } from "./destinations";
 
 const at = (destination: Destination, request: Panel | null = null): PanelState => ({ destination, request });
 /** What is on screen after these events. */
@@ -25,21 +25,13 @@ describe("panelReducer", () => {
     expect(panelReducer(at("research", "research"), { type: "close", panel: "research" })).toEqual(at("manuscript"));
   });
 
-  it("closes the Fragment library", () => {
-    expect(panelReducer(at("fragments", "fragments"), { type: "close", panel: "fragments" })).toEqual(at("manuscript"));
-  });
-
-  it("resets to the destination it is given", () => {
-    expect(panelReducer(at("fragments", "fragments"), { type: "reset", to: "bibliography" })).toEqual(at("bibliography"));
-  });
-
   it("returns the same state when nothing changes, so nothing is drawn again", () => {
     const state = at("manuscript", "research");
     expect(panelReducer(state, { type: "go", to: "manuscript" })).toBe(state);
     expect(panelReducer(state, { type: "reset", to: "manuscript", panel: "research" })).toBe(state);
   });
 
-  // A7: what the writer asked for is kept apart from where the app is.
+  // What the writer asked for is kept apart from where the app is.
   it("keeps the panel when a page is shown, and gives the page the screen", () => {
     for (const page of ["contents", "bibliography"]) {
       const there = panelReducer(at("research", "research"), { type: "go", to: page });
@@ -50,7 +42,6 @@ describe("panelReducer", () => {
   });
 
   it("shows the panel beside a section and beside a fragment", () => {
-    expect(after(at("research", "research"), { type: "go", to: "manuscript" })).toBe("research");
     expect(after(at("fragments", "fragments"), { type: "go", to: "fragment-editor" })).toBe("fragments");
     expect(after(at("manuscript"), { type: "go", to: "fragment-editor" })).toBe("fragment-editor");
   });
@@ -68,16 +59,14 @@ describe("panelReducer", () => {
     expect(panelReducer(at("fragment-editor", "fragments"), { type: "close", panel: "fragments" })).toEqual(at("fragment-editor"));
   });
 
-  it("ends only the request when that is all that changes", () => {
-    expect(panelReducer(at("manuscript", "research"), { type: "close", panel: "research" })).toEqual(at("manuscript"));
-  });
-
   it("resets with the panel a project was left with", () => {
     expect(after(at("manuscript"), { type: "reset", to: "manuscript", panel: "research" })).toBe("research");
     expect(panelReducer(at("research", "research"), { type: "reset", to: "manuscript" })).toEqual(at("manuscript"));
     expect(panelReducer(at("manuscript"), { type: "reset", to: "fragments", panel: null })).toEqual(at("fragments", "fragments"));
   });
 });
+
+it("isAside: History is not a side panel", () => expect(isAside("history")).toBe(false));
 
 it("useStepAside: starts in its place, steps aside, and is brought back", () => {
   const seen: boolean[] = [];

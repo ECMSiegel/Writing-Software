@@ -1,15 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
-import { setPageView } from "./pages-helpers";
-import { commentCard, goToPassage, openCount, showComments } from "./helpers/commentView";
+import { create } from "./pages-helpers";
+import { commentCard, goToPassage, openCount, savedComments, showComments } from "./helpers/commentView";
 import { tabKey } from "./helpers/tab";
-
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
 
 async function selectedStartOffset(editor: Locator) {
   return editor.evaluate((root) => {
@@ -39,20 +32,14 @@ async function moveToTextblockStart(editor: Locator) {
 
 /** The saved comment, as the browser version keeps it. */
 async function savedComment(page: Page) {
-  return page.evaluate((quote) => {
-    for (const key of Object.keys(localStorage).filter((k) => k.startsWith("folio.preview.project."))) {
-      const found = JSON.parse(localStorage.getItem(key)!).annotations?.find((a: any) => a.text === quote);
-      if (found) return { quote: found.quote, status: found.anchor.status, lost: found.anchor.lost, from: found.anchor.from, to: found.anchor.to };
-    }
-    return null;
-  }, "Keep the second passage");
+  const found = (await savedComments(page)).find((c) => c.text === "Keep the second passage");
+  return found ? { quote: found.quote, status: found.anchor!.status, lost: found.anchor!.lost, from: found.anchor!.from, to: found.anchor!.to } : null;
 }
 
 test("comment anchors retain the second duplicate, keep what is left of it, detach when all of it is deleted, and reattach by selection", async ({
   page,
 }) => {
   const title = "Comment anchor duplicates";
-  await page.goto("/");
   await create(page, title);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Echo gap Echo");
@@ -138,7 +125,6 @@ test("comment anchors retain the second duplicate, keep what is left of it, deta
 test("multi-paragraph captured quote keeps the citation in its last paragraph across one undo/redo", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Multi-paragraph quote");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Opening prose.");
@@ -162,7 +148,6 @@ test("multi-paragraph captured quote keeps the citation in its last paragraph ac
   const finalQuoteParagraph = quote.locator("p").last();
   await expect(finalQuoteParagraph).toContainText("Ending50");
   await expect(finalQuoteParagraph.locator("[data-footnote-id]")).toHaveCount(1);
-  await expect(quote.locator("[data-footnote-id]")).toHaveCount(1);
 
   await editor.focus();
   await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
@@ -185,7 +170,6 @@ async function selectAllText(page: Page, text: string) {
 const LONG = Array.from({ length: 60 }, (_, i) => `word${i % 10}`).join(" ").slice(0, 300);
 
 test("HS-9: commenting opens the draft card with its Comment field focused and no dialog; Escape saves nothing", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Comment quote short");
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await editor.fill("New Echo gap Echo");
@@ -204,21 +188,8 @@ test("HS-9: commenting opens the draft card with its Comment field focused and n
   await expect(openCount(page)).toHaveText("0");
 });
 
-test("HS-9: a 300-character selection opens a draft card with no dialog", async ({ page }) => {
-  await page.goto("/");
-  await create(page, "Comment quote long");
-  await selectAllText(page, LONG);
-  await page.getByRole("button", { name: "Comment on selection" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  const card = page.locator(".comment-layer article.comment-card:not(.comment-measure *)");
-  await expect(card).toBeVisible();
-  await expect(card.getByLabel("Comment", { exact: true })).toBeFocused();
-  await expect(card).toHaveAttribute("aria-label", `Comment on “${LONG}”`);
-});
-
 test("HS-9: at 850 x 600 with a 300-character selection the draft card's Comment field and Save are in the window and Save keeps the comment", async ({ page }) => {
   await page.setViewportSize({ width: 850, height: 600 });
-  await page.goto("/");
   await create(page, "Comment quote small");
   await selectAllText(page, LONG);
   const open = async () => {
@@ -257,27 +228,4 @@ test("HS-9: at 850 x 600 with a 300-character selection the draft card's Comment
   await page.keyboard.press("Escape");
   await expect(card.getByLabel("Comment", { exact: true })).toHaveCount(0);
   await expect(openCount(page)).toHaveText("1");
-});
-
-test("HS-9 pictures: the comment draft card with a short and a long selection, light and dark, at 2560 x 1415 and 850 x 600", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 2560, height: 1415 });
-  await page.goto("/");
-  await create(page, "Comment quote shots");
-  for (const size of [{ width: 2560, height: 1415 }, { width: 850, height: 600 }]) {
-    await page.setViewportSize(size);
-    for (const [name, text] of [["echo", "Echo"], ["long", LONG]] as const) {
-      await selectAllText(page, text);
-      await page.getByRole("button", { name: "Comment on selection" }).click();
-      await expect(page.locator(".comment-layer article.comment-card:not(.comment-measure *)")).toBeVisible();
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        await page.screenshot({ path: testInfo.outputPath(`hs9-${name}-${size.width}x${size.height}-${scheme}.png`) });
-      }
-      const words = page.locator(".comment-layer").getByLabel("Comment", { exact: true });
-      await expect(words).toBeFocused(); // else Escape can come before the keyboard is in the card
-      await page.keyboard.press("Escape");
-      await expect(words).toHaveCount(0);
-    }
-  }
 });

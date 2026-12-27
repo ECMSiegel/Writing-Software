@@ -147,11 +147,41 @@ it("does not call the four tags HTML", async () => {
   const { previewManuscript } = await import("./manuscript");
   const warnings = (value: string) => previewManuscript(new TextEncoder().encode(value).buffer as ArrayBuffer, "a.md").warnings;
   expect(warnings("x<sup>2</sup> H<sub>2</sub>O")).toEqual([]);
-  expect(warnings("x<sup>2</sup> <b>y</b>")).toEqual(["HTML is retained as literal text and is never executed."]);
+  expect(warnings("x<sup>2</sup> <b>y</b>")).toEqual(["HTML is kept as text and never run, but for <sup> and <sub>: they raise and lower the words between them."]);
+});
+
+describe.each(Object.entries(importers))("notes the text does not cite, through the %s importer", (_, read) => {
+  const lines = (project: Project) => (project.entries[0].content.content ?? []).map((block) => (block.content ?? []).map((n) => n.text ?? "*").join(""));
+
+  it("are in the writing as text, whatever they say", async () => {
+    for (const [file, found] of [
+      ["Body\n\n[^ref]: https://example.org", ["Body", "[^ref]: https://example.org"]],
+      ["Body\n\n[^ref]: word", ["Body", "[^ref]: word"]],
+      ["Text[^1]\n\n[^1]: First\n[^1]: Second", ["Text*", "[^1]: Second"]],
+      ["Body\n\n[^ref]: One\n\n    [x]: https://example.org\n\n    > [y]: two", ["Body", "[^ref]: One", "[x]: https://example.org", "> [y]: two"]],
+      ["[^ref]: https://example.org", ["[^ref]: https://example.org"]],
+    ] as const) {
+      const project = await read(file);
+      validateProject(project);
+      expect(lines(project), file).toEqual(found);
+      for (const line of found) expect(project.entries[0].text.replace(/\s+/g, " ")).toContain(line.replace("*", ""));
+      // Written out and read again, twice: the same lines.
+      const again = await read(projectMarkdown(project));
+      expect(lines(again).slice(-found.length), file).toEqual(found);
+      expect(lines(await read(projectMarkdown(again))).slice(-found.length), file).toEqual(found);
+    }
+  });
+
+  it("nor is a note lost whose name this app does not read, or one in a quote or a list", async () => {
+    for (const [file, line] of [["Body[^\u00e4]\n\n[^\u00e4]: https://example.org", "[^\u00e4]: https://example.org"], ["Body\n\n> [^1]: word", "[^1]: word"], ["Body\n\n- [^1]: word", "[^1]: word"]])
+      expect((await read(file)).entries[0].text, file).toContain(line);
+    // An ordinary link by reference is still a link.
+    expect(shape((await read("A [link][1].\n\n[1]: https://example.com/a")).entries[0].content)).toEqual(["paragraph", "A []", "link[link https://example.com/a]", ".[]"]);
+  });
 });
 
 describe("what the Markdown and text files hold", () => {
-  for (const which of ["blank", "screenplay", "chicago"] as const)
+  for (const which of ["screenplay", "chicago"] as const)
     it(`the manuscript, notes and bibliography only (${which})`, () => {
       const project = parityProject(which);
       project.entries.push({ ...project.entries[0], id: "loose", kind: "fragment", title: "Loose fragment" });

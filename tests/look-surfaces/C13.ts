@@ -1,10 +1,10 @@
 // C13's look surfaces: the comment count in the footer, and the rail, the cards and the page at once.
 import { expect, type Page } from "@playwright/test";
 import { COMMENT_KINDS, seedComments } from "../helpers/commentFixtures";
-import { setZoom } from "../pages-helpers";
+import { open } from "./C8";
 import type { LookSurface } from "./types";
 
-type Handle = { __commentView: { setOn(on: boolean): void; get(): { cardsMode: string } } };
+type Handle = { __commentView: { setOn(on: boolean): void } };
 const turnOn = (page: Page) => page.evaluate(() => (window as unknown as Handle).__commentView.setOn(true));
 
 const WORDS = ".pane-footer.bar > .pane-footer-words";
@@ -32,16 +32,7 @@ const surfaces: LookSurface[] = [
     // C8's room for the column (zoom 50, no panel, sidebar hidden), now with the rail beside it.
     name: "comments-rail-and-cards",
     async open(page) {
-      await seedComments(page, COMMENT_KINDS);
-      const size = page.viewportSize()!;
-      await page.setViewportSize({ width: 1440, height: size.height });
-      await page.getByRole("button", { name: "Unpin sidebar", exact: true }).click();
-      await page.setViewportSize(size);
-      await setZoom(page, 50);
-      await turnOn(page);
-      await expect.poll(() => page.evaluate(() => (window as unknown as Handle).__commentView.get().cardsMode)).toBe("wide");
-      await page.locator(".comment-layer > article").first().click();
-      await expect(page.locator(".comment-layer .choice-actions")).toBeVisible();
+      await open(page);
       await expect(page.locator(".comment-rail .spy-line").first()).toBeVisible();
     },
     checks: [

@@ -1,6 +1,17 @@
 import { test, expect, type Page } from "@playwright/test";
-import { create, measurePages, para, setPageView, settle } from "./pages-helpers";
-import { boundariesOf, clipboardOf, docJson, savedEntry, selectRange } from "./rp-helpers";
+import { create, frames, measurePages, setPageView, settle } from "./pages-helpers";
+import {
+  boundariesOf,
+  clipboardOf,
+  docJson,
+  keystrokeSamples,
+  lines,
+  openWithNotes as open,
+  selectRange,
+  typingScript,
+  withRefs,
+  type Note,
+} from "./rp-helpers";
 
 // Part RP, card RP-15: footnote space is sized page by page. A page without a
 // note uses its whole text area; a page with notes reserves exactly what its
@@ -8,52 +19,6 @@ import { boundariesOf, clipboardOf, docJson, savedEntry, selectRange } from "./r
 // `.editor-paper`, written by `useFootnoteLayout` from the plugin's state.
 
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true }).first();
-
-type Note = { id: string; text: string };
-
-/** One short line of text per paragraph: a page holds about 30 of them, and no paragraph ever splits. */
-const lines = (count: number) => Array.from({ length: count }, (_, i) => para(`Line ${i + 1} of the page test`));
-
-/** A copy of `blocks` where block `at` also carries a reference to note `id`. */
-const withRefs = (blocks: any[], refs: [at: number, id: string][]) =>
-  blocks.map((block, i) => {
-    const mine = refs.filter(([at]) => at === i);
-    if (!mine.length) return block;
-    return { ...block, content: [...block.content, ...mine.map(([, id]) => ({ type: "footnoteReference", attrs: { id } }))] };
-  });
-
-/** Puts `blocks` in every section and `footnotes` in the project's research data, then reloads. */
-async function seedWithNotes(page: Page, blocks: unknown[], footnotes: Note[]) {
-  await page.evaluate(
-    ({ content, notes }) => {
-      const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-      const p = JSON.parse(localStorage.getItem(key)!);
-      p.entries.forEach((entry: any) => {
-        if (entry.kind !== "section") return;
-        entry.content = { type: "doc", content };
-        entry.text = content
-          .map((b: any) => (b.content ?? []).map((c: any) => c.text ?? "").join(""))
-          .join("\n");
-      });
-      p.research = { ...(p.research ?? {}), sources: [], notes: [], footnotes: notes };
-      localStorage.setItem(key, JSON.stringify(p));
-      localStorage.setItem("personal-word.restoreTabs", "true");
-      localStorage.setItem("folio.lastProject", p.id);
-      localStorage.setItem("personal-word.prose-check", "false");
-    },
-    { content: blocks, notes: footnotes },
-  );
-  await page.reload();
-  await expect(editorOf(page)).toBeVisible();
-}
-
-async function open(page: Page, blocks: unknown[], notes: Note[]) {
-  await seedWithNotes(page, blocks, notes);
-  await setPageView(page, true);
-  await expect(page.locator(".is-paged").first()).toBeVisible();
-  await settle(page);
-  await settle(page);
-}
 
 /** What the page draws: geometry, the plan, every note block, and the page each top-level block starts on. */
 type Read = {
@@ -248,20 +213,11 @@ test.describe("footnote space per page", () => {
     await expect(page.locator(".page-footnotes")).toHaveCount(0);
 
     // (b) one typing script leaves the saved entry equal with page view off and on.
-    const typingScript = async () => {
-      await selectRange(page, 3);
-      await page.keyboard.type("x");
-      await settle(page);
-      const saved = await savedEntry(page);
-      await page.keyboard.press("Backspace");
-      await settle(page);
-      return saved;
-    };
-    const savedOff = await typingScript();
+    const savedOff = await typingScript(page, 3);
     await setPageView(page, true);
     await settle(page);
     await settle(page);
-    const savedOn = await typingScript();
+    const savedOn = await typingScript(page, 3);
     expect(savedOn).toEqual(savedOff);
     expect(await docJson(page)).toEqual(original);
     expect((await boundariesOf(page)).length).toBe(countBefore);
@@ -288,25 +244,8 @@ test.describe("footnote space per page", () => {
     test.setTimeout(180_000);
     // Paragraphs of two to five lines, so many split across a page end. Every second one ends with a
     // reference; every third one has a reference in its middle (on its second or third line).
-    const words = ["alpha", "beta", "gamma", "delta", "evidence", "measure", "page"];
-    const notes: Note[] = [];
-    const blocks = Array.from({ length: 70 }, (_, i) => {
-      const text = (n: number) => Array.from({ length: n }, (_, j) => words[(i + j) % 7]).join(" ");
-      const count = 28 + (i % 9) * 4;
-      const content: any[] = [{ type: "text", text: `P${i} ${text(Math.floor(count / 2))} ` }];
-      if (i % 3 === 1) {
-        const id = `mid${i}`;
-        notes.push({ id, text: `Middle note ${i}. ${i % 6 === 1 ? long : ""}` });
-        content.push({ type: "footnoteReference", attrs: { id } });
-      }
-      content.push({ type: "text", text: `${text(Math.ceil(count / 2))}.` });
-      if (i % 2 === 0) {
-        const id = `end${i}`;
-        notes.push({ id, text: `End note ${i}.` });
-        content.push({ type: "footnoteReference", attrs: { id } });
-      }
-      return { type: "paragraph", content };
-    });
+    const { blocks, notes } = wrappedDoc(70);
+    for (const note of notes) if (Number(note.id.slice(3)) % 6 === 1) note.text += ` ${long}`;
     await create(page, "Footnotes in wrapped paragraphs");
     await open(page, blocks, notes);
     await expect.poll(async () => (await read(page)).reserves.length, { timeout: 30_000 }).toBeGreaterThan(5);
@@ -353,36 +292,7 @@ test.describe("footnote space per page", () => {
     // Pages that do not hold this note keep their own space.
     expect(after.reserves[0]).toBeCloseTo(before.reserves[0], 0);
   });
-
-  test("shots: a page without notes and a page with two, light and dark", async ({ page }, testInfo) => {
-    test.setTimeout(180_000);
-    await sixPages(page);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await settle(page);
-      for (const [name, anchor] of [
-        ["two-notes", page.locator('.page-footnotes[aria-label$="page 2"]')],
-        // The spacer that starts page index 4 sits under the end of page index 3, which holds no note.
-        ["no-notes", page.locator(".page-spacer").nth(3)],
-      ] as const) {
-        await anchor.scrollIntoViewIfNeeded();
-        await settle(page);
-        await page.screenshot({ path: testInfo.outputPath(`rp15-${name}-${scheme}.png`) });
-      }
-    }
-  });
 });
-
-/** Waits for `count` animation frames. */
-const frames = (page: Page, count: number) =>
-  page.evaluate(
-    (n) =>
-      new Promise<void>((resolve) => {
-        const tick = (left: number) => (left <= 0 ? resolve() : requestAnimationFrame(() => tick(left - 1)));
-        tick(n);
-      }),
-    count,
-  );
 
 /**
  * From now on, on every animation frame, records what the page draws: the spacers (page, height, split), the
@@ -416,7 +326,7 @@ const startSampler = (page: Page) =>
   });
 const stopSampler = (page: Page): Promise<string[]> => page.evaluate(() => (window as any).__stopSampler());
 
-/** Where the document position `at` ("start" or "end" of the paragraph) is, in the last block on page index 2 that holds a reference. */
+/** Where the document position `at` ("start" or "end" of the paragraph) is, in the last block on page `pageIndex` that holds a reference. */
 const caretInLastNoteBlockOfPage = (page: Page, pageIndex: number, at: "start" | "end") =>
   editorOf(page).evaluate(
     (surface: HTMLElement, args: { pageIndex: number; at: string }) => {
@@ -524,7 +434,6 @@ test.describe("footnote space per page: steadiness and cost", () => {
     await open(page, blocks, notes);
     const editor = editorOf(page);
     await expect.poll(() => page.locator(".page-spacer").count(), { timeout: 60_000 }).toBeGreaterThan(40);
-    // Note blocks exist with the old shared reserve as well, so this case can be run on both.
     await expect.poll(() => page.locator(".page-footnotes").count(), { timeout: 60_000 }).toBeGreaterThan(20);
     expect(notes.length).toBeGreaterThan(120);
     const sample = async (where: "start" | "middle") => {
@@ -538,31 +447,8 @@ test.describe("footnote space per page: steadiness and cost", () => {
           });
         ed.commands.setTextSelection(target);
         ed.commands.focus();
-        const sync: number[] = [];
-        let started: number | null = null;
-        (window as any).__costSamples = sync;
-        const key = (event: KeyboardEvent) => {
-          if (event.key === "x") started = performance.now();
-        };
-        const update = () => {
-          if (started !== null) {
-            sync.push(performance.now() - started);
-            started = null;
-          }
-        };
-        element.addEventListener("keydown", key);
-        ed.on("update", update);
-        (window as any).__stopCost = () => {
-          element.removeEventListener("keydown", key);
-          ed.off("update", update);
-        };
       }, where);
-      await editor.pressSequentially("x".repeat(200));
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 200)))));
-      return page.evaluate(() => {
-        (window as any).__stopCost();
-        return (window as any).__costSamples as number[];
-      });
+      return keystrokeSamples(page, editor);
     };
     const start = await sample("start");
     const middle = await sample("middle");
@@ -571,7 +457,6 @@ test.describe("footnote space per page: steadiness and cost", () => {
       const sorted = [...run].sort((a, b) => a - b);
       return { median: sorted[Math.floor(sorted.length / 2)], p95: sorted[Math.ceil(sorted.length * 0.95) - 1] };
     };
-    console.log(`RP16-COST ${JSON.stringify({ notes: notes.length, start: figures(start), middle: figures(middle) })}`);
     for (const run of [start, middle]) {
       expect(run).toHaveLength(200);
       expect(figures(run).median).toBeLessThanOrEqual(25);
@@ -611,7 +496,6 @@ test.describe("footnote space per page: steadiness and cost", () => {
         start: before.reserves[2],
       },
     );
-    console.log(`RP16-NOTE-EDIT frames until the reserve changed: ${took}`);
     expect(took).toBeLessThanOrEqual(3);
     await settle(page);
     const after = await read(page);

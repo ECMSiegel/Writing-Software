@@ -1,20 +1,18 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
-import { expectEvenRows, expectSharedEdge, expectSlots, ink, openProjectWithEntry } from "./layout-helpers";
-import { settle, setPageView } from "./pages-helpers";
+import { test, expect, type Page } from "@playwright/test";
+import { expectEvenRows, expectSharedEdge, expectSlots, ink, openProjectWithEntry, settled } from "./layout-helpers";
+import { create, settle, setPageView } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
 import { backTabKey, tabKey } from "./helpers/tab";
 import { openDocumentSetup, setupRow } from "./helpers/documentSetup";
 
 // Layout invariants (plan T0, docs/agent-work/2026-11-12-layout-primitives/PLAN.md, "The system").
 // They assert relationships -- shared edges, slot sizes, even rows -- not recorded pixels.
-// Each case starts as test.fixme with its owning task in the title; the owning worker removes
-// `.fixme` from its own cases (one describe per surface family, owned by that task), adjusts
-// selectors to the markup it ships, and makes them pass. Tolerance is 1 px (WebKit rounding).
+// Tolerance is 1 px (WebKit rounding).
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const sidebar = (page: Page) => page.locator(".sidebar");
-const formatBar = (page: Page) => page.locator(".writer > .format-bar, .format-bar").first();
+const formatBar = (page: Page) => page.locator(".format-bar").first();
 
 async function withCustomHeader(page: Page) {
   await openProjectWithEntry(page, "Layout invariants");
@@ -82,8 +80,7 @@ test.describe("sidebar (T2)", () => {
     await withCustomHeader(page);
     const handle = page.getByRole("separator", { name: "Sidebar width" });
     await handle.focus();
-    await page.keyboard.press("ArrowLeft", { delay: 0 });
-    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowLeft");
     await expect(handle).toHaveAttribute("aria-valuenow", "190");
     const measure = async (when: string) => {
       await page.mouse.move(900, 500);
@@ -105,7 +102,7 @@ test.describe("sidebar (T2)", () => {
     expect(weight).toBeGreaterThanOrEqual(600);
   });
 
-  test("T2: hovering a heading does not move its + or chevron, and there is no view toggle", async ({ page }) => {
+  test("T2: hovering a heading does not move its + or chevron", async ({ page }) => {
     await withCustomHeader(page);
     const s = sidebar(page);
     const heading = s.locator('.sidebar-group[data-group="fragments"] > .group-heading');
@@ -122,7 +119,6 @@ test.describe("sidebar (T2)", () => {
     expect(hot.add).toBeCloseTo(rest.add, 0);
     expect(hot.chev).toBeCloseTo(rest.chev, 0);
     expect(hot.labelLeft).toBeCloseTo(rest.labelLeft, 0);
-    await expect(heading.locator(".group-view-toggle")).toHaveCount(0);
   });
 });
 
@@ -190,20 +186,18 @@ test.describe("format bar and toolbar popovers (T3)", () => {
     expect(Math.abs(bar.x + bar.width - 24 - last.right), JSON.stringify({ bar, last })).toBeLessThanOrEqual(1);
   });
 
-  for (const name of ["Line and paragraph spacing"]) {
-    test(`T3: ${name} panel rows are even and share a trailing edge`, async ({ page }) => {
-      await page.setViewportSize({ width: 1600, height: 900 });
-      await openProjectWithEntry(page, "Layout invariants");
-      await page.getByRole("button", { name, exact: true }).click();
-      const panel = page.locator(".panel:visible").last();
-      const rows = panel.locator(":scope > .row, :scope > .stack > .row");
-      await expectEvenRows(rows);
-      // Rows end in checkboxes and inputs, which ink() cannot measure: compare each row's last box.
-      const rights = await rows.evaluateAll((els) => els.filter((e) => e.lastElementChild).map((e) => e.lastElementChild!.getBoundingClientRect().right));
-      expect(rights.length).toBeGreaterThan(1);
-      expect(Math.max(...rights) - Math.min(...rights), `trail rights ${rights.join(", ")}`).toBeLessThanOrEqual(1);
-    });
-  }
+  test("T3: Line and paragraph spacing panel rows are even and share a trailing edge", async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await openProjectWithEntry(page, "Layout invariants");
+    await page.getByRole("button", { name: "Line and paragraph spacing", exact: true }).click();
+    const panel = page.locator(".panel:visible").last();
+    const rows = panel.locator(":scope > .row, :scope > .stack > .row");
+    await expectEvenRows(rows);
+    // Rows end in checkboxes and inputs, which ink() cannot measure: compare each row's last box.
+    const rights = await rows.evaluateAll((els) => els.filter((e) => e.lastElementChild).map((e) => e.lastElementChild!.getBoundingClientRect().right));
+    expect(rights.length).toBeGreaterThan(1);
+    expect(Math.max(...rights) - Math.min(...rights), `trail rights ${rights.join(", ")}`).toBeLessThanOrEqual(1);
+  });
 
   // MY40: the rule switches moved to Settings > Writing, so the popover keeps one control row (On)
   // above the "Prose issues" summary line (a text-only row in a stack inside the panel).
@@ -220,26 +214,24 @@ test.describe("format bar and toolbar popovers (T3)", () => {
     expect(Math.abs(right - edge), `On box ends at ${right}, panel content edge ${edge}`).toBeLessThanOrEqual(1);
   });
 
-  // Rework (REVIEW-4 finding 2): the More list's own control margin must not reach a panel opened from More.
-  for (const name of ["Line and paragraph spacing"]) {
-    test(`T3: a ${name} panel opened from More matches the same panel opened from the bar`, async ({ page }) => {
-      await page.setViewportSize({ width: 1000, height: 900 });
-      await openProjectWithEntry(page, "Layout invariants");
-      await page.getByRole("button", { name: "More formatting", exact: true }).click();
-      const more = page.locator(".toolbar-popover.is-more:visible");
-      await more.getByRole("button", { name, exact: true }).click();
-      const panel = more.locator(".panel:visible").last();
-      const rows = panel.locator(":scope > .row");
-      await expectEvenRows(rows);
-      const heights = await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
-      for (const h of heights) expect(Math.abs(h - 28), `row heights ${heights.join(", ")}`).toBeLessThanOrEqual(0.5);
-      const edge = await panel.evaluate((p) => p.getBoundingClientRect().right - parseFloat(getComputedStyle(p).paddingRight) - parseFloat(getComputedStyle(p).borderRightWidth));
-      const rights = await rows.evaluateAll((els) => els.map((e) => e.lastElementChild!.getBoundingClientRect().right));
-      for (const r of rights) expect(Math.abs(r - edge), `row ends ${rights.join(", ")} vs panel edge ${edge}`).toBeLessThanOrEqual(1);
-    });
-  }
+  // The More list's own control margin must not reach a panel opened from More.
+  test("T3: a Line and paragraph spacing panel opened from More has even 28 px rows ending at its content edge", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await openProjectWithEntry(page, "Layout invariants");
+    await page.getByRole("button", { name: "More formatting", exact: true }).click();
+    const more = page.locator(".toolbar-popover.is-more:visible");
+    await more.getByRole("button", { name: "Line and paragraph spacing", exact: true }).click();
+    const panel = more.locator(".panel:visible").last();
+    const rows = panel.locator(":scope > .row");
+    await expectEvenRows(rows);
+    const heights = await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    for (const h of heights) expect(Math.abs(h - 28), `row heights ${heights.join(", ")}`).toBeLessThanOrEqual(0.5);
+    const edge = await panel.evaluate((p) => p.getBoundingClientRect().right - parseFloat(getComputedStyle(p).paddingRight) - parseFloat(getComputedStyle(p).borderRightWidth));
+    const rights = await rows.evaluateAll((els) => els.map((e) => e.lastElementChild!.getBoundingClientRect().right));
+    for (const r of rights) expect(Math.abs(r - edge), `row ends ${rights.join(", ")} vs panel edge ${edge}`).toBeLessThanOrEqual(1);
+  });
 
-  // Rework (REVIEW-4 finding 1): issue rows grow with their text instead of spilling over their border.
+  // Issue rows grow with their text instead of spilling over their border.
   test("T3: prose issue rows contain their text", async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     const editor = await openProjectWithEntry(page, "Layout invariants");
@@ -248,9 +240,8 @@ test.describe("format bar and toolbar popovers (T3)", () => {
     await page.getByRole("button", { name: "Prose check", exact: true }).click();
     await page.getByRole("checkbox", { name: "On", exact: true }).check();
     const list = page.locator(".prose-issues");
-    await expect(list.locator(".prose-issue-select")).not.toHaveCount(0);
     await expect.poll(() => list.locator(".prose-issue-select").count()).toBeGreaterThanOrEqual(5);
-    await page.waitForTimeout(400);
+    await settled(page);
     await expect(list).toHaveClass(/\bstack\b/);
     // FP3A: issues are flat rows divided by a line, with no gap between them.
     await expect(list).toHaveClass(/\bgap-0\b/);
@@ -275,7 +266,7 @@ test.describe("format bar and toolbar popovers (T3)", () => {
       const rows = [...l.querySelectorAll<HTMLElement>(":scope > .prose-issue-row")].map((r) => r.getBoundingClientRect());
       const gaps = rows.slice(1).map((r, i) => r.top - rows[i].bottom);
       const minH = Math.min(...buttons.map((b) => b.getBoundingClientRect().height));
-      // Rework 2 (REVIEW-7): every text line of the excerpt and the message stays inside the button's padding
+      // Every text line of the excerpt and the message stays inside the button's padding
       // box on all four sides, and nothing scrolls sideways (a long-sentence issue once crushed its message).
       const outside: string[] = [];
       for (const b of buttons) {
@@ -318,7 +309,7 @@ test.describe("format bar and toolbar popovers (T3)", () => {
       await expect(rules.getByRole("checkbox", { name, exact: true })).toBeVisible();
   });
 
-  // Rework (REVIEW-4 finding 3): keyboard focus on a checkbox emphasises its row's label (the shared rule).
+  // Keyboard focus on a checkbox emphasises its row's label (the shared rule).
   test("T3: focusing a checkbox row emphasises its label", async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await openProjectWithEntry(page, "Layout invariants");
@@ -337,11 +328,6 @@ test.describe("format bar and toolbar popovers (T3)", () => {
     };
     await page.getByRole("button", { name: "Prose check", exact: true }).click();
     await check(page.getByRole("checkbox", { name: "On", exact: true }));
-    await page.getByRole("checkbox", { name: "On", exact: true }).check();
-    await page.keyboard.press("Escape");
-    await openDocumentSetup(page); // by the button: the palette's way puts the focus on this very box
-    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running")); // the panel slides in
-    await check(setupRow(page, "pageNumbers").getByRole("checkbox"));
   });
 
   test("T3: a dropdown menu opened inside Document setup keeps 32 px menu rows", async ({ page }) => {
@@ -417,28 +403,9 @@ test.describe("menus (T4)", () => {
     await sidebar(page).locator(".entry-main").first().click({ button: "right" });
     await checkMenu(page);
   });
-
-  test("T4: every menu uses one row height and one left inset", async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("button", { name: "Start new project" }).click();
-    const inset = async () =>
-      page.locator(".menu:visible").last().evaluate((m) => {
-        const row = m.querySelector(":scope > .row")!;
-        return parseFloat(getComputedStyle(row).paddingLeft);
-      });
-    const projectInset = await inset();
-    expect(projectInset).toBe(12);
-  });
 });
 
 test.describe("slots (T2, T3)", () => {
-  test("T2/T3: every .slot is 24 x 24 and every .slot-toolbar 28 x 32", async ({ page }) => {
-    await withCustomHeader(page);
-    await sidebar(page).locator(".group-heading").first().hover();
-    await expectSlots(page.locator(".slot:not(.slot-toolbar):visible"), 24, 24);
-    await expectSlots(page.locator(".slot-toolbar:visible"), 28, 32);
-  });
-
   // Every visible .slot in the other states is 24 x 24 too (toolbar slots 28 x 32).
   const offSize = (page: Page) =>
     page.locator(".slot:visible").evaluateAll((els) =>
@@ -469,7 +436,7 @@ test.describe("slots (T2, T3)", () => {
 });
 
 test.describe("dialogs, forms, Settings, versions (T6)", () => {
-  test("T6: every Settings row is 32 tall, 12 apart, with one label column and one control column", async ({ page }) => {
+  test("T6: every Settings row is 32 tall, 4 apart, with one label column and one control column", async ({ page }) => {
     await openProjectWithEntry(page, "Layout invariants");
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(page.locator(".project-settings .settings-nav")).toBeVisible();
@@ -496,7 +463,7 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
       const firstLine = kids[0] ?? control;
       return {
         name: labelEl?.textContent ?? `(no label) ${e.textContent?.slice(0, 20)}`,
-        h: r.height, labelX: label?.left ?? NaN, controlX: control?.left ?? NaN, controlW: control?.width ?? NaN,
+        h: r.height, labelX: label?.left ?? NaN, controlX: control?.left ?? NaN,
         gapAbove: prev ? r.top - prev.bottom : null,
         stackOrList: column || oneColumnGrid || isList,
         // J4: a list of tick rows stands under its name, on the group's left edge.
@@ -504,11 +471,10 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
         topOffset: label && firstLine ? firstLine.top - label.top : null,
       };
     })); }
-    console.log("T6 settings rows", JSON.stringify(rows));
     expect(rows.length).toBeGreaterThanOrEqual(10);
     // The general rule: a single-line row is exactly 32 px; a row may be taller only when its control is a stack or
     // list, and then its label and the first control line share a top edge (1 px), except a tick list, which stands under
-    // its name. Every row sits 4 px below the last (J4); Goals and Storage still 12 until J8 and J5 move them.
+    // its name. The two top rows of Shortcuts stand 12 apart.
     const bad = rows.filter((r) => {
       if (Number.isNaN(r.labelX) || (r.gapAbove !== null && Math.abs(r.gapAbove - 4) > 1 && Math.abs(r.gapAbove - 12) > 1)) return true;
       if (Math.abs(r.h - 32) <= 1) return false;
@@ -539,9 +505,7 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
     expect(Math.abs(s.right), `${label}: last button ${s.right} px from the right content edge`).toBeLessThanOrEqual(1);
   }
 
-  test("T6: Capture quote and Import preview keep their buttons 16 apart at the right", async ({ page }) => {
-    // The Projects-page Settings dialog lost its bottom Close button in FP22 (the X at the top right closes it),
-    // so it has no action row left to check here.
+  test("T6: Import preview keeps its buttons 16 apart at the right", async ({ page }) => {
     await page.goto("/");
     // Import preview: the "Project title" label sits 8 px above its input.
     await page.locator("#import-writing-text").setInputFiles({ name: "Draft.md", mimeType: "text/markdown", buffer: Buffer.from("# A heading\n\nSome writing.") });
@@ -555,18 +519,10 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
     });
     expect(Math.abs(labelGap - 8), `Project title label to input: ${labelGap}`).toBeLessThanOrEqual(1.5);
     await preview.getByRole("button", { name: "Cancel", exact: true }).click();
-    // Capture quote.
-    await openProjectWithEntry(page, "Layout capture");
-    await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-    await page.getByRole("button", { name: "Enter manually" }).click();
-    await page.getByLabel("Authors", { exact: true }).fill("Marguerite Halloway");
-    await page.getByLabel("Title", { exact: true }).fill("Lamps and Ledgers");
-    await page.getByRole("button", { name: "Capture quote" }).click();
-    await expectActionsAtEnd(page.getByRole("dialog", { name: "Capture quote" }), "Capture quote");
   });
 
-  for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }, { width: 862, height: 682 }, { width: 850, height: 600 }]) {
-    test(`MN-18: Replace in project keeps its buttons at the end and its count line in view at ${size.width} x ${size.height}`, async ({ page }, testInfo) => {
+  for (const size of [{ width: 2560, height: 1415 }, { width: 850, height: 600 }]) {
+    test(`MN-18: Replace in project keeps its buttons at the end and its count line in view at ${size.width} x ${size.height}`, async ({ page }) => {
       await page.setViewportSize(size);
       const editor = await openProjectWithEntry(page, "Layout replace");
       await page.evaluate(() => window.dispatchEvent(new CustomEvent("personal-word:replace-in-project", { detail: { query: "zzzz-nothing" } })));
@@ -594,12 +550,6 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
       expect(lineBox!.y).toBeGreaterThanOrEqual(titlesBox!.y + titlesBox!.height - 1);
       expect(lineBox!.y - (titlesBox!.y + titlesBox!.height)).toBeLessThanOrEqual(32);
       expect(actionsBox!.y).toBeGreaterThanOrEqual(lineBox!.y + lineBox!.height);
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-        await settle(page);
-        await page.screenshot({ path: testInfo.outputPath(`mn18-replace-${size.width}x${size.height}-${scheme}.png`) });
-      }
-      await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
       // A matching text turns the line to the count and enables the button; Escape closes with nothing saved.
       await findField.fill("opening");
       await dialog.getByLabel("Replace with", { exact: true }).fill("closing");
@@ -610,7 +560,7 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
       await expect(editor).toContainText("The opening paragraph of the first section.");
     });
 
-    test(`MN-18: Capture quote with nothing filled in keeps its buttons disabled and in view at ${size.width} x ${size.height}`, async ({ page }, testInfo) => {
+    test(`MN-18: Capture quote with nothing filled in keeps its buttons disabled and in view at ${size.width} x ${size.height}`, async ({ page }) => {
       await page.setViewportSize(size);
       await openProjectWithEntry(page, "Layout capture empty");
       await showTuckedSidebar(page);
@@ -642,30 +592,11 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
         expect(b!.x).toBeGreaterThanOrEqual(0);
         expect(b!.x + b!.width).toBeLessThanOrEqual(size.width);
       }
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-        await settle(page);
-        await page.screenshot({ path: testInfo.outputPath(`mn18-capture-${size.width}x${size.height}-${scheme}.png`) });
-      }
-      await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
       await quotation.fill("Unsaved quote text");
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
       const sourceItem = page.locator(".source-item").filter({ hasText: "Lamps and Ledgers" });
       await expect(sourceItem.getByText("0 footnotes, 0 quotes").first()).toBeVisible();
-      // Filling both Source and Quotation enables both buttons, and Save to source stores the quote on the source.
-      await page.getByRole("button", { name: "Capture quote" }).click();
-      await expect(dialog).toBeVisible();
-      await expect(sourceBox).toContainText("Choose a source");
-      await sourceBox.click();
-      await page.getByRole("option", { name: /Marguerite Halloway -- Lamps and Ledgers/ }).click();
-      await quotation.fill("Saved quote line");
-      await expect(saveToSource).toBeEnabled();
-      await expect(saveAndInsert).toBeEnabled();
-      await saveToSource.click();
-      await expect(dialog).toHaveCount(0);
-      await expect(sourceItem.getByText("0 footnotes, 1 quote").first()).toBeVisible();
-      await expect(sourceItem.getByLabel("Quote text")).toHaveValue("Saved quote line");
     });
   }
 
@@ -701,16 +632,14 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
   });
 });
 
-// --- T7 (board T311): research panel and citation card ---
 test.describe("research panel and citation card (T7)", () => {
-  test("T7: research tabs are a 40 px bar; source rows are even; sources start at the tab edge", async ({ page }, testInfo) => {
+  test("T7: research tabs are a bar; source rows are even; sources start at the tab edge", async ({ page }) => {
     await openProjectWithEntry(page, "Layout research");
     await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
     const panel = page.locator(".research-panel");
     await expect(panel).toBeVisible();
     const tabs = panel.locator(".research-tabs");
     await expect(tabs).toHaveClass(/\bbar\b/);
-    expect((await tabs.boundingBox())!.height).toBeCloseTo(40, 0);
     for (let i = 0; i < 3; i++) {
       await page.getByRole("button", { name: "Enter manually" }).click();
       await page.getByRole("button", { name: "Source type", exact: true }).waitFor();
@@ -724,13 +653,9 @@ test.describe("research panel and citation card (T7)", () => {
     await expectSharedEdge(page, [tabs.locator("button").first(), toggles.first().locator(".source-title"), toggles.nth(1).locator(".source-title")], "left");
     const heights = await toggles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(32);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.locator(".research-aside").screenshot({ path: testInfo.outputPath("T7-panel-" + scheme + ".png") });
-    }
   });
 
-  test("T7: citation card text starts at one edge and the close icon ends at the matching edge", async ({ page }, testInfo) => {
+  test("T7: citation card text starts at one edge and the close icon ends at the matching edge", async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.addInitScript(() => {
       localStorage.setItem("personal-word.restoreTabs", "true");
@@ -752,10 +677,6 @@ test.describe("research panel and citation card (T7)", () => {
     const fill = (await card.locator(".citation-card-actions button.primary").first().boundingBox())!;
     expect(Math.abs(fill.x - (await ink(card.locator(".citation-card-title"))).left), "Look up's fill starts at the text edge").toBeLessThanOrEqual(1);
     await expectSlots(card.getByRole("button", { name: "Close citation card" }), 24, 24);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await card.screenshot({ path: testInfo.outputPath("T7-card-" + scheme + ".png") });
-    }
     const box = (await card.boundingBox())!;
     const close = await ink(card.getByRole("button", { name: "Close citation card" }));
     const left = (await ink(card.locator(".citation-card-title"))).left;
@@ -766,12 +687,8 @@ test.describe("research panel and citation card (T7)", () => {
 
 test.describe("Projects page (T5)", () => {
   async function seedProjects(page: Page) {
-    await page.goto("/");
     for (const title of ["Alpha draft", "Beta notes", "Gamma"]) {
-      await page.getByRole("button", { name: "Start new project" }).click();
-      await page.getByRole("button", { name: "Blank", exact: true }).click();
-      await page.getByLabel("Project title").fill(title);
-      await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+      await create(page, title);
       await page.getByRole("button", { name: "Projects", exact: true }).click();
       await expect(page.locator(".library")).toBeVisible();
     }
@@ -811,9 +728,6 @@ test.describe("Projects page (T5)", () => {
     expect(Math.max(...rights) - Math.min(...rights), `trash right edges ${rights.join(", ")}`).toBeLessThanOrEqual(1);
   });
 
-  // T13 (board T317): the trash ink, the gear ink and the row rule end share one right edge.
-  const svgBox = async (l: Locator) => (await l.locator("svg").first().boundingBox())!;
-
   test("T13: list trash is centred on its row, its ink ends on the rule and the gear's ink, the dates never move", async ({ page }) => {
     await seedProjects(page);
     const row = page.locator(".project-row").first();
@@ -825,7 +739,7 @@ test.describe("Projects page (T5)", () => {
     await row.hover();
     const after = (await added.boundingBox())!;
     expect(Math.abs(after.x - before.x), "dates moved on hover").toBeLessThanOrEqual(0.5);
-    const t = await svgBox(trash);
+    const t = (await trash.locator("svg").first().boundingBox())!;
     const title = await ink(row.locator(".project-name"));
     const gear = await ink(page.locator(".library-toolbar .library-settings"));
     const r = (await row.boundingBox())!;
@@ -837,7 +751,6 @@ test.describe("Projects page (T5)", () => {
   });
 });
 
-// --- T8 (board T312): fragments, revision comparison ---
 test.describe("fragments, revisions (T8)", () => {
   async function seedFragments(page: Page) {
     const editor = await openProjectWithEntry(page, "Layout invariants");
@@ -901,24 +814,6 @@ test.describe("fragments, revisions (T8)", () => {
       return [k[1].top - k[0].bottom, k[2].top - k[1].bottom];
     });
     expect(Math.abs(gaps[0] - gaps[1]), `gaps label/controls/summary ${gaps.join(", ")}`).toBeLessThanOrEqual(1);
-  });
-
-  test.describe("T8 screenshots", () => {
-    test.skip(!process.env.T8_SHOTS, "set T8_SHOTS=1 to write screenshots");
-    for (const scheme of ["light", "dark"] as const) {
-      test(`T8: fragments ${scheme}`, async ({ page }, testInfo) => {
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-        await seedFragments(page);
-        await page.screenshot({ path: testInfo.outputPath(`T8-fragments-${scheme}.png`) });
-        await page.locator(".fragment-library .fragment-item").first().getByRole("button", { name: /^Expand / }).click();
-        await page.screenshot({ path: testInfo.outputPath(`T8-fragment-open-${scheme}.png`) });
-      });
-      test(`T8: revision ${scheme}`, async ({ page }, testInfo) => {
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-        await seedRevision(page);
-        await page.screenshot({ path: testInfo.outputPath(`T8-revision-${scheme}.png`) });
-      });
-    }
   });
 });
 

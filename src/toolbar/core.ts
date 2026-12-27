@@ -1,5 +1,5 @@
 // The toolbar's groups: each lives in its own file under ./groups and collects itself in ./registry.
-import type { ReactNode, RefObject, ChangeEvent, Dispatch, SetStateAction } from "react";
+import type { ReactNode, RefObject, Dispatch, SetStateAction } from "react";
 import type { Editor } from "@tiptap/react";
 import type { LucideIcon } from "lucide-react";
 import type { AppContext } from "../actions/context";
@@ -23,6 +23,8 @@ export type IconButtonSpec = {
   hint?: string;
   /** Rendered as `data-toolbar-button`, so code can find the button. */
   id?: string;
+  /** A press does not close More by itself. */
+  stays?: true;
   run: () => void;
 };
 
@@ -47,8 +49,8 @@ export type ToolbarContext = {
   inMore: boolean;
   /** An icon button that takes part in the More menu and shows its key hint there. */
   icon: (button: IconButtonSpec) => ReactNode;
-  /** A button that opens a popover panel; `align` as PanelButton's. */
-  panel: (id: ToolbarPanel, label: string, Icon: LucideIcon, body: ReactNode, align?: "start" | "end") => ReactNode;
+  /** A button that opens a popover panel. */
+  panel: (id: ToolbarPanel, label: string, Icon: LucideIcon, body: ReactNode) => ReactNode;
   /** `{ "data-popover-item": "" }` inside More, nothing on the bar. */
   mp: { "data-popover-item"?: string };
   /** Class of an icon button: a bar slot, or a More row. */
@@ -58,13 +60,12 @@ export type ToolbarContext = {
   setPanel: Dispatch<SetStateAction<ToolbarPanel | null>>;
   item: Entry;
   layout: PageLayout;
-  /** The scale the page is drawn at against the zoom (WS-3): 1 outside Page view and when the page is drawn at the
+  /** The scale the page is drawn at against the zoom: 1 outside Page view and when the page is drawn at the
    * size the zoom says; in split view the focused writing pane's own scale. */
   fitScale: number;
   setLayout: (patch: Partial<PageLayout>) => void;
   documentSettings: Partial<DocumentSettings> | undefined;
   paragraphValue: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   paragraphAttrs: Record<string, any>;
   setParagraphFormat: (name: string, value: string) => boolean;
   fontValue: string;
@@ -82,7 +83,7 @@ export type ToolbarContext = {
   altText: string;
   setAltText: (text: string) => void;
   isInsertingImage: boolean;
-  handleFileChange: (e: ChangeEvent<HTMLInputElement>) => void;
+  handleFileChange: (files: File[]) => void;
   handleCancelImage: () => void;
   handleCommitImage: () => void | Promise<void>;
   focusMode: boolean;
@@ -113,9 +114,6 @@ export type ToolbarGroupDef = {
   render: (t: ToolbarContext) => ReactNode;
 };
 
-/** The More menu is the bar's own, drawn by Writer; it only has a place in the order. */
-export const MORE_ORDER = 150;
-
 const groups: ToolbarGroupDef[] = [];
 
 export function defineToolbarGroup(def: ToolbarGroupDef): ToolbarGroupDef {
@@ -126,24 +124,6 @@ export function defineToolbarGroup(def: ToolbarGroupDef): ToolbarGroupDef {
 /** The groups the files declare, left to right (without More). */
 export function toolbarGroups(): ToolbarGroupDef[] {
   return [...groups].sort((a, b) => a.order - b.order);
-}
-
-/** Every id on the bar, left to right, with More in its place. */
-export function toolbarOrder(): string[] {
-  const entries = [...toolbarGroups().map((g) => ({ id: g.id, order: g.order })), { id: "more", order: MORE_ORDER }];
-  return entries.sort((a, b) => a.order - b.order).map((e) => e.id);
-}
-
-/** Groups that move into More first, least important first. */
-export function overflowOrder(): string[] {
-  return toolbarGroups()
-    .filter((g): g is ToolbarGroupDef & { overflowRank: number } => g.overflowRank !== "always")
-    .sort((a, b) => a.overflowRank - b.overflowRank)
-    .map((g) => g.id);
-}
-
-export function alwaysVisible(): string[] {
-  return toolbarGroups().filter((g) => g.overflowRank === "always").map((g) => g.id);
 }
 
 export function getToolbarGroup(id: string): ToolbarGroupDef | undefined {

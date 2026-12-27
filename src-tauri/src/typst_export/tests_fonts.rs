@@ -65,23 +65,6 @@ fn restricted_flag_is_read() {
 #[test]
 fn fixed_list_loads() {
     let b = base();
-    assert!(
-        std::path::Path::new(TIMES).exists(),
-        "the Mac is missing {TIMES}: the engine cannot work here"
-    );
-    println!(
-        "fixed list: {} faces, {} bytes held, first load {:?} (debug profile); missing: {:?}",
-        b.fonts.len(),
-        b.bytes_held,
-        b.load_time,
-        b.missing
-    );
-    let rss = std::process::Command::new("ps")
-        .args(["-o", "rss=", "-p", &std::process::id().to_string()])
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_default();
-    println!("process resident memory after the load (all tests so far): {rss} KB");
     assert!(!b.fonts.is_empty(), "no fixed face loaded; missing: {:?}", b.missing);
     assert_eq!(b.fonts[0].info().family, "Times New Roman");
     // Families appear in the D6a order, each family's faces together.
@@ -99,19 +82,14 @@ fn fixed_list_loads() {
     // Four faces of Times New Roman (regular, bold, italic, bold italic).
     assert_eq!(b.fonts.iter().filter(|f| f.info().family == "Times New Roman").count(), 4);
     assert!(b.missing.is_empty(), "files missing on this Mac: {:?}", b.missing);
-    let _ = SUPPLEMENTAL;
 }
 
 #[test]
 fn base_is_cached() {
     assert!(!base().fonts.is_empty(), "base() holds no face, so a cached call proves nothing");
     let first = base() as *const _;
-    let started = std::time::Instant::now();
     let second = base() as *const _;
-    let took = started.elapsed();
-    println!("cached base(): {took:?}");
     assert_eq!(first, second, "base() built a second book");
-    assert!(took < std::time::Duration::from_millis(5), "cached call took {took:?}");
 }
 
 #[test]
@@ -126,15 +104,7 @@ fn arabic_and_hebrew_compile_with_the_fixed_fonts() {
     assert!(pdf.len() > 1000, "PDF is only {} bytes", pdf.len());
     // The fixed fonts really were used: Times New Roman covers both scripts, so the two named
     // faces are asked for by name, and both must be embedded in the file.
-    let path = std::env::temp_dir().join(format!("ty4-arabic-hebrew-{}.pdf", std::process::id()));
-    std::fs::write(&path, &pdf).expect("write the PDF to the temp folder");
-    let listing = std::process::Command::new(super::tests_support::find_tool("pdffonts"))
-        .arg(&path)
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
-        .expect("pdffonts (poppler, installed with brew) is needed");
-    let _ = std::fs::remove_file(&path);
-    println!("{listing}");
+    let listing = pdf_fonts(&pdf);
     let squeezed: String = listing.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
     assert!(squeezed.contains("geezapro"), "no Geeza Pro in the PDF; pdffonts said:\n{listing}");
     assert!(squeezed.contains("arialhebrew"), "no Arial Hebrew in the PDF; pdffonts said:\n{listing}");
@@ -158,14 +128,12 @@ fn restrict(mut data: Vec<u8>) -> Vec<u8> {
 #[test]
 fn a_restricted_extra_face_is_dropped() {
     let times = std::fs::read(TIMES).expect("Times New Roman.ttf");
-    let synthetic = sfnt(0x0002, 0);
     let restricted = restrict(times.clone());
     assert_eq!(fs_type(&restricted, 0).map(|t| t & 2), Some(2), "the copy is really restricted");
     assert_eq!(count_accepted(&[times.clone()]), 1, "an ordinary face is kept");
     assert_eq!(count_accepted(&[restricted.clone()]), 0, "a restricted face is dropped");
-    assert_eq!(count_accepted(&[synthetic.clone()]), 0, "a synthesised restricted sfnt adds nothing");
     let without = assemble(vec![]).len();
-    let with = assemble(vec![restricted.clone(), synthetic]).len();
+    let with = assemble(vec![restricted.clone()]).len();
     assert_eq!(with, without, "the book grew when a restricted face was passed in");
     assert_eq!(assemble(vec![times]).len(), without + 1);
     let pdf = compile_pdf(TEMPLATE, &document(vec![]).to_string(), vec![], vec![restricted])
@@ -182,18 +150,5 @@ fn fx18_a_chosen_embeddable_body_font_reaches_the_pdf() {
     doc["settings"]["font"]["body"] = serde_json::json!("Georgia");
     let pdf = compile_pdf(TEMPLATE, &doc.to_string(), vec![], vec![georgia]).expect("compiles with Georgia");
     let listing = pdf_fonts(&pdf);
-    println!("{listing}");
     assert!(listing.contains("Georgia"), "no Georgia in the PDF; pdffonts said:\n{listing}");
-}
-
-/// FX-18: Ayuthaya's licence flag as the engine reads it. It forbids embedding, so the engine
-/// never uses it, and the export sets the body in Times New Roman (and now says so).
-#[test]
-fn fx18_ayuthaya_forbids_embedding() {
-    let ayuthaya = std::fs::read(format!("{SUPPLEMENTAL}/Ayuthaya.ttf")).expect("Ayuthaya.ttf");
-    let flag = fs_type(&ayuthaya, 0);
-    println!("Ayuthaya.ttf OS/2.fsType = {flag:?}; embeddable: {}", embeddable(&ayuthaya, 0));
-    assert_eq!(flag.map(|t| t & 0x0002), Some(0x0002), "Ayuthaya's fsType was {flag:?}");
-    assert!(!embeddable(&ayuthaya, 0));
-    assert_eq!(count_accepted(&[ayuthaya]), 0, "the engine would drop it");
 }

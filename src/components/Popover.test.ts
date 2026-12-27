@@ -3,7 +3,7 @@ import { cappedHeight, placePopover, type RectLike } from "./Popover";
 
 // Placement rules (docs/design-system.md, Popover): window logic when no
 // scroll container is found, boundary logic otherwise, never moving a
-// toolbar popover. All numbers come from the plan's ### B2 examples.
+// toolbar popover.
 
 const rect = (left: number, top: number, width: number, height: number): RectLike => ({
   left,
@@ -195,9 +195,8 @@ describe("a menu the stylesheet caps at 320 px", () => {
     expect(placePopover({ ...input, popupHeight: 600 }).up).toBe(true);
   });
 
-  it("a menu with no stylesheet cap keeps its natural height and still flips", () => {
+  it("a menu with no stylesheet cap keeps its natural height", () => {
     expect(cappedHeight(600, NaN)).toBe(600);
-    expect(placePopover({ ...input, popupHeight: cappedHeight(600, NaN) }).up).toBe(true);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { Source } from "../types";
-import { rawMonthYear, rawText } from "./csl";
+import { rawText } from "./csl";
 import { monthNames, parseDate } from "./text";
 
 // Each reader: the typed Source field if not blank, else the old raw cslData key, so projects imported
@@ -16,17 +16,16 @@ export const eventPlaceOf = (s: Source) => typedOrRaw(s.eventPlace, s, "event-pl
 
 const rawEventDate = (s: Source): string => {
   const value = s.cslData?.["event-date"];
-  if (typeof value === "string" || (value && typeof value === "object" && (value as { "date-parts"?: unknown[] })["date-parts"]?.length === 1 && (value as { "date-parts": unknown[][] })["date-parts"][0]?.length === 2)) {
-    const text = rawMonthYear(value);
-    const match = /^(\w+) (\d{4})$/.exec(text);
-    const month = match ? monthNames.indexOf(match[1]) + 1 : 0;
-    return match && month ? `${match[2]}-${String(month).padStart(2, "0")}` : "";
+  if (typeof value === "string") {
+    const [, name, year] = /^(\w+) (\d{4})$/.exec(value.trim()) ?? [];
+    const month = monthNames.indexOf(name) + 1;
+    return month ? `${year}-${String(month).padStart(2, "0")}` : "";
   }
-  const parts = value && typeof value === "object" ? (value as { "date-parts"?: unknown }) ["date-parts"] : undefined;
-  if (!Array.isArray(parts) || parts.length !== 1 || !Array.isArray(parts[0]) || parts[0].length !== 3) return "";
-  const [year, month, day] = parts[0];
-  if (![year, month, day].every(Number.isInteger)) return "";
-  const text = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const parts = (value as { "date-parts"?: unknown } | null | undefined)?.["date-parts"];
+  if (!Array.isArray(parts) || parts.length !== 1 || !Array.isArray(parts[0])) return "";
+  const date: unknown[] = parts[0];
+  if ((date.length !== 2 && date.length !== 3) || !date.every(Number.isInteger)) return "";
+  const text = date.map((part, i) => String(part).padStart(i ? 2 : 4, "0")).join("-");
   return parseDate(text) ? text : "";
 };
 export const eventDateOf = (s: Source) => typed(s.eventDate) || rawEventDate(s);

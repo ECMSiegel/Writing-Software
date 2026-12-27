@@ -18,20 +18,26 @@ export type Line = {
   };
 };
 
+/** "break": a page break of the writer's; two in a row make a blank page. "new page": the export's own, never a second one. */
+export type Flow = Line | "break" | "new page";
+
 // Fills pages top to bottom; a line that would push its footnotes off the page starts the next one.
 export function paginate(
-  lines: (Line | "break")[],
+  lines: Flow[],
   noteHeight: (ids: number[]) => number,
   height: number,
 ) {
   const pages: { lines: Line[]; notes: number[] }[] = [];
   let current = { lines: [] as Line[], notes: [] as number[] };
   let used = 0;
+  // Blank pages that wait for the next line: breaks with nothing after them make no page.
+  let blank = 0;
   const drawn = new Set<number>();
   const headers = new Map<number, Line[]>();
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (line === "break") {
+    if (typeof line === "string") {
+      if (line === "break" && lines[i - 1] === "break") blank++;
       if (current.lines.length) {
         current.notes.forEach((n) => drawn.add(n));
         pages.push(current);
@@ -40,6 +46,7 @@ export function paginate(
       }
       continue;
     }
+    for (; blank; blank--) pages.push({ lines: [], notes: [] });
     const add = [...new Set(line.notes)].filter(
       (n) => !drawn.has(n) && !current.notes.includes(n),
     );
@@ -51,7 +58,7 @@ export function paginate(
     if (line.row?.header) headers.set(line.row.table, [...(headers.get(line.row.table) ?? []), line]);
     // A keepNext line needs room for the next line too, or both move on (never off an empty page).
     const next = line.keepNext ? lines[i + 1] : undefined;
-    const extra = next && next !== "break" ? next.height : 0;
+    const extra = next && typeof next !== "string" ? next.height : 0;
     if (used + line.height + extra + noteHeight(ids) > height && current.lines.length) {
       const before = current.lines.at(-1);
       current.notes.forEach((n) => drawn.add(n));

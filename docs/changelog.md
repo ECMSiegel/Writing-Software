@@ -2,6 +2,77 @@
 
 Dated history, newest first, built from `git log --date=short` and [app history](app-history.md). [app-history.md](app-history.md) already gives a fuller narrative for 2026-10-14 to 2026-10-18 (including what each pass did and did not verify), so this file links to it rather than repeating it. Fixed issues are listed with dates in [limitations](limitations.md). Verification details are in the [validation record](validation.md).
 
+## 0.8.0
+
+Not yet released. Checked in browsers and by automated tests; nothing here is confirmed in real use yet. The [user guide](user-guide.md) describes each change.
+
+### Highlights
+
+- **Document setup**, a panel for paper, text, header and footer, page numbers and the writing view.
+- **Comments are cards beside the page**, shown when you turn comment view on.
+- **A Contents page** with page numbers, first in the sidebar.
+- **One Undo** for typing and changes to the project, in the order you made them.
+- **The page and the exports use the same typeface**, and Typst is the default PDF engine on the Mac.
+- **A complete project file** (`.pwproject`) holds your versions, pictures and PDFs, and can be brought back.
+- **Backups are on from the first launch** of the Mac app.
+- **A version that runs in a web browser** can be built from the source. It is not published.
+
+### Everything in 0.8.0
+
+**Older versions.** 0.7.0 refuses to open a project that holds raised or lowered text and changes nothing in it. If that text exists only in an unsaved recovery journal, 0.7.0 offers **Discard and open**, which loses those last edits. See [Limitations](limitations.md).
+
+Writing and layout
+- Document setup (top bar, File menu or command palette) is for the whole manuscript; **Make them match** clears sections' own looks after keeping a copy in History.
+- A new Blank project and an imported file with no look of its own are a book page with Scroll through sections on.
+- A Sans document is Arial on the page and in exports; the interface font changes only menus. Headings take Bold, Italic and Underline.
+- In Page view, double-click the top or bottom margin to write the page header or footer.
+- The Page view and Page setup buttons left the toolbar, and the page rows left Settings: paper, text, header and footer, page numbers and the writing view are in Document setup; citation and note choices are in Research > Citations and notes.
+- Raised text and Lowered text are new, in the Format menu of the Mac app and in the command palette. A footnote number at the end of a page stays with its note. History versions keep the document's type and raised and lowered words.
+- A section you visited opens on the line and cursor you left. Panels and the sidebar give way only when the window cannot hold them, and come back by themselves.
+- Contents page, and a Contents tick in the Export popover; a heading that is only a note number or a citation is in no contents.
+- A template keeps the APA citation style when you save it or load it from a file.
+
+Comments, fragments and Undo
+- Comment view (the sidebar's Comments row, Option+Cmd+Shift+M or, in the Mac app, the View menu): cards beside the page, a rail, **Mark as done**, **Show resolved**. A comment stays with the words that remain and can be cut and pasted with them. Tasks are now ordinary comments. The Comments page is gone, and a comment whose words are lost shows the words it was on and offers **Attach to selection**. A long comment or research rail scrolls instead of squeezing its dashes.
+- **Move to Fragments** (Shift+Cmd+M) replaces the scissor; comments inside the passage go with it.
+- Undo and Redo cover typing and project changes, including Research, this project's settings and restored versions. Cmd+Y (Ctrl+Y) redoes too; on the Mac a key you gave away before stays yours.
+- Right-click selected words for formatting, comment and clipboard actions; **Paste without formatting** is Shift+Cmd+V.
+- **Go to Fragments** is a new command, in the Go menu and the command palette.
+- A key you saved earlier wins over a new default key (Comment view, Paste without formatting, and Print in the browser version).
+
+Read, export and files
+- Read is gone from the interface.
+- Export is a shorter popover with a PDF preview.
+
+**Exported files print what the page shows.** Section names no longer print in Word, PDF, Markdown or plain text, or in their contents. The project's name prints only for the Screenplay, Essay and Story templates. Headings 1, 2 and 3 are 20, 16 and 14 points and regular, with 9 points above; Chicago and APA papers keep theirs bold at the text's size. The Classic PDF uses typefaces with the widths of Times New Roman, Arial and Courier New, so lines and pages can end elsewhere than before. Its contents now lists the Bibliography. Header words always stand at the top of the page. Raised and lowered text is kept. In a Chicago bibliography a leading A, An or The no longer decides an entry's place. In Word files, list items are indented by their level, as in the PDF (before, they all stood at the margin), and a second paragraph in an item gets no number of its own. Hidden control characters no longer spoil a Word file. The Classic PDF keeps the blanks at the start of a line, and makes a blank page from two page breaks. Signs you type keep their meaning in Markdown.
+
+- Paste from Word, Google Docs and web pages keeps footnotes and lists; pictures and screenshots can be pasted; Word comments are imported.
+- The complete project file replaces the old `.json` export, and **Recover from a project.json file…** brings it back.
+- In the Mac app, backups go to Documents > Writing Software Backups until you change or turn them off. A damaged recovery journal is set aside with both copies kept.
+- Restoring a backup from Settings opens the restored project, and a backup or restore that fails says why. Only a backup made while quitting can fail without a word: the app quits all the same.
+- Undo on a project moved to Recently deleted goes away once that project has been restored or erased there, and says why when it cannot be done; a Replace in project that is refused says why in its own window.
+
+Settings, sidebar and Research
+- Settings is a larger window with groups that fold, two columns, a search that understands everyday words, and one **Reset everything** with Undo. Goals has no "Goal day" choice; a project already set to UTC keeps counting by UTC.
+- Sidebar rows can be hidden per project; Contents is first. Customise toolbar has Insert and Lists menus.
+- Research folds its lists, comes back where you left it, holds the citation style and note options, and its PDF viewer has a brightness button.
+
+Also mended from 0.7.0
+- A count of one reads right (“1 word”), Enter in the citation check no longer exports when there is nothing to go to, and a damaged recovery journal is described in plain words under Needs attention.
+- With the floating sidebar on in dark mode the desk behind the page is one colour, a PDF that cannot be read shows its message on the desk, and the prompt in the PDF search box is no longer cut off.
+
+Small faults found by reading the whole program once more before the release
+- Import and paste: lists keep their numbers and their restarts, a field or a picture stands where it was written, a table inside a table no longer stops a web page, names from BibTeX and EndNote keep together, and code has no empty line too many.
+- Sources and citations: every author and editor can be a person or an organisation, publication ranges keep both years, the Date box is what prints for videos, interviews and newspapers, a chapter or paper with its own DOI is found again, and two chapters of one book stay two sources. An interview no longer stops an APA paper from exporting.
+- The quotation check reads quotations over a page break, and the full stop stands on the right side of a citation in more cases.
+- Backup and restore: **Back up now** saves first, a restored backup brings its PDFs into the readable attachments folder, and a project deleted during its backup leaves none.
+- Page, PDF and print: **Insert page break** no longer cuts a table in two, Print says when it fails, and a font whose licence forbids putting it into files is recognised.
+- Settings: a typed goal or deadline is saved on Enter or on leaving its box, a refused one is told beside the box, and a choice that cannot be stored works until you close the app and says so.
+- Pictures: one that is ready late leaves the keyboard and your selection where you went on writing.
+- Keys: the keys of a Japanese or Chinese input method reach no dialog or list around the box, Escape takes back a typed number first, and a key you give to a command no longer formats too.
+- Scroll through sections: text made shorter beside a second pane no longer moves you off the last line of the manuscript.
+- Browser version: a first visit is told what puts its writing at risk, and an open page follows an update by itself.
+
 ## 0.7.0
 
 ### Highlights
@@ -16,7 +87,7 @@ Dated history, newest first, built from `git log --date=short` and [app history]
 
 ### Everything in 0.7.0
 
-Plan [PLAN.md](agent-work/2026-12-13-0.7.0/PLAN.md) and its notes in `agent-work/2026-12-13-0.7.0/notes/`. CLAIMED: checked in the browser preview, by unit tests and by cargo; nothing here is confirmed in real use yet. The [user guide](user-guide.md) describes each change under "New in 0.7.0".
+Notes are in `agent-work/2026-12-13-0.7.0/notes/`. CLAIMED: checked in the browser preview, by unit tests and by cargo; nothing here is confirmed in real use yet. The [user guide](user-guide.md) describes each change under "New in 0.7.0".
 
 - Scroll through sections (per project, off by default; Settings > Writing > Page, the View menu or the command palette): every manuscript section one after another, empty ones included. The saved text, the sidebar and the exports stay as they were.
 - In that view arrow keys carry the cursor from one section to the next, each section keeps its own Undo, and the title, the sidebar and the footer follow the section you are reading. It works beside a PDF, and it pauses while two writing panes are open. It uses a little more memory (see the limitations).
@@ -56,7 +127,7 @@ Plan [PLAN.md](agent-work/2026-12-13-0.7.0/PLAN.md) and its notes in `agent-work
 
 ### Everything in 0.6.0
 
-Plan [PLAN.md](agent-work/2026-12-09-0.6.0/PLAN.md) and its notes in `agent-work/2026-12-09-0.6.0/notes/`. CLAIMED: checked in the browser preview, by unit tests and by cargo; nothing here is confirmed in real use yet.
+Notes are in `agent-work/2026-12-09-0.6.0/notes/`. CLAIMED: checked in the browser preview, by unit tests and by cargo; nothing here is confirmed in real use yet.
 
 - A project can switch its citation style between Chicago and APA 7. Under APA the citation shows in the sentence as "(Author, year, p. n)" or "Author (year)", the list is titled "References", and PDF and Word exports follow the APA student layout.
 - Switching to APA moves each in-text citation that sits after a full stop or comma (or a semicolon or colon) to just before it, and switching back moves only what was moved; some citations stay where they are (see the limitations). The move is one undo step, taken after a snapshot.

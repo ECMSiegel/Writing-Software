@@ -1,30 +1,15 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
+import { addSection } from "./helpers/sidebar";
 
 // MY58c (T491): a long context menu must stay open while the user scrolls inside
 // it, but a scroll of the page or sidebar behind it still closes it.
 
-async function createProject(page: Page, title: string) {
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-}
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator('[data-group="manuscript"] .entry-main').filter({ hasText: title }).first()).toBeVisible();
-}
-
 const menu = (page: Page) => page.getByRole("menu");
 
 /** Right-clicks the row 30 px in from its left edge, after checking that nothing covers that point
- *  (T567: in a 300 px window the bottom feature rows covered it, and the click opened the two-row
- *  "Read manuscript actions" menu instead of the section's). */
+ *  (T567: in a 300 px window the bottom feature rows covered it, and the click opened their two-row
+ *  menu instead of the section's). */
 async function rightClickRow(page: Page, row: Locator) {
   const box = (await row.boundingBox())!;
   const at = { x: box.x + 30, y: box.y + box.height / 2 };
@@ -39,7 +24,7 @@ test("a long menu stays open when scrolled inside, and a scroll behind it still 
   // feature rows (130 px) leave the first section row uncovered.
   // WS-17: 1240 wide, not 900, so the sidebar stays docked (a single writer under about 1000 px tucks it); the short height is the case.
   await page.setViewportSize({ width: 1240, height: 340 });
-  await createProject(page, "Menu scroll");
+  await create(page, "Menu scroll");
   await addSection(page, "Second section");
   const row = page.locator('[data-group="manuscript"] .entry-main').first();
   await rightClickRow(page, row);

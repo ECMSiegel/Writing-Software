@@ -4,7 +4,10 @@ import { openDoor } from "../door";
 
 /** One name of 80 wide letters without a space, which has to wrap beside its button. */
 const LONG = "W".repeat(80);
-const REASON = "Your writing in “Tides” could not be saved: The quota has been exceeded.";
+// What the other tab really sends when its browser is full: the app's own sentence (src/storeHomes/web/idb.ts).
+const REASON =
+  "Your writing in “Tides” could not be saved: This browser has no room left to save. " +
+  "Free some space on this computer, then try again. Until then, export an open project's manuscript as Word or PDF, and copy its unsaved fragments, research notes and comments somewhere safe.";
 
 /** The gate over two projects. The page itself plays the other tab: it holds the lock, and refuses or says nothing. */
 async function gate(page: Page, refusal?: string) {

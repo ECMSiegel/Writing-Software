@@ -1,8 +1,9 @@
-import type { Block } from "../document";
+import { marker, type Block } from "../document";
 import type { DocumentSettings } from "../../research/types";
 import type { Inline } from "../document";
 import type { Line } from "./geometry";
-import { placeSpans } from "../document/tables";
+import type { Wrap } from "./text";
+import { placeSpans, rowGroups } from "../document/tables";
 
 // Turns a block into page lines; tables become one line per row.
 export function createBlockLines(
@@ -10,16 +11,7 @@ export function createBlockLines(
   size: number,
   width: number,
   height: number,
-  wrap: (
-    runs: Inline[],
-    lineSize?: number,
-    lineSpacing?: number,
-    firstIndent?: number,
-    hanging?: boolean,
-    leftIndent?: number,
-    rightIndent?: number,
-  ) => Line[],
-  marker: (block: Block) => string,
+  wrap: Wrap,
   segment: (r: Inline, useCustomFont?: boolean) => Inline[],
 ) {
   const cellPad = 4;
@@ -49,20 +41,9 @@ export function createBlockLines(
       const cellWidth = (col: number, span: number) =>
         colWidths.slice(col, col + span).reduce((x, y) => x + y, 0);
       // Rows joined by a merged cell down are drawn as one block, so a page break never splits them.
-      const groups: [number, number][] = [];
-      for (let start = 0, end = 1; start < table.rows.length; start = end, end = start + 1) {
-        for (let r = start; r < end; r++)
-          table.rows[r].forEach((_, c) => {
-            end = Math.max(end, Math.min(table.rows.length, r + placed[r][c].rowspan));
-          });
-        groups.push([start, end]);
-      }
-      const isHeader = (g: [number, number]) =>
-        table.rows.slice(g[0], g[1]).every((row) => row.length > 0 && row.every((c) => c.header));
-      const leading = groups.findIndex((g) => !isHeader(g));
-      const headerGroups = leading < 0 ? 1 : leading;
+      const { groups, headerRows } = rowGroups(table.rows, placed);
       const result: Line[] = [{ runs: [], height: 6, notes: [] }];
-      groups.forEach(([start, end], groupIndex) => {
+      groups.forEach(([start, end]) => {
         const cells: { items: Line[]; col: number; span: number; top: number; height: number }[] = [];
         const need: { row: number; rows: number; height: number; cell: number }[] = [];
         const rowHeights = Array.from({ length: end - start }, () => size + cellPad * 2);
@@ -99,7 +80,7 @@ export function createBlockLines(
           runs: [],
           height: rowHeight,
           notes: cells.flatMap((c) => c.items.flatMap((l) => l.notes)),
-          row: { colWidths, cells, table: id, header: groupIndex < headerGroups },
+          row: { colWidths, cells, table: id, header: start < headerRows },
         });
       });
       result.push({ runs: [], height: 6, notes: [] });

@@ -43,24 +43,24 @@ export async function createProjectArchive(project: Project, resolve: AssetResol
 
 /**
  * Reads either a legacy plain Project JSON (no assets) or a v2 archive.
- * Unreferenced images are dropped and listed in `ignoredAssetIds`; unreferenced HTML is rejected.
+ * Unreferenced images are dropped; unreferenced HTML is rejected.
  */
 export async function readProjectArchive(
   text: string,
-): Promise<{ project: Project; assets: PendingAsset[]; ignoredAssetIds: AssetId[] }> {
+): Promise<{ project: Project; assets: PendingAsset[] }> {
   const parsed: unknown = JSON.parse(text);
   const isArchive =
     !!parsed && typeof parsed === "object" && !Array.isArray(parsed) &&
     (parsed as { format?: unknown }).format === "personal-word";
   if (!isArchive) {
     validateProject(parsed);
-    return { project: parsed, assets: [], ignoredAssetIds: [] };
+    return { project: parsed, assets: [] };
   }
   const a = parsed as Partial<ProjectArchive>;
   if (a.version !== 2) throw new Error("This project archive version is not supported.");
   if (!Array.isArray(a.assets)) throw new Error("Project archive has no asset list.");
   validateProject(a.project);
-  const project = a.project as Project;
+  const project = a.project;
   const byId = new Map<AssetId, PendingAsset>();
   for (const row of a.assets) {
     if (!row || !isAssetId(row.id) || typeof row.data !== "string")
@@ -86,8 +86,8 @@ export async function readProjectArchive(
       throw new Error(`Source snapshot ${id.slice(0, 8)} is not HTML.`);
   }
   const needed = new Set([...images, ...pageCopies]);
-  const ignoredAssetIds = [...byId.keys()].filter((id) => !needed.has(id));
-  if (ignoredAssetIds.some((id) => byId.get(id)?.meta.mime === "text/html"))
+  const unused = [...byId.keys()].filter((id) => !needed.has(id));
+  if (unused.some((id) => byId.get(id)?.meta.mime === "text/html"))
     throw new Error("Project archive contains HTML not referenced as a source snapshot.");
-  return { project, assets: [...needed].map((id) => byId.get(id)!), ignoredAssetIds };
+  return { project, assets: [...needed].map((id) => byId.get(id)!) };
 }

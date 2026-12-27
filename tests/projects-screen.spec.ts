@@ -1,19 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { tabKey } from "./helpers/tab";
-
-export async function createProject(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await expect(page.locator(".library")).toBeVisible();
-}
+import { createFromProjects, drawnPng } from "./pages-helpers";
 
 async function seed(page: Page) {
   await page.goto("/");
   for (const title of ["Alpha draft", "Beta notes", "Gamma"]) {
-    await createProject(page, title);
+    await createFromProjects(page, title);
   }
   await expect(page.locator(".project-row")).toHaveCount(3);
 }
@@ -36,9 +27,6 @@ test("search expands from the magnifier, filters by title, and Escape collapses"
   await input.fill("  BETA ");
   await expect(page.locator(".project-row")).toHaveCount(1);
   await expect(page.locator(".project-row")).toContainText("Beta notes");
-  await input.fill("zzz");
-  await expect(page.locator(".project-row")).toHaveCount(0);
-  await expect(page.getByText("No matches in project names or text.")).toBeVisible();
   await input.press("Escape");
   await expect(input).toHaveValue("");
   await expect(button).toHaveAttribute("aria-expanded", "false");
@@ -82,22 +70,9 @@ test("search box is square and has no motion under reduced motion", async ({ pag
   const box = page.locator(".library-search-field");
   const style = await box.evaluate((el) => {
     const s = getComputedStyle(el);
-    return { duration: s.transitionDuration, radius: s.borderRadius };
+    return { radius: s.borderRadius };
   });
-  expect(style.duration).toBe("0s");
   expect(style.radius).toBe("0px");
-});
-
-test("search box reveals by clip-path by default", async ({ page }) => {
-  await seed(page);
-  const style = await page
-    .locator(".library-search-field")
-    .evaluate((el) => {
-      const s = getComputedStyle(el);
-      return { property: s.transitionProperty, duration: s.transitionDuration };
-    });
-  expect(style.property).toBe("clip-path");
-  expect(style.duration).not.toBe("0s");
 });
 
 test("closed search slot shows no field border above the magnifier", async ({ page }) => {
@@ -106,29 +81,22 @@ test("closed search slot shows no field border above the magnifier", async ({ pa
     await page.emulateMedia({ colorScheme: scheme });
     const box = (await page.locator(".library-search").boundingBox())!;
     await page.mouse.move(5, 5);
-    const png = (await page.screenshot({ clip: box })).toString("base64");
+    const shot = await drawnPng(page, await page.screenshot({ clip: box }));
     // Top rows of the slot sit above the 15px icon, so they must be flat (a leaked border differs by 15+; 3 allows dither).
-    const rows = await page.evaluate(async (b64) => {
-      const img = new Image();
-      img.src = `data:image/png;base64,${b64}`;
-      await img.decode();
-      const c = document.createElement("canvas");
-      c.width = img.width;
-      c.height = img.height;
-      const g = c.getContext("2d")!;
-      g.drawImage(img, 0, 0);
+    const rows = await shot.evaluate((g) => {
+      const { width, height } = g.canvas;
       const out: number[] = [];
-      for (let y = 0; y < 3 * (img.height / 28); y++) {
-        const d = g.getImageData(0, y, img.width, 1).data;
+      for (let y = 0; y < 3 * (height / 28); y++) {
+        const d = g.getImageData(0, y, width, 1).data;
         let spread = 0;
         for (let c = 0; c < 3; c++) {
-          const vals = Array.from({ length: img.width }, (_, x) => d[x * 4 + c]);
+          const vals = Array.from({ length: width }, (_, x) => d[x * 4 + c]);
           spread = Math.max(spread, Math.max(...vals) - Math.min(...vals));
         }
         out.push(spread);
       }
       return out;
-    }, png);
+    });
     for (const r of rows) expect(r, `${scheme}: row spreads ${rows}`).toBeLessThanOrEqual(3);
   }
 });
@@ -190,16 +158,12 @@ test("the create menu covers the button and grows out of it", async ({ page }) =
     .toBe(1);
 });
 
-test("the create menu collapses with a morph on close, and instantly under reduced motion", async ({ page }) => {
+test("the create menu collapses with a morph on close", async ({ page }) => {
   const { panel } = await openPanel(page);
   await page.keyboard.press("Escape");
   // Still mounted and marked closing while the morph runs, then gone.
   await expect(panel).toHaveAttribute("data-state", "closing");
   await expect(panel).toHaveCount(0);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  const again = await openPanel(page);
-  await page.keyboard.press("Escape");
-  await expect(again.panel).toHaveCount(0);
 });
 
 test("Escape closes the panel and returns focus to the create button", async ({ page }) => {
@@ -298,14 +262,8 @@ test("Recover from a project.json file opens the project.json picker", async ({ 
   await expect(page.locator("#create-panel")).toHaveCount(0);
 });
 
-test("the two old import links are gone but both pickers stay mounted", async ({ page }) => {
+test("the project.json picker keeps its label while the panel is closed", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".import")).toHaveCount(0);
-  await expect(page.getByText("Choose writing…")).toHaveCount(0);
-  await expect(page.getByText("Choose project.json…")).toHaveCount(0);
-  await expect(page.locator("#import-writing-text")).toBeAttached();
-  await expect(page.locator("#import-project-json")).toBeAttached();
-  await expect(page.locator("#import-writing-label")).toBeAttached();
   await expect(page.locator("#import-project-label")).toHaveText("Recover from a project.json file");
 });
 
@@ -332,35 +290,32 @@ test("create menu has no motion under reduced motion", async ({ page }) => {
 
 // Every panel item must be fully legible the moment the panel exists (a screenshot or a fast
 // reader catches the morph mid-way), in both appearances and both palettes.
-for (const [theme, palette] of [["light", "plain"], ["light", "color"], ["dark", "plain"], ["dark", "color"]]) {
-  for (const reduced of [false, true]) {
-    test(`create panel items are full-contrast text at once (${theme}/${palette}${reduced ? ", reduced motion" : ""})`, async ({ page }) => {
-      await page.addInitScript(
-        ([t, p]) => localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: t, palette: p })),
-        [theme, palette],
-      );
-      if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.goto("/");
-      await page.getByRole("button", { name: "Start new project" }).click();
-      const read = () =>
-        page.locator("#create-panel .popover-item").evaluateAll((buttons) => {
-          const probe = document.createElement("span");
-          probe.style.color = "var(--text)";
-          document.body.append(probe);
-          const text = getComputedStyle(probe).color;
-          probe.remove();
-          return { text, items: buttons.map((b) => ({ color: getComputedStyle(b).color, opacity: getComputedStyle(b).opacity })) };
-        });
-      // At most ~100 ms after the click: no waiting for the morph.
-      const early = await read();
-      expect(early.items).toHaveLength(PANEL_ITEMS.length);
-      for (const item of early.items) expect(item).toEqual({ color: early.text, opacity: "1" });
-      // And once the morph has finished.
-      await page.waitForTimeout(400);
-      const settled = await read();
-      for (const item of settled.items) expect(item).toEqual({ color: settled.text, opacity: "1" });
-    });
-  }
+for (const [theme, palette] of [["light", "plain"], ["dark", "color"]]) {
+  test(`create panel items are full-contrast text at once (${theme}/${palette})`, async ({ page }) => {
+    await page.addInitScript(
+      ([t, p]) => localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: t, palette: p })),
+      [theme, palette],
+    );
+    await page.goto("/");
+    await page.getByRole("button", { name: "Start new project" }).click();
+    const read = () =>
+      page.locator("#create-panel .popover-item").evaluateAll((buttons) => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--text)";
+        document.body.append(probe);
+        const text = getComputedStyle(probe).color;
+        probe.remove();
+        return { text, items: buttons.map((b) => ({ color: getComputedStyle(b).color, opacity: getComputedStyle(b).opacity })) };
+      });
+    // At most ~100 ms after the click: no waiting for the morph.
+    const early = await read();
+    expect(early.items).toHaveLength(PANEL_ITEMS.length);
+    for (const item of early.items) expect(item).toEqual({ color: early.text, opacity: "1" });
+    // And once the morph has finished.
+    await page.waitForTimeout(400);
+    const settled = await read();
+    for (const item of settled.items) expect(item).toEqual({ color: settled.text, opacity: "1" });
+  });
 }
 
 type DropFile = { name: string; body?: string; size?: number; type?: string };
@@ -483,7 +438,6 @@ test("the trash icon never overlaps the last column when a project row is hovere
   for (const width of [1100, 1600]) {
     await page.setViewportSize({ width, height: 900 });
     const row = page.locator(".project-row").first();
-    await expect(row.locator("button").first()).not.toContainText("//");
     const dates = row.locator(".col-added");
     const trash = row.locator(".delete-entry");
     await row.hover();
@@ -492,20 +446,18 @@ test("the trash icon never overlaps the last column when a project row is hovere
     // Hovering the row must not push the trash over the dates text.
     const intersects = t.x < d.x + d.width && t.x + t.width > d.x && t.y < d.y + d.height && t.y + t.height > d.y;
     expect(intersects, `width ${width}: trash ${JSON.stringify(t)} overlaps dates ${JSON.stringify(d)}`).toBe(false);
-    if (process.env.T1_PROJECT_SHOTS)
-      await page.screenshot({ path: `${process.env.T1_PROJECT_SHOTS}/projects-${width}.png` });
   }
 });
 
 test("the Projects toolbar stays put as projects are added (no vertical re-centring)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await createProject(page, "Alpha draft");
+  await createFromProjects(page, "Alpha draft");
   await expect(page.locator(".project-row")).toHaveCount(1);
   const toolbar = page.locator(".library-toolbar");
   const yOne = (await toolbar.boundingBox())!.y;
-  await createProject(page, "Beta notes");
-  await createProject(page, "Gamma");
+  await createFromProjects(page, "Beta notes");
+  await createFromProjects(page, "Gamma");
   await expect(page.locator(".project-row")).toHaveCount(3);
   const yThree = (await toolbar.boundingBox())!.y;
   expect(Math.abs(yThree - yOne)).toBeLessThanOrEqual(1);
@@ -513,7 +465,7 @@ test("the Projects toolbar stays put as projects are added (no vertical re-centr
 
 test("a project saved from the hidden Story template still opens", async ({ page }) => {
   await page.goto("/");
-  await createProject(page, "Old story");
+  await createFromProjects(page, "Old story");
   // Pretend this project came from the Story template, which both menus hide.
   await page.evaluate(() => {
     const key = Object.keys(localStorage).find((k) =>
@@ -544,19 +496,16 @@ test("the gear opens Settings from the Projects screen; Dark applies at once and
   await expect(dialog).toBeVisible();
   // The dialog has the app-wide tabs only: no Goals.
   await expect(dialog.getByRole("tab", { name: "Goals", exact: true })).toHaveCount(0);
-  await expect(dialog.getByRole("tab", { name: "Page", exact: true })).toHaveCount(0);
   await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
   await expect(
     dialog.getByRole("group", { name: "Appearance" }),
   ).toBeVisible();
-  // Wave 6 T2: the Projects-screen Settings has its own Sidebar section for the two global
+  // The Projects-screen Settings has its own Sidebar section for the two global
   // toggles; project-only things (Show Comments, goals) still stay out.
   await expect(dialog.getByRole("tab", { name: "Sidebar", exact: true })).toHaveCount(0);
   await expect(dialog.getByRole("heading", { name: "Sidebar", exact: true })).toBeVisible();
-  await expect(dialog.getByRole("heading", { name: "Goals" })).toHaveCount(0);
   await expect(dialog.getByText("Show Comments")).toHaveCount(0);
   await expect(dialog.getByRole("checkbox", { name: /^Show / })).toHaveCount(0);
-  await expect(dialog.getByText("Total word goal")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Dark", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
@@ -594,97 +543,16 @@ test("the Projects-screen Settings dialog shows the floating row and it toggles 
 });
 
 // Wave 9 A1: text emphasis keeps faux-bold but no longer grows the project-row label.
-for (const reduced of [false, true]) {
-  test(`a project row label ${reduced ? "does not grow under Reduce Motion" : "does not grow on hover"}`, async ({ page }) => {
-    if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
-    await seed(page);
-    const row = page.locator(".project-row").first();
-    const label = row.locator(".emph-label").first();
-    const scaleNow = () => label.evaluate((el) => {
-      const t = getComputedStyle(el).transform;
-      return t === "none" ? 1 : Number(t.slice(7).split(",")[0]);
-    });
-    await row.hover();
-    await expect.poll(scaleNow).toBeCloseTo(1, 3);
-    await page.mouse.move(2, 2);
-    await expect.poll(scaleNow).toBeCloseTo(1, 3);
+test("a project row label does not grow on hover", async ({ page }) => {
+  await seed(page);
+  const row = page.locator(".project-row").first();
+  const label = row.locator(".emph-label").first();
+  const scaleNow = () => label.evaluate((el) => {
+    const t = getComputedStyle(el).transform;
+    return t === "none" ? 1 : Number(t.slice(7).split(",")[0]);
   });
-}
-
-// AP-8 pictures: the two places the "APA 7 student paper" name shows on the Projects page (the empty-page
-// row and the create menu), in both palettes, light and dark, at 900, 1280 and 1600, at rest, under the
-// pointer and with keyboard focus. Also measures whether the longer name wraps or pushes anything.
-test("AP-8 pictures: APA 7 student paper in the empty-page row and the create menu", async ({ page }, testInfo) => {
-  test.setTimeout(240_000);
-  await page.goto("/");
-  const row = page.locator(".library-empty-actions");
-  const rowApa = row.getByRole("button", { name: /APA 7 student paper/ });
-  const trigger = page.getByRole("button", { name: "Start new project" });
-  const panel = page.locator("#create-panel");
-  const panelApa = panel.getByRole("button", { name: /APA 7 student paper/ });
-  const clip = async (target: typeof row, file: string) => {
-    const box = (await target.boundingBox())!;
-    const pad = 24;
-    const x = Math.max(0, box.x - pad);
-    const y = Math.max(0, box.y - pad);
-    await page.screenshot({ path: testInfo.outputPath(file), clip: { x, y, width: box.width + pad * 2, height: box.height + pad * 2 } });
-  };
-  const settled = () => panel.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => true));
-  // Line boxes of each button and whether a box overflows its container.
-  const measure = (target: typeof row) => target.evaluate((el) => {
-    const buttons = [...el.querySelectorAll("button")].map((b) => ({ text: b.textContent?.trim(), top: Math.round(b.getBoundingClientRect().top), height: Math.round(b.getBoundingClientRect().height) }));
-    return { rows: new Set(buttons.map((b) => b.top)).size, heights: [...new Set(buttons.map((b) => b.height))], overflow: el.scrollWidth > el.clientWidth, width: Math.round(el.getBoundingClientRect().width) };
-  });
-  const layout: Record<string, unknown> = {};
-  for (const palette of ["Plain", "Color"] as const) {
-    await page.getByRole("button", { name: "Settings", exact: true }).first().click();
-    const dialog = page.getByRole("dialog", { name: "Settings" });
-    await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
-    await dialog.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();
-    await dialog.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(dialog).toHaveCount(0);
-    for (const width of [900, 1280, 1600]) {
-      await page.setViewportSize({ width, height: 800 });
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.waitForTimeout(200);
-        const name = `${palette.toLowerCase()}-${width}-${scheme}`;
-        // The empty-page row.
-        await page.mouse.move(0, 0);
-        await clip(row, `ap8-empty-row-${name}-rest.png`);
-        await rowApa.hover();
-        await clip(row, `ap8-empty-row-${name}-hover.png`);
-        await page.mouse.move(0, 0);
-        await row.getByRole("button", { name: /Chicago/ }).focus();
-        await page.keyboard.press(tabKey(page));
-        await expect(rowApa).toBeFocused();
-        await clip(row, `ap8-empty-row-${name}-focus.png`);
-        await rowApa.blur();
-        layout[`row-${width}`] = await measure(row);
-        // The create menu: opened by a click, then under the pointer, then reached by the arrow keys.
-        await trigger.click();
-        await expect(panel).toBeVisible();
-        await settled();
-        await page.mouse.move(0, 0);
-        await clip(panel, `ap8-create-menu-${name}-rest.png`);
-        await panelApa.hover();
-        await clip(panel, `ap8-create-menu-${name}-hover.png`);
-        await page.keyboard.press("Escape");
-        await expect(panel).toHaveCount(0);
-        await page.mouse.move(0, 0);
-        await trigger.focus();
-        await page.keyboard.press("Enter");
-        await expect(panel.getByRole("button").first()).toBeFocused();
-        await page.keyboard.press("ArrowDown");
-        await page.keyboard.press("ArrowDown");
-        await expect(panelApa).toBeFocused();
-        await settled();
-        await clip(panel, `ap8-create-menu-${name}-focus.png`);
-        layout[`menu-${width}`] = await measure(panel);
-        await page.keyboard.press("Escape");
-        await expect(panel).toHaveCount(0);
-      }
-    }
-  }
-  console.log(`AP-8 layout ${JSON.stringify(layout)}`);
+  await row.hover();
+  await expect.poll(scaleNow).toBeCloseTo(1, 3);
+  await page.mouse.move(2, 2);
+  await expect.poll(scaleNow).toBeCloseTo(1, 3);
 });

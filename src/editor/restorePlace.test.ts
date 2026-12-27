@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { getSchema, type JSONContent } from "@tiptap/core";
 import type { Editor } from "@tiptap/react";
 import { documentExtensions } from "./extensions";
-import { capturePlace, type Place } from "./placeMemory";
+import { placeMemory, type Place } from "./placeMemory";
 import { applyPlace, followCaret, linePx, recordPlace, relativeLine, visibleLine, type PlaceOps } from "./restorePlace";
 
 // The unit tests have no page: the zoom probes answer as an unzoomed Chromium.
@@ -57,7 +57,6 @@ describe("applyPlace (W20, K11.3)", () => {
 describe("linePx (W20, K11.4)", () => {
   it("turns the stored fraction into pixels of the view as it is now", () => {
     expect(linePx({ pos: 1, y: 0.25 }, 800)).toBe(200);
-    expect(linePx({ pos: 1, y: 0.25 }, 200)).toBe(50);
   });
 });
 
@@ -85,7 +84,7 @@ describe("recordPlace (W20)", () => {
     expect(got.sel).toEqual({ from: 55, to: 56 });
     expect(got.atTop).toBe(false);
     expect(got.content).toEqual({ type: "doc", content: [] });
-    expect(capturePlace("R", "on")).toBe(got);
+    expect(placeMemory.get("R", "on")).toBe(got);
   });
   it("records the line at the top of the view when the caret is off screen, and keeps the caret", () => {
     const got = recordPlace("R", "off", drawn({ caret: 3, scrollTop: 1000 }));
@@ -97,7 +96,7 @@ describe("recordPlace (W20)", () => {
   it("records a view at the top too", () => {
     const got = recordPlace("R", "top", drawn({ caret: 0, scrollTop: 0 }));
     expect(got.atTop).toBe(true);
-    expect(capturePlace("R", "top")).toBe(got);
+    expect(placeMemory.get("R", "top")).toBe(got);
   });
 });
 

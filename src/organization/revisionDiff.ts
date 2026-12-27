@@ -3,7 +3,7 @@ import { Fragment, Slice, type Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { StepMap } from "@tiptap/pm/transform";
 import { besideChange, createCommentAnchor, matchingRanges, resolveCommentAnchor, stretchOf, touches, withoutLost, wordsLeft } from "../editor/commentAnchors";
 import { mapAt, mapPieces } from "../editor/commentMapping";
-import { recall } from "../editor/commentMemory";
+import { places, recall } from "../editor/commentMemory";
 import { reattachAt } from "../editor/commentReattach";
 import { documentExtensions } from "../editor/extensions";
 import { textOf, type Annotation, type CommentAnchor, type Entry, type Project } from "../model";
@@ -31,7 +31,6 @@ export type AlignedBlock = {
   structuralChanges: string[];
 };
 export type RevisionDiff = {
-  entryId: string;
   blocks: AlignedBlock[];
   oversized: boolean;
   summary: string;
@@ -111,7 +110,6 @@ function diffTokens(before: Token[], current: Token[]): [DiffSpan[], DiffSpan[]]
     }
     trace.push(new Map(frontier));
   }
-  if (distance < 0) return null;
   const edits: Edit[] = [];
   let x = n, y = m;
   for (let d = distance; d > 0; d--) {
@@ -155,7 +153,7 @@ function coalesce(spans: DiffSpan[]): DiffSpan[] {
   }, []);
 }
 
-function plainText(node: JSONContent): string {
+export function plainText(node: JSONContent): string {
   if (node.type === "text") return node.text ?? "";
   if (node.type === "hardBreak") return "\n";
   return (node.content ?? []).map(plainText).join("");
@@ -195,7 +193,6 @@ function structuralChanges(a: JSONContent, b: JSONContent): string[] {
 }
 
 function alignBlocks(a: JSONContent[], b: JSONContent[], aKeys: string[], bKeys: string[]): [number | null, number | null, boolean?][] | null {
-  if (a.length > MAX_BLOCKS || b.length > MAX_BLOCKS) return null;
   const cols = b.length + 1;
   if ((a.length + 1) * cols > MAX_DIFF_CELLS) return null;
   const table = new Uint16Array((a.length + 1) * cols);
@@ -210,11 +207,25 @@ function alignBlocks(a: JSONContent[], b: JSONContent[], aKeys: string[], bKeys:
     if (i < a.length && j < b.length && aKeys[i] === bKeys[j]) {
       pairs.push([i++, j++]);
     } else if (i < a.length && (j === b.length || table[(i + 1) * cols + j] >= table[i * cols + j + 1])) {
-      if (j < b.length && i + 1 < a.length && aKeys[i + 1] === bKeys[j])
-        pairs.push([i++, null]);
-      else pairs.push([i++, null]);
+      pairs.push([i++, null]);
     } else pairs.push([null, j++]);
   }
+  // A block that stands once among those taken out and once among those put in was moved, however far: equal blocks
+  // that are near enough to be in one unmatched stretch are already matched above. An empty line is not told apart.
+  const loose = (side: 0 | 1, keys: string[]) => {
+    const at = new Map<string, number[]>();
+    for (const pair of pairs)
+      if (pair[1 - side] === null) at.set(keys[pair[side]!], [...(at.get(keys[pair[side]!]) ?? []), pair[side]!]);
+    return at;
+  };
+  const taken = loose(0, aKeys), put = loose(1, bKeys);
+  const movedFrom = new Map<number, number>();
+  for (const [key, [to, ...others]] of put) {
+    const from = taken.get(key);
+    if (!others.length && from?.length === 1 && (a[from[0]].content?.length || !["paragraph", "heading"].includes(a[from[0]].type ?? "")))
+      movedFrom.set(to, from[0]);
+  }
+  const movedAway = new Set(movedFrom.values());
   // Pair corresponding blocks inside a replacement run so changed paragraphs
   // get word diffs. Insertions/deletions remain explicit when run lengths differ.
   const aligned: [number | null, number | null, boolean?][] = [];
@@ -223,22 +234,20 @@ function alignBlocks(a: JSONContent[], b: JSONContent[], aKeys: string[], bKeys:
     let end = p;
     while (end < pairs.length && (pairs[end][0] === null || pairs[end][1] === null)) end++;
     const run = pairs.slice(p, end);
-    const removed = run.flatMap(([x, y]) => x !== null && y === null ? [x] : []);
-    const added = run.flatMap(([x, y]) => x === null && y !== null ? [y] : []);
-    for (let r = removed.length - 1; r >= 0; r--) {
-      const fingerprint = aKeys[removed[r]];
-      const matches = added.filter((index) => bKeys[index] === fingerprint);
-      if (matches.length === 1 && removed.filter((index) => aKeys[index] === fingerprint).length === 1) {
-        const movedIndex = matches[0];
-        aligned.push([removed[r], movedIndex, true]);
-        removed.splice(r, 1);
-        added.splice(added.indexOf(movedIndex), 1);
-      }
-    }
+    const removed = run.flatMap(([x, y]) => x !== null && y === null && !movedAway.has(x) ? [x] : []);
+    const added = run.flatMap(([x, y]) => x === null && y !== null && !movedFrom.has(y) ? [y] : []);
     const paired = removed.length === added.length ? removed.length : 0;
-    for (let k = 0; k < paired; k++) aligned.push([removed[k], added[k], false]);
-    for (const index of removed.slice(paired)) aligned.push([index, null]);
-    for (const index of added.slice(paired)) aligned.push([null, index]);
+    const out: typeof aligned = [];
+    for (let k = 0; k < paired; k++) out.push([removed[k], added[k], false]);
+    for (const index of removed.slice(paired)) out.push([index, null]);
+    for (const index of added.slice(paired)) out.push([null, index]);
+    // A moved block is listed once, where it stands now.
+    for (const [, y] of run) {
+      if (y === null || !movedFrom.has(y)) continue;
+      const after = out.findIndex(([, other]) => other !== null && other > y);
+      out.splice(after < 0 ? out.length : after, 0, [movedFrom.get(y)!, y, true]);
+    }
+    aligned.push(...out);
     p = end;
   }
   return aligned;
@@ -247,7 +256,7 @@ function alignBlocks(a: JSONContent[], b: JSONContent[], aKeys: string[], bKeys:
 export function compareEntries(before: Entry, current: Entry): RevisionDiff {
   const a = before.content.content ?? [];
   const b = current.content.content ?? [];
-  const oversized = (summary: string): RevisionDiff => ({ entryId: before.id, blocks: [], oversized: true, summary });
+  const oversized = (summary: string): RevisionDiff => ({ blocks: [], oversized: true, summary });
   if (a.length > MAX_BLOCKS || b.length > MAX_BLOCKS)
     return oversized("This section has too many paragraphs for an automatic comparison. Choose a paragraph from each version and compare a shorter passage.");
   const aTexts = a.map(plainText), bTexts = b.map(plainText);
@@ -270,10 +279,10 @@ export function compareEntries(before: Entry, current: Entry): RevisionDiff {
     const oldTokens = old ? tokenise(oldText) : [];
     const liveTokens = live ? tokenise(liveText) : [];
     if (old && live && (!oldTokens || !liveTokens))
-      return { entryId: before.id, blocks: [], oversized: true, summary: "Automatic comparison requires Unicode grapheme support in this system." };
+      return { blocks: [], oversized: true, summary: "Automatic comparison requires Unicode grapheme support in this system." };
     const tokenDiff = old && live ? diffTokens(oldTokens!, liveTokens!) : null;
-    if (old && live && !tokenDiff && oldText.length + liveText.length > 0)
-      return { entryId: before.id, blocks: [], oversized: true, summary: "This section has a passage too large for automatic comparison. Select a shorter passage to compare." };
+    if (old && live && !tokenDiff)
+      return { blocks: [], oversized: true, summary: "This section has a passage too large for automatic comparison. Select a shorter passage to compare." };
     const spans = tokenDiff ?? [old ? [{ kind: "deleted" as const, text: oldText, from: 0, to: oldText.length }] : [], live ? [{ kind: "added" as const, text: liveText, from: 0, to: liveText.length }] : []];
     const unchanged = old && live && aKeys[beforeIndex!] === bKeys[currentIndex!];
     const status = !old ? "added" : !live ? "deleted" : moved ? "moved" : unchanged ? "unchanged" : "changed";
@@ -285,7 +294,7 @@ export function compareEntries(before: Entry, current: Entry): RevisionDiff {
     });
   }
   const changed = blocks.filter((x) => x.status !== "unchanged").length;
-  return { entryId: before.id, blocks, oversized: false, summary: changed ? `${changed} changed passage${changed === 1 ? "" : "s"}.` : "No changes." };
+  return { blocks, oversized: false, summary: changed ? `${changed} changed passage${changed === 1 ? "" : "s"}.` : "No changes." };
 }
 
 /** Build a guarded patch for the selected aligned block. It restores that whole paragraph. */
@@ -303,21 +312,15 @@ export function createRestorePatch(
   if (beforeIndex === null || currentIndex === null || oldBlocks[beforeIndex] === undefined || currentBlocks[currentIndex] === undefined) return null;
   const oldSlice = [structuredClone(oldBlocks[beforeIndex])];
   const fingerprint = contentFingerprint(current.content);
-  const from = blockPosition(currentBlocks, currentIndex);
-  const to = blockPosition(currentBlocks, currentIndex, true);
-  if (from === null || to === null) return null;
-  return { entryId: current.id, expectedProjectRevision: projectRevision, expectedContentHash: fingerprint, from, to, slice: oldSlice };
-}
-function blockPosition(blocks: JSONContent[], index: number, end = false): number | null {
-  if (index < 0 || index >= blocks.length) return null;
-  return blocks.slice(0, index).reduce((n, block) => n + nodeSize(block), 0) + (end ? nodeSize(blocks[index]) : 0);
+  const from = currentBlocks.slice(0, currentIndex).reduce((n, block) => n + nodeSize(block), 0);
+  return { entryId: current.id, expectedProjectRevision: projectRevision, expectedContentHash: fingerprint, from, to: from + nodeSize(currentBlocks[currentIndex]), slice: oldSlice };
 }
 function nodeSize(node: JSONContent): number {
   return schema.nodeFromJSON(node).nodeSize;
 }
 
 /**
- * A comment of the section whose passage is restored (K7). With all its words beside what really differs, it moves
+ * A comment of the section whose passage is restored. With all its words beside what really differs, it moves
  * along. Else it keeps the words it has outside the restored blocks, or is lost where its words were; a lost one gets
  * them back when they are written there again. `revision`: the section's, after the restore.
  */
@@ -330,13 +333,13 @@ function restoredComment(projectId: string, a: Annotation, doc: ProseMirrorNode,
   const detached: Annotation = { ...a, anchor: { ...withoutLost(anchor), entryRevision: revision, status: "detached" } };
   const lostAt = (at: number): Annotation => ({ ...a, anchor: { ...anchor, from: at, to: at, entryRevision: revision, status: "detached", lost: true } });
   const current = anchor.entryRevision === revision - 1;
-  // Its words, or all it had before its first letter went (K7.2), written back at its spot by this restore.
+  // Its words, or all it had before its first letter went, written back at its spot by this restore.
   const back = (at: number, quote: string, whole: CommentAnchor) => {
     const spot = mapAt(at, stretch.map);
     const at1 = (at: number) => reattachAt({ ...a, quote, anchor: { ...whole, from: at, to: at, status: "detached", lost: true } }, nextDoc, revision);
     let put: { from: number; to: number } | undefined;
     stretch.map.forEach((_from, _to, start, end) => void (put = { from: stretch.unsure?.from ?? start, to: end }));
-    if (!put || spot >= put.to || spot + quote.length <= put.from) return null;
+    if (!put || spot >= put.to || spot + places({ quote, anchor: whole }) <= put.from) return null;
     const here = at1(spot);
     if (here) return here;
     // The words went with more around them: found with their text before and after, once, in what came back.

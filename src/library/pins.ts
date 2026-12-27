@@ -14,7 +14,6 @@ export function stalePins(
   return (state.pins ?? []).filter((key) => {
     const { kind, id } = parseKey(key);
     if (kind === "folder") return !state.folders.some((f) => f.id === id);
-    // Before the first successful project listing nothing is known about projects: never stale.
     return listed && !projects.has(id) && !hold.has(id);
   });
 }

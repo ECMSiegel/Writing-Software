@@ -2,18 +2,16 @@ import { Extension } from "@tiptap/react";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { DEFAULT_PROSE_ANALYSIS, DEFAULT_PROSE_RULES, type ProseIssue, type ProseRules } from "./proseCheck";
+import { DEFAULT_PROSE_RULES, type ProseIssue, type ProseRules } from "./proseCheck";
 import type { ProseWorkerResponse } from "../derived/prose.worker";
 import { onSettingsChange, readSetting } from "../settings/store";
-import { focusDim, focusHideFooter, focusHideSidebar, focusHideToolbar, focusUnit, type FocusUnit } from "../settings/defs/focus";
+import { focusDim, focusHideFooter, focusHideSidebar, focusUnit, type FocusUnit } from "../settings/defs/focus";
 import { focusMode as focusModeSetting } from "../settings/defs/writing";
 import { proseIgnore, proseLongSentence, proseProjectIgnore, proseRules } from "../settings/defs/prose";
 import "./focus-options.css";
 
 export const focusModeKey = new PluginKey<DecorationSet>("focusMode");
-export { type ProseRules } from "./proseCheck";
-export const defaultProseRules = DEFAULT_PROSE_RULES;
-export type ProseCheckState = { decorations: DecorationSet; issues: ProseIssue[]; unavailable: boolean; refreshToken: number; blockIds: Map<number, string>; blockNodes: Map<number, ProseMirrorNode>; changedBlockIds: Set<string> };
+export type ProseCheckState = { decorations: DecorationSet; issues: ProseIssue[]; refreshToken: number; blockIds: Map<number, string>; blockNodes: Map<number, ProseMirrorNode>; changedBlockIds: Set<string> };
 export const proseCheckKey = new PluginKey<ProseCheckState>("proseCheck");
 export const MAX_PROSE_DECORATIONS = 2000;
 
@@ -21,7 +19,6 @@ type EnabledOptions = { enabled: () => boolean };
 type FocusOptions = EnabledOptions & { unit: () => FocusUnit };
 type ProseOptions = EnabledOptions & {
   getContext: () => { entryId: string; revision: number };
-  getRules?: () => ProseRules;
   getDismissed: () => ReadonlySet<string>;
   onIssues: (issues: ProseIssue[]) => void;
   onPending: () => void;
@@ -119,12 +116,11 @@ function focusDecorations(doc: ProseMirrorNode, selectionHead: number, enabled: 
   return DecorationSet.create(doc, decorations);
 }
 
-type FocusRootState = { on: boolean; dim: number; hideToolbar: boolean; hideSidebar: boolean; hideFooter: boolean };
+type FocusRootState = { on: boolean; dim: number; hideSidebar: boolean; hideFooter: boolean };
 /** Focus mode's look outside the editor: the dim strength, and attributes the focus-options.css rules read. */
 export function applyFocusRoot(root: Pick<HTMLElement, "setAttribute" | "removeAttribute"> & { style: Pick<CSSStyleDeclaration, "setProperty"> }, state: FocusRootState) {
   root.style.setProperty("--focus-dim", String(state.dim));
   const set = (name: string, on: boolean) => { if (on) root.setAttribute(name, ""); else root.removeAttribute(name); };
-  set("data-focus-on", state.on);
   set("data-focus-hide-sidebar", state.on && state.hideSidebar);
   set("data-focus-hide-footer", state.on && state.hideFooter);
 }
@@ -133,7 +129,6 @@ function syncFocusRoot() {
   applyFocusRoot(document.documentElement, {
     on: readSetting(focusModeSetting),
     dim: readSetting(focusDim),
-    hideToolbar: readSetting(focusHideToolbar),
     hideSidebar: readSetting(focusHideSidebar),
     hideFooter: readSetting(focusHideFooter),
   });
@@ -141,7 +136,7 @@ function syncFocusRoot() {
 syncFocusRoot();
 onSettingsChange(syncFocusRoot);
 
-export function proseDecorationsFor(doc: ProseMirrorNode, selection: number, issues: ProseIssue[], enabled: boolean, rules: ProseRules = defaultProseRules, dismissed: ReadonlySet<string> = new Set()): DecorationSet {
+export function proseDecorationsFor(doc: ProseMirrorNode, selection: number, issues: ProseIssue[], enabled: boolean, rules: ProseRules = DEFAULT_PROSE_RULES, dismissed: ReadonlySet<string> = new Set()): DecorationSet {
   if (!enabled) return DecorationSet.empty;
   const visible = issues.filter(issue => rules[issue.kind] && !dismissed.has(issue.id ?? ""));
   const near = visible.length > MAX_PROSE_DECORATIONS
@@ -254,7 +249,6 @@ export const ProseCheck = Extension.create<ProseOptions>({
     return {
       enabled: () => false,
       getContext: () => ({ entryId: "", revision: 0 }),
-      getRules: () => defaultProseRules,
       getDismissed: () => new Set<string>(),
       onIssues: () => undefined,
       onPending: () => undefined,
@@ -262,9 +256,9 @@ export const ProseCheck = Extension.create<ProseOptions>({
     };
   },
   addProseMirrorPlugins() {
-    const rules = () => readSetting(proseRules) ?? this.options.getRules?.() ?? defaultProseRules;
+    const rules = () => readSetting(proseRules);
     const analysisOptions = () => ({
-      longSentence: readSetting(proseLongSentence) ?? DEFAULT_PROSE_ANALYSIS.longSentence,
+      longSentence: readSetting(proseLongSentence),
       ignore: [...readSetting(proseIgnore), ...readSetting(proseProjectIgnore)],
     });
     const settingsKey = () => JSON.stringify([rules(), analysisOptions()]);
@@ -274,10 +268,10 @@ export const ProseCheck = Extension.create<ProseOptions>({
       state: {
         init: (_, state) => {
           const { blockIds, blockNodes } = initialBlockInfo(state.doc);
-          return { decorations: DecorationSet.empty, issues: [], unavailable: false, refreshToken: 0, blockIds, blockNodes, changedBlockIds: new Set(blockIds.values()) };
+          return { decorations: DecorationSet.empty, issues: [], refreshToken: 0, blockIds, blockNodes, changedBlockIds: new Set(blockIds.values()) };
         },
         apply: (tr, previous, _oldState, next) => {
-          const response = tr.getMeta(proseCheckKey) as { type?: string; issues?: ProseIssue[]; unavailable?: boolean; sentBlockIds?: string[] } | string | undefined;
+          const response = tr.getMeta(proseCheckKey) as { type?: string; issues?: ProseIssue[]; sentBlockIds?: string[] } | string | undefined;
           if (response && typeof response === "object" && response.type === "blocks-sent") {
             const sent = new Set(response.sentBlockIds ?? []);
             return { ...previous, changedBlockIds: new Set([...previous.changedBlockIds].filter(id => !sent.has(id))) };
@@ -285,12 +279,8 @@ export const ProseCheck = Extension.create<ProseOptions>({
           if (response && typeof response === "object" && response.type === "response") {
             const issues = response.issues ?? [];
             return {
+              ...previous,
               issues,
-              unavailable: response.unavailable ?? false,
-              refreshToken: previous.refreshToken,
-              blockIds: previous.blockIds,
-              blockNodes: previous.blockNodes,
-              changedBlockIds: previous.changedBlockIds,
               decorations: proseDecorationsFor(next.doc, next.selection.head, issues, this.options.enabled(), rules(), dismissed()),
             };
           }
@@ -300,9 +290,9 @@ export const ProseCheck = Extension.create<ProseOptions>({
             const mapped = mapBlockInfo(previous, tr, next.doc);
             const activeBlockIds = new Set(mapped.blockIds.values());
             const changedBlockIds = new Set([...previous.changedBlockIds, ...mapped.changedBlockIds].filter(id => activeBlockIds.has(id)));
-            return { decorations: DecorationSet.empty, issues: [], unavailable: false, refreshToken: previous.refreshToken, blockIds: mapped.blockIds, blockNodes: mapped.blockNodes, changedBlockIds };
+            return { decorations: DecorationSet.empty, issues: [], refreshToken: previous.refreshToken, blockIds: mapped.blockIds, blockNodes: mapped.blockNodes, changedBlockIds };
           }
-          if (!this.options.enabled()) return { decorations: DecorationSet.empty, issues: [], unavailable: false, refreshToken: previous.refreshToken, blockIds: previous.blockIds, blockNodes: previous.blockNodes, changedBlockIds: previous.changedBlockIds };
+          if (!this.options.enabled()) return { decorations: DecorationSet.empty, issues: [], refreshToken: previous.refreshToken, blockIds: previous.blockIds, blockNodes: previous.blockNodes, changedBlockIds: previous.changedBlockIds };
           if (tr.selectionSet)
             return { ...previous, decorations: proseDecorationsFor(next.doc, next.selection.head, previous.issues, true, rules(), dismissed()) };
           return previous;
@@ -312,7 +302,7 @@ export const ProseCheck = Extension.create<ProseOptions>({
       view: (view) => {
         let worker: Worker | null = null;
         let alive = true;
-        let frame: number | ReturnType<typeof setTimeout> | null = null;
+        let frame = 0;
         let requestId = 0;
         let latest: { entryId: string; revision: number; requestId: number } | null = null;
         let requestedDoc: ProseMirrorNode | null = null;
@@ -322,7 +312,6 @@ export const ProseCheck = Extension.create<ProseOptions>({
         let previousContext = this.options.getContext();
         let previousSettings = settingsKey();
         try {
-          if (typeof Worker === "undefined") throw new Error("Workers are unavailable");
           worker = new Worker(new URL("../derived/prose.worker.ts", import.meta.url), { type: "module" });
         } catch {
           this.options.onUnavailable();
@@ -339,11 +328,7 @@ export const ProseCheck = Extension.create<ProseOptions>({
         if (worker) worker.addEventListener("error", () => {
           latest = null;
           queue.reset();
-          if (frame !== null) {
-            if (typeof cancelAnimationFrame === "function" && typeof frame === "number") cancelAnimationFrame(frame);
-            else clearTimeout(frame);
-            frame = null;
-          }
+          cancelAnimationFrame(frame);
           worker?.terminate();
           worker = null;
           this.options.onIssues([]);
@@ -367,12 +352,8 @@ export const ProseCheck = Extension.create<ProseOptions>({
           if (!this.options.enabled()) { queue.clearPending(); this.options.onIssues([]); return; }
           if (!worker) { queue.clearPending(); this.options.onUnavailable(); return; }
           if (queue.busy) { queue.request(true); return; }
-          if (frame !== null) {
-            if (typeof cancelAnimationFrame === "function" && typeof frame === "number") cancelAnimationFrame(frame);
-            else clearTimeout(frame);
-          }
-          const run = () => { frame = null; queue.request(true); };
-          frame = typeof requestAnimationFrame === "function" ? requestAnimationFrame(run) : setTimeout(run, 0);
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(() => queue.request(true));
         };
         const stopSettings = onSettingsChange(() => {
           const nextSettings = settingsKey();
@@ -407,10 +388,7 @@ export const ProseCheck = Extension.create<ProseOptions>({
           destroy: () => {
             stopSettings();
             alive = false;
-            if (frame !== null) {
-              if (typeof cancelAnimationFrame === "function" && typeof frame === "number") cancelAnimationFrame(frame);
-              else clearTimeout(frame);
-            }
+            cancelAnimationFrame(frame);
             worker?.terminate();
           },
         };

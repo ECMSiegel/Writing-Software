@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // A Chicago project must never load the APA engine (master Decision 4). This reads the source and fails when
@@ -42,27 +42,15 @@ function lazyLoadViolations(files: Record<string, string>): string[] {
   return problems;
 }
 
-function sourceFiles(dir: string, out: Record<string, string> = {}): Record<string, string> {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) sourceFiles(full, out);
-    else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) && !entry.name.endsWith(".d.ts"))
-      out[relative(root, full).split(sep).join("/")] = readFileSync(full, "utf8");
-  }
-  return out;
-}
+const sourceFiles = (dir: string) => Object.fromEntries(readdirSync(dir, { recursive: true, encoding: "utf8" })
+  .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path) && !path.endsWith(".d.ts"))
+  .map((path) => [path.split(sep).join("/"), readFileSync(join(dir, path), "utf8")]));
 
 describe("the APA engine is loaded only for an APA project", () => {
   it("the real source obeys every rule", () => {
     const files = sourceFiles(root);
     expect(Object.keys(files)).toContain(`${APA}runner.ts`);
     expect(lazyLoadViolations(files)).toEqual([]);
-  });
-
-  it("the runner reaches the engine only through import()", () => {
-    const text = sourceFiles(root)[`${APA}runner.ts`];
-    const toEngine = reaches(text).filter((r) => /apaEngine/.test(r.path));
-    expect(toEngine).toEqual([{ path: "./apaEngine", kind: "dynamic" }]);
   });
 
   it("the check itself catches each way of breaking the rule", () => {

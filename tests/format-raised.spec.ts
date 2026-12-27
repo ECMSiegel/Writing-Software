@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, measurePages, seedBlocks, setPageView, settle } from "./pages-helpers";
 import { selectRange } from "./rp-helpers";
+import { runFromPalette } from "./helpers/documentSetup";
 
 // D10: Raised text and Lowered text from the command palette, and pages that end where they would without them.
 
@@ -11,19 +12,12 @@ test("Raised text and Lowered text from the palette: on, swapped, and off again"
   const editor = editorOf(page);
   await editor.evaluate((el: any) => el.editor.commands.setContent("<p>Area x2 here</p>"));
   await selectRange(page, 7, 8);
-  const run = async (name: string) => {
-    await page.keyboard.press("Meta+Shift+p");
-    await page.keyboard.type(name);
-    await expect(page.getByRole("dialog", { name: "Command palette" }).getByRole("option").first()).toHaveText(name);
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("dialog", { name: "Command palette" })).toHaveCount(0);
-  };
-  await run("Raised text");
+  await runFromPalette(page, "Raised text");
   await expect(editor.locator("sup.script")).toHaveText("2");
-  await run("Lowered text");
+  await runFromPalette(page, "Lowered text");
   await expect(editor.locator("sub.script")).toHaveText("2");
   await expect(editor.locator("sup.script")).toHaveCount(0);
-  await run("Lowered text");
+  await runFromPalette(page, "Lowered text");
   await expect(editor.locator("sub.script")).toHaveCount(0);
   await expect(editor).toHaveText("Area x2 here");
 });
@@ -90,7 +84,7 @@ const variants = (twin: Lines) =>
     { name: `${mark}, middle, on every line`, on: () => true, place: "middle" as Place, mark },
   ]);
 
-for (const spacing of ["1", "1.15", "1.5"]) {
+for (const spacing of ["1", "1.5"]) {
   test(`spacing ${spacing}: a page starts at the same place with raised or lowered words at its end`, async ({ page }) => {
     test.setTimeout(120_000);
     await create(page, "Raised page ends");

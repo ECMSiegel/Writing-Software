@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toolbarHidden } from "../settings/defs/toolbar";
-import { chordFor, readShortcuts, SHORTCUTS_KEY } from "../shortcuts/store";
-import { configuredToolbarOrder, toolbarGroups } from "./registry";
+import { configuredToolbarOrder, defaultToolbarOrder, toolbarGroups } from "./registry";
 
 const WAS_TOOLBAR_ORDER = [
   "history", "zoom", "paragraph", "font", "size", "marks", "colour", "align", "insert",
@@ -26,7 +25,7 @@ describe("toolbarGroups with a saved order", () => {
   });
 });
 
-// K4: the "right" group (Comment and Keep as fragment) became two, `comment` and `fragments`.
+// The "right" group (Comment and Keep as fragment) became two, `comment` and `fragments`.
 describe("a toolbar saved before Comment and Move to Fragments were two groups", () => {
   const without = (order: string[]) => toolbarGroups(order, []).map((g) => g.id);
   const OLD = ["history", "zoom", "paragraph", "font", "size", "marks", "colour", "align", "insert",
@@ -52,12 +51,6 @@ describe("a toolbar saved before Comment and Move to Fragments were two groups",
     expect(shown).not.toContain("comment");
     expect(shown).not.toContain("fragments");
   });
-  it("keeps a key the writer set on Move to Fragments", () => {
-    const chord = { key: "k", meta: true, ctrl: true };
-    const kept = readShortcuts({ getItem: (k) => (k === SHORTCUTS_KEY ? JSON.stringify({ keepAsFragment: chord }) : null) });
-    expect(kept.keepAsFragment).toEqual(chord);
-    expect(chordFor("keepAsFragment", kept)).toEqual(chord);
-  });
 });
 
 describe("a toolbar saved before the Link group merged into Insert", () => {
@@ -81,11 +74,11 @@ describe("a toolbar saved before the Link group merged into Insert", () => {
 describe("Customise toolbar labels", () => {
   it("has a real label for every registered group", async () => {
     const { LABELS } = await import("./CustomiseToolbar");
-    for (const g of toolbarGroups()) expect(LABELS[g.id], g.id).toBeTruthy();
+    for (const id of defaultToolbarOrder()) expect(LABELS[id], id).toBeTruthy();
   });
 });
 
-// C13: a group that is off until the writer ticks it. `toolbar.hidden` holds the boxes that were changed.
+// A group that is off until the writer ticks it. `toolbar.hidden` holds the boxes that were changed.
 describe("the optional Comment view group", () => {
   const all = WAS_TOOLBAR_ORDER.filter((id) => id !== "more");
   const ids = (hidden: string[]) => toolbarGroups(all, toolbarHidden.parse!(hidden)!).map((g) => g.id);

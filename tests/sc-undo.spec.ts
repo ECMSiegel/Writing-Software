@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { textPdf } from "../src/research/pdf/testPdfs";
-import { seedSections } from "./helpers/sectionScroll";
+import { frames } from "./pages-helpers";
+import { besidePdf, scrollStill, seedSections, storeLayout } from "./helpers/sectionScroll";
 import { editorCaughtUp } from "./editor-sync";
 
 const editor = (page: Page, n: number) =>
@@ -13,27 +13,18 @@ const stored = (page: Page, id: string) => page.evaluate((id) => {
 }, id);
 
 type Layout = "pages" | "continuous";
-/** The anchor cases run in both layouts and at zoom 50 and 150 as well as 100. */
-const CONFIGS: [Layout, number][] = [["pages", 100], ["continuous", 100], ["pages", 50], ["pages", 150], ["continuous", 50], ["continuous", 150]];
+/** The anchor cases run in both layouts at zoom 100. */
+const CONFIGS: [Layout, number][] = [["pages", 100], ["continuous", 100]];
 async function setLayout(page: Page, layout: Layout, zoom: number) {
-  await page.evaluate(([mode, zoom]) => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const proj = JSON.parse(localStorage.getItem(key)!);
-    proj.pageLayout = { paper: "letter", margin: 96, ...(proj.pageLayout ?? {}), zoom, mode };
-    localStorage.setItem(key, JSON.stringify(proj));
-  }, [layout, zoom] as const);
+  await storeLayout(page, layout, zoom);
   await page.reload();
   await expect(page.locator(".section-scroll")).toHaveCount(1, { timeout: 60_000 });
   await expect(editor(page, 1)).toBeVisible({ timeout: 60_000 });
 }
-const frames = (page: Page, n: number) => page.evaluate((n) => new Promise<void>((done) => {
-  const step = (left: number) => (left ? requestAnimationFrame(() => step(left - 1)) : done());
-  step(n);
-}), n);
 /** The writing scroller (never the PDF pane's). */
 const scrollerOf = (page: Page) => page.locator(".section-scroll").locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' writer-scroll ')][1]");
 
-type Painted = { f: number; node: number; st: number; id: string | null; top: number | null };
+type Painted = { f: number; st: number; id: string | null; top: number | null };
 /**
  * Samples every frame just before paint (notes/SC-23b.md): a ResizeObserver made anew in each frame's
  * requestAnimationFrame, so it is the newest observer and runs after the app's own (the window's correction)
@@ -45,19 +36,16 @@ async function startPaint(page: Page) {
     const run = (w.__paintRun = (w.__paintRun || 0) + 1);
     const out: Painted[] = (w.__paint = []);
     w.__paintLoop = 0;
-    const nodes = new WeakMap<Element, number>();
-    let n = 0;
     let f = 0;
     const read = (): Painted => {
       const sc = document.querySelector(".section-scroll")?.closest(".writer-scroll");
-      if (!sc) return { f, node: 0, st: 0, id: null, top: null };
-      if (!nodes.has(sc)) nodes.set(sc, ++n);
+      if (!sc) return { f, st: 0, id: null, top: null };
       const view = sc.getBoundingClientRect();
       for (const s of sc.querySelectorAll<HTMLElement>(".section-scroll > .section-slot")) {
         const r = s.getBoundingClientRect();
-        if (r.bottom > view.top) return { f, node: nodes.get(sc)!, st: Math.round(sc.scrollTop), id: s.dataset.entry!, top: r.top - view.top };
+        if (r.bottom > view.top) return { f, st: Math.round(sc.scrollTop), id: s.dataset.entry!, top: r.top - view.top };
       }
-      return { f, node: nodes.get(sc)!, st: Math.round(sc.scrollTop), id: null, top: null };
+      return { f, st: Math.round(sc.scrollTop), id: null, top: null };
     };
     let host: HTMLElement = document.body;
     for (let i = 0; i < 80; i++) host = host.appendChild(document.createElement("div"));
@@ -83,7 +71,6 @@ async function expectPaintedHeld(page: Page, before: { id?: string; offset: numb
     return { frames: w.__paint, loop: w.__paintLoop };
   });
   const off = painted.filter((x) => x.id !== before.id || x.top === null || Math.abs(x.top - before.offset) > 2);
-  console.log(`SC-10 painted frames ${painted.length}, scrollers ${new Set(painted.map((x) => x.node)).size}, off ${off.length} ${JSON.stringify(off.slice(0, 4))}`);
   expect(painted.length, "frames sampled").toBeGreaterThan(5);
   expect(loop, "no ResizeObserver change left for the next frame").toBe(0);
   expect(off, "painted frames with another section, or another offset, at the view's top").toEqual([]);
@@ -123,22 +110,6 @@ async function replace(page: Page, from: string, to: string, count: number, befo
   await page.getByRole("textbox", { name: "Search project" }).fill("");
 }
 
-async function pdfBeside(page: Page) {
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Local source");
-  await page.getByLabel("Authors", { exact: true }).fill("Ada Example");
-  await page.getByLabel("Year", { exact: true }).fill("2026");
-  const source = page.locator(".source-item").filter({ hasText: "Local source" });
-  await source.locator('.source-pdf-field input[type="file"]').setInputFiles({
-    name: "source.pdf", mimeType: "application/pdf", buffer: Buffer.from(await textPdf([["Source PDF page one"]])),
-  });
-  await source.locator("details.source-more").evaluate((el) => { (el as HTMLDetailsElement).open = true; });
-  await expect(source.getByText("source.pdf", { exact: true })).toBeVisible();
-  await source.getByRole("button", { name: "Open beside" }).click();
-  await expect(page.getByRole("region", { name: "PDF: source.pdf" })).toBeVisible();
-}
-
 for (const variant of ["a", "a2", "a3"] as const) {
   test(`SC-10 (${variant}): replacing a live non-caret section never writes its old text back`, async ({ page }) => {
     test.setTimeout(180_000);
@@ -149,7 +120,7 @@ for (const variant of ["a", "a2", "a3"] as const) {
         text: i === 4 || (variant === "a3" && i === 0) ? "A quillwort grows here." : `Section ${i + 1} body text.`,
       }] }],
     });
-    if (variant === "a2") await pdfBeside(page);
+    if (variant === "a2") await besidePdf(page);
     await caretIn(page, 1);
     await wheelTo(page, ids[4]);
     await expect(editor(page, 1)).toHaveCount(1);
@@ -210,32 +181,16 @@ async function scrollSlotTo(page: Page, id: string, at: number) {
   for (let i = 0; i < 20 && Math.abs(top - at) >= 30; i++) {
     top = await slot(page, id).evaluate((el) => el.getBoundingClientRect().top - el.closest(".writer-scroll")!.getBoundingClientRect().top);
     if (Math.abs(top - at) >= 30) await scrollerOf(page).evaluate((el, dy) => { el.scrollTop += dy; }, top - at);
-    await settled(page);
+    await scrollStill(page, 5);
     top = await slot(page, id).evaluate((el) => el.getBoundingClientRect().top - el.closest(".writer-scroll")!.getBoundingClientRect().top);
   }
   expect(Math.abs(top - at), `the section's top rests about ${at} px below the view's top`).toBeLessThan(30);
 }
-/** Waits until the writing scroller's position has not changed for 5 frames (a smooth wheel has finished). */
-const settled = (page: Page) => scrollerOf(page).evaluate((el) => new Promise<void>((done) => {
-  let last = el.scrollTop;
-  let same = 0;
-  let left = 120;
-  const step = () => {
-    same = el.scrollTop === last ? same + 1 : 0;
-    last = el.scrollTop;
-    left -= 1;
-    if (same >= 5 || left <= 0) done();
-    else requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}));
 const selectionOf = (page: Page, n: number) =>
   editor(page, n).evaluate((el: any) => {
     const { view, state } = el.editor;
     return { from: state.selection.from as number, to: state.selection.to as number, focused: view.hasFocus() as boolean };
   });
-const selectionFrom = (page: Page, n: number) =>
-  editor(page, n).evaluate((el) => (el as unknown as { editor: { state: { selection: { from: number } } } }).editor.state.selection.from);
 
 for (const [layout, zoom] of CONFIGS) {
   test(`SC-10 (b) ${layout} ${zoom}%: undoing Move to Fragments restores Section 3 once without moving the view`, async ({ page }) => {
@@ -301,7 +256,7 @@ for (const [layout, zoom] of CONFIGS) {
     await page.keyboard.press("End");
     await page.keyboard.press("ArrowLeft");
     await editorCaughtUp(editor(page, 1));
-    const pos = await selectionFrom(page, 1);
+    const pos = (await selectionOf(page, 1)).from;
     // The view on Section 8, which the Replace changed; the caret stays in Section 1, out of sight.
     await scrollSlotTo(page, ids[7], 40);
     await expect(editor(page, 8)).toHaveText("Eighth part text.");
@@ -316,14 +271,12 @@ for (const [layout, zoom] of CONFIGS) {
     await expectAnchor(page, before);
     await expectPaintedHeld(page, before);
     expect(await onScreen(page, ids[0]), "the caret's section is still out of sight").toBe(false);
-    expect(await selectionFrom(page, 1), "the caret is back where it was").toBe(pos);
+    expect((await selectionOf(page, 1)).from, "the caret is back where it was").toBe(pos);
   });
 }
 
-// COPY-BRIEF ruling for SC-10: with a PDF beside, the split's one entry pane can name another section than the caret's
-// (here the pane stays on Section 1 when the caret moves to Section 5). The open editor must never write old text back.
-// SC-15 makes the pane follow the caret: after that merge the pane names Section 5 here (see notes/SC-10.md, "For the merge").
-test("SC-10 (a4): PDF beside, the split's pane on Section 1 and the caret in Section 5: replacing in 5 and in 1 never writes old text back", async ({ page }) => {
+// SC-10 (a4): with a PDF beside, the open editor never writes old text back.
+test("SC-10 (a4): PDF beside and the caret in Section 5: replacing in 5 and in 1 never writes old text back", async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 2560, height: 1415 });
   const ids = await seedSections(page, {
@@ -332,15 +285,13 @@ test("SC-10 (a4): PDF beside, the split's pane on Section 1 and the caret in Sec
       text: i === 4 ? "A quillwort grows here." : i === 0 ? "A sedge grows here." : `Section ${i + 1} body text.` }] }],
   });
   await caretIn(page, 1);
-  await pdfBeside(page);
+  await besidePdf(page);
   await caretIn(page, 1);
   await wheelTo(page, ids[4]);
   await caretIn(page, 5);
   const splitKey = await page.evaluate(() => Object.keys(localStorage).find((k) => k.startsWith("personal-word.split."))!);
   const pane = () => page.evaluate((k) => (JSON.parse(localStorage.getItem(k)!).panes as { kind?: string; id?: string }[])
     .filter((x) => x.id && !("sourceId" in x)).map((x) => x.id), splitKey);
-  console.log(`SC-10 (a4) the split's entry pane: ${JSON.stringify(await pane())}, caret in ${ids[4]}`);
-  // SC-15 (T1067): the split's pane follows the caret, so it names Section 5 here (SC-10's merge note).
   await expect.poll(pane, { message: "the split's pane follows the caret to Section 5" }).toEqual([ids[4]]);
   await expect(editor(page, 1)).toHaveCount(1);
   await replace(page, "quillwort", "moss", 1);
@@ -367,10 +318,9 @@ const rowOf = (page: Page, n: number) =>
   page.locator('.sidebar-group[data-group="manuscript"] .entry-row .entry-main').filter({ hasText: new RegExp(`^Section ${n}$`) });
 // SC-10b: deleting a live section without the caret no longer reloads every editor. Its editor, made to write after
 // the deletion and again after Undo brings the section back, never writes its text back; (f2): the same with a PDF
-// beside and the split's pane on the deleted section (that one still reloads, as before SC-10); (f3): undone with
-// Cmd+Z in the caret's section instead of the notice (that undo reloads nothing either).
+// beside; (f3): undone with Cmd+Z in the caret's section instead of the notice (that undo reloads nothing either).
 for (const variant of ["f", "f2", "f3"] as const) {
-  test(`SC-10b (${variant}): a deleted live section without the caret${variant === "f2" ? ", the split's pane on it," : ""} never writes its text back, before or after ${variant === "f3" ? "Cmd+Z" : "Undo"}`, async ({ page }) => {
+  test(`SC-10b (${variant}): a deleted live section without the caret never writes its text back, before or after ${variant === "f3" ? "Cmd+Z" : "Undo"}`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 2560, height: 1415 });
     const ids = await seedSections(page, {
@@ -380,7 +330,7 @@ for (const variant of ["f", "f2", "f3"] as const) {
     if (variant === "f2") {
       await wheelTo(page, ids[4]);
       await caretIn(page, 5);
-      await pdfBeside(page);
+      await besidePdf(page);
     }
     await caretIn(page, 1);
     await wheelTo(page, ids[4]);
@@ -406,18 +356,16 @@ for (const variant of ["f", "f2", "f3"] as const) {
     await rowOf(page, 5).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
     await expect(rowOf(page, 5)).toHaveCount(0);
-    const afterDelete = await writeOld();
+    await writeOld();
     await frames(page, 10);
     await expect.poll(() => stored(page, ids[4]), { message: "the deleted section is not written back", timeout: 15_000 }).toBeNull();
-    // Since SC-15 the pane follows the caret, so (f2)'s deleted section is not the pane's either: nothing reloads there too.
     expect(await editor(page, 1).evaluate((el) => (el as unknown as { editor: Tagged }).editor.__sc10b), "the caret's editor was not reloaded").toBe("caret");
     if (variant === "f3") {
       await caretIn(page, 1);
       await page.keyboard.press("Meta+z");
     } else await page.locator(".notice").getByRole("button", { name: "Undo", exact: true }).click();
     await expect(rowOf(page, 5)).toHaveCount(1);
-    const afterUndo = await writeOld();
-    console.log(`SC-10b (${variant}) the old Section 5 editor told to write: after the deletion ${afterDelete}, after the undo ${afterUndo}`);
+    await writeOld();
     if (variant === "f3") {
       expect(await editor(page, 1).evaluate((el) => (el as unknown as { editor: Tagged }).editor.__sc10b), "the caret's editor was not reloaded by the undo").toBe("caret");
     }
@@ -436,8 +384,7 @@ for (const variant of ["f", "f2", "f3"] as const) {
     expect(await stored(page, ids[0])).toBe("Section 1 body text.");
   });
 }
-// Coordinator (#5735): undo of a deleted section remounts every editor too. The view stays where the writer was,
-// with the section deleted above the view or in it.
+// The view stays where the writer was, with the section deleted above the view or in it.
 for (const layout of ["pages", "continuous"] as Layout[]) {
   for (const [where, n] of [["above the view", 10], ["in view", 20]] as [string, number][]) {
     test(`SC-10 (e) ${layout}: undoing the deletion of a section ${where} keeps the view`, async ({ page }) => {

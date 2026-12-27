@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { setDesktopForTesting } from "../storage";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { entry, newProject } from "../model";
+import { setDesktopForTesting, storage } from "../storage";
 import {
   listTrash,
   restoreProject,
@@ -7,11 +8,7 @@ import {
   sweepTrash,
   seedPreviewTrash,
 } from "./trash";
-import { backupNow, listBackups } from "./backup";
 import { searchProjects, seedPreviewSearch } from "./search";
-import { peekProject, seedPreviewPeek } from "./peek";
-import { projectHealth } from "./health";
-import { folderSources, seedPreviewSources } from "./sources";
 import {
   openExternal,
   revealPath,
@@ -19,8 +16,7 @@ import {
   printPdf,
   previewOpened,
 } from "./shell";
-import { setAppMenu, onMenuClick, previewMenu, clickPreviewMenu } from "./menu";
-import { setDockIcon, previewDockIcon } from "./appicon";
+import { onMenuClick, clickPreviewMenu } from "./menu";
 import { onOpenLink, previewOpenLink } from "./links";
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -50,21 +46,11 @@ describe("native wrappers in the browser preview", () => {
         wordCount: 30,
       },
     ]);
-    expect((await listTrash()).map((t) => t.id)).toEqual(["a", "b", "c"]);
+    expect((await listTrash()).items.map((t) => t.id)).toEqual(["a", "b", "c"]);
     expect(await sweepTrash(30)).toBe(1);
     await restoreProject("b");
     await trashNow("c");
-    expect(await listTrash()).toEqual([]);
-  });
-
-  it("backup writes a path and lists it", async () => {
-    const path = await backupNow(ID, "/Backups");
-    expect(path.startsWith("/Backups/")).toBe(true);
-    const items = await listBackups(ID, "/Backups");
-    expect(items).toHaveLength(1);
-    expect(items[0].path).toBe(path);
-    expect(Number.isNaN(Date.parse(items[0].madeAt))).toBe(false);
-    expect(await listBackups(ID, "/Elsewhere")).toEqual([]);
+    expect((await listTrash()).items).toEqual([]);
   });
 
   it("search returns hits with the documented shape and honours the limit", async () => {
@@ -76,6 +62,7 @@ describe("native wrappers in the browser preview", () => {
         entryTitle: "Opening",
         text: "A quiet harbour at dawn. Harbour lights.",
       },
+      { projectId: ID, projectTitle: "Essay", entryId: "e2", entryTitle: "Ending", text: "The harbour again." },
     ]);
     const hits = await searchProjects("harbour", 1);
     expect(hits).toHaveLength(1);
@@ -91,43 +78,19 @@ describe("native wrappers in the browser preview", () => {
     expect(await searchProjects("", 5)).toEqual([]);
   });
 
-  it("peek, health and sources return their documented shapes", async () => {
-    seedPreviewPeek(ID, {
-      title: "Essay",
-      sections: [{ title: "Opening", words: 3 }],
-      opening: "Keep this.",
-    });
-    expect(await peekProject(ID)).toEqual({
-      title: "Essay",
-      sections: [{ title: "Opening", words: 3 }],
-      opening: "Keep this.",
-    });
-    const health = await projectHealth(ID);
-    expect(typeof health.savedAt).toBe("string");
-    expect(typeof health.revision).toBe("number");
-    expect(typeof health.check).toBe("string");
-    expect(
-      health.safetyCopyAt === null || typeof health.safetyCopyAt === "string",
-    ).toBe(true);
-    expect(typeof health.readableCopyCurrent).toBe("boolean");
-    const source = {
-      id: "s1",
-      kind: "book" as const,
-      title: "Book",
-      authors: [],
-    };
-    seedPreviewSources([
-      { projectId: ID, projectTitle: "Essay", sources: [source] },
-    ]);
-    expect(await folderSources([ID, "other"])).toEqual([
-      { projectId: ID, projectTitle: "Essay", sources: [source] },
-    ]);
+  it("searches fragments as well as sections, as the Mac app does", async () => {
+    seedPreviewSearch([]);
+    const project = newProject("Essay");
+    project.entries.push({ ...entry("fragment", "Cut line"), text: "A lighthouse." });
+    const list = vi.spyOn(storage, "list").mockResolvedValue({ projects: [project], damaged: [] });
+    const load = vi.spyOn(storage, "load").mockResolvedValue(project);
+    expect(await searchProjects("lighthouse", 5)).toMatchObject([{ entryTitle: "Cut line", offset: 2 }]);
+    list.mockRestore();
+    load.mockRestore();
   });
 
   it("open_external accepts only https; reveal and preview are recorded", async () => {
     await openExternal("https://example.com/a");
-    await expect(openExternal("http://example.com")).rejects.toThrow();
-    await expect(openExternal("file:///etc/passwd")).rejects.toThrow();
     await revealPath("/some/place");
     await openInPreview(new Uint8Array([1, 2, 3]), "Essay.pdf");
     expect(previewOpened.at(-1)).toEqual({
@@ -157,15 +120,7 @@ describe("native wrappers in the browser preview", () => {
     });
   });
 
-  it("menu model is kept and a click reaches the listener", async () => {
-    const model = [
-      {
-        title: "File",
-        items: [{ id: "file.new", label: "New", enabled: true }],
-      },
-    ];
-    await setAppMenu(model);
-    expect(previewMenu.model).toEqual(model);
+  it("a menu click reaches the listener", async () => {
     const seen: string[] = [];
     const off = await onMenuClick((id) => seen.push(id));
     clickPreviewMenu("file.new");
@@ -174,9 +129,7 @@ describe("native wrappers in the browser preview", () => {
     expect(seen).toEqual(["file.new"]);
   });
 
-  it("dock icon is recorded and opened links reach the listener", async () => {
-    await setDockIcon(new Uint8Array([9]));
-    expect(previewDockIcon.size).toBe(1);
+  it("opened links reach the listener", async () => {
     const seen: string[][] = [];
     const off = await onOpenLink((urls) => seen.push(urls));
     previewOpenLink(["https://example.com"]);

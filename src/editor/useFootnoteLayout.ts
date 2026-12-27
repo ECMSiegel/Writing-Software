@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from "react";
 import type { Editor } from "@tiptap/react";
+import { onFacesChange } from "../fonts/registry";
 import type { PageLayout } from "./formatting";
 import { paginate, paginationKey, setNoteHeights } from "./pagination";
 import { offsetWithin } from "./pageMeasure";
@@ -79,7 +80,7 @@ export function useFootnoteLayout({
     // Endnotes: one block after the last paragraph; if it does not fit under it on its page,
     // the whole block starts on the next page (it never splits between notes).
     const endBlock = () => {
-      const surface = view.dom as HTMLElement;
+      const surface = view.dom;
       const height = listHeight + ENDNOTE_RULE;
       const lastChild = surface.lastElementChild as HTMLElement | null;
       const bottom = lastChild ? offsetWithin(lastChild, surface) + lastChild.offsetHeight : 0;
@@ -154,10 +155,12 @@ export function useFootnoteLayout({
     // The plugin's own passes (after an edit or a resize) change the plan too.
     editor.on("transaction", publish);
     document.fonts.ready.then(run);
+    const stopFaces = onFacesChange(run);
     run();
     return () => {
       active = false;
       observer.disconnect();
+      stopFaces();
       editor.off("update", run);
       editor.off("transaction", publish);
       cancelAnimationFrame(frame);

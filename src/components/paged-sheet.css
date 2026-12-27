@@ -31,8 +31,6 @@
 .editor-paper .writing-surface.bibliography-entries p {
   padding-left: 2em;
   text-indent: -2em;
-}
-.editor-paper .writing-surface.bibliography-entries p {
   margin: 0 0 var(--space-3);
 }
 .editor-paper .writing-surface.bibliography-entries h1.is-apa {

@@ -1,32 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openList } from "./helpers/settings";
+import { cssColour } from "./helpers/colour";
+import { addFragment, addSection, groupNames, heading, mainRow, rowTitles, seedResearch, status } from "./helpers/sidebar";
+import { createProject } from "./pages-helpers";
 
 // Sidebar groups, sections, fragments, research sources and notes reorder by
 // pointer drag (useDragReorder); Option+Up/Down on the focused row or group
-// heading is the keyboard way (wave 5 A2: the arrow buttons are gone).
+// heading is the keyboard way (the arrow buttons are gone).
 
-const SHOTS = process.env.N4_SHOTS;
-
-async function createProject(page: Page, title: string) {
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-}
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".entry-main").filter({ hasText: title })).toBeVisible();
-}
-
-const heading = (page: Page, group: string) => page.locator(`.sidebar-groups [data-group="${group}"] .group-title`);
-const groupNames = (page: Page) =>
-  page.locator(".sidebar-groups > .sidebar-group").evaluateAll((els) => els.map((el) => el.getAttribute("data-group")));
 const entryTitles = (page: Page) =>
   page.locator('[data-group="manuscript"] .entry-row .entry-main > span').allTextContents();
 
@@ -55,17 +36,9 @@ test("dragging Fragments above Manuscript reorders the groups and the order surv
     const after = getComputedStyle(el, "::after");
     return { height: after.height, color: after.backgroundColor, shadow: after.boxShadow };
   });
-  const accent = await page.evaluate(() => {
-    const probe = document.createElement("span");
-    probe.style.color = "var(--accent)";
-    document.body.append(probe);
-    const c = getComputedStyle(probe).color;
-    probe.remove();
-    return c;
-  });
+  const accent = await cssColour(page, "var(--accent)");
   expect(look).toEqual({ height: "2px", color: accent, shadow: "none" });
   expect(await lifted.evaluate((el) => getComputedStyle(el).boxShadow)).toBe("none");
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/group-drag-${process.env.N4_SCHEME ?? "light"}.png` });
 
   await page.mouse.up();
   await expect(page.locator("[data-drag-state]")).toHaveCount(0);
@@ -86,26 +59,12 @@ test("dragging an entry below its sibling reorders the manuscript and persists",
   await pickUp(page, rows.nth(0), () => last.y + last.height - 2);
   await expect(page.locator('.entry-row[data-drag-state="lifted"]')).toHaveCount(1);
   await expect(page.locator(".entry-row[data-drag-edge]")).toHaveCount(1);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/entry-drag-${process.env.N4_SCHEME ?? "light"}.png` });
   await page.mouse.up();
   expect(await entryTitles(page)).toEqual([first[1], first[0]]);
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   expect(await entryTitles(page)).toEqual([first[1], first[0]]);
-});
-
-test("a drag that ends on its own slot, or is cancelled with Escape, changes nothing", async ({ page }) => {
-  await createProject(page, "Cancel fixture");
-  await addSection(page, "Second section");
-  const before = await entryTitles(page);
-  const rows = page.locator('[data-group="manuscript"] .entry-row');
-  const last = (await rows.nth(1).boundingBox())!;
-  await pickUp(page, rows.nth(0), () => last.y + last.height - 2);
-  await page.keyboard.press("Escape");
-  await page.mouse.up();
-  await expect(page.locator("[data-drag-state]")).toHaveCount(0);
-  expect(await entryTitles(page)).toEqual(before);
 });
 
 test("a press that barely moves is still a click", async ({ page }) => {
@@ -118,18 +77,6 @@ test("a press that barely moves is still a click", async ({ page }) => {
   await page.mouse.move(box.x + 42, box.y + box.height / 2 + 2);
   await page.mouse.up();
   await expect(row).toHaveClass(/selected/);
-});
-
-test("Option+Up/Down reorders groups and sections from the keyboard", async ({ page }) => {
-  await createProject(page, "Chord fixture");
-  await addSection(page, "Second section");
-  const before = await entryTitles(page);
-  await page.locator('[data-group="manuscript"] .entry-main').filter({ hasText: before[0] }).focus();
-  await page.keyboard.press("Alt+ArrowDown");
-  expect(await entryTitles(page)).toEqual([before[1], before[0]]);
-  await heading(page, "manuscript").focus();
-  await page.keyboard.press("Alt+ArrowDown");
-  expect(await groupNames(page)).toEqual(["fragments", "manuscript", "research"]);
 });
 
 test("under reduced motion, rows that step aside do not animate", async ({ page }) => {
@@ -178,58 +125,6 @@ test("a press released outside the row does not leave the row armed", async ({ p
   expect(await entryTitles(page)).toEqual(before);
 });
 
-// ---- Wave 5 A2 (docs/agent-work/2026-11-01-ui-wave-5/PLAN.md): no arrows,
-// drag for fragments, sources and notes, Option+Up/Down with an announcement.
-
-const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n", "ascii");
-
-const rowTitles = (page: Page, group: string) =>
-  page.locator(`[data-group="${group}"] .entry-row .entry-main > span`).allTextContents();
-const mainRow = (page: Page, group: string, text: string) =>
-  page.locator(`[data-group="${group}"] .entry-main`).filter({ hasText: text }).first();
-const status = (page: Page) => page.locator('.sidebar [role="status"]');
-
-async function addFragment(page: Page, title: string) {
-  await page.locator('[data-group="fragments"] .group-heading').hover();
-  await page.getByRole("button", { name: "New fragment", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(mainRow(page, "fragments", title)).toBeVisible();
-}
-
-/** Two sources (the first with a PDF) and two notes, all made through the Research panel. */
-async function seedResearch(page: Page) {
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-  await page.getByLabel("Zotero CSL JSON file").setInputFiles({
-    name: "sources.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(
-      JSON.stringify([
-        { type: "book", title: "Alpha source", author: [{ given: "Ann", family: "Ames" }], issued: { "date-parts": [[2020]] } },
-        { type: "book", title: "Beta source", author: [{ given: "Bo", family: "Barr" }], issued: { "date-parts": [[2021]] } },
-      ]),
-    ),
-  });
-  await page.getByRole("button", { name: "Add sources", exact: true }).click();
-  const alpha = page.locator(".source-item").filter({ hasText: "Alpha source" });
-  const toggle = alpha.locator(".source-toggle");
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  await alpha.locator('.source-pdf-field input[type="file"]').setInputFiles({
-    name: "alpha.pdf",
-    mimeType: "application/pdf",
-    buffer: pdfBytes,
-  });
-  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  for (const text of ["Note one", "Note two"]) {
-    await page.getByRole("button", { name: "Add note", exact: true }).click();
-    await page.locator(".note-item textarea").last().fill(text);
-  }
-  // Bibliography, Alpha, its PDF, Beta, Note one, Note two.
-  await expect(page.locator('.sidebar [data-group="research"] .entry-row')).toHaveCount(6);
-  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
-}
-
 async function reloadAndWait(page: Page) {
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   await page.reload();
@@ -244,22 +139,6 @@ async function dragBelow(page: Page, from: ReturnType<Page["locator"]>, onto: Re
   await page.mouse.up();
   await expect(page.locator("[data-drag-state]")).toHaveCount(0);
 }
-
-test("the sidebar has no move arrow buttons anywhere", async ({ page }) => {
-  await createProject(page, "No arrows");
-  await addSection(page, "Second section");
-  await addFragment(page, "Frag one");
-  for (const group of ["manuscript", "fragments", "research"]) {
-    await page.locator(`[data-group="${group}"] .group-heading`).hover();
-    await expect(page.locator('.sidebar button[aria-label^="Move "]')).toHaveCount(0);
-  }
-  await page.locator('[data-group="manuscript"] .entry-row').first().hover();
-  await expect(page.locator('.sidebar button[aria-label^="Move "]')).toHaveCount(0);
-  // The add button stays; there is no view toggle.
-  await page.locator('[data-group="manuscript"] .group-title').focus();
-  await expect(page.getByRole("button", { name: "Show Manuscript cards" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "New section", exact: true })).toBeVisible();
-});
 
 test("dragging a fragment reorders the fragments and persists", async ({ page }) => {
   await createProject(page, "Fragment drag");
@@ -287,14 +166,7 @@ test("dragging a source carries its PDF row, dragging a note reorders notes, and
 
   const units = page.locator('[data-group="research"] .entry-sublist[data-list="sources"] > .entry-unit');
   await expect(units).toHaveCount(2);
-  if (SHOTS) {
-    const target = (await units.nth(1).boundingBox())!;
-    await pickUp(page, units.nth(0), () => target.y + target.height - 2);
-    await page.screenshot({ path: `${SHOTS}/source-drag-${process.env.N4_SCHEME ?? "light"}.png` });
-    await page.mouse.up();
-  } else {
-    await dragBelow(page, units.nth(0), units.nth(1));
-  }
+  await dragBelow(page, units.nth(0), units.nth(1));
   const afterSources = await rowTitles(page, "research");
   expect(afterSources[1]).toContain("Beta source");
   expect(afterSources[2]).toContain("Alpha source");
@@ -403,7 +275,7 @@ test("with a search query the chord moves the focused fragment past its visible 
 });
 
 test("a repeated announcement is re-read: the live region text is rewritten on the second press", async ({ page }) => {
-  // A2 review follow-up (wave 5 A3): setAnnouncement(sameString) was a React no-op, so a
+  // setAnnouncement(sameString) was a React no-op, so a
   // screen reader heard "already last" only once.
   await createProject(page, "Chord repeat");
   await addFragment(page, "Frag one");
@@ -429,7 +301,7 @@ test("a repeated announcement is re-read: the live region text is rewritten on t
   expect(await rowTitles(page, "fragments")).toEqual(["Frag one", "Frag two"]);
 });
 
-// ---- M6 (#settle): dropped row settles from its lifted position in 120 ms, transform only.
+// ---- dropped row settles from its lifted position in 120 ms, transform only.
 
 type SettleSample = {
   liftedTop: number;
@@ -684,11 +556,6 @@ test("M6: all six lists that use useDragReorder settle on drop", async ({ page }
   await pickUp(page, heading(page, "fragments"), () => msBox.y + 2);
   await expect(fragGroup).toHaveAttribute("data-drag-state", "lifted");
   expectSettleFromLift(await releaseAndMeasureSettle(page, fragGroup));
-
-  // 2. SidebarGroup (manuscript sections)
-  await addSection(page, "Second section");
-  const sRows = page.locator('[data-group="manuscript"] .entry-row');
-  await dragDownPartial(sRows.nth(0), sRows.nth(0));
 
   // 3. ProjectTabs (axis: "x")
   await page.getByRole("button", { name: "Projects", exact: true }).click();

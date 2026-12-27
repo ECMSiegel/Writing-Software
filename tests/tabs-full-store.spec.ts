@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 // A preferences store that is full: open tabs cannot be remembered, and that takes nothing else with it.
 test("a tab title that can no longer be stored leaves the page and the typed comment where they are", async ({ page }) => {
@@ -6,11 +7,7 @@ test("a tab title that can no longer be stored leaves the page and the typed com
   page.on("pageerror", (error) => thrown.push(error.message));
   // Wide enough for the sidebar, where the project is renamed, beside the comment.
   await page.setViewportSize({ width: 1800, height: 1000 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Tides");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, "Tides");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("alpha");
   await editor.press("ControlOrMeta+a");

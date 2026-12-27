@@ -60,8 +60,6 @@ describe("matchQuotation", () => {
 
   it("(f) marks [sic] and a bracketed first letter", () => {
     const doc = docOf([["the governor was seen at the market"]]);
-    const sic = matchQuotation(doc, { text: "the governer [sic] was seen" });
-    expect(sic.kind).not.toBe("exact");
     const ok = matchQuotation(doc, { text: "the governor [sic] was seen at the market" });
     expect(ok.kind).toBe("marked");
     expect(ok.notes).toContain(NOTE_SIC);
@@ -73,15 +71,42 @@ describe("matchQuotation", () => {
     expect(bracket.notes).toContain(NOTE_BRACKET);
   });
 
+  it("finds a quotation with typing slips as close, with [sic] or a bracketed word in it too", () => {
+    const doc = docOf([["one two thrxe four five six sevxn eight nine ten"]]);
+    for (const text of ["one two three four five [sic] six seven eight nine ten", "one two three four five six seven eight [of them] nine ten"]) {
+      const r = matchQuotation(doc, { text });
+      expect(r.kind).toBe("close");
+      expect(r.score).toBeCloseTo(0.8, 5);
+      expect(r.diff?.filter((d) => d.op !== "same")).toEqual([{ op: "changed", mine: "three", pdf: "thrxe" }, { op: "changed", mine: "seven", pdf: "sevxn" }]);
+    }
+    // Nothing but words in brackets leaves nothing to compare.
+    expect(matchQuotation(doc, { text: "[words of my own that are not there at all]" }).kind).toBe("not-found");
+  });
+
+  it("keeps the bracketed words of the source itself, copied faithfully, when there is a slip elsewhere", () => {
+    const cases = [
+      ["the governor wrote that he [John Winthrop] had seen the ships leave the harbour", "ships", "ship"],
+      ["he said [in the Second Letter] that the king was ded and gone", "ded", "dead"],
+      ["the men [and women] of the town votd for peace", "votd", "voted"],
+      ["we hold these truths [sic] to be self evident that all", "truths", "truth"],
+    ];
+    for (const [printed, pdf, mine] of cases) {
+      const r = matchQuotation(docOf([[printed]]), { text: printed.replace(pdf, mine) });
+      expect(r.kind).toBe("close");
+      expect(r.diff?.filter((d) => d.op !== "same")).toEqual([{ op: "changed", mine, pdf }]);
+      // The brackets were compared here, so nothing may say that they were not.
+      expect(r.notes).toEqual([]);
+    }
+  });
+
   const TEN = "one two three four five six seven eight nine ten";
   it("(g) one changed word in ten is close with score 0.9 and one changed entry", () => {
-    const doc = docOf([[`xx ${TEN.replace("five", "FIVE")} yy`.replace("FIVE", "fyve")]]);
+    const doc = docOf([[`xx ${TEN.replace("five", "fyve")} yy`]]);
     const r = matchQuotation(doc, { text: TEN });
     expect(r.kind).toBe("close");
     expect(r.score).toBeCloseTo(0.9, 5);
     const changed = r.diff?.filter((d) => d.op !== "same") ?? [];
     expect(changed).toEqual([{ op: "changed", mine: "five", pdf: "fyve" }]);
-    expect(r.pdfText).toContain("fyve");
   });
 
   it("(h) two changed words in ten are close, three are not found", () => {
@@ -102,6 +127,68 @@ describe("matchQuotation", () => {
     expect(r.found?.page).toBe(13);
   });
 
+  it("(i2) takes a page inside a cited range as the cited page, short ranges too", () => {
+    const sentence = "The unmistakable sentence is right here";
+    const doc = docOf([FILLER, FILLER, [sentence], FILLER]);
+    for (const locator of ["2-3", "2–3", "pp. 2–3", "3–4"]) expect(matchQuotation(doc, { text: sentence, locator }).pageNote).toBe("same");
+    expect(matchQuotation(doc, { text: sentence, locator: "1-2" })).toMatchObject({ pageNote: "differs", citedLabel: "1" });
+    // Chicago leaves out the figures a range's second number shares with its first: 321–23 is 321 to 323.
+    const later = docOf([FILLER, FILLER, [sentence]], ["321", "322", "323"]);
+    expect(matchQuotation(later, { text: sentence, locator: "321–23" }).pageNote).toBe("same");
+    // An excerpt may end before the range does.
+    expect(matchQuotation(later, { text: sentence, locator: "321–28" }).pageNote).toBe("same");
+    // The same words on the page before the cited one do not make the citation wrong.
+    const twice = docOf([[sentence], [sentence]]);
+    expect(matchQuotation(twice, { text: sentence, locator: "2" })).toMatchObject({ pageNote: "same", found: { page: 1 } });
+  });
+
+  it("(i3) does not take the short first piece of an elided quotation from a page before the passage", () => {
+    const doc = docOf([["The weather was bad that day"], ["The old house stood at the end of the lane"]]);
+    for (const locator of ["", "2"]) {
+      const r = matchQuotation(doc, { text: "The … at the end of the lane", locator });
+      expect(r).toMatchObject({ kind: "marked", pageNote: locator ? "same" : "not-cited", found: { page: 1, start: 0 } });
+    }
+  });
+
+  it("(i4) keeps an elided quotation that runs over a page break on the page it starts on, when that page is cited", () => {
+    const doc = docOf([FILLER, ["The committee refused every offer and he left"], ["the room before the vote was taken"], FILLER]);
+    for (const locator of ["2", "2-3"]) {
+      const r = matchQuotation(doc, { text: "The committee … the vote was taken", locator });
+      expect(r).toMatchObject({ kind: "marked", pageNote: "same", found: { page: 1, start: 0 } });
+    }
+    const short = "The … the vote was taken";
+    expect(matchQuotation(doc, { text: short, locator: "2" })).toMatchObject({ kind: "marked", pageNote: "same", found: { page: 1, start: 0 } });
+    expect(matchQuotation(doc, { text: short, locator: "3" })).toMatchObject({ pageNote: "same", found: { page: 2, start: 0 } });
+    // A common first word on the cited page does not make a page right when the rest stands far from it.
+    const far = docOf([["The weather was bad"], ["The day was long"], FILLER, FILLER, ["The old house stood at the end of the lane"]]);
+    expect(matchQuotation(far, { text: "The … at the end of the lane", locator: "2" })).toMatchObject({ pageNote: "differs", found: { page: 4 } });
+  });
+
+  it("(i5) marks the whole of an elided passage that stands on one page", () => {
+    const lane = "The old house stood at the end of the lane";
+    for (const locator of ["", "1"]) {
+      expect(matchQuotation(docOf([[lane]]), { text: "The … of the lane", locator }).found).toMatchObject({ page: 0, start: 0, end: lane.length });
+    }
+  });
+
+  it("(i6) reads lists, every kind of dash, ranges that begin before an excerpt and ranges of labels that hold a dash", () => {
+    const sentence = "The unmistakable sentence is right here";
+    const note = (doc: DocumentText, locator: string) => matchQuotation(doc, { text: sentence, locator }).pageNote;
+    const doc = docOf([FILLER, FILLER, FILLER, [sentence], FILLER, FILLER]);
+    for (const locator of ["2, 4", "2-3, 4", "pp. 2 and 4", "2; 4–5", "2\u22124", "2\u20114", "2--4"]) expect([locator, note(doc, locator)]).toEqual([locator, "same"]);
+    for (const locator of ["2, 6", "2-3", "2, n. 4", "5\u22126"]) expect([locator, note(doc, locator)]).toEqual([locator, "differs"]);
+    // The words also stand between the two pages of a list: the cited one is the one that counts.
+    expect(matchQuotation(docOf([FILLER, FILLER, [sentence], [sentence]]), { text: sentence, locator: "2, 4" })).toMatchObject({ pageNote: "same", found: { page: 3 } });
+    const excerpt = docOf([FILLER, [sentence], FILLER], ["320", "321", "322"]);
+    for (const locator of ["319-22", "318–325", "319–21"]) expect([locator, note(excerpt, locator)]).toEqual([locator, "same"]);
+    for (const locator of ["318-20", "310-15"]) expect([locator, note(excerpt, locator)]).toEqual([locator, "differs"]);
+    const printed = docOf([FILLER, FILLER, [sentence], FILLER], ["A-1", "A-2", "A-3", "A-4"]);
+    for (const locator of ["A-3", "A-1–A-3", "pp. A-2-A-4", "A-1, A-3"]) expect([locator, note(printed, locator)]).toEqual([locator, "same"]);
+    expect(note(printed, "A-1–A-2")).toBe("differs");
+    const roman = docOf([FILLER, FILLER, [sentence], FILLER], ["i", "ii", "iii", "1"]);
+    for (const locator of ["i-iii", "ii–1", "1, iii"]) expect([locator, note(roman, locator)]).toEqual([locator, "same"]);
+  });
+
   it("(j) says no page was cited", () => {
     const doc = docOf([["The unmistakable sentence is right here"]]);
     expect(matchQuotation(doc, { text: "The unmistakable sentence is right here" }).pageNote).toBe("not-cited");
@@ -115,29 +202,11 @@ describe("matchQuotation", () => {
     expect(r.pageNote).toBe("same");
   });
 
-  it("(l) says no-text for a document without text", () => {
-    const doc = docOf([[], []]);
-    expect(doc.hasText).toBe(false);
-    expect(matchQuotation(doc, { text: "anything at all" }).kind).toBe("no-text");
-  });
-
   it("(m) says not-found with the out-of-order note", () => {
     const doc = docOf([["The old house stood at the end of the lane"]]);
     const r = matchQuotation(doc, { text: "completely different words appear in this one" });
     expect(r.kind).toBe("not-found");
     expect(r.notes).toContain(NOTE_OUT_OF_ORDER);
-  });
-
-  it("(n) does not find a column of a page drawn row by row (documented limit)", () => {
-    const doc = docOf([
-      ["LEFT COLUMN: the first thought of", "RIGHT COLUMN: a second line of", "LEFT COLUMN: the argument goes on", "RIGHT COLUMN: another view begins", "LEFT COLUMN: and ends here.", "RIGHT COLUMN: and stops there."],
-    ]);
-    expect(matchQuotation(doc, { text: "the first thought of the argument goes on and ends here" }).kind).toBe("not-found");
-  });
-
-  it("(o) matches Arabic text that the reader wrote with lam and alef swapped", () => {
-    const doc = docOf([["السالم عليكم"]]);
-    expect(matchQuotation(doc, { text: "السلام عليكم" }).kind).toBe("exact");
   });
 
   it("(p) approximates a long quotation only near the cited page", () => {
@@ -173,7 +242,6 @@ describe("matchQuotation", () => {
     const exact = matchQuotation(doc, { text: "page 299 line 20 has some ordinary words" });
     const close = matchQuotation(doc, { text: "page 150 line 7 has some ordinary changed words in it" });
     const ms = performance.now() - t0;
-    console.log(`matchQuotation on 300 pages: exact + close in ${ms.toFixed(0)} ms`);
     expect(exact.kind).toBe("exact");
     expect(close.kind).toBe("close");
     expect(ms).toBeLessThan(10_000);

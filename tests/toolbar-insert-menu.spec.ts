@@ -18,7 +18,7 @@ const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing edit
 const moreButton = (page: Page) => bar(page).getByRole("button", { name: "More formatting", exact: true });
 const moreDialog = (page: Page) => page.getByRole("dialog", { name: "More formatting" });
 
-async function openTrigger(page: Page, name: "Insert" | "Lists", via: "click" | "arrow", inMore = false): Promise<Locator> {
+async function openTrigger(page: Page, name: "Insert" | "Lists", via: "click" | "keyboard", inMore = false): Promise<Locator> {
   if (inMore) {
     const more = moreDialog(page);
     if (!(await more.isVisible())) {
@@ -27,7 +27,7 @@ async function openTrigger(page: Page, name: "Insert" | "Lists", via: "click" | 
     }
     const trigger = more.getByRole("button", { name, exact: true });
     await expect(trigger).toBeVisible();
-    if (via === "arrow") {
+    if (via === "keyboard") {
       await trigger.focus();
       await page.keyboard.press("Enter");
     } else {
@@ -36,7 +36,7 @@ async function openTrigger(page: Page, name: "Insert" | "Lists", via: "click" | 
   } else {
     const trigger = bar(page).getByRole("button", { name, exact: true });
     await expect(trigger).toBeVisible();
-    if (via === "arrow") {
+    if (via === "keyboard") {
       await trigger.focus();
       await page.keyboard.press("ArrowDown");
     } else {
@@ -45,7 +45,7 @@ async function openTrigger(page: Page, name: "Insert" | "Lists", via: "click" | 
   }
   const menu = page.getByRole("menu", { name, exact: true });
   await expect(menu).toBeVisible();
-  if (via === "arrow") {
+  if (via === "keyboard") {
     await expect.poll(() => menu.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   }
   return menu;
@@ -150,7 +150,7 @@ test("Insert and Lists triggers are 28 px icons without a caret, and their rows 
   await expect(insertMenu).toHaveCount(0);
 
   // Open Insert by ArrowDown: focus enters the menu on the first row.
-  const byArrow = await openTrigger(page, "Insert", "arrow");
+  const byArrow = await openTrigger(page, "Insert", "keyboard");
   await expect(byArrow.getByRole("menuitem", { name: "Add link", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(bar(page).getByRole("button", { name: "Insert", exact: true })).toBeFocused();
@@ -183,7 +183,7 @@ for (const via of ["click", "keyboard"] as const) {
 
     // 1. Link
     await selectTextInEditor(page, "beta");
-    const linkMenu = await openTrigger(page, "Insert", via === "click" ? "click" : "arrow");
+    const linkMenu = await openTrigger(page, "Insert", via);
     await pickRow(page, linkMenu, "Add link", via);
     const linkDialog = page.getByRole("dialog", { name: "Add link" });
     await expect(linkDialog).toBeVisible();
@@ -211,7 +211,7 @@ for (const via of ["click", "keyboard"] as const) {
     await expect(removeLink).toHaveCount(0);
 
     // 2. Image (opens file chooser synchronously from click / keyboard)
-    const imgMenu = await openTrigger(page, "Insert", via === "click" ? "click" : "arrow");
+    const imgMenu = await openTrigger(page, "Insert", via);
     const chooserPromise = page.waitForEvent("filechooser");
     await pickRow(page, imgMenu, "Insert image", via);
     const chooser = await chooserPromise;
@@ -229,7 +229,7 @@ for (const via of ["click", "keyboard"] as const) {
     await expect(editor.locator("figure.doc-image")).toHaveCount(0);
 
     // 3. Table
-    const tableMenu = await openTrigger(page, "Insert", via === "click" ? "click" : "arrow");
+    const tableMenu = await openTrigger(page, "Insert", via);
     await pickRow(page, tableMenu, "Insert table", via);
     await expect(editor.locator("table")).toHaveCount(1);
     await expect(editor).toBeFocused();
@@ -249,7 +249,7 @@ for (const via of ["click", "keyboard"] as const) {
 
     // 4. Page break
     await page.keyboard.press("End");
-    const breakMenu = await openTrigger(page, "Insert", via === "click" ? "click" : "arrow");
+    const breakMenu = await openTrigger(page, "Insert", via);
     await pickRow(page, breakMenu, "Insert page break", via);
     await expect(editor.locator(".manual-page-break")).toHaveCount(1);
     await expect(editor).toBeFocused();
@@ -272,7 +272,7 @@ for (const via of ["click", "keyboard"] as const) {
 
     // Link from inside More
     await selectTextInEditor(page, "sentence");
-    const linkMenu = await openTrigger(page, "Insert", via === "click" ? "click" : "arrow", true);
+    const linkMenu = await openTrigger(page, "Insert", via, true);
     await pickRow(page, linkMenu, "Add link", via);
     const linkDialog = page.getByRole("dialog", { name: "Add link" });
     await expect(linkDialog).toBeVisible();
@@ -283,7 +283,7 @@ for (const via of ["click", "keyboard"] as const) {
     await expect(editor.locator('a[href="https://more.example.com"]')).toHaveText("sentence");
 
     // Image from inside More: filechooser fires and More stays open for the alt popover
-    const imgMenu = await openTrigger(page, "Insert", via === "click" ? "click" : "arrow", true);
+    const imgMenu = await openTrigger(page, "Insert", via, true);
     const chooserPromise = page.waitForEvent("filechooser");
     await pickRow(page, imgMenu, "Insert image", via);
     const chooser = await chooserPromise;
@@ -300,7 +300,7 @@ for (const via of ["click", "keyboard"] as const) {
     await expect(editor.locator('figure.doc-image img[alt="Inside more"]')).toHaveCount(1);
 
     // Table from inside More
-    const tableMenu = await openTrigger(page, "Insert", via === "click" ? "click" : "arrow", true);
+    const tableMenu = await openTrigger(page, "Insert", via, true);
     await pickRow(page, tableMenu, "Insert table", via);
     await expect(editor.locator("table")).toHaveCount(1);
     await editor.focus();
@@ -308,7 +308,7 @@ for (const via of ["click", "keyboard"] as const) {
     await expect(editor.locator("table")).toHaveCount(0);
 
     // Page break from inside More
-    const breakMenu = await openTrigger(page, "Insert", via === "click" ? "click" : "arrow", true);
+    const breakMenu = await openTrigger(page, "Insert", via, true);
     await pickRow(page, breakMenu, "Insert page break", via);
     await expect(editor.locator(".manual-page-break")).toHaveCount(1);
     await editor.focus();
@@ -316,7 +316,7 @@ for (const via of ["click", "keyboard"] as const) {
     await expect(editor.locator(".manual-page-break")).toHaveCount(0);
 
     // Lists from inside More
-    const listsMenu = await openTrigger(page, "Lists", via === "click" ? "click" : "arrow", true);
+    const listsMenu = await openTrigger(page, "Lists", via, true);
     await pickRow(page, listsMenu, "Numbered list", via);
     await expect(editor.locator("ol")).toHaveCount(1);
   });

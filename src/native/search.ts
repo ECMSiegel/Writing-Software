@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { desktop, storage } from "../storage";
 import type { Entry } from "../model";
 import { makeSnippet } from "../organization/replaceAll";
+import { foldWithOffsets } from "../library/searchMarks";
 
 export type Hit = {
   projectId: string;
@@ -40,7 +41,7 @@ export async function searchProjects(query: string, limit: number): Promise<Hit[
   for (const summary of projects) {
     const project = await storage.load(summary.id);
     for (const entry of project.entries as Entry[]) {
-      if (entry.kind !== "section") continue;
+      if (entry.kind !== "section" && entry.kind !== "fragment") continue; // the two the Mac searches (search.rs)
       const match = findPhrase(entry.text, needle);
       if (!match) continue;
       hits.push({
@@ -58,23 +59,12 @@ export async function searchProjects(query: string, limit: number): Promise<Hit[
 }
 
 function findPhrase(text: string, needle: string): { start: number; end: number } | undefined {
-  const lowered = text.toLowerCase();
-  const index = lowered.indexOf(needle);
+  // A capital sigma that ends a word lower-cases to ς: the same letter as σ, and as long.
+  const lowered = text.toLowerCase().replaceAll("ς", "σ");
+  const index = lowered.indexOf(needle.replaceAll("ς", "σ"));
   if (index < 0) return undefined;
 
-  // Lowercasing can change a character's UTF-16 length. Keep the original bounds for each
-  // lowercased code unit so offsets still match the editor's UTF-16 positions.
-  const starts: number[] = [];
-  const ends: number[] = [];
-  let offset = 0;
-  for (const character of text) {
-    const folded = character.toLowerCase();
-    for (let i = 0; i < folded.length; i += 1) {
-      starts.push(offset);
-      ends.push(offset + character.length);
-    }
-    offset += character.length;
-  }
+  const { starts, ends } = foldWithOffsets(text);
   return { start: starts[index] ?? 0, end: ends[index + needle.length - 1] ?? text.length };
 }
 

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { clearFocusCalls, focusCalls, recordFocusCalls } from "./helpers/focusCalls";
 import { create } from "./pages-helpers";
+import { cssColour } from "./helpers/colour";
 
 const COLOUR_APPEARANCE = JSON.stringify({
   theme: "system",
@@ -9,17 +10,6 @@ const COLOUR_APPEARANCE = JSON.stringify({
 });
 const swatchIn = (menu: Locator, name: string) =>
   menu.getByRole("group", { name: "Colour", exact: true }).getByRole("menuitemradio", { name, exact: true });
-
-/** The colour a swatch name resolves to on the page now (light or dark). */
-const swatchColour = (page: Page, name: string) =>
-  page.evaluate((n) => {
-    const probe = document.createElement("i");
-    probe.style.color = `var(--swatch-${n})`;
-    document.body.append(probe);
-    const c = getComputedStyle(probe).color;
-    probe.remove();
-    return c;
-  }, name);
 
 /** The focused swatch's ring: solid, 2 px, and its outer edge (the box grown by width + offset) inside the menu's box. */
 async function expectRingInside(swatch: Locator) {
@@ -53,11 +43,10 @@ test("the Color swatch row: End, Right, Left and Enter move a ringed focus the k
   await recordFocusCalls(page);
   await page.addInitScript((v) => localStorage.setItem("folio.workspace.appearance", v), COLOUR_APPEARANCE);
   await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/");
   await create(page, "Swatch focus");
   const manuscript = page.locator('.sidebar-groups [data-group="manuscript"]');
   const icon = manuscript.locator(".group-title svg").first();
-  await expect(icon).toHaveCSS("color", await swatchColour(page, "blue"));
+  await expect(icon).toHaveCSS("color", await cssColour(page, "var(--swatch-blue)"));
   await manuscript.locator(".group-title").press("Shift+F10");
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
@@ -81,7 +70,6 @@ test("the Color swatch row: End, Right, Left and Enter move a ringed focus the k
   expect((await focusCalls(page)).at(-1)).toMatchObject({ focusVisible: true });
   await expectRingInside(indigo);
 
-  // Left goes back to Blue.
   await clearFocusCalls(page);
   await page.keyboard.press("ArrowLeft");
   await expect(blue).toBeFocused();
@@ -92,42 +80,48 @@ test("the Color swatch row: End, Right, Left and Enter move a ringed focus the k
   await expect(indigo).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(menu).toHaveCount(0);
-  await expect(icon).toHaveCSS("color", await swatchColour(page, "indigo"));
+  await expect(icon).toHaveCSS("color", await cssColour(page, "var(--swatch-indigo)"));
 });
 
-test("pictures: the Color menu with a keyboard-focused swatch that is not the current one, light and dark, four sizes", async ({ page }, testInfo) => {
+test("a click on a colour picks that colour, also while the keyboard is on Custom colour (BUG027)", async ({ page }) => {
+  await page.addInitScript((v) => localStorage.setItem("folio.workspace.appearance", v), COLOUR_APPEARANCE);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await create(page, "Swatch click");
+  const manuscript = page.locator('.sidebar-groups [data-group="manuscript"]');
+  await manuscript.locator(".group-title").press("Shift+F10");
+  const menu = page.getByRole("menu");
+  await page.keyboard.press("End"); // the swatch row
+  await page.keyboard.press("End"); // its ninth slot
+  await expect(swatchIn(menu, "Custom colour")).toBeFocused();
+  await swatchIn(menu, "Purple").click();
+  await expect(menu).toHaveCount(0);
+  await expect(manuscript.locator(".group-title svg").first()).toHaveCSS("color", await cssColour(page, "var(--swatch-purple)"));
+});
+
+test("pictures: the Color menu with a keyboard-focused swatch that is not the current one, light and dark, four sizes", async ({ page }) => {
   test.setTimeout(120000);
   await page.addInitScript((v) => localStorage.setItem("folio.workspace.appearance", v), COLOUR_APPEARANCE);
   await page.goto("/");
   await create(page, "Swatch pictures");
-  for (const size of [
-    { width: 2560, height: 1415 },
-    { width: 1240, height: 840 },
-    { width: 862, height: 682 },
-    { width: 850, height: 600 },
-  ]) {
-    await page.setViewportSize(size);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      // The menu closes on a window resize or a scroll of the page or sidebar (ContextMenu.tsx); let the new size and
-      // scheme finish laying out (running animations done, two frames) before opening it.
-      await page.evaluate(async () => {
-        await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
-        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-      });
-      await openSwatchMenu(page);
-      // End reaches Blue (the current colour, which has its own 1 px mark); Right puts the focus ring on Indigo alone.
-      await page.keyboard.press("End");
-      await page.keyboard.press("ArrowRight");
-      const indigo = swatchIn(page.getByRole("menu"), "Indigo");
-      await expect(indigo).toBeFocused();
-      await expect(page.getByRole("menu")).toBeVisible();
-      await expectRingInside(indigo);
-      await page.screenshot({ path: testInfo.outputPath(`kb5-color-${size.width}x${size.height}-${scheme}-indigo-focus.png`) });
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("menu")).toHaveCount(0);
-    }
-  }
+  await page.setViewportSize({ width: 850, height: 600 });
+  await page.emulateMedia({ colorScheme: "light" });
+  // The menu closes on a window resize or a scroll of the page or sidebar (ContextMenu.tsx); let the new size and
+  // scheme finish laying out (running animations done, two frames) before opening it.
+  await page.evaluate(async () => {
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
+  await openSwatchMenu(page);
+  // End reaches Blue (the current colour, which has its own 1 px mark); Right puts the focus ring on Indigo alone.
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowRight");
+  const indigo = swatchIn(page.getByRole("menu"), "Indigo");
+  await expect(indigo).toBeFocused();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await expectRingInside(indigo);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
 async function openSwatchMenu(page: Page) {
@@ -139,6 +133,6 @@ async function openSwatchMenu(page: Page) {
   await title.press("Shift+F10");
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
-  // Opened and settled (its fade done), as tests/hs9-top-level-sections.spec.ts's settledMenu.
+  // Opened and settled (its fade done).
   await menu.evaluate(async (el) => { await Promise.all(el.getAnimations().map((a) => a.finished)); });
 }

@@ -44,7 +44,7 @@ export function useViewedSection({ scroller, scroll, bodies, layout, geometry, f
       const key = `${id} ${current} ${total}`;
       if (key === sent) return;
       sent = key;
-      state.scroll?.onViewSection(id, seen.progress, { current, total });
+      state.scroll?.onViewSection(id, { current, total });
     };
     // SC-11b: a scroll that follows the reader's own input (wheel, touch, a key, the scroll bar) ends a reveal's pin;
     // the window's own corrections, loading sections and momentum left over from before the reveal do not.

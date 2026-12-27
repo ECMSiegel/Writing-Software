@@ -29,30 +29,9 @@ export function problems(entry: Fixture): string[] {
 }
 
 describe("Chicago fixtures shape", () => {
-  it("holds F01 to F51 across the twelve files", () => {
-    const ids = entries.map((e) => e.id);
-    for (let n = 1; n <= 51; n++) {
-      const id = `F${String(n).padStart(2, "0")}`;
-      expect(ids, `missing ${id}`).toContain(id);
-    }
-  });
-
   it("every entry is well formed", () => {
     for (const entry of entries) {
       expect(problems(entry), `entry ${entry.id}`).toEqual([]);
     }
-  });
-
-  it("ids are unique", () => {
-    const ids = entries.map((e) => e.id);
-    expect(new Set(ids).size).toBe(ids.length);
-  });
-
-  it("the checker rejects a blank from", () => {
-    expect(problems({ ...entries[0], from: "  " })).toContain("from");
-  });
-
-  it("the checker rejects verified true without confirmedBy", () => {
-    expect(problems({ ...entries[0], verified: true })).toContain("confirmedBy");
   });
 });

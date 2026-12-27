@@ -34,11 +34,10 @@ export function useFloatLayout({
   /** The divider being dragged: until it is let go, what floats stays as it is. */
   held: DividerKind | null;
 }) {
-  // Floating sidebar (wave 5 C2, consumed by C3): measure the room beside the
-  // document column with C1's useMarginFit, and pass the left fit + vertical
-  // extent down. Page view and split view feed the context; a
-  // destination page or a saved version hides the document (no fit), and the key
-  // re-measures on changes that resize nothing the hook observes (C3).
+  // Floating sidebar: measure the room beside the document column with useMarginFit, and pass the
+  // left fit + vertical extent down. Page view and split view feed the context; a destination page
+  // or a saved version hides the document (no fit), and the key re-measures on changes that resize
+  // nothing the hook observes.
   const documentOnScreen = writing && !preview;
   // The stored pin is in the key (WS-1): dockedRoom reads it, and a pin change may resize nothing observed.
   const floatKey = [project?.id, shown, active, project?.pageLayout?.zoom, focusMode, sidebarPinned, historyOpen, comments, setupOpen].join("|");
@@ -81,7 +80,7 @@ export function useFloatLayout({
     top: floatFitRaw.top,
     bottom: floatFitRaw.bottom,
   };
-  // Citation card (C5): shown instead of the research panel while floating is
+  // Citation card: shown instead of the research panel while floating is
   // on, the right margin has room and there is one pane. Otherwise the panel
   // renders exactly as before, so the fallback is automatic.
   const cardFits = floating && floatFitRaw.right.fits && !split;
@@ -95,5 +94,5 @@ export function useFloatLayout({
   // WS-1: the room an aside takes is the width it is drawn at (the fit may narrow it), so App passes it in.
   const noticeClear = (panelWidth: number) =>
     showCard ? (cardLow ? floatFitRaw.right.width + FLOAT_GAP : 0) : asideOnScreen ? panelWidth : 0;
-  return { floatFitRaw, floatFit, cardFits, cardFace, showCard, asideOnScreen, cardLow, setCardLow, noticeClear };
+  return { floatFitRaw, floatFit, cardFits, cardFace, showCard, setCardLow, noticeClear };
 }

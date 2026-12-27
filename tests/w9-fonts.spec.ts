@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
-import { closeSettings } from "./helpers/settings";
+import { closeSettings, openSettings } from "./helpers/settings";
+import { mockCrossref } from "./helpers/crossref";
+import { create } from "./pages-helpers";
 import { editorCaughtUp } from "./editor-sync";
 
 const fontFiles = [
@@ -17,34 +19,6 @@ const UI_FONT = "Georgia";
 // document font, not interface text), so its value label is exempt.
 // The footnotes printed at the foot of the page are document text, in the document font.
 const UI_FONT_EXCEPTIONS = '.brand, .writing-surface, .ProseMirror, .read-prose, code, pre, kbd, [aria-label="Font family"] .dropdown-value, .footnote-number, .footnote-body';
-
-const crossrefWork = {
-  status: "ok",
-  message: {
-    type: "journal-article",
-    DOI: "10.1234/example",
-    title: ["Narrative Structure in Practice"],
-    "container-title": ["Journal of Examples"],
-    author: [
-      { given: "Jane", family: "Smith" },
-      { given: "Omar", family: "Reyes" },
-    ],
-    volume: "12",
-    issue: "3",
-    page: "45-67",
-    issued: { "date-parts": [[2024, 5, 2]] },
-  },
-};
-
-async function settings(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Font settings");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
-}
 
 /**
  * Every visible element that has its own text must compute to the interface font. Lists the
@@ -81,7 +55,8 @@ test("interface and document font choices persist and added styles are shared", 
     sessionStorage.setItem("w9-seeded", "1");
     localStorage.setItem("personal-word.restoreTabs", "true");
   });
-  await settings(page);
+  await create(page, "Font settings");
+  await openSettings(page, "Appearance");
 
   const interfaceFont = page.getByRole("button", { name: "Interface font" });
   await interfaceFont.click();
@@ -94,7 +69,6 @@ test("interface and document font choices persist and added styles are shared", 
 
   await page.reload();
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ui-font"))).toContain(UI_FONT);
-  await expect.poll(() => page.evaluate(() => Array.from(document.fonts).filter((face) => face.family === "Trebuchet MS").length)).toBe(0);
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
   await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   await expectUiFont(page, "Settings after reload");
@@ -131,14 +105,7 @@ test("interface and document font choices persist and added styles are shared", 
   await expect(page.locator(".research-aside")).toBeVisible();
   await expectUiFont(page, "Research panel");
   await page.getByRole("textbox", { name: "DOI, ISBN, or web address" }).fill("10.1234/example");
-  await page.route("https://api.crossref.org/works/**", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      headers: { "access-control-allow-origin": "*" },
-      body: JSON.stringify(crossrefWork),
-    }),
-  );
+  await mockCrossref(page);
   await page.getByRole("button", { name: "Look up", exact: true }).click();
   await expect(page.locator(".research-status")).toHaveText("Found on Crossref -- review the details");
   await page.getByRole("button", { name: "Cite here", exact: true }).click();
@@ -184,7 +151,7 @@ test("interface and document font choices persist and added styles are shared", 
   await page.keyboard.press("Escape");
   await closeSettings(page);
   await page.locator(".group-title").filter({ hasText: /^Manuscript$/ }).click();
-  // CI-3s2: the editor reads a click's caret on the selectionchange that follows; give it focus first (its post-focus
+  // The editor reads a click's caret on the selectionchange that follows; give it focus first (its post-focus
   // timer would put the old caret back), then wait until it has read the click before acting.
   await editor.focus();
   await editorCaughtUp(editor);
@@ -205,7 +172,7 @@ test("interface and document font choices persist and added styles are shared", 
   await expectUiFont(page, "open Sort dropdown");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menuitemradio")).toHaveCount(0);
-  // the brand keeps its own face (PLAN C3 step 7): Futura while its surroundings are Georgia.
+  // the brand keeps its own face: Futura while its surroundings are Georgia.
   const brandFonts = await page.evaluate(() => {
     const brand = document.querySelector(".brand")!;
     return {

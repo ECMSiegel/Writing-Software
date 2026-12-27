@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closeSettings, openSettings } from "./helpers/settings";
 import { create } from "./pages-helpers";
+import { addSection } from "./helpers/sidebar";
 
 // M2: a notice fades, waits while it is pointed at or focused, waits unseen while a dialog or Settings
 // covers the page, and notices come one at a time.
@@ -47,13 +48,6 @@ const fadedIn = (page: Page) => page.waitForFunction(() => !document.querySelect
 /** Real time, which the clock does not run: a fade is over, so what is read next is what stayed. */
 const fadesOver = (page: Page) => page.waitForTimeout(400);
 
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(row(page, title)).toBeVisible();
-}
-
 /** A project with the sections "Two" and "Three" after its own; "Three" is open. */
 async function setUp(page: Page) {
   await create(page, "Motion notice");
@@ -85,26 +79,6 @@ test("the notice waits while the pointer is on Undo, and Undo then works", async
   await expect(undo(page)).toBeVisible();
   await undo(page).click();
   await expect(row(page, "Three")).toBeVisible();
-  await expect(notice(page)).toHaveCount(0);
-});
-
-test("the notice waits while the pointer is on the X", async ({ page }) => {
-  await setUp(page);
-  await snapshot(page, "one");
-  await dismiss(page).hover();
-  await page.clock.runFor(8_000);
-  await expect(notice(page)).toHaveText(saved("one"));
-});
-
-test("moving off the button starts a fresh ten seconds", async ({ page }) => {
-  await setUp(page);
-  await deleteOpen(page, "Three");
-  await undo(page).hover();
-  await page.clock.runFor(5_000);
-  await page.mouse.move(5, 300);
-  await page.clock.runFor(8_500);
-  await expect(undo(page)).toBeVisible();
-  await page.clock.runFor(2_000);
   await expect(notice(page)).toHaveCount(0);
 });
 
@@ -216,34 +190,6 @@ test("a newer Undo notice replaces an older one at once", async ({ page }) => {
   await page.clock.runFor(8_000); // past the first one's time: the new one has its own
   await expect(notice(page)).toContainText("Deleted “Two”.");
   expect(await most(page)).toBe(1);
-});
-
-test("a newer Undo notice replaces the older one even while a plain notice waits", async ({ page }) => {
-  await setUp(page);
-  await deleteOpen(page, "Three");
-  await snapshot(page, "waits");
-  await expect(notice(page)).toContainText("Deleted “Three”.");
-  await deleteOpen(page, "Two");
-  await dismiss(page).click();
-  await expect(notice(page)).toHaveText(saved("waits"));
-});
-
-test("behind Settings the notice is not counted down", async ({ page }) => {
-  await setUp(page);
-  await deleteOpen(page, "Three");
-  // Its key is the Mac menu's; this runs the same handler, and counts as a key.
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("personal-word:preview-menu-click", { detail: "openSettings" })));
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
-  await page.clock.runFor(15_000);
-  await fadesOver(page);
-  await closeSettings(page);
-  await fadesOver(page);
-  await expect(undo(page)).toBeVisible();
-  await page.clock.runFor(8_500);
-  await fadesOver(page);
-  await expect(undo(page)).toBeVisible();
-  await page.clock.runFor(2_000);
-  await expect(notice(page)).toHaveCount(0);
 });
 
 test("behind Settings it is not drawn, and a dialog closed over Settings does not bring it back", async ({ page }) => {

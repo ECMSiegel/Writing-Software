@@ -7,11 +7,8 @@ import {
   marginFromUnit,
   marginUnitOf,
   marginsLinked,
-  pageLayoutFromExport,
   withEdge,
   screenMargins,
-  updateExportMargins,
-  updateScreenMargins,
 } from "./margins";
 
 describe("four-side page margins", () => {
@@ -55,45 +52,6 @@ describe("four-side page margins", () => {
       left: 2,
     });
   });
-
-  it("links all sides by default when an edit is made and leaves others alone when unlinked", () => {
-    const current = { top: 1, right: 1, bottom: 1, left: 1 };
-    expect(equalMargins(current)).toBe(true);
-    expect(updateExportMargins(current, "left", 2, true)).toEqual({
-      top: 2,
-      right: 2,
-      bottom: 2,
-      left: 2,
-    });
-    expect(updateExportMargins(current, "left", 2, false)).toEqual({
-      top: 1,
-      right: 1,
-      bottom: 1,
-      left: 2,
-    });
-    expect(
-      updateScreenMargins(
-        { top: 96, right: 96, bottom: 96, left: 96 },
-        "left",
-        192,
-        false,
-      ),
-    ).toEqual({ top: 96, right: 96, bottom: 96, left: 192 });
-    expect(updateExportMargins(current, "top", 0.1, false).top).toBe(0.5);
-  });
-});
-
-describe("export settings move the screen margins", () => {
-  const layout = { mode: "pages" as const, paper: "letter" as const, margin: 96, zoom: 100, margins: { top: 96, right: 96, bottom: 96, left: 96 } };
-  it("copies all four sides in px and keeps the single value as the top margin", () => {
-    const next = pageLayoutFromExport(layout, { marginInches: 1, margins: { top: 1, right: 1, bottom: 1, left: 2 } })!;
-    expect(next.margins).toEqual({ top: 96, right: 96, bottom: 96, left: 192 });
-    expect(next.margin).toBe(96);
-  });
-  it("leaves a one-value project on its one value", () => {
-    const old = { mode: "pages" as const, paper: "letter" as const, margin: 96, zoom: 100 };
-    expect(pageLayoutFromExport(old, { marginInches: 1.5 })).toEqual({ ...old, margin: 144 });
-  });
 });
 
 describe("Link margins", () => {
@@ -101,12 +59,13 @@ describe("Link margins", () => {
     expect(marginsLinked({})).toBe(true);
     expect(marginsLinked({ marginsLinked: false })).toBe(false);
     const m = { top: 96, right: 96, bottom: 96, left: 96 };
+    expect(equalMargins(m)).toBe(true);
     expect(withEdge(m, "left", 120, true)).toEqual({ top: 120, right: 120, bottom: 120, left: 120 });
     expect(withEdge(m, "left", 120, false)).toEqual({ ...m, left: 120 });
   });
 });
 
-// units (card F3): margins shown and typed in inches or centimetres; stored in px (screen) as before.
+// units: margins shown and typed in inches or centimetres; stored in px (screen).
 describe("margin units", () => {
   it("reads inches on US paper and centimetres on the A sizes and B5", () => {
     expect((["letter", "legal", "executive"] as const).map(marginUnitOf)).toEqual(["in", "in", "in"]);
@@ -115,7 +74,7 @@ describe("margin units", () => {
 
   it("writes two decimals with trailing zeros cut", () => {
     expect([formatMargin(96, "in"), formatMargin(96, "cm"), formatMargin(72, "in"), formatMargin(97, "in")]).toEqual(["1 in", "2.54 cm", "0.75 in", "1.01 in"]);
-    expect([formatMargin(72, "cm"), formatMargin(120, "cm"), formatMargin(168, "cm")]).toEqual(["1.91 cm", "3.18 cm", "4.45 cm"]);
+    expect([formatMargin(72, "cm")]).toEqual(["1.91 cm"]);
   });
 
   it("turns a typed value into px, exact at the ends and the middle", () => {

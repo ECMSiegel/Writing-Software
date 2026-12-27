@@ -28,7 +28,7 @@ describe("findQuotations", () => {
     const { quotations, skipped } = one(t("He wrote “the archive is open to all.”"), ref("f1"));
     expect(skipped).toBe(0);
     expect(quotations).toHaveLength(1);
-    expect(quotations[0]).toMatchObject({ text: "the archive is open to all.", kind: "inline", otherQuotesBefore: 0, footnoteId: "f1", sourceId: "s1", assetId: "a1" });
+    expect(quotations[0]).toMatchObject({ text: "the archive is open to all.", footnoteId: "f1", sourceId: "s1", assetId: "a1" });
   });
 
   it("(b) marker before or after the period that follows the closing mark", () => {
@@ -48,8 +48,8 @@ describe("findQuotations", () => {
   it("(e) two quoted fragments before one marker: the last only", () => {
     const curly = one(t("He called it “open” and “free to all”"), ref("f1"));
     expect(curly.quotations).toHaveLength(1);
-    expect(curly.quotations[0]).toMatchObject({ text: "free to all", otherQuotesBefore: 1 });
-    expect(one(t('"a" then "b" then "c"'), ref("f1")).quotations[0]).toMatchObject({ text: "c", otherQuotesBefore: 2 });
+    expect(curly.quotations[0]).toMatchObject({ text: "free to all" });
+    expect(one(t('"a" then "b" then "c"'), ref("f1")).quotations[0]).toMatchObject({ text: "c" });
   });
 
   it("(e2) a nested curly quote is found by balance", () => {
@@ -77,12 +77,12 @@ describe("findQuotations", () => {
     const { quotations, skipped } = findQuotations(build([doc(p(t("Intro.")), quote)]));
     expect(skipped).toBe(0);
     expect(quotations).toHaveLength(1);
-    expect(quotations[0]).toMatchObject({ kind: "block", text: "First paragraph here. Second one.", otherQuotesBefore: 0 });
+    expect(quotations[0]).toMatchObject({ text: "First paragraph here. Second one." });
   });
 
   it("(h2) a marker in an earlier paragraph of a block quote follows the inline rule", () => {
     const quote: JSONContent = { type: "blockquote", content: [p(t("He wrote “open”"), ref("f1")), p(t("More."))] };
-    expect(findQuotations(build([doc(quote)])).quotations[0]).toMatchObject({ kind: "inline", text: "open" });
+    expect(findQuotations(build([doc(quote)])).quotations[0]).toMatchObject({ text: "open" });
   });
 
   it("(i) a quotation broken by a bold mark is one quotation", () => {
@@ -108,9 +108,9 @@ describe("findQuotations", () => {
     expect(findQuotations(reordered).quotations.map((q) => q.text)).toEqual(["second", "first"]);
   });
 
-  it("(m) locator, holder name and entry title come from the footnote, source and entry", () => {
+  it("(m) locator and entry title come from the footnote and entry", () => {
     const q = one(t("“x”"), ref("f1")).quotations[0];
-    expect(q).toMatchObject({ locator: "12", holderName: "held.pdf", entryTitle: "Section 1", entryId: "e1" });
+    expect(q).toMatchObject({ locator: "12", entryTitle: "Section 1", entryId: "e1" });
   });
 
   it("no locator stays undefined", () => {

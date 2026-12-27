@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { healthRows } from "./HealthPopover";
+import { describe, expect, it, vi } from "vitest";
+import { healthRows, readBackup } from "./HealthPopover";
+import "../settings/defs/backup";
+import { SETTINGS_MAP_KEY, useStorage } from "../settings/store";
+import { listBackups } from "../native/backup";
 import { formatDate } from "../dates";
 import type { Health } from "../native/health";
+
+vi.mock("../native/backup", () => ({ listBackups: vi.fn() }));
 
 const healthy: Health = {
   savedAt: "2026-12-01T10:00:00.000Z",
@@ -70,5 +75,15 @@ describe("healthRows", () => {
       "Could not be read",
       "Could not be read",
     ]);
+  });
+
+  it("says the backups could not be read when the folder is not there, not that there are none", async () => {
+    useStorage({ getItem: (key: string) => (key === SETTINGS_MAP_KEY ? '{"backup.folder":"/Volumes/Unplugged"}' : null) } as Storage);
+    vi.mocked(listBackups).mockRejectedValue("Choose an existing backup folder."); // as the Mac's command does
+    try {
+      expect(healthRows(healthy, saved, await readBackup("p1"))[4].value).toBe("Could not be read");
+    } finally {
+      useStorage(null);
+    }
   });
 });

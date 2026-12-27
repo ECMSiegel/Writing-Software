@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { runFromPalette } from "./helpers/documentSetup";
 import { editorCaughtUp } from "./editor-sync";
 
 // FP3D: resting on a footnote number shows its note as bare text in the right page margin; never over text.
@@ -41,7 +42,7 @@ const revision = (page: Page) =>
     return JSON.parse(localStorage.getItem(key)!).revision;
   });
 
-test("resting on a number shows the note in the right margin, level with it and clear of the text", async ({ page }, testInfo) => {
+test("resting on a number shows the note in the right margin, level with it and clear of the text", async ({ page }) => {
   const { editor, marker } = await setUp(page, "Peek note words");
   await editor.click();
   // CI-3b: let the editor's post-focus timer pass before setting the selection (it would put the click's caret back),
@@ -56,7 +57,6 @@ test("resting on a number shows the note in the right margin, level with it and 
   expect(caret).toMatchObject({ editorFocused: true, selected: "Evi", anchorOffset: 0, focusOffset: 3 });
   const before = await revision(page);
   await marker.hover();
-  await page.waitForTimeout(400);
   await expect(peek(page)).toBeVisible();
   expect(await focusAndSelection(page)).toEqual(caret);
   await expect(peek(page)).toContainText("Peek note words");
@@ -67,10 +67,6 @@ test("resting on a number shows the note in the right margin, level with it and 
   const sheet = await box(page, ".editor-paper");
   expect(p.left).toBeGreaterThanOrEqual(sheet.right);
   expect(await revision(page)).toBe(before);
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: testInfo.outputPath(`peek-editor-${scheme}.png`) });
-  }
   await page.mouse.move(5, 5);
   await expect(peek(page)).toHaveCount(0, { timeout: 300 });
   expect(await focusAndSelection(page)).toEqual(caret);
@@ -89,7 +85,6 @@ test("passing over a number quickly shows nothing", async ({ page }) => {
 test("a click opens Research on the note and the peek is gone", async ({ page }) => {
   const { marker } = await setUp(page, "Peek note words");
   await marker.hover();
-  await page.waitForTimeout(400);
   await expect(peek(page)).toBeVisible();
   await marker.click();
   await expect(peek(page)).toHaveCount(0);
@@ -101,7 +96,6 @@ test("typing closes the peek and the letter lands in the text", async ({ page })
   await editor.click();
   await page.keyboard.press("ControlOrMeta+End");
   await marker.hover();
-  await page.waitForTimeout(400);
   await expect(peek(page)).toBeVisible();
   await page.keyboard.type("Z");
   await expect(peek(page)).toHaveCount(0);
@@ -112,9 +106,7 @@ test("the palette action shows the note next to the caret until Escape", async (
   const { editor } = await setUp(page, "Peek note words");
   await editor.click();
   await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.press("ControlOrMeta+Shift+p");
-  await page.keyboard.type("Peek at note");
-  await page.keyboard.press("Enter");
+  await runFromPalette(page, "Peek at note");
   await expect(peek(page)).toContainText("Peek note words");
   await page.keyboard.press("Escape");
   await expect(peek(page)).toHaveCount(0);
@@ -123,19 +115,7 @@ test("the palette action shows the note next to the caret until Escape", async (
 test("an empty note reads Empty note", async ({ page }) => {
   const { marker } = await setUp(page, "");
   await marker.hover();
-  await page.waitForTimeout(400);
   await expect(peek(page)).toContainText("Empty note");
-});
-
-test("the editor marker shows the peek in light and dark", async ({ page }, testInfo) => {
-  const { marker } = await setUp(page, "Peek note words");
-  await marker.hover();
-  await page.waitForTimeout(400);
-  await expect(peek(page)).toContainText("Peek note words");
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: testInfo.outputPath(`peek-editor-themes-${scheme}.png`) });
-  }
 });
 
 test("at 1280 wide with the sidebar docked nothing shows and nothing moves", async ({ page }) => {
@@ -149,7 +129,7 @@ test("at 1280 wide with the sidebar docked nothing shows and nothing moves", asy
   expect(await box(page, ".editor-paper")).toEqual(before);
 });
 
-test("while the citation card floats in the margin no peek shows; after it closes the cited note shows", async ({ page }, testInfo) => {
+test("while the citation card floats in the margin no peek shows; after it closes the cited note shows", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ floating: true })));
   const crossref = { status: "ok", message: { type: "journal-article", DOI: "10.1234/example", title: ["Narrative Structure in Practice"], "container-title": ["Journal of Examples"], author: [{ given: "Jane", family: "Smith" }], volume: "12", issue: "3", page: "45-67", issued: { "date-parts": [[2024, 5, 2]] } } };
   await page.route("https://api.crossref.org/works/**", (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(crossref) }));
@@ -172,19 +152,16 @@ test("while the citation card floats in the margin no peek shows; after it close
   await marker.hover();
   await page.waitForTimeout(450);
   await expect(peek(page)).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath("peek-card-open.png") });
   await page.mouse.move(5, 500);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(400);
   await page.keyboard.press("Escape");
   await expect(page.locator(".citation-card-float")).toHaveCount(0);
   await marker.hover();
-  await page.waitForTimeout(450);
   await expect(peek(page)).toBeVisible();
   await expect(peek(page)).toContainText("Narrative Structure in Practice");
   await expect(peek(page)).toContainText("52");
   await expect(peek(page).locator("em").first()).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("peek-cited.png") });
 });
 
 // FX-12 (ledger FX-j): "Peek at note" never does nothing: with no room, or no number next to the caret, it says why.
@@ -194,16 +171,41 @@ async function runPeekAction(page: Page, editor: Locator) {
   await page.keyboard.press("ControlOrMeta+End");
   await editorCaughtUp(editor);
 }
-async function palettePeek(page: Page) {
-  await page.keyboard.press("ControlOrMeta+Shift+p");
-  await page.keyboard.type("Peek at note");
-  await page.keyboard.press("Enter");
-}
+
+test("a peek run from the palette stays when something else scrolls, and goes when its number moves", async ({ page }) => {
+  const { editor, marker } = await setUp(page, "Peek note words");
+  await runPeekAction(page, editor);
+  await runFromPalette(page, "Peek at note");
+  await expect(peek(page)).toContainText("Peek note words");
+  // The sidebar scrolls: the number has not moved.
+  await page.locator(".sidebar-bottom-groups").dispatchEvent("scroll");
+  await page.waitForTimeout(300);
+  await expect(peek(page)).toContainText("Peek note words");
+  // The page moves under it: the note is no longer level with its number.
+  await marker.evaluate((el) => {
+    el.closest("p")!.style.paddingTop = "40px";
+    el.dispatchEvent(new Event("scroll"));
+  });
+  await expect(peek(page)).toHaveCount(0);
+});
+
+test("Peek at note shows the note when the keyboard was outside the writing", async ({ page }) => {
+  const { editor } = await setUp(page, "Peek note words");
+  await runPeekAction(page, editor);
+  await page.getByRole("button", { name: "Projects", exact: true }).focus();
+  await expect(editor).not.toBeFocused();
+  await runFromPalette(page, "Peek at note");
+  await expect(peek(page)).toContainText("Peek note words");
+  await page.waitForTimeout(300);
+  await expect(peek(page)).toContainText("Peek note words");
+  await page.keyboard.press("Escape");
+  await expect(peek(page)).toHaveCount(0);
+});
 
 test("Peek at note with no room beside the page says so", async ({ page }) => {
   const { editor } = await setUp(page, "Peek note words", { width: 1100, height: 800 });
   await runPeekAction(page, editor);
-  await palettePeek(page);
+  await runFromPalette(page, "Peek at note");
   await expect(page.locator(".notice")).toHaveText("No room beside the page to show the note -- use Open note at caret.");
   await expect(peek(page)).toHaveCount(0);
 });
@@ -214,25 +216,7 @@ test("Peek at note with no number next to the caret says so", async ({ page }) =
   await editorCaughtUp(editor);
   await page.keyboard.press("ControlOrMeta+Home");
   await editorCaughtUp(editor);
-  await palettePeek(page);
+  await runFromPalette(page, "Peek at note");
   await expect(page.locator(".notice")).toHaveText("No footnote number next to the caret.");
   await expect(peek(page)).toHaveCount(0);
 });
-
-// SHOTS (FX-12): the peek run from the palette with room, and the notice without it, light and dark, saved through testInfo.
-for (const [width, height, question] of [
-  [2560, 1415, "peek-room: is the note beside the page, clear of the text?"],
-  [1240, 840, "peek-notice: does the notice say why nothing is shown and what to use instead?"],
-] as const) {
-  test(`pictures of Peek at note at ${width} x ${height}`, async ({ page }, testInfo) => {
-    const { editor } = await setUp(page, "Peek note words", { width, height });
-    await runPeekAction(page, editor);
-    await palettePeek(page);
-    if (width > 1500) await expect(peek(page)).toContainText("Peek note words");
-    else await expect(page.locator(".notice")).toHaveText("No room beside the page to show the note -- use Open note at caret.");
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`${question.split(":")[0]}-${width}x${height}-${scheme}.png`) });
-    }
-  });
-}

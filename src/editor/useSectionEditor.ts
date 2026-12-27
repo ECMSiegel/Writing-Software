@@ -9,10 +9,8 @@ import { Plugin, Selection, TextSelection, type Transaction } from "@tiptap/pm/s
 import { GapCursor } from "@tiptap/pm/gapcursor";
 import type { EditorProps, EditorView } from "@tiptap/pm/view";
 import { CellSelection, cellAround } from "@tiptap/pm/tables";
-import Placeholder from "@tiptap/extension-placeholder";
 import {
   createContext,
-  useCallback,
   useContext,
   useLayoutEffect,
   useRef,
@@ -111,7 +109,7 @@ function sectionEdgeNavigation(get: () => SectionPorts) {
           const vertical = key === "ArrowUp" || key === "ArrowDown";
           const atEdge = !vertical || selection instanceof GapCursor ||
             view.endOfTextblock(key === "ArrowUp" ? "up" : "down");
-          const direction = edgeMove(view.state, key, false, atEdge);
+          const direction = edgeMove(view.state, key, atEdge);
           if (!direction) return false;
           onEdge(direction);
           return true;
@@ -123,7 +121,7 @@ function sectionEdgeNavigation(get: () => SectionPorts) {
 
 /**
  * The editor's extensions and props. Each reads the body's refs and setters through `get` when it runs,
- * so an editor kept across a remount (SC-21's trial) reads the body it is shown in now.
+ * so an editor kept across a remount reads the body it is shown in now.
  */
 function sectionEditorParts(
   get: () => SectionPorts,
@@ -131,7 +129,7 @@ function sectionEditorParts(
   editorRef: { current: Editor | null },
 ): { extensions: Extensions; editorProps: EditorProps } {
   const extensions = [
-    ...documentExtensions({ smart: true }),
+    ...documentExtensions(),
     ParagraphDirection,
     KeyCaretInView,
     Pagination,
@@ -156,19 +154,10 @@ function sectionEditorParts(
       () => onScreenFace(get().settingsRef.current) === "mono",
       () => (paragraphsOf(editorSettings(get().settingsRef.current)) === "indent" ? 0.5 : 0),
     ),
-    Placeholder.configure({ placeholder: "" }),
     CurrentLine,
     ...(get().onEdge ? [sectionEdgeNavigation(get)] : []),
     ...liveExtensions(get),
   ];
-  const { shortcutsRef, actionCtxRef, writerRootRef, setTableMenuAt, settingsRef, itemRef } = {
-    shortcutsRef: { get current() { return get().shortcutsRef.current; } },
-    actionCtxRef: { get current() { return get().actionCtxRef.current; } },
-    writerRootRef: { get current() { return get().writerRootRef.current; } },
-    setTableMenuAt: (value: { x: number; y: number } | null) => get().setTableMenuAt(value),
-    settingsRef: { get current() { return get().settingsRef.current; } },
-    itemRef: { get current() { return get().itemRef.current; } },
-  };
   const editorProps: EditorProps = {
       attributes: {
         class: "writing-surface",
@@ -182,7 +171,7 @@ function sectionEditorParts(
           const mouse = event as MouseEvent;
           const target = mouse.target instanceof Element ? mouse.target : null;
           const cell = target?.closest("td, th");
-          const root = writerRootRef.current;
+          const root = get().writerRootRef.current;
           // A right press on selected words opens their menu instead (live/selectionMenu.ts).
           if (pressedOnWords(view) || !cell || !view.dom.contains(cell) || !root) return false;
           const position = menuPositionInCell(view, cell, mouse.clientX, mouse.clientY, ($p) => !!cellAround($p));
@@ -197,7 +186,7 @@ function sectionEditorParts(
                 .scrollIntoView(),
             );
           }
-          setTableMenuAt({
+          get().setTableMenuAt({
             x: mouse.clientX - rect.left,
             y: mouse.clientY - rect.top,
           });
@@ -205,21 +194,23 @@ function sectionEditorParts(
         },
       },
       handleKeyDown: (_, event) => {
-        const action = resolveChord(event, shortcutsRef.current);
+        const action = resolveChord(event, get().shortcutsRef.current);
         const boundAction = action ? getAction(action) : undefined;
         // Every editor action whose key the person may change runs here (keep as
         // fragment has its own check further down).
         if (boundAction && boundAction.where === "editor" && !boundAction.fixedChord && action !== "keepAsFragment") {
           event.preventDefault();
-          runAction(boundAction.id, actionCtxRef.current);
+          runAction(boundAction.id, get().actionCtxRef.current);
           return true;
         }
+        // The writer gave this key to a command of the whole app: the window runs it, and the editor library's own use of the key is over.
+        if (action && boundAction?.where !== "editor" && get().shortcutsRef.current[action]) return true;
         // A formatting action rebound away from its default key: the old key does nothing
         // (swallowed before the editor library's own key map sees it).
         if (!boundAction) {
           const pressed = parseChord(event);
           const moved = allActions().some(
-            (a) => a.where === "editor" && !a.fixedChord && a.defaultChord && shortcutsRef.current[a.id] &&
+            (a) => a.where === "editor" && !a.fixedChord && a.defaultChord && get().shortcutsRef.current[a.id] &&
               sameChord(a.defaultChord, pressed),
           );
           if (moved) {
@@ -234,14 +225,14 @@ function sectionEditorParts(
           activeEditor &&
           cellAround(activeEditor.state.selection.$from) &&
           !wordsSelected(activeEditor.state) &&
-          writerRootRef.current
+          get().writerRootRef.current
         ) {
           const coords = activeEditor.view.coordsAtPos(
             activeEditor.state.selection.from,
           );
-          const rect = writerRootRef.current.getBoundingClientRect();
+          const rect = get().writerRootRef.current!.getBoundingClientRect();
           event.preventDefault();
-          setTableMenuAt({
+          get().setTableMenuAt({
             x: coords.left - rect.left,
             y: coords.bottom - rect.top,
           });
@@ -249,8 +240,9 @@ function sectionEditorParts(
         }
         if (
           event.key === "Tab" &&
-          onScreenFace(settingsRef.current) === "mono" &&
-          activeEditor
+          onScreenFace(get().settingsRef.current) === "mono" &&
+          activeEditor &&
+          !cellAround(activeEditor.state.selection.$from) // in a table Tab goes to the next cell
         ) {
           event.preventDefault();
           const current =
@@ -264,9 +256,9 @@ function sectionEditorParts(
             .run();
           return true;
         }
-        if (action === "keepAsFragment" && itemRef.current.kind === "section") {
+        if (action === "keepAsFragment" && get().itemRef.current.kind === "section") {
           event.preventDefault();
-          runAction(action, actionCtxRef.current);
+          runAction(action, get().actionCtxRef.current);
           return true;
         }
         return false;
@@ -287,7 +279,9 @@ function heldEdit(editor: Editor, transaction: Transaction, appended: readonly T
   const repair = heldRepair(editor);
   if (!repair && !appended.some((t) => t.docChanged)) return transaction;
   try {
-    return composeHeld(repair ?? [], batch, editor.state.doc);
+    const whole = composeHeld(repair ?? [], batch, editor.state.doc);
+    const history = transaction.getMeta("history$"); // as in `withAppended`: a redo stays a redo, and is no new typing that ends it
+    return history ? whole.setMeta("history$", history) : whole;
   } catch (error) {
     console.error("Held repair not composed", error);
     return transaction;
@@ -330,14 +324,11 @@ function sectionCallbacks(get: () => SectionPorts, contentRef: { current: JSONCo
  */
 export function useSectionEditor(
   input: SectionPorts & { item: Entry; editorLabel: string; holdMountRepair?: boolean },
-): { editor: Editor | null; editorRef: MutableRefObject<Editor | null>; hasHeldRepair: () => boolean } {
+): { editor: Editor | null } {
   const initialContentRef = useRef(input.item.content);
   const editorRef = useRef<Editor | null>(null);
   // The first render's refs and setters, as before: each is stable for the body's life.
-  const parts = useMemo(() => {
-    const first = input;
-    return sectionEditorParts(() => first, input.editorLabel, editorRef);
-  }, []);
+  const parts = useMemo(() => sectionEditorParts(() => input, input.editorLabel, editorRef), []);
   const editor = useEditor({
     extensions: parts.extensions,
     content: initialContentRef.current,
@@ -353,13 +344,12 @@ export function useSectionEditor(
     if (hold && editor && !isHolding(editor)) holdOnMount(editor);
   }, [hold, editor]);
   editorRef.current = editor;
-  const hasHeldRepair = useCallback(() => !!editorRef.current && !!heldRepair(editorRef.current), []);
-  return { editor, editorRef, hasHeldRepair };
+  return { editor };
 }
 
 /**
- * SC-21's trial only: an editor with a single owner from its creation, not attached to any page. A body
- * attaches it with `mount` and detaches it with `unmount`; `get` names the body it is shown in now.
+ * An editor with a single owner from its creation, not attached to any page (SC-9's kept editors). A
+ * body attaches it with `mount` and detaches it with `unmount`; `get` names the body it is shown in now.
  */
 export function createSectionEditor(content: JSONContent, editorLabel: string, get: () => SectionPorts): Editor {
   const editorRef: { current: Editor | null } = { current: null };
@@ -392,16 +382,7 @@ function parkedPorts(last: SectionPorts): SectionPorts {
 /** SC-9: a section editor in the mode, with one owner from its creation (SC-21's route); its repairs on load held (SC-22). */
 function createKeptEditor(content: JSONContent, editorLabel: string, get: () => SectionPorts): Editor {
   const keep: Keeping = { get, holder: null };
-  const editorRef: { current: Editor | null } = { current: null };
-  const parts = sectionEditorParts(() => keep.get(), editorLabel, editorRef);
-  const editor = new Editor({
-    element: null,
-    extensions: parts.extensions,
-    content,
-    editorProps: parts.editorProps,
-    ...sectionCallbacks(() => keep.get(), { current: content }),
-  });
-  editorRef.current = editor;
+  const editor = createSectionEditor(content, editorLabel, () => keep.get());
   keeping.set(editor, keep);
   holdOnMount(editor);
   return editor;
@@ -416,9 +397,8 @@ function completeInput(editor: Editor) {
   }
 }
 
-/** How a kept editor gets and loses its view: on the page, a detached element; headless tests pass their own. */
+/** How a kept editor gets and loses its view; headless tests pass their own. */
 export type KeptView = { mount(editor: Editor): void; unmount(editor: Editor): void };
-const PAGE_VIEW: KeptView = { mount: (editor) => editor.mount(document.createElement("div")), unmount: (editor) => editor.unmount() };
 
 /**
  * SC-9: one attachment of a section's kept editor to the body that shows it. The keeper's editor when it still holds
@@ -427,10 +407,8 @@ const PAGE_VIEW: KeptView = { mount: (editor) => editor.mount(document.createEle
  * input, points the editor at no body, removes its view and hands it back (parked, or destroyed once).
  */
 export function attachKept(history: SectionHistoryPort, item: Entry, editorLabel: string, get: () => SectionPorts,
-  view: KeptView = PAGE_VIEW): { editor: Editor; resumed: boolean; detach: () => void } {
-  const kept = history.resume(item.id, item.content);
-  const resumed = kept && keeping.has(kept) ? kept : null;
-  if (kept && !resumed) kept.destroy(); // not made here: never shown
+  view: KeptView): { editor: Editor; resumed: boolean; detach: () => void } {
+  const resumed = history.resume(item.id, item.content);
   const editor = resumed ?? createKeptEditor(item.content, editorLabel, get);
   if (!resumed) history.lend(item.id, editor);
   const keep = keeping.get(editor)!;

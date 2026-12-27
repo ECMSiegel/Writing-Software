@@ -20,7 +20,7 @@ const click = (overrides: Partial<MouseEvent> = {}) =>
   }) as MouseEvent;
 
 const targetWithClosest = (matchedSelector: string) => ({
-  closest: vi.fn((selector: string) => (selector.includes(matchedSelector) ? {} : null)),
+  closest: vi.fn((selector: string) => (selector.split(", ").includes(matchedSelector) ? {} : null)),
 });
 
 describe("blankPageClick target decisions", () => {
@@ -143,9 +143,10 @@ describe("blankPageClick under WebKit's unzoomed rects", () => {
     const posAtCoords = vi.fn(() => ({ pos: 7, inside: -1 }));
     const setSelection = vi.fn(() => ({ scrollIntoView: () => "tr" }));
     const doc = { content: { size: 40 }, resolve: (pos: number) => ({ pos, parent: { inlineContent: true }, min: () => pos, max: () => pos, depth: 1 }) };
+    const target = { closest: () => null };
     const view = {
       dom: {
-        contains: () => true,
+        contains: (n: unknown) => n !== target,
         ownerDocument: { caretRangeFromPoint },
         getBoundingClientRect: () => rectOf(100, 100, 500, 200),
         lastElementChild: { getBoundingClientRect: () => rectOf(100, 170, 500, 190) },
@@ -156,9 +157,7 @@ describe("blankPageClick under WebKit's unzoomed rects", () => {
       dispatch: vi.fn(),
       focus: vi.fn(),
     } as unknown as EditorView;
-    // The target must not count as inside the editor, so give it its own object.
-    const event = click({ clientX: 120, clientY: 150, target: { closest: () => null } as unknown as EventTarget, preventDefault: vi.fn() } as Partial<MouseEvent>);
-    (view.dom as unknown as { contains: (n: unknown) => boolean }).contains = (n) => n !== event.target;
+    const event = click({ clientX: 120, clientY: 150, target: target as unknown as EventTarget, preventDefault: vi.fn() } as Partial<MouseEvent>);
 
     expect(plainClick(view, event)).toBe(true);
     expect(caretRangeFromPoint).not.toHaveBeenCalled();

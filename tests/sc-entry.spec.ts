@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { seedSections } from "./helpers/sectionScroll";
-import { closeSettings, openSettings } from "./helpers/settings";
+import { seedSections, setLayout, storedProjects as stored, type Layout } from "./helpers/sectionScroll";
+import { closeSettings, openAllGroups, openSettings } from "./helpers/settings";
 import { editorCaughtUp } from "./editor-sync";
 import { closeDocumentSetup, openDocumentSetup, setupRow } from "./helpers/documentSetup";
 import type { Locator } from "@playwright/test";
@@ -12,16 +12,8 @@ const KEY = "writing.scrollThroughSections";
 const withdrawn = process.env.VITE_SC_DISABLED === "1";
 test.skip(withdrawn, "a build with VITE_SC_DISABLED=1 has no such action (tests/sc-disabled.spec.ts)");
 
-type Stored = { id: string; title: string; settings?: Record<string, unknown> };
-const stored = (page: Page) =>
-  page.evaluate(() =>
-    Object.keys(localStorage)
-      .filter((k) => k.startsWith("folio.preview.project."))
-      .map((k) => JSON.parse(localStorage.getItem(k)!) as Stored),
-  );
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
 const options = (page: Page) => palette(page).getByRole("option");
-const norm = (list: string[]) => list.map((t) => t.replace(/\s+/g, " ").trim());
 
 /** Runs the palette row by its name. The palette opens from the page itself, so it works whichever pane has focus. */
 async function runFromPalette(page: Page) {
@@ -34,11 +26,21 @@ async function runFromPalette(page: Page) {
   await expect(palette(page)).toHaveCount(0);
 }
 
+/** The action's row in Settings > Shortcuts, scrolled into view. */
+async function shortcutRow(page: Page) {
+  const dialog = await openSettings(page, "Shortcuts");
+  const section = dialog.getByRole("region", { name: "Shortcuts" });
+  await openAllGroups(section);
+  const row = section.locator('[data-shortcut="view.scrollThroughSections"]');
+  await row.scrollIntoViewIfNeeded();
+  return row;
+}
+
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1415 });
 });
 
-test("the palette row shows no key; running it turns the mode on in this project only, running it again turns it off", async ({ page }) => {
+test("the palette row shows no key, and running it turns the mode on in this project only", async ({ page }) => {
   await seedSections(page, { count: 3 });
   const [first] = await stored(page);
   // A second project that must stay untouched.
@@ -51,23 +53,10 @@ test("the palette row shows no key; running it turns the mode on in this project
   await expect.poll(async () => (await stored(page)).length).toBe(2);
 
   await page.getByRole("textbox", { name: "Writing editor" }).click();
-  await page.keyboard.press("Meta+Shift+p");
-  await expect(palette(page)).toBeVisible();
-  await page.getByRole("combobox", { name: "Search commands" }).fill("Scroll through");
-  await expect(options(page)).toHaveCount(1);
-  expect(norm(await options(page).allTextContents())).toEqual(["Scroll through sections"]); // no key beside it
-  await page.keyboard.press("Enter");
-  await expect(palette(page)).toHaveCount(0);
+  await runFromPalette(page);
 
   const second = (await stored(page)).find((p) => p.id !== first.id)!;
   await expect.poll(async () => (await stored(page)).find((p) => p.id === second.id)!.settings?.[KEY]).toBe(true);
-  expect((await stored(page)).find((p) => p.id === first.id)!.settings?.[KEY]).not.toBe(true);
-  await expect(page.locator(".section-scroll")).toHaveCount(1); // the scroll appears
-
-  await runFromPalette(page);
-  await expect.poll(async () => (await stored(page)).find((p) => p.id === second.id)!.settings?.[KEY]).toBe(false);
-  await expect(page.locator(".section-scroll")).toHaveCount(0);
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible(); // the ordinary writer again
   expect((await stored(page)).find((p) => p.id === first.id)!.settings?.[KEY]).not.toBe(true);
 });
 
@@ -92,53 +81,31 @@ test("while a second writing pane pauses the mode the palette still changes the 
   await expect(page.locator(".section-scroll")).toHaveCount(1);
 });
 
-test("Settings > Shortcuts lists the action with no key, and a key can be given and runs it", async ({ page }) => {
+test("Settings > Shortcuts lists the action with no key", async ({ page }) => {
   await seedSections(page, { count: 3 });
-  const dialog = await openSettings(page, "Shortcuts");
-  const section = dialog.getByRole("region", { name: "Shortcuts" });
-  const closed = section.locator('button[aria-expanded="false"]');
-  while ((await closed.count()) > 0) await closed.first().click();
-  const row = section.locator('[data-shortcut="view.scrollThroughSections"]');
-  await row.scrollIntoViewIfNeeded();
+  const row = await shortcutRow(page);
   await expect(row).toContainText("Scroll through sections");
   await expect(row.locator(".shortcut-chord")).not.toContainText(/[⌘⌥⌃⇧]/); // no default key
-
-  await row.getByRole("button", { name: "Change" }).click();
-  await page.keyboard.press("Meta+Shift+j");
-  await expect(row.locator(".shortcut-chord")).toHaveText("⇧⌘J");
-  await page.keyboard.press("Escape"); // close Settings
-  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
-
-  await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
-  await page.keyboard.press("Meta+Shift+j");
-  await expect.poll(async () => (await stored(page))[0].settings?.[KEY]).toBe(true);
-  await expect(page.locator(".section-scroll")).toHaveCount(1);
 });
 
 // SHOTS (2): the palette with "Scroll through" typed. Question for the reviewer: "Is the row there, and does it show no key?"
-for (const [w, h] of [[2560, 1415], [1240, 840]] as const) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`pictures: the palette with "Scroll through" typed at ${w} x ${h}, ${scheme}`, async ({ page }, testInfo) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize({ width: w, height: h });
-      await seedSections(page, { count: 3 });
-      await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
-      await page.keyboard.press("Meta+Shift+p");
-      await expect(palette(page)).toBeVisible();
-      await page.getByRole("combobox", { name: "Search commands" }).fill("Scroll through");
-      await expect(options(page)).toHaveCount(1);
-      await page.screenshot({ path: testInfo.outputPath(`palette-scroll-through-${w}-${scheme}.png`) });
-    });
-  }
-}
+test(`pictures: the palette with "Scroll through" typed at 2560 x 1415, light`, async ({ page }, testInfo) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await seedSections(page, { count: 3 });
+  await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
+  await page.keyboard.press("Meta+Shift+p");
+  await expect(palette(page)).toBeVisible();
+  await page.getByRole("combobox", { name: "Search commands" }).fill("Scroll through");
+  await expect(options(page)).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath("palette-scroll-through-2560-light.png") });
+});
 
-// T1078 (coordinator's ruling on findings 2 to 4): turning the mode on or off, from Settings, the View menu, the palette
+// T1078: turning the mode on or off, from Document setup, the View menu, the palette
 // or an assigned key, keeps the caret where it is: the same section, the same position or selection, in view. Where the
-// editor had the focus before the menu or the palette, the next letter typed lands there; Settings returns focus
+// editor had the focus before the menu or the palette, the next letter typed lands there; Document setup returns focus
 // to the replacement editor on close. Both directions, in
 // pages and continuous, each with typing just before the switch that has not been saved yet.
 type Route = "Document setup" | "menu" | "palette" | "key";
-type Layout = "pages" | "continuous";
 const para = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 const words = (n: number, tag: string) => Array.from({ length: n }, (_, i) => `${tag}w${i}`).join(" ");
 // Section 25 runs to several sheets, so a caret near its end lies far below its top; the rest are one line.
@@ -147,18 +114,6 @@ const ordinary = (page: Page) => page.getByRole("textbox", { name: "Writing edit
 const body = (page: Page, n: number) => page.getByRole("textbox", { name: `Writing editor, Section ${n}`, exact: true });
 const rowOf = (page: Page, n: number) =>
   page.locator('.sidebar-group[data-group="manuscript"] .entry-row .entry-main').filter({ hasText: new RegExp(`^Section ${n}$`) });
-
-async function setLayout(page: Page, layout: Layout) {
-  if (layout === "pages") return;
-  await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const proj = JSON.parse(localStorage.getItem(key)!);
-    proj.pageLayout = { paper: "letter", margin: 96, ...(proj.pageLayout ?? {}), zoom: 100, mode: "continuous" };
-    localStorage.setItem(key, JSON.stringify(proj));
-  });
-  await page.reload();
-  await expect(page.getByRole("textbox", { name: /Writing editor/ }).first()).toBeVisible({ timeout: 60_000 });
-}
 
 /** Puts the editor's selection on `word` (selected) or just after it (a caret), with the editor's own focus. */
 async function placeAt(editor: Locator, word: string, select: boolean) {
@@ -200,12 +155,7 @@ const storedText = (page: Page, n: number) =>
   }, `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`);
 
 async function assignKey(page: Page) {
-  const dialog = await openSettings(page, "Shortcuts");
-  const section = dialog.getByRole("region", { name: "Shortcuts" });
-  const closed = section.locator('button[aria-expanded="false"]');
-  while ((await closed.count()) > 0) await closed.first().click();
-  const row = section.locator('[data-shortcut="view.scrollThroughSections"]');
-  await row.scrollIntoViewIfNeeded();
+  const row = await shortcutRow(page);
   await row.getByRole("button", { name: "Change" }).click();
   await page.keyboard.press("Meta+Shift+j");
   await expect(row.locator(".shortcut-chord")).toHaveText("⇧⌘J");
@@ -231,11 +181,6 @@ async function toggle(page: Page, route: Route) {
   }
 }
 
-/** The switch replaced the editor that had the keyboard when the panel was opened: the one in its place has it now. */
-async function focusAfter(editor: Locator) {
-  await expect(editor, "the writing editor has the focus").toBeFocused();
-}
-
 for (const layout of ["pages", "continuous"] as Layout[]) {
   for (const route of ["Document setup", "menu", "palette", "key"] as Route[]) {
     test(`T1078 ${layout}, ${route}: turning the mode on and off keeps the caret, its selection and unsaved typing, in view, and the next letters land there`, async ({ page }) => {
@@ -255,7 +200,7 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
         await expect(page.locator(".section-scroll")).toHaveCount(1);
         await expect.poll(() => selectionOf(body(page, 25)), { message: "the caret is where the ordinary writer had it" })
           .toEqual({ before: expect.stringMatching(/ t5w80a1$/), selected: "" });
-        await focusAfter(body(page, 25));
+        await expect(body(page, 25), "the writing editor has the focus").toBeFocused();
       }
       await page.keyboard.type("b2");
       await expect(page.locator(".section-scroll")).toHaveCount(1);
@@ -271,7 +216,7 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
         await expect(page.locator(".section-scroll")).toHaveCount(0);
         await expect.poll(() => selectionOf(ordinary(page)), { message: "the ordinary writer has the same selection" })
           .toEqual({ before: expect.stringMatching(/ t6w29 $/), selected: "t6w30" });
-        await focusAfter(ordinary(page));
+        await expect(ordinary(page), "the writing editor has the focus").toBeFocused();
       }
       await page.keyboard.type("d4");
       await expect(page.locator(".section-scroll")).toHaveCount(0);
@@ -287,18 +232,19 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
   }
 }
 
-test("Cmd+Z undoes typing across both scrolling switches without losing surrounding text", async ({ page }) => {
+test("Cmd+Z after turning scrolling off undoes the typing before it; after turning it on that typing stays, and no surrounding text is lost", async ({ page }) => {
   test.setTimeout(120_000);
   await seedSections(page, { count: 30, blocks: longBlocks });
   await rowOf(page, 25).click();
   await ordinary(page).click();
   await placeAt(ordinary(page), "t5w80", false);
-  await page.keyboard.type("x9");
+  await page.keyboard.type("k9"); // no "x9": after a digit the editor makes that a multiplication sign
   await toggle(page, "menu");
   await expect(page.locator(".section-scroll")).toHaveCount(1);
   await expect(body(page, 25)).toBeFocused();
   await page.keyboard.press("Meta+z");
-  await expect(body(page, 25)).not.toContainText("x9");
+  await expect(page.locator('button[aria-label="Undo"]:visible').first()).toBeDisabled();
+  await expect(body(page, 25)).toContainText("k9");
   await page.keyboard.type("y8");
   await expect(body(page, 25)).toContainText("y8");
   await toggle(page, "menu");

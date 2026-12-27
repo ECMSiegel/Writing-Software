@@ -1,11 +1,10 @@
 import { needsManualNote } from "./citations";
 import { sectionReferences } from "./noteForms";
 import { citationStyleOf } from "./citationStyle";
-import { genreOf, isUnpublished, mediumOf } from "./chicago/fields";
+import { eventDateOf, mediumOf } from "./chicago/fields";
 import { namesForRole } from "./chicago/names";
-import { parseDate } from "./chicago/text";
 import type { Project } from "../model";
-import type { Source } from "./types";
+import { emptyResearch, type Source } from "./types";
 
 export type CitationCheckIssue = {
   kind:
@@ -20,9 +19,8 @@ export type CitationCheckIssue = {
 };
 
 /**
- * Required fields are each kind's own gate (the same fields its Chicago builder
- * needs). Who the work is by (author, editor, or none) is not judged: an
- * anonymous work is fine when its note is complete.
+ * Extra checks on top of each kind's Chicago builder. Who the work is by (author,
+ * editor, or none) is not judged: an anonymous work is fine when its note is complete.
  */
 const missingRequiredField = (source: Source) => {
   // Both notes typed by hand: nothing is left for the export to build.
@@ -35,23 +33,13 @@ const missingRequiredField = (source: Source) => {
     case "book":
       return !dated;
     case "journal":
-      return !dated || !has(source.journal);
+      // Either box holds the journal's name, as for the note (chicago/journal.ts).
+      return !dated || !has(source.journal ?? source.container);
     case "website":
       return !(dated || has(source.accessed)) || !has(source.url);
-    case "chapter":
-      return !has(source.container) || !dated;
-    case "thesis":
-      return !has(source.institution) || !dated || !genreOf(source);
-    case "report":
-      return !dated;
     case "conference":
-      return !(has(source.event) || has(source.container)) || !dated;
-    case "newspaper":
-      return !has(source.container) || !parseDate(source.publishedDate);
-    case "interview":
-      return isUnpublished(source)
-        ? !parseDate(source.publishedDate)
-        : !has(source.container) || !parseDate(source.publishedDate) || !namesForRole(source, "interviewer").length;
+      // The note also reads a meeting date an older import kept only in its raw data.
+      return !(has(source.event) || has(source.container)) || !(dated || eventDateOf(source));
     case "media":
       return mediumOf(source).toLowerCase() === "podcast" && !namesForRole(source, "host").length;
     default:
@@ -82,11 +70,7 @@ const incompleteText = (source: Source) =>
 
 /** Finds citation issues without changing the project or its research records. */
 export function citationCheck(project: Project): CitationCheckIssue[] {
-  const research = project.research ?? {
-    sources: [],
-    notes: [],
-    footnotes: [],
-  };
+  const research = project.research ?? emptyResearch();
   const sources = new Map(
     research.sources.map((source) => [source.id, source]),
   );

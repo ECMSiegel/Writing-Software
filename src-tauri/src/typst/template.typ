@@ -1,4 +1,4 @@
-// The one fixed template (cards TY-6 to TY-11). The document is DATA: every user string is passed to
+// The one fixed template. The document is DATA: every user string is passed to
 // a Typst function as a value and is never turned into markup (no running of text as code, no
 // file access, no packages, no markup built by joining strings). Lengths in the JSON are points.
 #let doc = json("/doc.json")
@@ -73,8 +73,7 @@
   }
 }
 
-// Layouts (D12): a name maps to a function returning the arguments of the page rule; `layout.id` in
-// the data picks one. "apa" (AP-21) has the same page: the number sits where the project's settings
+// The arguments of the page rule. APA has the same page: the number sits where the project's settings
 // put it, on every page (the data says the first page is not a title page left unnumbered).
 #let default-layout = () => (
     width: S.paper.width * 1pt,
@@ -90,12 +89,10 @@
     header-ascent: calc.max(0pt, S.margins.top / 2 * 1pt - 12pt),
     footer-descent: calc.max(0pt, S.margins.bottom / 2 * 1pt - 8pt),
   )
-#let layouts = (default: default-layout, apa: default-layout)
 #let apa = doc.layout.id == "apa"
-#let layout = layouts.at(doc.layout.id, default: layouts.default)
 
 #set document(title: doc.meta.title)
-#set page(..layout())
+#set page(..default-layout())
 // A line box is exactly 1 em tall (0.8 em above the baseline, 0.2 em below), so one line takes
 // font size times line spacing once the leading is added. Orphan and widow costs as in the trial.
 #set text(
@@ -109,7 +106,7 @@
 #set par(spacing: 0pt, leading: 0pt)
 #set block(spacing: 0pt)
 
-// The font fallback chain of a block (D6a): Arabic and Hebrew blocks lead with the faces the trial
+// The font fallback chain of a block: Arabic and Hebrew blocks lead with the faces the trial
 // found clean; every other block leads with the body family and falls back glyph by glyph.
 #let chain(b) = {
   let body = S.font.body
@@ -180,13 +177,12 @@
   }
 }
 
-// The runs of a block as one piece of content.
 #let runs(rs, b) = rs.map(r => run-content(r, b)).join()
 
 // A heading draws only its words; the block around it (made by `para`) holds the spacing, the
 // indents and the "stays with the next block" rule. Typst's own heading size and weight are taken
 // off: both come from the runs, as the data gives them.
-// APA (AP-21): level 3 and deeper are italic; level 1 is centred in `para`.
+// APA: level 3 and deeper are italic; level 1 is centred in `para`.
 #show heading: it => {
   set text(size: size, weight: "regular")
   if apa and it.level >= 3 { text(style: "italic", it.body) } else { it.body }
@@ -352,8 +348,6 @@
   pagebreak(weak: true)
 }
 
-// Dispatches on the block kind. Cards TY-9 to TY-11 add the notes, the bibliography, the page
-// numbers and the contents page.
 #let blocks(bs, in-cell: false) = {
   for b in bs {
     if b.kind == "paragraph" or b.kind == "heading" or b.kind == "code" {

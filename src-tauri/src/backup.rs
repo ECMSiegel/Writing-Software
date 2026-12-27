@@ -8,6 +8,7 @@ use std::{
     path::{Component, Path, PathBuf},
     sync::{Condvar, Mutex, MutexGuard},
 };
+use crate::store::err;
 use tauri::Manager;
 use uuid::Uuid;
 
@@ -78,6 +79,9 @@ struct Marker {
     made_at: String,
 }
 
+/// Said when the project went to Recently deleted under a running copy. The timer (movedAway in backup.ts) knows it.
+const MOVED_AWAY: &str = "This project was moved while its backup was being made, so no backup was made.";
+
 /// Runs on a blocking worker, so the window never waits for the copy.
 #[tauri::command]
 pub async fn backup_now(
@@ -103,24 +107,34 @@ fn backup_from(
     now: DateTime<Utc>,
 ) -> Result<PathBuf> {
     let parsed = Uuid::parse_str(id).map_err(|_| "Invalid project identity.".to_string())?;
-    if ![5, 10, 30].contains(&keep) {
-        return Err("Choose to keep 5, 10 or 30 backups.".into());
-    }
     let id = parsed.to_string();
     let _writing = Writing::begin();
+    let root = state.0.lock().map_err(|e| e.to_string())?.root.clone();
+    copy_now(state, &root, &id, folder, keep, now).map_err(|error| {
+        let deleted = !root.join(&id).is_dir() && root.join(format!("{id}.deleted")).is_dir();
+        if deleted { MOVED_AWAY.into() } else { error }
+    })
+}
 
+fn copy_now(
+    state: &crate::State,
+    root: &Path,
+    id: &str,
+    folder: &Path,
+    keep: usize,
+    now: DateTime<Utc>,
+) -> Result<PathBuf> {
     // A backup cannot start until SQLite's latest saved state has reached the readable mirrors.
     // No other pass may replace them until all three are read. The lock goes before the backup
     // folder is touched, so a slow disk there never holds up a pass, a save or quit's own copies.
     let mirrors = state.1.lock().unwrap_or_else(|e| e.into_inner());
-    crate::store::sync_mirrors_locked(&state.0, &mirrors, Some(&id), false)
+    crate::store::sync_mirrors_locked(&state.0, &mirrors, Some(id), false)
         .into_iter()
         .map(|(_, result)| result)
         .collect::<Result<()>>()?;
-    let root = state.0.lock().map_err(|e| e.to_string())?.root.clone();
-    let readable = read_mirrors(&root, &id)?;
+    let readable = read_mirrors(root, id)?;
     drop(mirrors);
-    write_backup(&root, &id, readable, folder, keep, now, &|| !running().given_up)
+    write_backup(root, id, readable, folder, keep, now, &|| !running().given_up)
 }
 
 /// Returns once no backup is being written, or after `limit`: a disk that does not answer must not
@@ -220,8 +234,6 @@ pub async fn list_backups(
     .await
 }
 
-/// What a finished backup folder holds that Restore needs: the project's JSON text and the
-/// attachment files with their sizes. Reading never writes, creates or deletes anything.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupFile {
@@ -229,6 +241,8 @@ pub struct BackupFile {
     pub byte_length: u64,
 }
 
+/// What a finished backup folder holds that Restore needs: the project's JSON text and the
+/// attachment files with their sizes. Reading never writes, creates or deletes anything.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupContents {
@@ -273,9 +287,7 @@ fn finished_backup_id(folder: &Path) -> Result<String> {
 fn is_attachment_name(name: &str) -> bool {
     match name.split_once('.') {
         Some((stem, extension)) => {
-            stem.len() == 64
-                && stem.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-                && ["png", "jpg", "pdf", "html"].contains(&extension)
+            crate::assets::is_asset_id(stem) && ["png", "jpg", "pdf", "html"].contains(&extension)
         }
         None => false,
     }
@@ -358,10 +370,6 @@ fn read_mirrors(root: &Path, id: &str) -> Result<Readable> {
     if !source_meta.file_type().is_dir() {
         return Err("Project storage is not a real folder.".into());
     }
-    let source = source.canonicalize().map_err(err)?;
-    if !source.starts_with(&storage) {
-        return Err("Project storage is outside the writing folder.".into());
-    }
     let mut files = Vec::new();
     for name in ["project.json", "manuscript.txt", "fragments.txt"] {
         files.push((name, read_regular_file(&source.join(name))?));
@@ -393,16 +401,13 @@ fn write_backup(
     if ![5, 10, 30].contains(&keep) {
         return Err("Choose to keep 5, 10 or 30 backups.".into());
     }
-    let parsed = Uuid::parse_str(id).map_err(|_| "Invalid project identity.".to_string())?;
-    let id = parsed.to_string();
     let folder = checked_folder(root, folder)?;
     let Readable { source, files } = readable;
     let title = read_title(&files[0].1)?;
     let project_folder = folder.join(format!("{} ({})", safe_title(&title), &id[..8]));
-    ensure_real_directory_tree(&folder, &project_folder)?;
     match fs::symlink_metadata(&project_folder) {
         Ok(meta) if meta.file_type().is_dir() => {}
-        Ok(_) => return Err("A backup path is not a real folder.".into()),
+        Ok(_) => return Err("A backup path component is not a real folder.".into()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             fs::create_dir(&project_folder).map_err(err)?
         }
@@ -435,23 +440,17 @@ fn write_backup(
     // Folder labels use the owner's local clock; the marker keeps UTC for stable ordering
     // across DST changes and for folders created by older UTC-naming builds.
     let made_at = now.to_rfc3339_opts(SecondsFormat::Secs, true);
+    let marker = Marker {
+        project_id: id.to_string(),
+        made_at: made_at.clone(),
+    };
     let copy_result = (|| {
         for (name, bytes) in &files {
             write_new_file(&target.join(name), bytes)?;
         }
         copy_attachments(&source, &target)?;
-        let marker = Marker {
-            project_id: id.clone(),
-            made_at,
-        };
         let bytes = serde_json::to_vec(&marker).map_err(err)?;
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(target.join(MARKER))
-            .map_err(err)?;
-        file.write_all(&bytes).map_err(err)?;
-        file.sync_all().map_err(err)?;
+        write_new_file(&target.join(MARKER), &bytes)?;
         File::open(&target)
             .and_then(|dir| dir.sync_all())
             .map_err(err)?;
@@ -460,10 +459,12 @@ fn write_backup(
     if let Err(error) = copy_result {
         // `target` was atomically created by this invocation and has not been reported as a backup.
         let _ = fs::remove_dir_all(&target);
+        // Only when it holds no other backup.
+        let _ = fs::remove_dir(&project_folder);
         return Err(error);
     }
 
-    let mut own_paths = match owned_backup_paths(&project_folder, &id) {
+    let mut own_paths = match owned_backups(&folder, id) {
         Ok(paths) => paths,
         Err(error) => {
             eprintln!("Backup pruning could not list old backups: {error}");
@@ -471,9 +472,11 @@ fn write_backup(
         }
     };
     own_paths.sort_by(|a, b| a.0.cmp(&b.0));
+    // This copy is known by its time and date folder, not its path: after a rename that only changes capitals, the
+    // disk still spells the project's folder the old way.
     let prior_paths = own_paths
         .into_iter()
-        .filter(|(_, path)| path != &target)
+        .filter(|(made, path)| (made, path.file_name()) != (&made_at, target.file_name()))
         .collect::<Vec<_>>();
     let remove_count = prior_paths.len().saturating_add(1).saturating_sub(keep);
     for (_, path) in prior_paths.into_iter().take(remove_count) {
@@ -495,31 +498,15 @@ fn list_backups_at(root: &Path, id: &str, folder: &Path) -> Result<Vec<BackupIte
     let parsed = Uuid::parse_str(id).map_err(|_| "Invalid project identity.".to_string())?;
     let id = parsed.to_string();
     let folder = checked_folder(root, folder)?;
-    let suffix = format!(" ({})", &id[..8]);
-    let mut out = Vec::new();
-    for entry in fs::read_dir(&folder).map_err(err)? {
-        let entry = entry.map_err(err)?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.ends_with(&suffix) || !entry.file_type().map_err(err)?.is_dir() {
-            continue;
-        }
-        let project_folder = entry.path();
-        if fs::symlink_metadata(&project_folder)
-            .map_err(err)?
-            .file_type()
-            .is_symlink()
-        {
-            continue;
-        }
-        for (made_at, path) in owned_backup_paths(&project_folder, &id)? {
-            out.push(BackupItem {
-                path: path.display().to_string(),
-                made_at,
-                revision: None,
-                updated_at: None,
-            });
-        }
-    }
+    let mut out: Vec<BackupItem> = owned_backups(&folder, &id)?
+        .into_iter()
+        .map(|(made_at, path)| BackupItem {
+            path: path.display().to_string(),
+            made_at,
+            revision: None,
+            updated_at: None,
+        })
+        .collect();
     out.sort_by(|a, b| a.made_at.cmp(&b.made_at));
     if let Some(newest) = out.last_mut() {
         if let Some(copied) = copied_header(Path::new(&newest.path)) {
@@ -543,6 +530,22 @@ fn copied_header(copy: &Path) -> Option<CopiedHeader> {
     serde_json::from_slice(&bytes).ok()
 }
 
+/// Every finished copy of one project in the backup folder, under whatever title it had then.
+fn owned_backups(folder: &Path, id: &str) -> Result<Vec<(String, PathBuf)>> {
+    let suffix = format!(" ({})", &id[..8]);
+    let mut out = Vec::new();
+    for entry in fs::read_dir(folder).map_err(err)? {
+        let entry = entry.map_err(err)?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(&suffix) || !entry.file_type().map_err(err)?.is_dir() {
+            continue;
+        }
+        let project_folder = entry.path();
+        out.extend(owned_backup_paths(&project_folder, id)?);
+    }
+    Ok(out)
+}
+
 fn owned_backup_paths(project_folder: &Path, id: &str) -> Result<Vec<(String, PathBuf)>> {
     let mut out = Vec::new();
     let entries = match fs::read_dir(project_folder) {
@@ -557,10 +560,6 @@ fn owned_backup_paths(project_folder: &Path, id: &str) -> Result<Vec<(String, Pa
             continue;
         }
         let path = entry.path();
-        let meta = fs::symlink_metadata(&path).map_err(err)?;
-        if !meta.file_type().is_dir() {
-            continue;
-        }
         let marker_path = path.join(MARKER);
         let bytes = match read_regular_file(&marker_path) {
             Ok(bytes) => bytes,
@@ -597,23 +596,6 @@ fn checked_folder(root: &Path, folder: &Path) -> Result<PathBuf> {
     Ok(folder)
 }
 
-fn ensure_real_directory_tree(root: &Path, path: &Path) -> Result<()> {
-    let relative = path.strip_prefix(root).map_err(err)?;
-    let mut current = root.to_path_buf();
-    for part in relative.components() {
-        current.push(part);
-        match fs::symlink_metadata(&current) {
-            Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_dir() => {
-                return Err("A backup path component is not a real folder.".into());
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
-            Err(error) => return Err(err(error)),
-        }
-    }
-    Ok(())
-}
-
 fn read_title(project_json: &[u8]) -> Result<String> {
     let value: serde_json::Value = serde_json::from_slice(project_json).map_err(err)?;
     value
@@ -634,7 +616,8 @@ fn safe_title(title: &str) -> String {
             }
         })
         .collect::<String>();
-    let safe = safe.trim().trim_end_matches(['.', ' ']);
+    // A folder whose name starts with a period is hidden by the Finder.
+    let safe = safe.trim().trim_matches(['.', ' ']);
     let limited = safe.chars().take(80).collect::<String>();
     if limited.is_empty() {
         "Untitled".into()
@@ -650,7 +633,7 @@ fn date_folder(time: DateTime<Utc>) -> String {
 }
 
 fn is_date_folder(name: &str) -> bool {
-    if name.len() != 15 || name.as_bytes()[10] != b' ' {
+    if name.len() != 15 {
         return false;
     }
     let digits = name.bytes().enumerate().all(|(i, c)| {
@@ -669,7 +652,8 @@ fn copy_attachments(source: &Path, destination: &Path) -> Result<()> {
     let attachments = source.join("attachments");
     let meta = match fs::symlink_metadata(&attachments) {
         Ok(meta) => meta,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        // None to copy, unless the whole project went.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound && source.is_dir() => return Ok(()),
         Err(error) => return Err(err(error)),
     };
     if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
@@ -737,10 +721,6 @@ fn open_nofollow(path: &Path) -> std::io::Result<File> {
 #[cfg(not(unix))]
 fn open_nofollow(path: &Path) -> std::io::Result<File> {
     OpenOptions::new().read(true).open(path)
-}
-
-fn err(error: impl std::fmt::Display) -> String {
-    error.to_string()
 }
 
 #[cfg(test)]
@@ -823,16 +803,57 @@ mod tests {
         root.join(id)
     }
 
+    /// A project called `title` in a storage folder of its own, beside an empty folder for its copies.
+    fn seeded(title: &str) -> (tempfile::TempDir, tempfile::TempDir, String) {
+        let storage = tempdir().unwrap();
+        let destination = tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        project(storage.path(), &id, title);
+        (storage, destination, id)
+    }
+
     fn at(day: u32) -> DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 12, day, 14, 5, 0).unwrap()
     }
 
     #[test]
+    fn a_project_deleted_while_its_backup_is_made_leaves_no_backup_and_says_so() {
+        let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        // Deleted before the last text is read, and between the texts and the attachments.
+        for (last_read, earlier) in [("project.json", true), ("fragments.txt", true), ("fragments.txt", false)] {
+            let storage = tempdir().unwrap();
+            let destination = tempdir().unwrap();
+            let id = Uuid::new_v4().to_string();
+            let source = project(storage.path(), &id, "Deleted meanwhile").canonicalize().unwrap();
+            let store = crate::Store::new(storage.path().to_path_buf()).unwrap();
+            let state = crate::State(Mutex::new(store), Mutex::new(()), Default::default());
+            let good = earlier.then(|| backup_from(&state, &id, destination.path(), 5, at(1)).unwrap());
+            let aside = source.with_file_name(format!("{id}.deleted"));
+            AFTER_READ.with(|hook| {
+                *hook.borrow_mut() = Some(Box::new(move |path: &Path| {
+                    if path == source.join(last_read) {
+                        fs::rename(&source, &aside).unwrap();
+                    }
+                }));
+            });
+
+            let refused = backup_from(&state, &id, destination.path(), 5, at(2));
+
+            AFTER_READ.with(|hook| hook.borrow_mut().take());
+            assert_eq!(refused.unwrap_err(), MOVED_AWAY, "after {last_read}");
+            let listed = list_backups_at(storage.path(), &id, destination.path()).unwrap();
+            assert_eq!(listed.iter().map(|b| b.path.clone()).collect::<Vec<_>>(), good.iter().map(|g| g.display().to_string()).collect::<Vec<_>>());
+            // Nor an empty folder named after it, when it was its first.
+            assert_eq!(fs::read_dir(destination.path()).unwrap().count(), earlier as usize);
+            // The backup disk is not there either: that it was deleted still comes first.
+            let gone = destination.path().join("not here");
+            assert_eq!(backup_from(&state, &id, &gone, 5, at(3)).unwrap_err(), MOVED_AWAY);
+        }
+    }
+
+    #[test]
     fn backup_copies_the_readable_project_and_images() {
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "My / project");
+        let (storage, destination, id) = seeded("My / project");
 
         let path = backup_at(storage.path(), &id, destination.path(), 10, at(1)).unwrap();
 
@@ -855,33 +876,19 @@ mod tests {
             fs::read(path.join("fragments.txt")).unwrap(),
             fs::read(storage.path().join(&id).join("fragments.txt")).unwrap()
         );
-        let source = storage.path().join(&id).join("attachments");
-        let image_name = fs::read_dir(&source)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .find(|name| name.to_string_lossy().ends_with(".png"))
-            .unwrap();
-        assert_eq!(
-            fs::read(path.join("attachments").join(&image_name)).unwrap(),
-            fs::read(source.join(&image_name)).unwrap()
-        );
-        let pdf_name = fs::read_dir(&source)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .find(|name| name.to_string_lossy().ends_with(".pdf"))
-            .unwrap();
-        assert_eq!(
-            fs::read(path.join("attachments").join(&pdf_name)).unwrap(),
-            fs::read(source.join(&pdf_name)).unwrap()
-        );
+        let source = storage.path().join(&id);
+        for extension in [".png", ".pdf"] {
+            let name = attachment_named(&source, extension);
+            assert_eq!(
+                fs::read(path.join("attachments").join(&name)).unwrap(),
+                fs::read(source.join("attachments").join(&name)).unwrap()
+            );
+        }
         assert!(path.join(MARKER).is_file());
     }
 
     fn backup_with_files() -> (tempfile::TempDir, tempfile::TempDir, String, PathBuf) {
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "Readable");
+        let (storage, destination, id) = seeded("Readable");
         let made = backup_at(storage.path(), &id, destination.path(), 10, at(1)).unwrap();
         (storage, destination, id, made)
     }
@@ -1022,26 +1029,10 @@ mod tests {
     #[test]
     fn reading_a_backup_changes_nothing_on_disk() {
         let (_storage, _destination, _id, made) = backup_with_files();
-        let listing = |dir: &Path| {
-            let mut all = Vec::new();
-            let mut stack = vec![dir.to_path_buf()];
-            while let Some(d) = stack.pop() {
-                for entry in fs::read_dir(&d).unwrap() {
-                    let path = entry.unwrap().path();
-                    if path.is_dir() {
-                        stack.push(path);
-                    } else {
-                        all.push((path.clone(), fs::read(&path).unwrap()));
-                    }
-                }
-            }
-            all.sort();
-            all
-        };
-        let before = listing(&made);
+        let before = tree(&made);
         read_backup_at(&made).unwrap();
         read_backup_file_at(&made, &attachment_named(&made, ".pdf")).unwrap();
-        assert_eq!(before, listing(&made));
+        assert_eq!(before, tree(&made));
     }
 
     /// Three PDFs of about 20 MB each (sparse on creation) in a project's attachments.
@@ -1177,10 +1168,7 @@ mod tests {
 
     #[test]
     fn backup_twice_with_the_same_time_makes_two_backups_and_keeps_the_first() {
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "Project");
+        let (storage, destination, id) = seeded("Project");
 
         let first = backup_at(storage.path(), &id, destination.path(), 10, at(1)).unwrap();
         let names = ["project.json", "manuscript.txt", "fragments.txt", MARKER];
@@ -1201,11 +1189,7 @@ mod tests {
     #[test]
     fn a_pruning_error_after_a_good_backup_does_not_fail_the_backup() {
         use std::os::unix::fs::PermissionsExt;
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "Project");
-        let oldest = backup_at(storage.path(), &id, destination.path(), 5, at(1)).unwrap();
+        let (storage, destination, id, oldest) = backup_with_files();
         for day in 2..=5 {
             backup_at(storage.path(), &id, destination.path(), 5, at(day)).unwrap();
         }
@@ -1224,11 +1208,7 @@ mod tests {
     #[test]
     fn an_old_copy_that_is_only_half_removed_is_not_listed() {
         use std::os::unix::ffi::OsStrExt;
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "Project");
-        let oldest = backup_at(storage.path(), &id, destination.path(), 5, at(1)).unwrap();
+        let (storage, destination, id, oldest) = backup_with_files();
         for day in 2..=5 {
             backup_at(storage.path(), &id, destination.path(), 5, at(day)).unwrap();
         }
@@ -1384,10 +1364,7 @@ mod tests {
 
     #[test]
     fn a_backup_or_a_listing_never_makes_the_folder_it_is_given() {
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "Project");
+        let (storage, destination, id) = seeded("Project");
         let missing = destination.path().join("Writing Software Backups");
 
         assert!(backup_at(storage.path(), &id, &missing, 10, at(1)).is_err());
@@ -1543,11 +1520,8 @@ mod tests {
     fn a_second_start_gets_the_library_while_a_copy_of_the_first_still_hangs() {
         use std::{os::fd::AsRawFd, time::Duration};
         let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
+        let (storage, destination, id) = seeded("Project");
         let pipes = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "Project");
         let state = state_of(storage.path(), &id);
         let open = || File::create(storage.path().join(".personal-word-instance.lock")).unwrap();
         let takes = |file: &File| unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0;
@@ -1605,11 +1579,8 @@ mod tests {
     fn quitting_goes_on_without_a_backup_whose_disk_never_answers() {
         use std::time::Duration;
         let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
+        let (storage, destination, id) = seeded("Project");
         let pipes = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "Project");
         let older: Vec<PathBuf> = (1..=5)
             .map(|day| backup_at(storage.path(), &id, destination.path(), 5, at(day)).unwrap())
             .collect();
@@ -1671,10 +1642,7 @@ mod tests {
     fn quitting_waits_for_a_slow_backup_that_still_answers() {
         use std::time::{Duration, Instant};
         let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "Project");
+        let (storage, destination, id) = seeded("Project");
         let state = state_of(storage.path(), &id);
         let (reached, slow) = std::sync::mpsc::channel();
         let backup = backup_in_a_thread(&state, &id, destination.path(), 5, at(1), move || {
@@ -1710,10 +1678,7 @@ mod tests {
 
     #[test]
     fn a_listing_says_which_revision_and_edit_the_newest_copy_holds() {
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "Essay");
+        let (storage, destination, id) = seeded("Essay");
         backup_at(storage.path(), &id, destination.path(), 10, at(1)).unwrap();
         let newest = backup_at(storage.path(), &id, destination.path(), 10, at(2)).unwrap();
         let revisions = || {
@@ -1732,10 +1697,8 @@ mod tests {
 
     #[test]
     fn a_temporary_file_among_the_attachments_is_not_copied() {
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        let source = project(storage.path(), &id, "Essay");
+        let (storage, destination, id) = seeded("Essay");
+        let source = storage.path().join(&id);
         let stray = format!("{}.folio-{}.tmp", "a".repeat(64), Uuid::new_v4());
         fs::write(source.join("attachments").join(&stray), b"%PDF-half").unwrap();
 
@@ -1760,11 +1723,43 @@ mod tests {
     }
 
     #[test]
-    fn backup_rejects_unsupported_retention_counts() {
+    fn backups_made_under_an_old_title_count_toward_the_number_kept() {
         let storage = tempdir().unwrap();
         let destination = tempdir().unwrap();
         let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "Project");
+        let mirror = project(storage.path(), &id, "Draft").join("project.json");
+        for day in 1..=5 {
+            backup_at(storage.path(), &id, destination.path(), 5, at(day)).unwrap();
+        }
+        let mut renamed: serde_json::Value = serde_json::from_slice(&fs::read(&mirror).unwrap()).unwrap();
+        renamed["title"] = "Thesis".into();
+        fs::write(&mirror, serde_json::to_vec(&renamed).unwrap()).unwrap();
+        let newest = backup_at(storage.path(), &id, destination.path(), 5, at(6)).unwrap();
+
+        let listed = list_backups_at(storage.path(), &id, destination.path()).unwrap();
+
+        assert_eq!(listed.len(), 5, "{listed:#?}");
+        // The oldest went, from the folder of the old title.
+        assert_eq!(listed[0].made_at, at(2).to_rfc3339_opts(SecondsFormat::Secs, true));
+        assert_eq!(listed[4].path, newest.display().to_string());
+        // Only the capitals change: the Mac's disk goes on spelling the folder as before.
+        renamed["title"] = "thesis".into();
+        fs::write(&mirror, serde_json::to_vec(&renamed).unwrap()).unwrap();
+        backup_at(storage.path(), &id, destination.path(), 5, at(7)).unwrap();
+        assert_eq!(list_backups_at(storage.path(), &id, destination.path()).unwrap().len(), 5);
+    }
+
+    #[test]
+    fn a_title_that_starts_with_a_period_gets_a_folder_finder_shows() {
+        assert_eq!(safe_title(".38 Special"), "38 Special");
+        assert_eq!(safe_title("...and then"), "and then");
+        assert_eq!(safe_title(" . . hidden "), "hidden");
+        assert_eq!(safe_title("..."), "Untitled");
+    }
+
+    #[test]
+    fn backup_rejects_unsupported_retention_counts() {
+        let (storage, destination, id) = seeded("Project");
 
         assert!(backup_at(storage.path(), &id, destination.path(), 3, at(1))
             .unwrap_err()
@@ -1780,25 +1775,17 @@ mod tests {
         let id = Uuid::new_v4().to_string();
         let dir = project(storage.path(), &id, "Project");
         fs::write(outside.path().join("secret.png"), b"secret").unwrap();
-        let attachment = fs::read_dir(dir.join("attachments"))
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .find(|path| path.extension().is_some_and(|extension| extension == "png"))
-            .unwrap();
+        let attachment = dir.join("attachments").join(attachment_named(&dir, ".png"));
         fs::remove_file(&attachment).unwrap();
         std::os::unix::fs::symlink(outside.path().join("secret.png"), attachment).unwrap();
 
         assert!(backup_at(storage.path(), &id, destination.path(), 10, at(1)).is_err());
-        let project_folder = destination.path().join(format!("Project ({})", &id[..8]));
-        assert!(fs::read_dir(project_folder).unwrap().next().is_none());
+        assert!(fs::read_dir(destination.path()).unwrap().next().is_none());
     }
 
     #[test]
     fn pruning_removes_only_older_owned_backups_for_this_project() {
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "Project");
+        let (storage, destination, id) = seeded("Project");
         for day in 1..=6 {
             backup_at(storage.path(), &id, destination.path(), 5, at(day)).unwrap();
         }
@@ -1874,10 +1861,7 @@ mod tests {
 
     #[test]
     fn pruning_never_removes_the_backup_made_by_this_call_when_its_clock_is_behind() {
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "Project");
+        let (storage, destination, id) = seeded("Project");
         for day in 2..=6 {
             backup_at(storage.path(), &id, destination.path(), 5, at(day)).unwrap();
         }
@@ -1893,10 +1877,7 @@ mod tests {
 
     #[test]
     fn backup_history_orders_local_and_legacy_utc_folder_names_by_utc_marker() {
-        let storage = tempdir().unwrap();
-        let destination = tempdir().unwrap();
-        let id = Uuid::new_v4().to_string();
-        project(storage.path(), &id, "Project");
+        let (storage, destination, id) = seeded("Project");
         let project_folder = destination.path().join(format!("Project ({})", &id[..8]));
         fs::create_dir(&project_folder).unwrap();
         let before_fallback = Utc.with_ymd_and_hms(2026, 11, 1, 5, 30, 0).unwrap();

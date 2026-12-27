@@ -1,98 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { emptyPagesPdf, textPdf } from "../src/research/pdf/testPdfs";
-import { showTuckedSidebar } from "./helpers/settings";
+import { READER_FILES, addSource, seedQuotations as seed, storedRaw, type Quotation } from "./helpers/pdf";
+import { checkButton as check, FIVE, PAGES, pdfsTab as tab, quoteRows as rows, SENTENCE } from "./helpers/quoteCheck";
+import { create } from "./pages-helpers";
 
 // PV-12: the "PDFs" tab of the Research panel and its "Check quotations" button.
 // Test PDFs are made here with pdf-lib; no file in the repository and none of the owner's PDFs.
 
-const READER_FILES = /\/(pdfWorker[^/]*|pdf\.worker\.min[^/]*|pdf\.min[^/]*)$/;
-const SENTENCE = "The archive is open to all scholars who ask.";
-const PAGES = [["Opening page of the book."], [SENTENCE, "A second line of the second page."], ["Closing page of the book."]];
 
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
-/** Opens the Research panel and adds one source with a PDF attached. */
-async function addSource(page: Page, name: string, author: string, fileName: string, bytes: Uint8Array) {
-  await showTuckedSidebar(page);
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).last().fill(name);
-  await page.getByLabel("Authors", { exact: true }).last().fill(author);
-  await page.getByLabel("Year", { exact: true }).last().fill("2026");
-  const source = page.locator(".source-item").filter({ hasText: name });
-  await source.locator('.source-pdf-field input[type="file"]').setInputFiles({ name: fileName, mimeType: "application/pdf", buffer: Buffer.from(bytes) });
-  await source.locator("details.source-more").evaluate((el) => {
-    (el as HTMLDetailsElement).open = true;
-  });
-  await expect(source.getByText(fileName, { exact: true })).toBeVisible();
-}
-
-const storageKey = (page: Page) => page.evaluate(() => Object.keys(localStorage).find((name) => name.startsWith("folio.preview.project.")) ?? "");
-const storedRaw = (page: Page) => page.evaluate(() => {
-  const key = Object.keys(localStorage).find((name) => name.startsWith("folio.preview.project."));
-  return key ? localStorage.getItem(key) : null;
-});
-
-type Item = { quote?: string; plain?: string; locator?: string; source?: string };
-
-/** Writes a manuscript of cited quotations straight into the stored project (nothing is open in the app while it is written), then opens the project. */
-async function seed(page: Page, title: string, items: Item[], sourceCount = 1) {
-  await expect
-    .poll(async () => {
-      const sources: { pdf?: unknown }[] = JSON.parse((await storedRaw(page)) ?? "{}").research?.sources ?? [];
-      return sources.length === sourceCount && sources.every((s) => s.pdf);
-    })
-    .toBe(true);
-  await page.reload();
-  await expect(page.getByText(title).first()).toBeVisible();
-  await page.evaluate(
-    ({ items }) => {
-      const key = Object.keys(localStorage).find((name) => name.startsWith("folio.preview.project."))!;
-      const project = JSON.parse(localStorage.getItem(key)!);
-      const sources = project.research.sources as { id: string; title: string }[];
-      const footnotes: unknown[] = [];
-      const paragraphs = items.map((item, i) => {
-        const id = `fn-${i + 1}`;
-        const owner = (item.source ? sources.find((s) => s.title === item.source) : sources[0])!;
-        footnotes.push({ id, text: "", sourceId: owner.id, locator: item.locator, form: "auto" });
-        const text = item.quote !== undefined ? `He wrote “${item.quote}”` : item.plain!;
-        return { type: "paragraph", content: [{ type: "text", text }, { type: "footnoteReference", attrs: { id } }] };
-      });
-      const section = project.entries.find((e: { kind: string }) => e.kind === "section");
-      section.content = { type: "doc", content: paragraphs };
-      project.research.footnotes = footnotes;
-      localStorage.setItem(key, JSON.stringify(project));
-    },
-    { items },
-  );
-  await page.reload();
-  await page.getByText(title).first().click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-}
-
-const tab = (page: Page) => page.getByRole("navigation", { name: "Research sections" }).getByRole("button", { name: "PDFs", exact: true });
-const check = (page: Page) => page.getByRole("button", { name: "Check quotations", exact: true });
-const rows = (page: Page) => page.locator("[data-quote-row]");
-
-const FIVE: Item[] = [
-  { quote: SENTENCE, locator: "2" },
-  { quote: "The archive is open to some scholars who ask.", locator: "2" },
-  { quote: SENTENCE, locator: "12" },
-  { quote: "A sentence that appears nowhere in the book at all.", locator: "2" },
-  { plain: "The archive was open to everyone.", locator: "2" },
-];
-
-async function oneSourceProject(page: Page, title: string, bytes: Uint8Array, items: Item[]) {
+async function oneSourceProject(page: Page, title: string, bytes: Uint8Array, items: Quotation[]) {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
   await create(page, title);
   await addSource(page, "Smith book", "Smith", "smith.pdf", bytes);
   await seed(page, title, items);
@@ -100,7 +17,6 @@ async function oneSourceProject(page: Page, title: string, bytes: Uint8Array, it
 
 test("(a) the PDFs tab shows only when the project has a PDF", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
   await create(page, "Quote tab none");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-panel")).toBeVisible();
@@ -163,7 +79,7 @@ test("(f) checking changes neither the manuscript nor the research data", async 
   await check(page).click();
   await expect(rows(page)).toHaveCount(4);
   expect(await storedRaw(page)).toBe(before);
-  expect(await storageKey(page)).not.toBe("");
+  expect(before).not.toBeNull();
 });
 
 test("(g) with the PDF reader unavailable the rows say so", async ({ page }) => {
@@ -177,7 +93,6 @@ test("(g) with the PDF reader unavailable the rows say so", async ({ page }) => 
 
 test("(h) progress reads Checking 1 of 2 PDFs and Cancel stops it", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
   await create(page, "Quote cancel");
   await addSource(page, "Smith book", "Smith", "smith.pdf", await textPdf(PAGES));
   await addSource(page, "Jones book", "Jones", "jones.pdf", await textPdf([["Another book entirely.", SENTENCE]]));
@@ -198,24 +113,8 @@ test("(h) progress reads Checking 1 of 2 PDFs and Cancel stops it", async ({ pag
   await expect(check(page)).toBeEnabled();
 });
 
-for (const scheme of ["light", "dark"] as const) {
-  test(`SHOTS ${scheme}`, async ({ page }, testInfo) => {
-    test.setTimeout(150_000);
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
-    await oneSourceProject(page, `Quote shots ${scheme}`, await textPdf(PAGES), FIVE);
-    await tab(page).click();
-    await check(page).click();
-    await expect(rows(page)).toHaveCount(4);
-    for (const width of [900, 1280, 1600]) {
-      await page.setViewportSize({ width, height: 800 });
-      await expect(rows(page)).toHaveCount(4);
-      await page.screenshot({ path: testInfo.outputPath(`quote-check-${scheme}-${width}.png`) });
-    }
-  });
-}
-
 test("place lines show section, note count, and APA citation wording", async ({ page }) => {
-  const three: Item[] = [
+  const three: Quotation[] = [
     { quote: SENTENCE, locator: "2" },
     { quote: SENTENCE, locator: "2" },
     { quote: SENTENCE, locator: "2" },
@@ -229,14 +128,6 @@ test("place lines show section, note count, and APA citation wording", async ({ 
   await expect(rows(page).nth(0).getByRole("button", { name: "Go to citation" })).toHaveAccessibleDescription("in Opening -- note 1 of 3");
   await expect(rows(page).nth(2).getByRole("button", { name: "Go to citation" })).toHaveAccessibleDescription("in Opening -- note 3 of 3");
 
-  // Single quote in a section has no number
-  await seed(page, "Quote place three", [{ quote: SENTENCE, locator: "2" }]);
-  await tab(page).click();
-  await check(page).click();
-  await expect(rows(page)).toHaveCount(1);
-  await expect(rows(page).nth(0).locator(".quiet-note")).toHaveText("in Opening");
-  await expect(rows(page).nth(0).getByRole("button", { name: "Go to citation" })).toHaveAccessibleDescription("in Opening");
-
   // APA project says "citation"
   await page.evaluate(() => {
     const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
@@ -244,15 +135,30 @@ test("place lines show section, note count, and APA citation wording", async ({ 
     project.research.citationStyle = "apa";
     localStorage.setItem(key, JSON.stringify(project));
   });
-  await page.reload();
-  await page.getByText("Quote place three").first().click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
   await seed(page, "Quote place three", three);
   await tab(page).click();
   await check(page).click();
   await expect(rows(page)).toHaveCount(3);
   await expect(rows(page).nth(2).locator(".quiet-note")).toHaveText("in Opening -- citation 3 of 3");
   await expect(rows(page).nth(2).getByRole("button", { name: "Go to citation" })).toHaveAccessibleDescription("in Opening -- citation 3 of 3");
+});
+
+test("a quotation that also stands in a fragment is named and opened where it was checked", async ({ page }) => {
+  await oneSourceProject(page, "Quote places", await textPdf(PAGES), [{ quote: SENTENCE, locator: "2" }]);
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) => name.startsWith("folio.preview.project."))!;
+    const project = JSON.parse(localStorage.getItem(key)!);
+    project.entries.unshift({ ...project.entries[0], id: "00000000-0000-4000-9000-000000000001", kind: "fragment", title: "Scraps" });
+    localStorage.setItem(key, JSON.stringify(project));
+  });
+  await page.reload();
+  await page.getByText("Quote places").first().click();
+  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await tab(page).click();
+  await check(page).click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).locator(".quiet-note")).toHaveText("in Opening");
+  await rows(page).getByRole("button", { name: "Go to citation" }).click();
+  await expect(page.getByRole("button", { name: "Rename section" })).toHaveText("Opening");
 });

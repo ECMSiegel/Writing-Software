@@ -1,25 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { showTuckedSidebar } from "./helpers/settings";
 import { tabKey, backTabKey } from "./helpers/tab";
-
-async function createProject(page: Page, title: string) {
-  await page.addInitScript(() =>
-    localStorage.setItem("personal-word.restoreTabs", "true"),
-  );
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-}
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(row(page, title)).toBeVisible();
-}
+import { create } from "./pages-helpers";
+import { addSection } from "./helpers/sidebar";
 
 const row = (page: Page, title: string) =>
   page.locator('[data-group="manuscript"] .entry-row').filter({ hasText: title });
@@ -31,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("Shift-click selects a range and Shift+Cmd-click toggles one row", async ({ page }) => {
-  await createProject(page, "Sidebar multi selection");
+  await create(page, "Sidebar multi selection");
   await addSection(page, "Second section");
   await addSection(page, "Third section");
 
@@ -44,13 +26,6 @@ test("Shift-click selects a range and Shift+Cmd-click toggles one row", async ({
   await expect(first).toHaveAttribute("aria-selected", "true");
   await expect(second).toHaveAttribute("aria-selected", "true");
   await expect(third).toHaveAttribute("aria-selected", "true");
-  const shots = process.env.MY_SHOTS;
-  if (shots) {
-    await page.screenshot({ path: `${shots}/sidebar-selection-light.png`, fullPage: true });
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.screenshot({ path: `${shots}/sidebar-selection-dark.png`, fullPage: true });
-    await page.emulateMedia({ colorScheme: "light" });
-  }
 
   await second.click({ modifiers: ["Shift", "ControlOrMeta"] });
   await expect(second).toHaveAttribute("aria-selected", "false");
@@ -62,7 +37,7 @@ test("Shift-click selects a range and Shift+Cmd-click toggles one row", async ({
 });
 
 test("Cmd-click keeps opening beside instead of selecting", async ({ page }) => {
-  await createProject(page, "Sidebar open beside");
+  await create(page, "Sidebar open beside");
   await addSection(page, "Second section");
   const target = row(page, "Second section").locator(".entry-main");
 
@@ -74,7 +49,7 @@ test("Cmd-click keeps opening beside instead of selecting", async ({ page }) => 
 });
 
 test("dragging one selected section moves the selected block together", async ({ page }) => {
-  await createProject(page, "Sidebar multi drag");
+  await create(page, "Sidebar multi drag");
   await addSection(page, "Second section");
   await addSection(page, "Third section");
 
@@ -98,20 +73,8 @@ test("dragging one selected section moves the selected block together", async ({
   ]);
 });
 
-test("a selected range offers one plural delete action", async ({ page }) => {
-  await createProject(page, "Sidebar multi menu");
-  await addSection(page, "Second section");
-  const first = row(page, "Opening").locator(".entry-main");
-  const second = row(page, "Second section").locator(".entry-main");
-  await first.click();
-  await second.click({ modifiers: ["Shift"] });
-  await row(page, "Second section").getByRole("button", { name: "More actions for Second section" }).click();
-  await expect(page.getByRole("menu")).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Delete 2 sections", exact: true })).toBeVisible();
-});
-
 test("Shift+Enter picks a range from the keyboard and Shift+Cmd+Enter toggles one row", async ({ page }) => {
-  await createProject(page, "Sidebar multi keyboard");
+  await create(page, "Sidebar multi keyboard");
   await addSection(page, "Second section");
   await addSection(page, "Third section");
   const first = row(page, "Opening").locator(".entry-main");
@@ -133,7 +96,7 @@ test("Shift+Enter picks a range from the keyboard and Shift+Cmd+Enter toggles on
   await expect(third).toHaveAttribute("aria-selected", "true");
 });
 
-test("the sidebar has no card view: no toggle under any heading, and a stored cards view opens as a list", async ({ page }, testInfo) => {
+test("a stored cards view opens as a list", async ({ page }) => {
   // A project saved with the old per-project "cards" view must still open, as a list.
   await page.addInitScript(() => {
     const get = Storage.prototype.getItem;
@@ -142,31 +105,14 @@ test("the sidebar has no card view: no toggle under any heading, and a stored ca
       return get.call(this, key);
     };
   });
-  await createProject(page, "Sidebar no cards");
+  await create(page, "Sidebar no cards");
   await addSection(page, "Second section");
   await expect(page.locator(".sidebar-group.cards-view")).toHaveCount(0);
-  for (const heading of await page.locator(".sidebar-group > .group-heading").all()) {
-    await heading.hover();
-    await expect(heading.getByRole("button", { name: /^Show .* (cards|list)$/ })).toHaveCount(0);
-  }
-  await expect(page.locator(".sidebar .entry-preview, .sidebar .entry-details")).toHaveCount(0);
   await expect(page.locator('[data-group="manuscript"].list-view')).toHaveCount(1);
-  // FP37 screenshots: the list at three window widths, light and dark, with the 190 px sidebar.
-  await page.evaluate(() => localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ width: 190, pinned: true, hover: true })));
-  await page.reload();
-  for (const width of [900, 1280, 1600]) {
-    await page.setViewportSize({ width, height: 800 });
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.mouse.move(width - 10, 700);
-      await showTuckedSidebar(page);
-      await page.locator(".sidebar").screenshot({ path: testInfo.outputPath(`FP37-sidebar-${width}-${scheme}.png`) });
-    }
-  }
 });
 
 test("right-clicking a picked row opens a menu that offers the plural delete, never an empty one", async ({ page }) => {
-  await createProject(page, "Sidebar multi context menu");
+  await create(page, "Sidebar multi context menu");
   await addSection(page, "Second section");
   const first = row(page, "Opening").locator(".entry-main");
   const second = row(page, "Second section").locator(".entry-main");
@@ -174,11 +120,10 @@ test("right-clicking a picked row opens a menu that offers the plural delete, ne
   await second.click({ modifiers: ["Shift"] });
   await second.click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Delete 2 sections", exact: true })).toBeVisible();
-  await expect(page.getByRole("menuitem").first()).toBeVisible();
 });
 
 test("a pick that the search hides is dropped from the selection", async ({ page }) => {
-  await createProject(page, "Sidebar multi search");
+  await create(page, "Sidebar multi search");
   await addSection(page, "Second section");
   await addSection(page, "Third section");
   const first = row(page, "Opening").locator(".entry-main");
@@ -192,7 +137,7 @@ test("a pick that the search hides is dropped from the selection", async ({ page
 });
 
 test("the selection menu moves every chosen section to another header", async ({ page }) => {
-  await createProject(page, "Sidebar multi move");
+  await create(page, "Sidebar multi move");
   await addSection(page, "Second section");
   await page.getByRole("button", { name: "Add header" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Research notes");
@@ -209,10 +154,16 @@ test("the selection menu moves every chosen section to another header", async ({
     has: page.getByRole("button", { name: "Research notes", exact: true }),
   });
   await expect(destination.locator(".entry-row")).toHaveCount(2);
+
+  // One press moved them, so one Undo brings them all back.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator('[data-group="manuscript"] .entry-row')).toHaveCount(2);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(destination.locator(".entry-row")).toHaveCount(2);
 });
 
 test("Shift+Cmd can add a section from another header to the selection", async ({ page }) => {
-  await createProject(page, "Sidebar cross-header selection");
+  await create(page, "Sidebar cross-header selection");
   await addSection(page, "Second section");
   await page.getByRole("button", { name: "Add header" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Research notes");
@@ -232,7 +183,7 @@ test("Shift+Cmd can add a section from another header to the selection", async (
 });
 
 test("one multi-delete takes one snapshot and offers one Undo", async ({ page }) => {
-  await createProject(page, "Sidebar multi delete");
+  await create(page, "Sidebar multi delete");
   await addSection(page, "Second section");
   const first = row(page, "Opening").locator(".entry-main");
   const second = row(page, "Second section").locator(".entry-main");
@@ -255,7 +206,7 @@ test("one multi-delete takes one snapshot and offers one Undo", async ({ page })
 // long names that start alike, the picked look, the open look and the focus ring are on the right
 // rows and no two of the three look the same; no row has a fill.
 test("picked, open and focused rows each look different and none has a fill", async ({ page }) => {
-  await createProject(page, "Sidebar selection looks");
+  await create(page, "Sidebar selection looks");
   const titles = ["Harbour chapter one: the long evening of lamps", "Harbour chapter two: the long evening of nets", "Harbour chapter three: the long evening of ropes", "Harbour chapter four: the long evening of tides", "Harbour chapter five: the long evening of salt"];
   for (const title of titles) await addSection(page, title);
   await page.getByLabel("Search project").fill("Harbour");

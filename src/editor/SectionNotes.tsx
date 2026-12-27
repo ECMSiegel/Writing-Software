@@ -39,6 +39,14 @@ export function SectionNotes({
   geometry: ReturnType<typeof paperGeometry>;
   footnotePlan: FootnotePlan | null | undefined;
 }) {
+  const noteProps = {
+    editingId: editingNote,
+    onEdit: setEditingNote,
+    onEditEnd: () => setEditingNote(null),
+    onTextChange: onFootnoteTextChange,
+    onSourceDetails: onFootnote,
+    onDeleteEmpty: deleteEmptyNote,
+  };
   return (
     <>
       {notes.length > 0 && mode === "continuous" && (
@@ -46,12 +54,7 @@ export function SectionNotes({
           className="footnote-area"
           label={noteAreaLabel(documentSettings?.notes ?? "foot")}
           notes={numberedNotes}
-          editingId={editingNote}
-          onEdit={setEditingNote}
-          onEditEnd={() => setEditingNote(null)}
-          onTextChange={onFootnoteTextChange}
-          onSourceDetails={onFootnote}
-          onDeleteEmpty={deleteEmptyNote}
+          {...noteProps}
         />
       )}
       {notes.length > 0 && mode === "pages" && (
@@ -79,12 +82,7 @@ export function SectionNotes({
             width: geometry.contentWidth,
           }}
           notes={numberedNotes}
-          editingId={editingNote}
-          onEdit={setEditingNote}
-          onEditEnd={() => setEditingNote(null)}
-          onTextChange={onFootnoteTextChange}
-          onSourceDetails={onFootnote}
-          onDeleteEmpty={deleteEmptyNote}
+          {...noteProps}
         />
       )}
       {mode === "pages" &&
@@ -110,12 +108,7 @@ export function SectionNotes({
                 width: geometry.contentWidth,
               }}
               notes={groupNotes}
-              editingId={editingNote}
-              onEdit={setEditingNote}
-              onEditEnd={() => setEditingNote(null)}
-              onTextChange={onFootnoteTextChange}
-              onSourceDetails={onFootnote}
-              onDeleteEmpty={deleteEmptyNote}
+              {...noteProps}
             />
           );
         })}

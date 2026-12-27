@@ -1,17 +1,14 @@
 // L5: the citation check dialog rows with quiet-note place lines.
 import { expect } from "@playwright/test";
 import { showTuckedSidebar } from "../helpers/settings";
+import { create } from "../pages-helpers";
 import type { LookSurface } from "./types";
 
 const surfaces: LookSurface[] = [
   {
     name: "citation-check-rows",
     async open(page) {
-      await page.goto("/");
-      await page.getByRole("button", { name: "Start new project" }).click();
-      await page.getByRole("button", { name: "Blank", exact: true }).click();
-      await page.getByLabel("Project title").fill("Citation Check Look");
-      await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+      await create(page, "Citation Check Look");
       await page.evaluate(() => {
         const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
         const project = JSON.parse(localStorage.getItem(key)!);
@@ -45,7 +42,8 @@ const surfaces: LookSurface[] = [
       await expect(page.getByRole("dialog", { name: "Check citations before export" })).toBeVisible();
     },
     checks: [
-      { kind: "edge", side: "left", of: "box", items: [".dialog ul > li .row-label", ".dialog ul > li .quiet-note"] },
+      // The rows stand on the paragraph's edge: no list indent of the browser's own (Z3).
+      { kind: "edge", side: "left", of: "box", items: [".dialog .dialog-body", ".dialog ul > li .row-label", ".dialog ul > li .quiet-note"] },
       { kind: "edge", side: "left", of: "box", items: [".dialog ul > li .row-trail"] },
       { kind: "edge", side: "right", of: "box", items: [".dialog ul > li .row-trail"] },
       { kind: "apart", items: [".dialog ul > li"] },

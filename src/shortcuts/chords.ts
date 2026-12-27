@@ -43,10 +43,9 @@ type KeyLike = Pick<
 /** The pressed key, lower-cased; with Alt held, read from the physical key
  * because macOS turns Alt+letter into a symbol. */
 function eventKey(event: KeyLike): string {
-  const code = event.code ?? "";
+  const code = event.code;
   if (event.altKey && /^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
-  if (event.altKey && /^Digit[0-9]$/.test(code)) return code.slice(5);
-  if (event.shiftKey && /^Digit[0-9]$/.test(code)) return code.slice(5);
+  if ((event.altKey || event.shiftKey) && /^Digit[0-9]$/.test(code)) return code.slice(5);
   return event.key.length === 1 ? event.key.toLowerCase() : event.key;
 }
 

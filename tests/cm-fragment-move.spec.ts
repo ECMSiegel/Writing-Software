@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { editorCaughtUp } from "./editor-sync";
+import { editorCaughtUp, selectWords } from "./editor-sync";
+import { historyOf, redo, undo } from "./helpers/commentHistory";
 import { seedSections } from "./helpers/sectionScroll";
 
 // Card C14: moving a passage to Fragments takes its comments along, and they stay on their words there.
@@ -8,9 +9,6 @@ const p = (text = "") => (text ? { type: "paragraph", content: [{ type: "text", 
 const cell = (text: string) => ({ type: "tableCell", content: [p(text)] });
 /** One cell short in its second row: the editor repairs it right after the change that brings it. */
 const RAGGED = { type: "table", content: [{ type: "tableRow", content: [cell("a"), cell("b")] }, { type: "tableRow", content: [cell("c")] }] };
-
-const undo = (page: Page) => page.keyboard.press("ControlOrMeta+z");
-const redo = (page: Page) => page.keyboard.press("ControlOrMeta+Shift+z");
 
 /** What is saved: each section's and fragment's words, and where each comment stands: "one: Echo in F". */
 const stored = (page: Page) =>
@@ -52,21 +50,7 @@ const stored = (page: Page) =>
     };
   });
 type Stored = Awaited<ReturnType<typeof stored>>;
-const comments = (page: Page, ...where: string[]) => expect.poll(async () => (await stored(page)).comments).toEqual(where);
-const back = (page: Page, state: Stored) => expect.poll(() => stored(page)).toEqual(state);
-
-/** From the state after the last action: every Undo gives the state before it, every Redo the one after. */
-async function walk(page: Page, states: Stored[]) {
-  await back(page, states[states.length - 1]);
-  for (let i = states.length - 2; i >= 0; i--) {
-    await undo(page);
-    await back(page, states[i]);
-  }
-  for (const state of states.slice(1)) {
-    await redo(page);
-    await back(page, state);
-  }
-}
+const { comments, back, walk } = historyOf(stored);
 
 async function seed(page: Page, blocks: unknown[], scroll = false) {
   await page.setViewportSize({ width: 1600, height: 950 });
@@ -77,23 +61,8 @@ async function seed(page: Page, blocks: unknown[], scroll = false) {
 }
 
 /** Selects from the start of `first` (its `nth` time) to the end of `last`; with `caret`, puts the caret after it. */
-async function select(editor: Locator, first: string, { nth = 0, last = first, caret = false } = {}) {
-  await editor.focus();
-  await editorCaughtUp(editor);
-  await editor.evaluate((el: any, { first, nth, last, caret }) => {
-    const find = (words: string, n: number) => {
-      const found: number[] = [];
-      el.editor.state.doc.descendants((node: { isText: boolean; text?: string }, pos: number) => {
-        if (!node.isText) return;
-        for (let at = node.text!.indexOf(words); at >= 0; at = node.text!.indexOf(words, at + 1)) found.push(pos + at);
-      });
-      return found[n];
-    };
-    const from = find(first, nth), to = find(last, last === first ? nth : 0) + last.length;
-    el.editor.commands.setTextSelection(caret ? to : { from, to });
-  }, { first, nth, last, caret });
-  await editorCaughtUp(editor);
-}
+const select = (editor: Locator, first: string, { nth = 0, last = first, caret = undefined as "end" | undefined } = {}) =>
+  selectWords(editor, first, nth, { last, caret });
 
 async function comment(page: Page, editor: Locator, note: string, words: string, nth = 0) {
   await select(editor, words, { nth });
@@ -104,8 +73,8 @@ async function comment(page: Page, editor: Locator, note: string, words: string,
   await expect.poll(async () => (await stored(page)).comments.some((c) => c.startsWith(`${note}:`))).toBe(true);
 }
 
-async function moveToFragments(page: Page, editor: Locator, words: string, nth = 0) {
-  await select(editor, words, { nth });
+async function moveToFragments(page: Page, editor: Locator, words: string) {
+  await select(editor, words);
   await page.keyboard.press("ControlOrMeta+Shift+m");
   await expect.poll(async () => (await stored(page)).fragments.length).toBe(1);
 }
@@ -154,7 +123,7 @@ test("typing in the Fragments panel keeps the comment on its words; letters dele
   await moveToFragments(page, editor, PASSAGE);
   await comments(page, "one: Echo in F");
   const panel = await inPanel(page);
-  await select(panel, "Say ", { caret: true });
+  await select(panel, "Say ", { caret: "end" });
   await page.keyboard.type("an ");
   await expect.poll(async () => (await stored(page)).fragments).toEqual(["Say an Echo now."]);
   await comments(page, "one: Echo in F");
@@ -176,12 +145,12 @@ test("the fragment opened in the editor: letters deleted there come back, and Un
   await inPanel(page);
   await page.getByRole("button", { name: "Open in editor" }).click();
   await expect(editor).toContainText("Say Echo now.");
-  await select(editor, "Ec", { caret: true });
+  await select(editor, "Ec", { caret: "end" });
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
   await comments(page, "one: ho in F");
   // The first Undo brings the letters back, the next one the move. Redo gives the move again; the letters deleted in
-  // the page that the Undo took away are not redone (so it was before this card).
+  // the page that the Undo took away are not redone.
   await undo(page);
   await back(page, moved);
   await undo(page);
@@ -194,7 +163,7 @@ test("a comment shortened before the move is whole again after Undo all the way 
   const editor = await seed(page, [p("Say Echo now. Tail.")]);
   await comment(page, editor, "one", "Echo");
   const start = await stored(page);
-  await select(editor, "Echo", { caret: true });
+  await select(editor, "Echo", { caret: "end" });
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
   await comments(page, "one: Ec in 1");
@@ -237,16 +206,45 @@ test("the same in the Fragments panel: the comment that came along stays", async
   await comments(page, "one: Echo in F");
 });
 
-test("a cut that runs into a table the section ends with leaves the comments beside it", async ({ page }) => {
-  const table = { type: "table", content: [{ type: "tableRow", content: [cell("alpha"), cell("beta")] }, { type: "tableRow", content: [cell("gamma"), cell("Echo stays")] }] };
-  const editor = await seed(page, [p("Intro some words."), table]);
-  await comment(page, editor, "cell", "Echo");
+test("Scroll through sections, a section that ends in a heading: the move saves the empty line the editor adds, and typing and Undo go on from there", async ({ page }) => {
+  const faults: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") faults.push(m.text()); });
+  const editor = await seed(page, [p("Say Echo now."), p("Middle gap words."), { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "End" }] }], true);
+  await comment(page, editor, "one", "Echo");
+  await comment(page, editor, "two", "gap");
   const start = await stored(page);
-  await select(editor, "words.", { last: "al" });
-  await page.keyboard.press("ControlOrMeta+Shift+m");
-  await expect.poll(async () => (await stored(page)).fragments.length).toBe(1);
-  await comments(page, "cell: Echo in 1");
-  await walk(page, [start, await stored(page)]);
+  await moveToFragments(page, editor, "Say Echo now.");
+  await comments(page, "one: Echo in F", "two: gap in 1");
+  // `stored` leaves empty lines out, so the last line is asked for by itself.
+  expect(await page.evaluate(() => {
+    const p = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!)!);
+    return p.entries.find((e: { id: string }) => e.id === p.order[0]).content.content.map((n: { type: string }) => n.type);
+  })).toEqual(["paragraph", "heading", "paragraph"]);
+  const moved = await stored(page);
+  await select(editor, "Middle", { caret: "end" });
+  await page.keyboard.type("!");
+  await expect.poll(async () => (await stored(page)).sections[0]).toBe("Middle! gap words.End"); // no slash: `stored` parts paragraphs only
+  await comments(page, "one: Echo in F", "two: gap in 1");
+  await walk(page, [start, moved, await stored(page)]);
+  expect(faults).toEqual([]);
+});
+
+test("Scroll through sections, a section that ends in a heading: a Replace in project before the move can still be undone", async ({ page }) => {
+  const editor = await seed(page, [p("Say Echo now."), p("Middle gap words."), { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "End" }] }], true);
+  await comment(page, editor, "one", "Echo");
+  const start = await stored(page);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("personal-word:replace-in-project", { detail: { query: "Middle" } })));
+  const dialog = page.getByRole("dialog", { name: "Replace in project" });
+  await dialog.getByLabel("Replace with").fill("Centre");
+  await dialog.getByRole("button", { name: "Replace all" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await stored(page)).sections[0]).toContain("Centre gap");
+  const replaced = await stored(page);
+  await moveToFragments(page, editor, "Say Echo now.");
+  await comments(page, "one: Echo in F");
+  const states = [start, replaced, await stored(page)];
+  await walk(page, states);
+  await walk(page, states);
 });
 
 test("a click on a moved list in the panel leaves the move's Undo", async ({ page }) => {

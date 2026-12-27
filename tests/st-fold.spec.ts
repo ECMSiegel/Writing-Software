@@ -10,7 +10,6 @@ const TAB = process.env.PW_BROWSER === "webkit" ? "Alt+Tab" : "Tab";
 // link from the results all open the group they land in.
 
 const KEY = "personal-word.settingsFolded";
-const SHOTS = process.env.ST_FOLD_SHOTS;
 
 const heading = (dialog: Locator, name: string) => dialog.getByRole("heading", { level: 2, name, exact: true });
 const fold = (dialog: Locator, name: string) => heading(dialog, name).getByRole("button");
@@ -203,11 +202,10 @@ test("the fade follows a fold", async ({ page }) => {
   const panel = dialog.getByRole("tabpanel");
   await expect(panel).toHaveAttribute("data-scroll-bottom", "1");
   for (const button of await panel.locator(".fold-row").all()) await button.click();
-  // The template list is not a group (card J7 removes it), so it may keep the panel long.
   const fits = () => panel.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop <= 1);
   await panel.evaluate((el) => { el.scrollTop = 0; });
   await expect.poll(async () => (await panel.getAttribute("data-scroll-bottom")) === null).toBe(await fits());
-  // Appearance has no such block: folding every group there ends the fade.
+  // Appearance: folding every group there ends the fade.
   await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
   await expect(panel).toHaveAttribute("data-scroll-bottom", "1");
   for (const button of await panel.locator(".fold-row").all()) await button.click();
@@ -308,41 +306,3 @@ test("Reset everything leaves folds alone, and the setup file does not hold them
   await dialog.getByRole("tab", { name: "Writing", exact: true }).click();
   await expect(fold(dialog, "Focus mode")).toHaveAttribute("aria-expanded", "false");
 });
-
-// Pictures: every tab with one group folded, at the three widths of the card. ST_FOLD_SHOTS=1.
-for (const size of [{ width: 2560, height: 1440 }, { width: 1240, height: 840 }, { width: 850, height: 600 }]) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`J1 shots at ${size.width} x ${size.height}, ${scheme}`, async ({ page }, testInfo) => {
-      test.skip(!SHOTS, "set ST_FOLD_SHOTS=1 to save the pictures");
-      await page.setViewportSize({ width: 1240, height: 840 });
-      await page.emulateMedia({ colorScheme: scheme });
-      await create(page, `Fold shots ${size.width} ${scheme}`);
-      const dialog = await openSettings(page, "General");
-      await page.setViewportSize(size);
-      for (const tab of ["General", "Appearance", "Writing", "Shortcuts", "Goals", "Storage"]) {
-        await dialog.getByRole("tab", { name: tab, exact: true }).click();
-        await page.mouse.move(0, 0);
-        await page.screenshot({ path: testInfo.outputPath(`j1-${tab}-${size.width}-${scheme}.png`) });
-        const second = dialog.getByRole("tabpanel").locator(".fold-row").nth(1);
-        if (await second.count()) {
-          await second.click();
-          await page.mouse.move(0, 0);
-          await page.screenshot({ path: testInfo.outputPath(`j1-${tab}-folded-${size.width}-${scheme}.png`), animations: "disabled" });
-          await second.click();
-        }
-        const end = dialog.getByRole("tabpanel");
-        if (await end.evaluate((el) => el.scrollHeight > el.clientHeight + 1)) {
-          await end.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-          await page.screenshot({ path: testInfo.outputPath(`j1-${tab}-end-${size.width}-${scheme}.png`) });
-          await end.evaluate((el) => { el.scrollTop = 0; });
-        }
-      }
-      await dialog.getByRole("tab", { name: "General", exact: true }).click();
-      await dialog.getByRole("tab", { name: "General", exact: true }).focus();
-      await page.keyboard.press(TAB);
-      await page.screenshot({ path: testInfo.outputPath(`j1-focus-first-${size.width}-${scheme}.png`) });
-      await dialog.getByRole("searchbox", { name: "Search settings" }).fill("sidebar");
-      await page.screenshot({ path: testInfo.outputPath(`j1-search-${size.width}-${scheme}.png`) });
-    });
-  }
-}

@@ -214,7 +214,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("measureStatic", () => {
-  it("returns one box per direct child, headings for .read-title and h1-h3, lines for paragraphs only", () => {
+  it("returns one box per direct child, headings for .read-title and h1-h6, lines for paragraphs only", () => {
     const surface = tree();
     const h2 = new FakeEl("H2", { top: 240, height: 20 });
     surface.append(h2);

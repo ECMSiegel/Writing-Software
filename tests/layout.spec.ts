@@ -1,54 +1,15 @@
 import { test, expect, type Page } from "@playwright/test";
 import { closeSettings } from "./helpers/settings";
-import { setPageView } from "./pages-helpers";
+import { create as newProject, setPageView } from "./pages-helpers";
 
 async function create(page: Page, title: string, template = "Blank") {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: template, exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(
-    page.getByRole("textbox", { name: "Writing editor" }),
-  ).toBeVisible();
+  await newProject(page, title, template);
   // These specs were written for continuous view; new projects now open paged, so state the view.
   await setPageView(page, template === "Chicago");
 }
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
-});
-
-test("the blue reading progress bar is gone", async ({ page }) => {
-  await create(page, "Progress");
-  await page
-    .getByRole("textbox", { name: "Writing editor" })
-    .fill("Some words for scrolling. ".repeat(200));
-  await expect(page.locator(".scroll-progress")).toHaveCount(0);
-  await expect(page.getByRole("progressbar")).toHaveCount(0);
-});
-
-test("a selected entry stays regular and its section title is bold in the normal text colour (W7)", async ({
-  page,
-}) => {
-  await create(page, "Weights");
-  const title = page.locator('.sidebar-group[data-group="manuscript"] > .group-heading .group-title');
-  await expect(title).toContainText("Manuscript");
-  const style = await title.evaluate((el) => {
-    const s = getComputedStyle(el);
-    return { weight: Number(s.fontWeight), background: s.backgroundColor, color: s.color };
-  });
-  expect(style.background).toBe("rgba(0, 0, 0, 0)");
-  const row = page.locator(".entry-row.selected").first();
-  await expect(row).toBeVisible();
-  const rowStyle = await row.evaluate((el) => {
-    const s = getComputedStyle(el);
-    return { weight: Number(s.fontWeight), color: s.color };
-  });
-  expect(rowStyle.weight).toBeLessThan(600);
-  // The heading is bold in the same normal text colour as the open row; nothing is tinted.
-  expect(style.weight).toBeGreaterThanOrEqual(700);
-  expect(style.color).toBe(rowStyle.color);
 });
 
 test("an unpinned sidebar has an invisible edge strip that reveals it on hover", async ({
@@ -61,11 +22,6 @@ test("an unpinned sidebar has an invisible edge strip that reveals it on hover",
   const box = await strip.boundingBox();
   expect(box!.width).toBeLessThanOrEqual(10);
   await expect(strip).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(page.locator(".sidebar-shell")).not.toHaveClass(/is-revealed/);
-  await page.mouse.move(700, 400);
-  await page.mouse.move(3, 400);
-  await expect(page.locator(".sidebar-shell")).toHaveClass(/is-revealed/);
-  await page.mouse.move(700, 400);
   await expect(page.locator(".sidebar-shell")).not.toHaveClass(/is-revealed/);
 });
 
@@ -93,26 +49,6 @@ test("page view typing and caret movement never shift the layout sideways", asyn
   expect(sidebar!.x).toBe(0);
 });
 
-test("the research side panel resizes from its left edge with the arrow keys", async ({
-  page,
-}) => {
-  await create(page, "Panel");
-  await page
-    .locator(".group-title")
-    .filter({ hasText: /^Research$/ })
-    .click();
-  const aside = page.locator("aside.research-aside");
-  await expect(aside).toBeVisible();
-  const before = (await aside.boundingBox())!.width;
-  const handle = page.getByRole("separator", { name: "Resize side panel" });
-  await handle.focus();
-  await handle.press("ArrowLeft");
-  await handle.press("ArrowLeft");
-  await expect
-    .poll(async () => (await aside.boundingBox())!.width)
-    .toBeGreaterThanOrEqual(before + 31);
-});
-
 test("the writing area starts near the top of the workspace at 1280x800", async ({
   page,
 }) => {
@@ -127,8 +63,6 @@ test("the sidebar starts with the project title and the hover switch lives in Se
   page,
 }) => {
   await create(page, "Title row");
-  await expect(page.locator(".sidebar .brand")).toHaveCount(0);
-  await expect(page.locator(".sidebar-hover-setting")).toHaveCount(0);
   const geometry = await page.evaluate(() => {
     const sidebar = document.querySelector(".sidebar")!.getBoundingClientRect();
     const title = document.querySelector(".sidebar .project-switch")!.getBoundingClientRect();

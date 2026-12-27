@@ -38,7 +38,6 @@ export function htmlToRuns(html: string): CitationPart[] {
       continue;
     }
     const text = decode(token);
-    if (!text) continue;
     const italic = stack[stack.length - 1];
     const last = runs[runs.length - 1];
     if (last && !!last.italic === italic) last.text += text;

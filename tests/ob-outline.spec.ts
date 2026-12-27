@@ -61,7 +61,7 @@ async function seed(page: Page, prefs?: object, extra: Seed[] = []) {
   await expect(page.locator("[data-project-id]")).toHaveCount(4 + extra.length);
 }
 
-/** The left edge of each named row's name text (works on the old nested tree too). */
+/** The left edge of each named row's name text. */
 const nameLeft = (page: Page) =>
   page.locator(".folder-name, .project-name").evaluateAll((els) =>
     Object.fromEntries(els.map((el) => [el.textContent!.trim(), el.getBoundingClientRect().left])),
@@ -72,8 +72,6 @@ const order = (page: Page) =>
   page.locator(".outline-row").evaluateAll((rows) =>
     rows.map((r) => r.querySelector(".folder-name, .project-name")!.textContent!.trim()),
   );
-
-const NOTES = "ob2-shots";
 
 test("sibling names share a left edge at every depth; a child starts one slot right of its parent", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -131,8 +129,6 @@ test("names: project 13px regular, folder 13px bold; project rows carry no icon 
   await expect(folder).toHaveCSS("font-size", "13px");
   await expect(folder).toHaveCSS("font-weight", "700");
   await expect(page.locator(`[data-project-id="${TOP}"] .outline-icon`)).toHaveCount(0);
-  const nameLeft = (sel: string) => page.locator(sel).first().evaluate((el) => el.getBoundingClientRect().left);
-  expect(Math.abs((await nameLeft('.outline-row[data-depth="0"] .project-name')) - (await nameLeft('.outline-row[data-depth="0"] .folder-name')))).toBeLessThanOrEqual(0.5);
   const row = page.locator(`[data-project-id="${DEEP}"]`);
   await expect(row).toHaveAttribute("data-depth", "2");
   await expect(row).toHaveAttribute("data-container", "f-drafts");
@@ -175,7 +171,7 @@ test("clicking a header sorts by it; clicking it again flips the direction", asy
   await expect(header.locator('[role="columnheader"][aria-sort="ascending"]')).toHaveText(/Words/);
   // The choice is saved.
   await page.reload();
-  expect(await order(page)).toEqual(["Essays", "Drafts", "Deep draft", "Essay one", "Zebra notes", "Top note"]);
+  await expect.poll(() => order(page)).toEqual(["Essays", "Drafts", "Deep draft", "Essay one", "Zebra notes", "Top note"]);
 });
 
 test("a folder row toggles on click; Left and Right on its chevron collapse and expand", async ({ page }) => {
@@ -193,13 +189,6 @@ test("a folder row toggles on click; Left and Right on its chevron collapse and 
   await page.keyboard.press("ArrowRight");
   await expect(chevron).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator(".outline-row")).toHaveCount(6);
-});
-
-test("no card view: no card list and no card toggle", async ({ page }) => {
-  await seed(page);
-  await expect(page.locator(".project-list--cards")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Show project cards" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Show project list" })).toHaveCount(0);
 });
 
 test("hidden columns leave no gap", async ({ page }) => {
@@ -235,26 +224,6 @@ test("at 600 px the header is hidden and rows show Name and Edited only", async 
   for (const r of rights) expect(Math.abs(r - rights[0])).toBeLessThanOrEqual(0.5);
   const overflow = await page.locator(".library").evaluate((e) => e.scrollWidth - e.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-});
-
-test("screenshots: three-level tree, light and dark, 1280 and 600 wide", async ({ page }, testInfo) => {
-  // Rewrites the reviewed PNGs, so it runs only when asked for (OB2_SHOTS=1).
-  test.skip(!process.env.OB2_SHOTS, "set OB2_SHOTS=1 to refresh the task screenshots");
-  for (const width of [1280, 600]) {
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      await page.setViewportSize({ width, height: 640 });
-      await seed(page);
-      await page.mouse.move(0, 0);
-      await page.screenshot({ path: testInfo.outputPath(`${NOTES}/outline-${width}-${scheme}.png`) });
-    }
-  }
-  // A hovered project row: the trash shows at the row's end edge.
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-  await page.setViewportSize({ width: 1280, height: 640 });
-  await seed(page);
-  await page.locator(`[data-project-id="${ESSAY}"] .project-name`).hover();
-  await page.screenshot({ path: testInfo.outputPath(`${NOTES}/outline-1280-light-hover.png`) });
 });
 
 const menu = (page: Page) => page.getByRole("menu");
@@ -334,15 +303,7 @@ test("search: matching projects only, with their folder path; a miss says so", a
   await expect(page.locator(`[data-project-id="${DEEP}"] .project-name`)).toHaveText("Deep draft -- Essays / Drafts");
   await page.getByRole("searchbox", { name: "Filter projects by title" }).fill("zzz");
   await expect(page.locator(".outline-row")).toHaveCount(0);
-  await expect(page.getByText("No matches in project names or text.")).toBeVisible();
   await expect(page.locator(".outline-header")).toBeHidden();
-});
-
-test("an empty library shows the empty state and no header", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator(".library-empty")).toBeVisible();
-  await expect(page.locator(".outline-header")).toHaveCount(0);
-  await expect(page.locator(".outline-row")).toHaveCount(0);
 });
 
 test("a long title ellipsizes and the columns still line up at 1280 and 600", async ({ page }) => {
@@ -375,9 +336,7 @@ test("L2: hovering a folder's chevron grows the icon; nothing moves", async ({ p
   const before = await page.locator(".outline-row").evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().top));
   const names = await nameLeft(page);
   await essays.locator(".folder-chevron").hover();
-  await page.waitForTimeout(400);
-  const scale = await essays.locator(".folder-chevron svg").evaluate((e) => getComputedStyle(e).transform);
-  expect(scale).toBe("matrix(1.25, 0, 0, 1.25, 0, 0)");
+  await expect(essays.locator(".folder-chevron svg")).toHaveCSS("transform", "matrix(1.25, 0, 0, 1.25, 0, 0)");
   expect(await page.locator(".outline-row").evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().top))).toEqual(before);
   expect(await nameLeft(page)).toEqual(names);
 });

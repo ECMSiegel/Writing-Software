@@ -1,7 +1,7 @@
 import { useState, type ClipboardEvent } from "react";
 import { Dropdown } from "../components/Dropdown";
 import { ModalFrame } from "../app/ProjectDialogs";
-import { pasteIntoQuote, quoteTextForStorage } from "./quoteText";
+import { pasteIntoQuote } from "./quoteText";
 import type { Source } from "./types";
 
 export function CaptureQuote({ sources, initialSourceId, initialText, initialLocator, onCancel, onSave }: {
@@ -18,7 +18,7 @@ export function CaptureQuote({ sources, initialSourceId, initialText, initialLoc
   const [locator, setLocator] = useState(initialLocator ?? "");
   const valid = Boolean(sourceId && text.trim());
   const save = (insert: boolean) => {
-    if (valid) onSave({ sourceId, text: quoteTextForStorage(text), locator: locator.trim() || undefined }, insert);
+    if (valid) onSave({ sourceId, text: text.trim(), locator: locator.trim() || undefined }, insert);
   };
   const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     event.preventDefault();

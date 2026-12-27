@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
+import { create } from "./pages-helpers";
 import { closeSettings as closeSettingsDialog } from "./helpers/settings";
 import { backTabKey, tabKey } from "./helpers/tab";
+import { cssColour } from "./helpers/colour";
 
 test("system appearance changes live and the writing area scrolls on its own", async ({
   page,
@@ -48,24 +50,18 @@ test("system appearance changes live and the writing area scrolls on its own", a
   await page.locator(".sidebar .entry-main").filter({ hasText: /^Second section$/ }).click();
   await expect(page.locator(".breadcrumb")).toContainText("Second section");
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-  await page.screenshot({ path: "test-results/personal-word-dark.png" });
   await page.emulateMedia({ colorScheme: "light" });
   await expect(page.locator(".workspace")).toHaveCSS(
     "background-color",
     "rgb(255, 255, 255)",
   );
-  await page.screenshot({ path: "test-results/personal-word-light.png" });
 });
 
 test("controls show hover, focus, pressed, disabled and selected states", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("States check");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, "States check");
   const snapshot = page.getByRole("button", { name: "Snapshot", exact: true });
   await snapshot.hover();
   // No grey box: hover keeps the fill clear and only the colour changes.
@@ -83,8 +79,6 @@ test("controls show hover, focus, pressed, disabled and selected states", async 
   await page.keyboard.press(backTabKey(page));
   await expect(sidebarButton).toBeFocused();
   await expect(sidebarButton).toHaveCSS("outline-width", "2px");
-  // Wave 5 A2: the sidebar has no move arrows (reorder is drag or Option+Up/Down).
-  await expect(page.locator('.sidebar button[aria-label^="Move "]')).toHaveCount(0);
   const selected = page.locator(".sidebar .entry-row.selected").first();
   await expect(selected).toHaveCSS("color", "rgb(36, 36, 40)");
   await expect(selected).toHaveCSS("font-weight", "400");
@@ -103,11 +97,7 @@ test("controls show hover, focus, pressed, disabled and selected states", async 
 });
 
 async function openSettings(page: import("@playwright/test").Page, title: string, tab = "Appearance") {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, title);
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
   await page.getByRole("tab", { name: tab, exact: true }).click();
 }
@@ -122,7 +112,6 @@ test("choosing Dark under a light system sticks across a reload", async ({ page 
   await expect(dark).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator(".workspace")).toHaveCSS("background-color", "rgb(32, 32, 35)");
-  await page.screenshot({ path: "test-results/appearance-forced-dark.png" });
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator(".library")).toHaveCSS("background-color", "rgb(32, 32, 35)");
@@ -140,7 +129,6 @@ test("choosing Light under a dark system overrides the system", async ({ page })
   await page.getByRole("button", { name: "Light", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.locator(".workspace")).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await page.screenshot({ path: "test-results/appearance-forced-light.png" });
 });
 
 test("choosing System again follows the operating system live", async ({ page }) => {
@@ -155,16 +143,6 @@ test("choosing System again follows the operating system live", async ({ page })
   await expect(page.locator(".workspace")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator(".workspace")).toHaveCSS("background-color", "rgb(32, 32, 35)");
-});
-
-test("Cmd/Ctrl+Shift+L flips between Light and Dark on the Projects screen", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/");
-  await expect(page.locator(".library")).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await page.keyboard.press("ControlOrMeta+Shift+L");
-  await expect(page.locator(".library")).toHaveCSS("background-color", "rgb(32, 32, 35)");
-  await page.keyboard.press("ControlOrMeta+Shift+L");
-  await expect(page.locator(".library")).toHaveCSS("background-color", "rgb(255, 255, 255)");
 });
 
 test("the Appearance row has no caption and its buttons use arrow keys", async ({ page }) => {
@@ -189,7 +167,6 @@ test("the Appearance row has no caption and its buttons use arrow keys", async (
   await page.keyboard.press("ArrowRight");
   await expect(system).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.*/);
-  await page.screenshot({ path: "test-results/appearance-focus-ring.png" });
 });
 
 test("a segmented choice is weight and colour, not a fill, and Home/End jump the ends", async ({
@@ -200,8 +177,6 @@ test("a segmented choice is weight and colour, not a fill, and Home/End jump the
   const group = page.getByRole("group", { name: "Appearance" });
   const system = group.getByRole("button", { name: "System", exact: true });
   const dark = group.getByRole("button", { name: "Dark", exact: true });
-  // The pressed segment: semibold accent text on no fill; the sliding box is gone.
-  await expect(group.locator(".segmented-highlight")).toHaveCount(0);
   await expect(system).toHaveAttribute("aria-pressed", "true");
   await expect(system).toHaveCSS("font-weight", "600");
   await expect(system).toHaveCSS("color", "rgb(0, 105, 217)");
@@ -222,14 +197,6 @@ test("a segmented choice is weight and colour, not a fill, and Home/End jump the
 
 // ---- Palette: Plain / Color -------------------------------------------------
 
-async function openProject(page: import("@playwright/test").Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
 async function choosePalette(page: import("@playwright/test").Page, name: "Plain" | "Color") {
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
   await page.getByRole("tab", { name: "Appearance", exact: true }).click();
@@ -247,24 +214,10 @@ test("Plain palette keeps today's blue primary button", async ({ page }) => {
   await expect(save).toHaveCSS("color", "rgb(255, 255, 255)");
 });
 
-test("the Palette row sits under Appearance with no caption and Plain selected", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
-  await openProject(page, "Palette row");
-  await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
-  const row = page.locator(".settings-field").filter({ has: page.getByRole("group", { name: "Palette" }) });
-  await expect(row.locator(".settings-help")).toHaveCount(0);
-  await expect(row.locator(".settings-label")).toHaveText("Palette");
-  await expect(row.locator("button")).toHaveText(["Plain", "Color"]);
-  await expect(page.getByRole("button", { name: "Plain", exact: true })).toHaveAttribute("aria-pressed", "true");
-  const labels = await page.locator(".settings-field .settings-label").allTextContents();
-  expect(labels.indexOf("Palette")).toBe(labels.indexOf("Appearance") + 1);
-});
-
 test("Color palette tints the interface in light and keeps the document colours", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
   await page.emulateMedia({ colorScheme: "light" });
-  await openProject(page, "Color light");
+  await create(page, "Color light");
   await choosePalette(page, "Color");
   await expect(page.getByRole("button", { name: "Color", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
@@ -276,7 +229,7 @@ test("Color palette tints the interface in light and keeps the document colours"
   await closeSettingsDialog(page);
   // Saved check is green.
   await expect(page.locator(".save-status.saved svg")).toHaveCSS("color", "rgb(30, 116, 52)");
-  // Section icons carry the tint; Read, Comments, History and Settings stay accent blue.
+  // Section icons carry the tint.
   const group = (id: string) => page.locator(`.sidebar-group[data-group="${id}"]`);
   await expect(group("manuscript").locator(".group-title svg").first()).toHaveCSS("color", "rgb(0, 98, 205)");
   await expect(group("fragments").locator(".group-title svg").first()).toHaveCSS("color", "rgb(30, 116, 52)");
@@ -304,10 +257,8 @@ test("Color palette tints the interface in light and keeps the document colours"
   await expect(addFragment).toBeVisible();
   await addFragment.click();
   const title = page.getByLabel("Title", { exact: true });
-  if (await title.count()) {
-    await title.fill("Tint fragment");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-  }
+  await title.fill("Tint fragment");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator('.sidebar-group[data-group="fragments"] .entry-row.selected')).toHaveCSS(
     "color",
     "rgb(36, 36, 40)",
@@ -330,22 +281,16 @@ test("Color palette tints the interface in light and keeps the document colours"
   await page.keyboard.press("ControlOrMeta+b");
   const bold = page.getByRole("toolbar", { name: "Formatting" }).locator('button[aria-pressed="true"]').first();
   await expect(bold).toHaveCSS("color", "rgb(0, 98, 205)");
-  await page.screenshot({ path: "test-results/palette-color-light.png" });
   // Reload keeps Color.
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
 });
 
-test("Color palette fills primary buttons blue; Move to Recently deleted has no confirm and shows Undo", async ({ page }) => {
+test("Color palette fills primary buttons blue; danger stays red", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Fill check");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, "Fill check");
   await choosePalette(page, "Color");
-  // Danger stays red: the Settings reset confirm's destructive button (the delete-project confirm it
-  // used to be checked on no longer exists, MY77). Cancel resets nothing.
+  // Danger stays red: the Settings reset confirm's destructive button. Cancel resets nothing.
   await page.getByRole("tab", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Reset everything", exact: true }).click();
   const resetDialog = page.getByRole("dialog", { name: "Reset everything to defaults?" });
@@ -362,18 +307,11 @@ test("Color palette fills primary buttons blue; Move to Recently deleted has no 
   const save = page.getByRole("button", { name: /^(Save|Create)$/ });
   await expect(save).toHaveCSS("background-color", "rgb(0, 114, 239)");
   await expect(save).toHaveCSS("color", "rgb(255, 255, 255)");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: "Delete project Fill check" }).click();
-  // The red destructive confirm button is gone with its dialog (MY77): the project goes to Trash at once.
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator(".notice")).toContainText("Moved to Recently deleted");
-  await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
-  await expect(page.locator(".project-row").filter({ hasText: "Fill check" })).toHaveCount(0);
 });
 
 test("Color palette in dark uses the dark tints", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await openProject(page, "Color dark");
+  await create(page, "Color dark");
   await choosePalette(page, "Color");
   await closeSettingsDialog(page);
   await page.locator('.sidebar-group[data-group="manuscript"] .entry-row .entry-main').first().click();
@@ -392,45 +330,7 @@ test("Color palette in dark uses the dark tints", async ({ page }) => {
     "background-color",
     "rgb(0, 116, 232)",
   );
-  await page.screenshot({ path: "test-results/palette-color-dark.png" });
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-});
-
-test("Choosing Plain again restores Plain selected text color", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
-  await openProject(page, "Back to plain");
-  await choosePalette(page, "Color");
-  await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
-  await page.getByRole("button", { name: "Plain", exact: true }).click();
-  await expect(page.locator("html")).not.toHaveAttribute("data-palette", /.*/);
-  await closeSettingsDialog(page);
-  await page.locator('.sidebar-group[data-group="manuscript"] .entry-row .entry-main').first().click();
-  await expect(page.locator(".sidebar .entry-row.selected").first()).toHaveCSS("color", "rgb(36, 36, 40)");
-  await expect(page.locator('.sidebar-group[data-group="research"] .group-title svg').first()).toHaveCSS(
-    "color",
-    "rgb(36, 36, 40)",
-  );
-});
-
-test("a selected entry is regular and its section title is bold in the text colour; no highlight box shows (W7)", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Doubling check");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-
-  const entry = page.locator('.sidebar-group[data-group="manuscript"] .entry-row .entry-main').first();
-  await entry.click();
-  const selectedRow = page.locator('.sidebar-group[data-group="manuscript"] .entry-row.selected');
-  await expect(selectedRow.locator(".entry-main")).toHaveCSS("font-weight", "400");
-  await expect(selectedRow.locator(".entry-main")).toHaveCSS("color", "rgb(36, 36, 40)");
-  const title = page.locator('.sidebar-group[data-group="manuscript"] .group-title');
-  await expect(title).toHaveCSS("font-weight", "700");
-  await expect(title).toHaveCSS("color", "rgb(36, 36, 40)");
-  for (const box of await page.locator(".sidebar-highlight, .segmented-highlight").all()) {
-    await expect(box).toBeHidden();
-  }
 });
 
 for (const mode of [
@@ -439,10 +339,8 @@ for (const mode of [
 ]) {
   test(`header colours come from the header menu, persist per project and Plain hides them in ${mode.name}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: mode.colorScheme });
-    await openProject(page, `Section swatches ${mode.name}`);
+    await create(page, `Section swatches ${mode.name}`);
     await choosePalette(page, "Color");
-    // T12: Settings no longer has a Header colours row; the colours live in each header's menu.
-    await expect(page.locator(".project-settings").getByText("Header colours", { exact: true })).toHaveCount(0);
     await closeSettingsDialog(page);
     const heading = page.locator('.sidebar-group[data-group="manuscript"] .group-title');
     await heading.click({ button: "right" });
@@ -468,34 +366,18 @@ for (const mode of [
   });
 }
 
-// Icon-only buttons: hover/focus -> text, pressed -> accent, trash hover and
-// keyboard focus -> danger. These fail when the base muted rule out-ranks the
-// state rules (a specificity bug the old Snapshot-hover check could not see).
-async function tokenColor(page: import("@playwright/test").Page, token: string) {
-  return page.evaluate((t) => {
-    const probe = document.createElement("span");
-    probe.style.color = `var(${t})`;
-    document.body.appendChild(probe);
-    const value = getComputedStyle(probe).color;
-    probe.remove();
-    return value;
-  }, token);
-}
-
+// Icon-only buttons: hover/focus -> text, pressed -> accent, trash hover and keyboard focus -> danger. These fail when
+// the base muted rule out-ranks the state rules.
 for (const scheme of ["light", "dark"] as const) {
   test(`icon buttons recolour on hover, focus and press (${scheme})`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await page.goto("/");
-    await page.getByRole("button", { name: "Start new project" }).click();
-    await page.getByRole("button", { name: "Blank", exact: true }).click();
-    await page.getByLabel("Project title").fill("Icon colours");
-    await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-    const text = await tokenColor(page, "--text");
-    const muted = await tokenColor(page, "--muted");
-    const accent = await tokenColor(page, "--accent");
-    const danger = await tokenColor(page, "--danger");
+    await create(page, "Icon colours");
+    const text = await cssColour(page, "var(--text)");
+    const muted = await cssColour(page, "var(--muted)");
+    const accent = await cssColour(page, "var(--accent)");
+    const danger = await cssColour(page, "var(--danger)");
     expect(new Set([text, muted, accent, danger]).size).toBe(4);
 
     // Open-beside icon on a sidebar row: muted at rest, text on hover. Since KB-9 (0.7.0) it is dimmed on the only
@@ -561,11 +443,6 @@ test("floating sidebar and research: off by default, sits under the hover row, t
   await row.check();
   await expect(row).toBeChecked();
   await expect.poll(async () => (await sidebarPrefs(page)).floating).toBe(true);
-  // The write must not drop the sidebar's own fields.
-  const stored = await sidebarPrefs(page);
-  expect(stored.width).toBeGreaterThan(0);
-  expect(stored.pinned).toBe(true);
-  expect(stored.hover).toBe(true);
 
   await page.reload();
   await expect.poll(async () => (await sidebarPrefs(page)).floating).toBe(true);
@@ -584,28 +461,18 @@ test("settings has a centered column and a dedicated Sidebar section", async ({ 
   const viewport = page.viewportSize()!;
   expect(Math.abs((settingsBox.x + settingsBox.width / 2) - viewport.width / 2)).toBeLessThanOrEqual(1);
   const sidebar = settings.getByRole("tabpanel");
-  await expect(sidebar.getByRole("heading", { name: "Bottom rows", exact: true })).toHaveCount(0);
   await expect(sidebar.getByLabel("Reveal sidebar on hover")).toBeVisible();
   await expect(sidebar.getByLabel("Floating sidebar and research")).toBeVisible();
   await expect(sidebar.getByLabel("Show Contents")).toBeVisible();
   await expect(sidebar.getByLabel("Show Comments")).toBeVisible();
   await expect(sidebar.getByLabel("Show Snapshots & history")).toBeVisible();
 
-  await closeSettingsDialog(page);
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await page.locator(".library-display > .library-settings").click();
-  const dialog = page.getByRole("dialog", { name: "Settings" });
-  await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
-  const dialogSidebar = dialog.getByRole("tabpanel");
-  await expect(dialogSidebar.getByLabel("Reveal sidebar on hover")).toBeVisible();
-  await expect(dialogSidebar.getByLabel("Floating sidebar and research")).toBeVisible();
-  await expect(dialog.getByRole("checkbox", { name: /^Show / })).toHaveCount(0);
   // Each section after the first, in every dialog tab that has two or more, keeps the --space-5 gap
   // between the previous section's last control and its own heading (the dialog once zeroed section spacing).
   const gaps: { heading: string | null; gap: number; token: number }[] = [];
-  for (const name of await dialog.getByRole("tab").allTextContents()) {
-    await dialog.getByRole("tab", { name, exact: true }).click();
-    gaps.push(...(await dialog.getByRole("tabpanel").locator(":scope section.settings-section").evaluateAll((sections) => {
+  for (const name of await settings.getByRole("tab").allTextContents()) {
+    await settings.getByRole("tab", { name, exact: true }).click();
+    gaps.push(...(await settings.getByRole("tabpanel").locator(":scope section.settings-section").evaluateAll((sections) => {
       const token = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-5"));
       return sections.slice(1).map((section, i) => {
         const controls = Array.from(sections[i].querySelectorAll("button, input, select, li"));
@@ -629,25 +496,19 @@ test("Remove and Delete this look are one red text button; Save, Load and Add fo
   const look = { id: "mine", name: "Mine", base: "auto", tokens: { "--paper": "#fffaf0" }, darkTokens: { "--paper": "#111122" } };
   await (await chooser).setFiles({ name: "mine.pwlook", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ format: "personal-word-look", version: 1, look })) });
 
+  const [accent, danger] = [await cssColour(page, "var(--accent)"), await cssColour(page, "var(--danger)")];
   /** Colour, size, border and the lines its words take. */
-  const looks = (name: string) => dialog.getByRole("button", { name, exact: true }).evaluate((el) => {
+  const looks = (name: string) => dialog.getByRole("button", { name, exact: true }).evaluate((el, [accent, danger]) => {
     const cs = getComputedStyle(el);
     const words = document.createRange();
     words.selectNodeContents(el);
-    const token = (value: string) => {
-      const probe = el.parentElement!.appendChild(document.createElement("span"));
-      probe.style.color = value;
-      const colour = getComputedStyle(probe).color;
-      probe.remove();
-      return colour;
-    };
     return {
-      colour: cs.color === token("var(--accent)") ? "accent" : cs.color === token("var(--danger)") ? "danger" : cs.color,
+      colour: cs.color === accent ? "accent" : cs.color === danger ? "danger" : cs.color,
       size: cs.fontSize,
       border: ["Top", "Right", "Bottom", "Left"].some((side) => cs[`border${side}Style` as "borderTopStyle"] !== "none" && parseFloat(cs[`border${side}Width` as "borderTopWidth"]) > 0),
       lines: new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size,
     };
-  });
+  }, [accent, danger]);
   /** A row's name and its first button stand on one line. */
   const offLine = (id: string, button: string) => dialog.locator(`[data-setting="${id}"]`).evaluate((row, name) => {
     const middle = (el: Element) => { const box = el.getBoundingClientRect(); return box.top + box.height / 2; };

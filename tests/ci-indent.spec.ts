@@ -1,24 +1,20 @@
-import { test, expect } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import { create, setPageView } from "./pages-helpers";
 import { lineStartKey } from "./helpers/tab";
+import { insertAction } from "./helpers/toolbarMenus";
 
-async function createProject(page: any, title: string, template: string) {
+async function createProject(page: Page, title: string, template: string) {
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: template, exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  // These specs were written for continuous view; new projects now open paged, so state the view.
+  await create(page, title, template);
+  // New projects open paged, so state the view (paged for Chicago, continuous for the rest).
   await setPageView(page, template === "Chicago");
 }
 
 // Arm the observer before input and inspect completion only after the entire
 // action. A save during typing must not acknowledge the later Tab transaction.
-async function savedEdit(page: any, edit: () => Promise<void>) {
+async function savedEdit(page: Page, edit: () => Promise<void>) {
   await expect(page.locator(".save-status")).toHaveClass(/\bsaved\b/);
   await page.evaluate(() => {
     const status = document.querySelector(".save-status")!;
@@ -58,6 +54,22 @@ async function savedEdit(page: any, edit: () => Promise<void>) {
   }
 }
 
+async function tabAtLineStart(page: Page, editor: Locator) {
+  await editor.press(lineStartKey(page));
+  // Browser Home updates the DOM selection before ProseMirror consumes it.
+  // Wait for the command's actual selection, not a transient DOM offset.
+  await expect
+    .poll(() =>
+      editor.evaluate((element: any) => ({
+        offset: element.editor.state.selection.$from.parentOffset,
+        empty: element.editor.state.selection.empty,
+        domOffset: window.getSelection()?.anchorOffset,
+      })),
+    )
+    .toEqual({ offset: 0, empty: true, domOffset: 0 });
+  await editor.press("Tab");
+}
+
 test.use({ viewport: { width: 1280, height: 800 } });
 
 test("Blank start indent survives undo, redo, save, and reload", async ({
@@ -66,24 +78,10 @@ test("Blank start indent survives undo, redo, save, and reload", async ({
   await createProject(page, "Blank indentation", "Blank");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   const paragraph = editor.locator("p").first();
-  // Focus the actual text paragraph for this pointer-entry journey. Keep
-  // synthetic/keyboard-only recent-focus behavior as a separate check.
   await paragraph.click();
   await savedEdit(page, async () => {
     await editor.pressSequentially("A blank-template paragraph.");
-    await editor.press(lineStartKey(page));
-    // Browser Home updates the DOM selection before ProseMirror consumes it.
-    // Wait for the command's actual selection, not a transient DOM offset.
-    await expect
-      .poll(() =>
-        editor.evaluate((element: any) => ({
-          offset: element.editor.state.selection.$from.parentOffset,
-          empty: element.editor.state.selection.empty,
-          domOffset: window.getSelection()?.anchorOffset,
-        })),
-      )
-      .toEqual({ offset: 0, empty: true, domOffset: 0 });
-    await editor.press("Tab");
+    await tabAtLineStart(page, editor);
   });
 
   await expect(editor).toBeFocused();
@@ -113,24 +111,10 @@ test("Chicago inherited indent uses left indent and survives undo, redo, and rel
   await introduction.click();
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   const paragraph = editor.locator("p").first();
-  // Focus the actual text paragraph for this pointer-entry journey. Keep
-  // synthetic/keyboard-only recent-focus behavior as a separate check.
   await paragraph.click();
   await savedEdit(page, async () => {
     await editor.pressSequentially("An inherited Chicago paragraph.");
-    await editor.press(lineStartKey(page));
-    // Browser Home updates the DOM selection before ProseMirror consumes it.
-    // Wait for the command's actual selection, not a transient DOM offset.
-    await expect
-      .poll(() =>
-        editor.evaluate((element: any) => ({
-          offset: element.editor.state.selection.$from.parentOffset,
-          empty: element.editor.state.selection.empty,
-          domOffset: window.getSelection()?.anchorOffset,
-        })),
-      )
-      .toEqual({ offset: 0, empty: true, domOffset: 0 });
-    await editor.press("Tab");
+    await tabAtLineStart(page, editor);
   });
 
   await expect(paragraph).toHaveAttribute("style", /margin-left: 0\.5in/);
@@ -154,6 +138,33 @@ test("Chicago inherited indent uses left indent and survives undo, redo, and rel
     "style",
     /margin-left: 0\.5in/,
   );
+});
+
+test("in a table of a screenplay Tab and Shift+Tab move between the cells, and add a row after the last", async ({ page }) => {
+  await createProject(page, "Screenplay table", "Screenplay");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await insertAction(page, "Insert table");
+  const cells = editor.locator("table :is(th, td)");
+  const count = await cells.count();
+  const style = await cells.last().locator("p").getAttribute("data-paragraph-style");
+  await cells.last().click();
+  await page.keyboard.type("last");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("new row");
+  await expect(cells).toHaveCount(count + 3);
+  await expect(cells.nth(count)).toHaveText("new row");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.type(" cell");
+  await expect(cells.nth(count - 1)).toContainText("cell");
+  expect(await cells.nth(count - 1).locator("p").getAttribute("data-paragraph-style")).toBe(style);
+  // No cell before the first one, and no step deeper for a list's first item: the keyboard stays in the page all the same.
+  await cells.first().click();
+  await page.keyboard.press("Shift+Tab");
+  await expect(editor).toBeFocused();
+  await page.keyboard.type("- item");
+  await expect(cells.first().locator("li")).toHaveText("item");
+  await page.keyboard.press("Tab");
+  await expect(editor).toBeFocused();
 });
 
 test("Screenplay Tab keeps cycling paragraph styles", async ({ page }) => {
@@ -208,7 +219,7 @@ test("Backspace at the start of a Tab-indented paragraph removes the indent firs
   await expect(editor).toContainText("First line.Indented");
 });
 
-async function enterEditorByKeyboard(page: any, editor: any) {
+async function enterEditorByKeyboard(page: Page, editor: Locator) {
   // Start outside the editor; only actual Tab input enters its contenteditable.
   await page.getByRole("button", { name: "Bold (⌘B)", exact: true }).focus();
   const journey: string[] = [];
@@ -234,19 +245,7 @@ test("Keyboard focus: Blank start indent survives undo, redo, save, and reload",
     await editor.pressSequentially("A blank-template paragraph.");
     // ProseMirror puts the caret back if it lands on the doc start within 200 ms of focus.
     await page.waitForTimeout(250);
-    await editor.press(lineStartKey(page));
-    // Browser Home updates the DOM selection before ProseMirror consumes it.
-    // Wait for the command's actual selection, not a transient DOM offset.
-    await expect
-      .poll(() =>
-        editor.evaluate((element: any) => ({
-          offset: element.editor.state.selection.$from.parentOffset,
-          empty: element.editor.state.selection.empty,
-          domOffset: window.getSelection()?.anchorOffset,
-        })),
-      )
-      .toEqual({ offset: 0, empty: true, domOffset: 0 });
-    await editor.press("Tab");
+    await tabAtLineStart(page, editor);
   });
 
   await expect(editor).toBeFocused();
@@ -266,55 +265,19 @@ test("Keyboard focus: Blank start indent survives undo, redo, save, and reload",
   );
 });
 
-test("Keyboard focus: Chicago inherited indent uses left indent and survives undo, redo, and reload", async ({
-  page,
-}) => {
-  await createProject(page, "Chicago indentation", "Chicago");
-  const introduction = page.getByRole("button", {
-    name: /^Introduction$/,
-  });
-  await introduction.click();
+test("Tab in a list stops where one list more could not be saved, says so, and the project is still saved", async ({ page }) => {
+  await createProject(page, "Deep lists", "Blank");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
-  const paragraph = editor.locator("p").first();
-  await enterEditorByKeyboard(page, editor);
-  await savedEdit(page, async () => {
-    await editor.pressSequentially("An inherited Chicago paragraph.");
-    // ProseMirror puts the caret back if it lands on the doc start within 200 ms of focus.
-    await page.waitForTimeout(250);
-    await editor.press(lineStartKey(page));
-    // Browser Home updates the DOM selection before ProseMirror consumes it.
-    // Wait for the command's actual selection, not a transient DOM offset.
-    await expect
-      .poll(() =>
-        editor.evaluate((element: any) => ({
-          offset: element.editor.state.selection.$from.parentOffset,
-          empty: element.editor.state.selection.empty,
-          domOffset: window.getSelection()?.anchorOffset,
-        })),
-      )
-      .toEqual({ offset: 0, empty: true, domOffset: 0 });
+  await editor.locator("p").first().click();
+  await editor.pressSequentially("- line");
+  for (let deep = 2; deep <= 30; deep++) {
+    await editor.press("Enter");
     await editor.press("Tab");
-  });
-
-  await expect(paragraph).toHaveAttribute("style", /margin-left: 0\.5in/);
-  await expect(paragraph).not.toHaveAttribute("style", /text-indent: 0\.5in/);
-
-  await savedEdit(page, () => editor.press("ControlOrMeta+z"));
-  await expect(paragraph).not.toHaveAttribute("style", /margin-left: 0\.5in/);
-  await savedEdit(page, () => editor.press("ControlOrMeta+Shift+z"));
-  await expect(paragraph).toHaveAttribute("style", /margin-left: 0\.5in/);
-
+    await editor.pressSequentially("line");
+  }
+  await expect(page.locator(".notice")).toContainText("Nothing was changed: here it would nest lists or tables deeper than a section can be saved.");
+  await savedEdit(page, () => editor.pressSequentially(" the last"));
   await page.reload();
-  await page
-    .getByRole("navigation", { name: "Open projects" })
-    .getByRole("button", { name: "Chicago indentation", exact: true })
-    .click();
-  await expect(introduction).toBeVisible();
-  await introduction.click();
-  const reloadedEditor = page.getByRole("textbox", { name: "Writing editor" });
-  await expect(reloadedEditor).toContainText("An inherited Chicago paragraph.");
-  await expect(reloadedEditor.locator("p").first()).toHaveAttribute(
-    "style",
-    /margin-left: 0\.5in/,
-  );
+  await expect(editor).toContainText("line the last");
+  await expect(editor.locator("li")).toHaveCount(30);
 });

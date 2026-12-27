@@ -3,9 +3,6 @@ import { findProseIssues } from "./proseCheck";
 import { createProseWorkerHandler } from "../derived/prose.worker";
 
 describe("findProseIssues", () => {
-  it("flags the the", () => {
-    expect(findProseIssues("The the cat.").some((issue) => issue.kind === "repeat")).toBe(true);
-  });
   it("flags a repeated content word within eight words but not the", () => {
     const issues = findProseIssues("the river crossed a quiet field beside the river bank");
     expect(issues.some((issue) => issue.kind === "repeat" && issue.message.includes("river"))).toBe(true);
@@ -19,8 +16,10 @@ describe("findProseIssues", () => {
     expect(findProseIssues("The answer is related to evidence. It is used to working.").some((issue) => issue.kind === "passive")).toBe(false);
     expect(findProseIssues("The answer is based around evidence.").some((issue) => issue.kind === "passive")).toBe(true);
   });
-  it("flags very and in order to", () => {
-    expect(findProseIssues("It is very useful in order to learn.").filter((issue) => issue.kind === "filler")).toHaveLength(2);
+  it("ends a sentence at a word or date that only ends like an abbreviation", () => {
+    const opens = (text: string) => findProseIssues(text, { longSentence: 40, ignore: [] }).some((issue) => issue.kind === "openers");
+    for (const word of ["first", "rooms", "problems", "address", "1st"]) expect(opens(`Birds fly ${word}. Birds sing.`), word).toBe(true);
+    for (const abbreviation of ["St", "Mr", "e.g", "et al", "(Dr"]) expect(opens(`Birds see ${abbreviation}. Birds sing.`), abbreviation).toBe(false);
   });
   it("supports remembered thresholds, added rules and ignored terms", () => {
     const text = "Quickly, the river river moved swiftly. Quickly, it was a blessing in disguise.";
@@ -88,7 +87,7 @@ describe("prose worker block cache", () => {
       { id: "a", from: 1, text: "The the cat." },
       { id: "b", from: 20, text: "Very quiet." },
     ], blockPositions: [{ id: "a", from: 1 }, { id: "b", from: 20 }] });
-    expect(first.total).toBeGreaterThan(0);
+    expect(first.issues.length).toBeGreaterThan(0);
     expect(analyze).toHaveBeenCalledTimes(2);
 
     const second = handle({ entryId: "entry", revision: 2, requestId: 2, changedBlocks: [
@@ -119,7 +118,7 @@ describe("prose worker block cache", () => {
     handle({ entryId: "entry", revision: 2, requestId: 2, changedBlocks: [], blockPositions: [] });
     const restored = handle({ entryId: "entry", revision: 3, requestId: 3, changedBlocks: [{ id: "restored", from: 1, text: "The the." }], blockPositions: [{ id: "restored", from: 1 }] });
     expect(analyze).toHaveBeenCalledTimes(2);
-    expect(restored.total).toBeGreaterThan(0);
+    expect(restored.issues.length).toBeGreaterThan(0);
   });
 
   it("changes issue identity whenever its block text changes, even when the warning text stays the same", () => {

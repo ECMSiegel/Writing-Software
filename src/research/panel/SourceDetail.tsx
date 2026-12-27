@@ -1,21 +1,27 @@
 import { FoldSection } from "../../components/FoldSection";
 import { formatDate } from "../../dates";
+import { referencePreview } from "../apa/references";
 import { Preview } from "../Cite";
-import { citationParts } from "../citations";
+import { citationParts, type CitationPart } from "../citations";
 import { citationStyleOf, inlineParts } from "../citationStyle";
 import { PageCopyView } from "../PageCopyView";
 import { SourceForm } from "../SourceForm";
 import type { Source } from "../types";
 import { renderFootnote, renderQuote } from "./NotesTab";
-import { useResearchPanel } from "./useResearchPanel";
+import { quotesAmong, useResearchPanel } from "./useResearchPanel";
 
 /** An open source's body: its citation previews, Cite here, saved copy, Used in and Delete source. */
 export function SourceDetail({ source }: { source: Source }) {
   const r = useResearchPanel();
   const { data, isApa, apaPreview, collapsed, toggleCollapsed, project, savedCopySourceId, setSavedCopySourceId, onOpenPdf, onInsertFootnote, citeHere, setCaptureSourceId, setCapturingQuote, patchSource, commitDraft, draft, notify, attachPdfWithDetails, deleteSource, inText, usedInCounts, citationCount } = r;
   const patch = (value: Partial<Source>) => patchSource(source.id, value);
-  const footnotes = data.footnotes.filter((f) => f.sourceId === source.id && inText(f));
-  const quotes = data.notes.filter((n) => n.sourceId === source.id);
+  const linked = data.footnotes.filter((f) => f.sourceId === source.id);
+  const footnotes = linked.filter(inText);
+  // Their marks went with a deleted passage: not counted as used, but they hold the source until they are unlinked.
+  const lost = linked.filter((f) => !inText(f));
+  const notes = data.notes.filter((n) => n.sourceId === source.id);
+  const preview = (label: string, foldKey: string, parts: CitationPart[]) =>
+    <Preview label={label} parts={parts} collapsed={collapsed[foldKey]} onToggle={() => toggleCollapsed(foldKey)} />;
   return (
     <div className="source-body stack gap-4" id={`${source.id}-panel`}>
       <SourceForm source={source} patch={patch} idPrefix={source.id} onError={notify} onAttachPdf={attachPdfWithDetails} beforeAttach={() => { if (draft?.id === source.id) commitDraft(); }} onOpenPdf={onOpenPdf} citationStyle={citationStyleOf(data)}>
@@ -23,43 +29,13 @@ export function SourceDetail({ source }: { source: Source }) {
           <h4 className="research-subhead">Citation</h4>
           <div className="citation-previews stack gap-3">
             {isApa ? <>
-              <Preview
-                label="In-text"
-                parts={inlineParts("in-text", apaPreview) ?? []}
-                collapsed={collapsed.note}
-                onToggle={() => toggleCollapsed("note")}
-              />
-              <Preview
-                label="Narrative"
-                parts={inlineParts("narrative", apaPreview) ?? []}
-                collapsed={collapsed.short}
-                onToggle={() => toggleCollapsed("short")}
-              />
-              <Preview
-                label="Reference"
-                parts={apaPreview?.references.find((entry) => entry.id === source.id)?.parts ?? [{ text: "(…)" }]}
-                collapsed={collapsed.bibliography}
-                onToggle={() => toggleCollapsed("bibliography")}
-              />
+              {preview("In-text", "note", inlineParts("in-text", apaPreview) ?? [])}
+              {preview("Narrative", "short", inlineParts("narrative", apaPreview) ?? [])}
+              {preview("Reference", "bibliography", referencePreview(apaPreview, source.id) ?? [{ text: "(…)" }])}
             </> : <>
-              <Preview
-                label="Note"
-                parts={citationParts(source, "full")}
-                collapsed={collapsed.note}
-                onToggle={() => toggleCollapsed("note")}
-              />
-              <Preview
-                label="Shortened note"
-                parts={citationParts(source, "short")}
-                collapsed={collapsed.short}
-                onToggle={() => toggleCollapsed("short")}
-              />
-              <Preview
-                label="Bibliography"
-                parts={citationParts(source, "bibliography")}
-                collapsed={collapsed.bibliography}
-                onToggle={() => toggleCollapsed("bibliography")}
-              />
+              {preview("Note", "note", citationParts(source, "full"))}
+              {preview("Shortened note", "short", citationParts(source, "short"))}
+              {preview("Bibliography", "bibliography", citationParts(source, "bibliography"))}
             </>}
           </div>
           <div className="source-actions">
@@ -103,10 +79,10 @@ export function SourceDetail({ source }: { source: Source }) {
           headingLevel={3}
         >
           <div className="stack gap-3">
-            <p className="research-hint">{usedInCounts(footnotes.length, citationCount(footnotes), quotes.length)}</p>
-            {quotes.length > 0 && (
-              <section className="linked stack gap-3" aria-label="Quotes from this source">
-                {quotes.map((note) => renderQuote(r, note))}
+            <p className="research-hint">{usedInCounts(footnotes.length, citationCount(footnotes), quotesAmong(notes))}</p>
+            {notes.length > 0 && (
+              <section className="linked stack gap-3" aria-label="Quotes and notes from this source">
+                {notes.map((note) => renderQuote(r, note))}
               </section>
             )}
             <section className="linked stack gap-3" aria-label={isApa ? "Citations of this source" : "Footnotes from this source"}>
@@ -117,6 +93,12 @@ export function SourceDetail({ source }: { source: Source }) {
               )}
               {footnotes.map((note) => renderFootnote(r, note))}
             </section>
+            {lost.length > 0 && (
+              <section className="linked stack gap-3" aria-label="Not in the text">
+                <p className="research-hint">Not in the text -- the mark was deleted. Unlink the source to be able to delete it.</p>
+                {lost.map((note) => renderFootnote(r, note))}
+              </section>
+            )}
           </div>
         </FoldSection>
       </section>

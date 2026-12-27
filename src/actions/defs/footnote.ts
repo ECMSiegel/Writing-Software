@@ -1,7 +1,7 @@
 import { insertTextFootnote } from "../../research/footnoteInsert";
 import { defineAction } from "../core";
 
-// Inserts a text footnote at the caret via L4's shared path (mark and record in one undo step).
+// Inserts a text footnote at the caret via insertTextFootnote (mark and record in one undo step).
 // No default key, not in the menu bar, no toolbar button; assignable in Settings > Shortcuts.
 defineAction({
   id: "footnote.insert",

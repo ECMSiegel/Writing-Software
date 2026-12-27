@@ -1,4 +1,4 @@
-// AP-24: switching a project's citation style moves its in-text citations around the sentence punctuation.
+// Switching a project's citation style moves its in-text citations around the sentence punctuation.
 // Chicago puts a note number after the punctuation ("matter.¹"); APA puts the citation before it ("matter (Okafor, 2019).").
 // Switching to APA moves each in-text citation before its punctuation and records on its note what it did (`apaMove`);
 // switching back to Chicago moves back exactly those that are still in place and clears the record. Pure: project in,
@@ -10,6 +10,7 @@ import type { JSONContent } from "@tiptap/react";
 import { textOf, type Annotation, type Entry, type Project } from "../../model";
 import { documentExtensions } from "../../editor/extensions";
 import { createCommentAnchor, resolveCommentAnchor } from "../../editor/commentAnchors";
+import { collect } from "../../derived/footnoteLocations";
 import type { ApaMove, Footnote, ResearchData } from "../types";
 
 type Marks = JSONContent["marks"];
@@ -120,9 +121,6 @@ function blockToApa(children: JSONContent[], ok: (id: string) => boolean, flag: 
   return changed ? fromUnits(units) : null;
 }
 
-function sameMove(a: ApaMove | undefined, b: ApaMove | undefined): boolean {
-  return !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
-}
 function validMove(m: ApaMove | undefined): m is ApaMove {
   return !!m && typeof m === "object" && (PUNCTUATION as readonly string[]).includes(m.punctuation) &&
     (m.quote === undefined || (QUOTES as readonly string[]).includes(m.quote)) &&
@@ -137,7 +135,7 @@ function blockToChicago(children: JSONContent[], moveOf: (id: string) => ApaMove
     const [first, last] = range;
     const ids = idsIn(units, range);
     const move = moveOf(ids[0]);
-    if (!validMove(move) || move.marks !== ids.length || !ids.every((id) => sameMove(moveOf(id), move))) continue;
+    if (!validMove(move) || move.marks !== ids.length || ids.some((id) => JSON.stringify(moveOf(id)) !== JSON.stringify(move))) continue;
     const punct = units[last + 1];
     if (!isChar(punct) || punct.ch !== move.punctuation) continue;
     // The space the switch added goes if it is still there; a hopped quote mark that is gone is a doubtful case (stays).
@@ -156,11 +154,11 @@ function blockToChicago(children: JSONContent[], moveOf: (id: string) => ApaMove
 }
 
 /** Walks a document; `visit` rewrites the inline content of a block that holds a citation mark. */
-function walk(node: JSONContent, inQuote: boolean, visit: (children: JSONContent[], inQuote: boolean, code: boolean) => JSONContent[] | null): JSONContent {
+function walk(node: JSONContent, inQuote: boolean, visit: (children: JSONContent[], inQuote: boolean) => JSONContent[] | null): JSONContent {
   const content = node.content;
   if (!content?.length) return node;
   if (content.some((c) => c.type === "footnoteReference")) {
-    const next = visit(content, inQuote, node.type === "codeBlock");
+    const next = visit(content, inQuote);
     return next ? { ...node, content: next } : node;
   }
   let changed = false;
@@ -250,16 +248,12 @@ export function switchMove(project: Project, to: "chicago" | "apa"): { project: 
   const notes = new Map(research.footnotes.map((n) => [n.id, n]));
   if (to === "apa") {
     const uses = new Map<string, number>();
-    const count = (node: JSONContent) => {
-      if (node.type === "footnoteReference") uses.set(String(node.attrs?.id ?? ""), (uses.get(String(node.attrs?.id ?? "")) ?? 0) + 1);
-      node.content?.forEach(count);
-    };
-    project.entries.forEach((e) => count(e.content));
+    for (const id of project.entries.flatMap((e) => collect(e.content, []))) uses.set(id, (uses.get(id) ?? 0) + 1);
     const ok = (id: string) => uses.get(id) === 1 && movable(notes.get(id), research);
     const flag = new Map<string, ApaMove>();
     const counted = { moved: 0 };
     const { entries, changed } = withEntries(project, (content) =>
-      walk(content, false, (children, inQuote, code) => (inQuote || code ? null : blockToApa(children, ok, flag, counted))));
+      walk(content, false, (children, inQuote) => (inQuote ? null : blockToApa(children, ok, flag, counted))));
     // A record left over from an earlier switch means nothing under Chicago: only this switch's records are kept.
     const stripped = stripMoves(research.footnotes);
     const footnotes = flag.size ? stripped.map((n) => (flag.has(n.id) ? { ...n, apaMove: flag.get(n.id)! } : n)) : stripped;

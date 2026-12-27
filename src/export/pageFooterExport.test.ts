@@ -1,9 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
-import { PDFPage } from "pdf-lib";
-import { exportPdf } from "./pdf";
 import { exportDocx } from "./docx";
 import { bookProject } from "./tocFixture";
+import { drawn } from "./pdfParts";
 import { frontMatterBlockCount } from "./frontMatter";
 import { withDocumentSettings } from "../setup/rows";
 import { newProject, validateProject } from "../model";
@@ -12,24 +11,10 @@ import { pageNumberingOf } from "./pageLabel";
 import { defaultDocumentSettings } from "../research/types";
 import type { ExportProject } from "./document";
 
-// Every string drawn on each PDF page, in drawing order (the page label is drawn last).
-async function drawn(p: ExportProject): Promise<string[][]> {
-  const pages: PDFPage[] = [];
-  const text = new Map<PDFPage, string[]>();
-  const real = PDFPage.prototype.drawText;
-  const spy = vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, value, options) {
-    if (!text.has(this)) { pages.push(this); text.set(this, []); }
-    text.get(this)!.push(value);
-    return real.call(this, value, options);
-  });
-  try { await exportPdf(p); } finally { spy.mockRestore(); }
-  return pages.map((page) => text.get(page)!);
-}
 const labels = (pages: string[][]) => pages.map((t) => t.at(-1));
-const keyOf: Record<string, string> = { "page.footerText": "pageFooterText", "page.numberStyle": "pageNumberStyle", "page.frontMatterEnd": "frontMatterEnd" };
-const withSettings = (p: ExportProject, settings: Record<string, unknown>): ExportProject => ({
+const withSettings = (p: ExportProject, settings: ExportProject["documentSettings"]): ExportProject => ({
   ...p,
-  documentSettings: { ...p.documentSettings, ...Object.fromEntries(Object.entries(settings).map(([k, v]) => [keyOf[k], v])) },
+  documentSettings: { ...p.documentSettings, ...settings },
 });
 
 describe("settings round trip", () => {
@@ -63,10 +48,10 @@ describe("front matter block count", () => {
   it("is 0 when unset, for the first section and for a missing one; else the blocks before that section", () => {
     const p = bookProject(3);
     expect(frontMatterBlockCount(p)).toBe(0);
-    expect(frontMatterBlockCount(withSettings(p, { "page.frontMatterEnd": "c0" }))).toBe(0);
-    expect(frontMatterBlockCount(withSettings(p, { "page.frontMatterEnd": "gone" }))).toBe(0);
-    const one = frontMatterBlockCount(withSettings(p, { "page.frontMatterEnd": "c1" }));
-    const two = frontMatterBlockCount(withSettings(p, { "page.frontMatterEnd": "c2" }));
+    expect(frontMatterBlockCount(withSettings(p, { frontMatterEnd: "c0" }))).toBe(0);
+    expect(frontMatterBlockCount(withSettings(p, { frontMatterEnd: "gone" }))).toBe(0);
+    const one = frontMatterBlockCount(withSettings(p, { frontMatterEnd: "c1" }));
+    const two = frontMatterBlockCount(withSettings(p, { frontMatterEnd: "c2" }));
     expect(one).toBeGreaterThan(10);
     expect(two).toBeGreaterThan(one);
   });
@@ -78,16 +63,16 @@ describe("PDF page labels", () => {
     expect(labels(pages)).toEqual(pages.map((_, i) => String(i + 1)));
   }, 30_000);
   it("page X of Y", async () => {
-    const pages = await drawn(withSettings(bookProject(2), { "page.numberStyle": "n-of-total" }));
+    const pages = await drawn(withSettings(bookProject(2), { pageNumberStyle: "n-of-total" }));
     const n = pages.length;
     expect(labels(pages).map((l) => l?.replace(/\s+/g, " "))).toEqual(pages.map((_, i) => `page ${i + 1} of ${n}`));
   }, 30_000);
   it("footer text on every page", async () => {
-    const pages = await drawn(withSettings(bookProject(2), { "page.footerText": "Draft two" }));
+    const pages = await drawn(withSettings(bookProject(2), { pageFooterText: "Draft two" }));
     expect(pages.every((t) => t.join("").includes("Draft two"))).toBe(true);
   }, 30_000);
   it("roman front matter, then the body restarts at 1 (and of counts body pages)", async () => {
-    const pages = await drawn(withSettings(bookProject(3), { "page.frontMatterEnd": "c1", "page.numberStyle": "n-of-total" }));
+    const pages = await drawn(withSettings(bookProject(3), { frontMatterEnd: "c1", pageNumberStyle: "n-of-total" }));
     const found = labels(pages).map((l) => l?.replace(/\s+/g, " "));
     const bodyAt = pages.findIndex((t) => t.join("").includes("Part 2"));
     expect(bodyAt).toBeGreaterThan(0);
@@ -97,7 +82,7 @@ describe("PDF page labels", () => {
     expect(found.slice(bodyAt)).toEqual(Array.from({ length: bodyPages }, (_, i) => `page ${i + 1} of ${bodyPages}`));
   }, 30_000);
   it("Chicago: title page unnumbered, then ii, body 1", async () => {
-    const pages = await drawn(withSettings(bookProject(3, "chicago"), { "page.frontMatterEnd": "c2" }));
+    const pages = await drawn(withSettings(bookProject(3, "chicago"), { frontMatterEnd: "c2" }));
     const found = labels(pages);
     const bodyAt = pages.findIndex((t) => t.join("").includes("Part 3"));
     expect(found[bodyAt]).toBe("1");
@@ -127,7 +112,7 @@ describe("Word page labels", () => {
     expect(w.footers.join("")).not.toMatch(/PAGEREF/);
   });
   it("front matter: a roman section, then a section at the body start that restarts at 1", async () => {
-    const w = await wordParts(withSettings(bookProject(3), { "page.frontMatterEnd": "c1" }));
+    const w = await wordParts(withSettings(bookProject(3), { frontMatterEnd: "c1" }));
     const sects = w.document.match(/<w:sectPr[\s\S]*?<\/w:sectPr>/g)!;
     expect(sects.length).toBe(2);
     expect(sects[0]).toMatch(/<w:pgNumType[^>]*w:fmt="lowerRoman"[^>]*w:start="1"|<w:pgNumType[^>]*w:start="1"[^>]*w:fmt="lowerRoman"/);
@@ -141,7 +126,7 @@ describe("Word page labels", () => {
     expect(body).toContain("Part 2");
   });
   it("page X of Y uses Word's own page count when there is no front matter and no Chicago; footer text is in the footer", async () => {
-    const w = await wordParts(withSettings(bookProject(2), { "page.numberStyle": "n-of-total", "page.footerText": "Draft two" }));
+    const w = await wordParts(withSettings(bookProject(2), { pageNumberStyle: "n-of-total", pageFooterText: "Draft two" }));
     const footer = w.footers.join("");
     expect(footer).toMatch(/NUMPAGES/);
     expect(footer).not.toMatch(/PAGEREF/);
@@ -150,12 +135,12 @@ describe("Word page labels", () => {
     expect(w.document).not.toMatch(/pw_last/);
   });
   it("page X of Y keeps a bookmark on the last paragraph for Chicago and for front matter", async () => {
-    const chicago = await wordParts(withSettings(bookProject(2, "chicago"), { "page.numberStyle": "n-of-total" }));
+    const chicago = await wordParts(withSettings(bookProject(2, "chicago"), { pageNumberStyle: "n-of-total" }));
     expect(chicago.footers.join("")).toMatch(/PAGEREF pw_last/);
     expect(chicago.document).toMatch(/<w:bookmarkStart[^>]*w:name="pw_last"/);
   });
   it("front matter with page X of Y: the roman section's footer is the plain number, the body's reads page X of Y", async () => {
-    const w = await wordParts(withSettings(bookProject(3), { "page.frontMatterEnd": "c1", "page.numberStyle": "n-of-total", "page.footerText": "Draft two" }));
+    const w = await wordParts(withSettings(bookProject(3), { frontMatterEnd: "c1", pageNumberStyle: "n-of-total", pageFooterText: "Draft two" }));
     const sects = w.document.match(/<w:sectPr[\s\S]*?<\/w:sectPr>/g)!;
     expect(sects.length).toBe(2);
     const footerOf = (sect: string) => w.footerById[sect.match(/<w:footerReference[^>]*r:id="([^"]+)"/)![1]];

@@ -10,7 +10,7 @@ import { bundleFingerprint, type StoredBundle } from "./bundle";
 import { CARRY_FORMAT_LEVEL, checkCount, checkList, checkSize, type Manifest } from "./manifest";
 import { unpackCarryFile } from "./unpack";
 
-const EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "text/html": "html", "application/pdf": "pdf" };
+export const EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "text/html": "html", "application/pdf": "pdf" };
 
 export async function packCarryFile(bundle: StoredBundle, { basedOn }: { basedOn?: string }): Promise<Uint8Array> {
   checkCount(3 + bundle.versions.length + bundle.files.length);

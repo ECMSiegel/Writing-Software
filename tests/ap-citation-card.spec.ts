@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, setPageView } from "./pages-helpers";
-import { tabKey } from "./helpers/tab";
 import { chooseCitationStyle } from "./helpers/research";
 
 // AP-14: the citation card in an APA project shows "In-text" and "Reference" previews and a Narrative toggle;
@@ -15,8 +14,8 @@ async function useApa(page: Page) {
 }
 
 // The card floats only beside a page in floating mode, in a window wide enough for the margin.
-async function openCard(page: Page, title: string, apa: boolean, width = 1600) {
-  await page.setViewportSize({ width, height: 1000 });
+async function openCard(page: Page, title: string, apa: boolean) {
+  await page.setViewportSize({ width: 1600, height: 1000 });
   await page.addInitScript(() => {
     localStorage.setItem("personal-word.restoreTabs", "true");
     localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ floating: true }));
@@ -42,7 +41,7 @@ const storedFootnotes = (page: Page) => page.evaluate(() => {
   return JSON.parse(localStorage.getItem(key)!).research.footnotes as { narrative?: boolean }[];
 });
 
-test("APA: the card previews In-text and Reference, and Narrative changes the sentence and the record", async ({ page }, testInfo) => {
+test("APA: the card previews In-text and Reference, and Narrative changes the sentence and the record", async ({ page }) => {
   const card = await openCard(page, "APA card", true);
   await expect(card.locator(".preview .field-label")).toHaveText(["In-text", "Reference"]);
   await expect(card.locator(".citation-preview").first()).toHaveText("(Okafor, 2019)");
@@ -57,7 +56,6 @@ test("APA: the card previews In-text and Reference, and Narrative changes the se
   await expect(narrative).not.toBeChecked();
   await expect(card.locator(".preview .field-label")).toHaveText(["In-text", "Reference"]);
   await expect(card.locator(".citation-preview").first()).toHaveText("(Okafor, 2019)");
-  await page.screenshot({ path: testInfo.outputPath("apa-cited-light.png") });
 
   await narrative.check();
   await expect(card.locator(".citation-preview").first()).toHaveText("Okafor (2019)");
@@ -75,58 +73,29 @@ test("Chicago: the card is as before", async ({ page }) => {
   await expect(card.getByText("Narrative")).toHaveCount(0);
 });
 
-// SHOTS: the APA card in the preview and cited stages, at rest, hovered and keyboard-focused, light and dark,
-// with and without Reduce Motion, in both palettes, at 1600 px (the card floats only in a wide margin: at 1280 and
-// 900 it does not fit, and a card that is hidden by a resize starts again from "new" when it comes back, so
-// those two widths are whole-page pictures of what shows instead). Saved through testInfo.outputPath.
-for (const palette of ["Plain", "Color"] as const) {
-  test(`SHOTS: the APA card, ${palette} palette`, async ({ page }, testInfo) => {
-    const card = await openCard(page, `APA shots ${palette}`, true);
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.getByRole("tab", { name: "Appearance", exact: true }).click();
-    await page.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();
-    await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-    await expect(card).toBeVisible();
-    const looks: [string, "light" | "dark", boolean][] = [
-      ["light", "light", false], ["dark", "dark", false], ["light-reduce", "light", true], ["dark-reduce", "dark", true],
-    ];
-    const look = async (scheme: "light" | "dark", reduced: boolean) => {
-      await page.emulateMedia({ colorScheme: scheme, reducedMotion: reduced ? "reduce" : "no-preference" });
-      await page.waitForTimeout(150);
-    };
-    const shoot = (name: string, tag: string) => card.screenshot({ path: testInfo.outputPath(`${name}-${palette}-${tag}-1600.png`) });
-    for (const [tag, scheme, reduced] of looks) {
-      await look(scheme, reduced);
-      await shoot("preview-rest", tag);
-      await card.getByRole("button", { name: "Cite here" }).hover();
-      await shoot("preview-hover-cite", tag);
-      await page.mouse.move(0, 0);
-    }
-    await look("light", false);
-    await card.getByRole("button", { name: "Cite here" }).click();
-    const narrative = card.getByRole("checkbox", { name: "Narrative (Author (year))" });
-    await expect(narrative).toBeVisible();
-    for (const [tag, scheme, reduced] of looks) {
-      await look(scheme, reduced);
-      await card.getByLabel("Page", { exact: true }).focus();
-      await shoot("cited-rest", tag);
-      await narrative.hover();
-      await shoot("cited-hover-narrative", tag);
-      await page.mouse.move(0, 0);
-      await card.getByLabel("Page", { exact: true }).focus();
-      await page.keyboard.press(tabKey(page));
-      await expect(narrative).toBeFocused();
-      await shoot("cited-focus-narrative", tag);
-      await page.keyboard.press("Space");
-      await shoot("cited-narrative-on", tag);
-      await page.keyboard.press("Space");
-    }
-    for (const width of [1280, 900]) {
-      await page.setViewportSize({ width, height: 1000 });
-      for (const scheme of ["light", "dark"] as const) {
-        await look(scheme, false);
-        await page.screenshot({ path: testInfo.outputPath(`nocard-page-${palette}-${scheme}-${width}.png`) });
-      }
-    }
-  });
-}
+// The card's date box is the one the kind prints from, not a Year box that changes nothing.
+test("the card shows Date for a newspaper, an interview and a media source, and what is typed there prints", async ({ page }) => {
+  const card = await openCard(page, "Card dates", true);
+  const citation = card.locator(".citation-preview").first();
+  await expect(citation).toHaveText("(Okafor, 2019)");
+  for (const [kind, year] of [["Newspaper article", "2021"], ["Interview", "2022"], ["Media", "2023"]]) {
+    await card.getByRole("button", { name: "Source type", exact: true }).click();
+    await page.getByRole("option", { name: kind, exact: true }).click();
+    await expect(card.getByLabel("Year", { exact: true })).toHaveCount(0);
+    await card.getByLabel("Date", { exact: true }).fill(`${year}-03-04`);
+    await expect(citation).toContainText(year);
+    // Emptied, no year typed or imported before is printed in its stead.
+    await card.getByLabel("Date", { exact: true }).fill("");
+    await expect(citation).toContainText("n.d.)");
+    await card.getByLabel("Date", { exact: true }).fill(year);
+  }
+});
+
+test("the card shows a thesis's Institution, and what is typed there prints", async ({ page }) => {
+  const card = await openCard(page, "Card thesis", true);
+  await card.getByRole("button", { name: "Source type", exact: true }).click();
+  await page.getByRole("option", { name: "Thesis or dissertation", exact: true }).click();
+  await expect(card.getByLabel("Publisher", { exact: true })).toHaveCount(0);
+  await card.getByLabel("Institution", { exact: true }).fill("New University");
+  await expect(card.locator(".citation-preview").nth(1)).toContainText("New University");
+});

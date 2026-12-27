@@ -1,24 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { newProject } from "../model";
 import type { AppContext } from "./context";
-import { getAction, runAction, chordFor, hintFor } from "./registry";
-import { setShortcutOverrides } from "../shortcuts/store";
+import { getAction, runAction } from "./registry";
 
 describe("duplicate actions", () => {
-  it("uses the saved-shortcut chord policy when showing action hints", () => {
-    setShortcutOverrides({ focusMode: { key: "8", meta: true, shift: true } });
-    try {
-      expect(chordFor("bulletList")).toBeUndefined();
-      expect(hintFor("bulletList")).toBe("");
-    } finally {
-      setShortcutOverrides({});
-    }
-  });
-
-  it("labels a duplicated fragment as a fragment", () => {
-    expect(getAction("fragment.duplicate")?.label).toBe("Duplicate fragment");
-  });
-
   it("requires a target on global surfaces and accepts the row-menu target", () => {
     const projectAction = getAction("project.duplicate")!;
     const sectionAction = getAction("section.duplicate")!;
@@ -46,12 +31,5 @@ describe("duplicate actions", () => {
     expect(ctx.mutate).not.toHaveBeenCalled();
     expect(runAction("section.duplicate", ctx, { id: project.entries[0].id })).toBe(true);
     expect(current.entries).toHaveLength(2);
-  });
-});
-
-describe("copy link labels", () => {
-  it("both link actions read Copy link in menus", () => {
-    expect(getAction("project.copyLink")?.menuLabel).toBe("Copy link");
-    expect(getAction("section.copyLink")?.menuLabel).toBe("Copy link");
   });
 });

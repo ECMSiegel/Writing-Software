@@ -1,18 +1,13 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { filesUnder } from "./test/cssRules";
 
-function cssFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    return statSync(path).isDirectory() ? cssFiles(path) : path.endsWith(".css") ? [path] : [];
-  });
-}
+const cssFiles = filesUnder(".css");
 
 describe("checkbox rules", () => {
   it("never give a checkbox a radius or the native look", () => {
     const bad: string[] = [];
-    for (const file of cssFiles(__dirname)) {
+    for (const file of cssFiles) {
       const css = readFileSync(file, "utf8");
       for (const m of css.matchAll(/([^{}]*checkbox[^{}]*)\{([^}]*)\}/g)) {
         const body = m[2];

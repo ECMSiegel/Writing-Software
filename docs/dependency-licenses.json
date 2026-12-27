@@ -3,7 +3,7 @@
   "source": "package-lock.json and src-tauri/Cargo.lock; Cargo license fields read from locally cached exact-version manifests",
   "npm": {
     "summary": {
-      "packages": 268,
+      "packages": 267,
       "license_metadata_missing": 0
     },
     "packages": [
@@ -1221,15 +1221,6 @@
         "license_metadata_missing": false,
         "dev": false,
         "direct": false
-      },
-      {
-        "name": "@tiptap/extension-placeholder",
-        "install_path": "node_modules/@tiptap/extension-placeholder",
-        "version": "3.32.0",
-        "license": "MIT",
-        "license_metadata_missing": false,
-        "dev": false,
-        "direct": true
       },
       {
         "name": "@tiptap/extension-strike",

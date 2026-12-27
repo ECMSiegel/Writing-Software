@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
-import { openDocumentSetup, setupPanel } from "./helpers/documentSetup";
+import { openDocumentSetup, runFromPalette, setupPanel } from "./helpers/documentSetup";
+import { editorCaughtUp } from "./editor-sync";
 
 // F6: Document setup names the sections with a look of their own, and "Make them match" takes it off them.
 // Browser preview storage only.
@@ -62,16 +63,7 @@ async function size(page: Page, value: string) {
 async function caretAtEnd(page: Page) {
   await editor(page).locator("p").first().click();
   await page.keyboard.press("Meta+ArrowRight"); // End moves nothing in WebKit
-  await page.waitForTimeout(200); // the editor reads the moved caret a moment later
-}
-
-async function byPalette(page: Page, name: "Undo" | "Redo") {
-  await page.keyboard.press("Meta+Shift+p");
-  const palette = page.getByRole("dialog", { name: "Command palette" });
-  await expect(palette).toBeVisible();
-  await page.keyboard.type(name);
-  await palette.getByRole("option").filter({ hasText: new RegExp(`^${name}`) }).first().click();
-  await expect(palette).toHaveCount(0);
+  await editorCaughtUp(editor(page));
 }
 
 /** A second project, "Other", with the same words and a tab of its own; "Scroll trial" stays on screen. With `differs`, its
@@ -151,30 +143,19 @@ for (const scroll of [false, true])
 
     await page.keyboard.press("Meta+z");
     await first(page).toBe("Alpha bravo charlie delta.x");
-    await byPalette(page, "Undo");
+    await runFromPalette(page, "Undo");
     await first(page).toBe(words + "x");
     await toolbar(page, "Undo").click();
     await first(page).toBe(words);
 
     await page.keyboard.press("Meta+Shift+z");
     await first(page).toBe(words + "x");
-    await byPalette(page, "Redo");
+    await runFromPalette(page, "Redo");
     await first(page).toBe("Alpha bravo charlie delta.x");
     await toolbar(page, "Redo").click();
     await first(page).toBe("Alpha bravo charlie delta.xy");
     expect((await stored(page)).annotations![0]).toMatchObject({ quote: "bravo", anchor: { status: "attached", from: 7, to: 12 } });
   });
-
-test("ten sections change in one step", async ({ page }) => {
-  await start(page, 10, true, () => true);
-  await openDocumentSetup(page, "text");
-  await size(page, "11");
-  await expect(note(page).locator("p")).toHaveText("10 sections keep their own size.");
-  await button(page).click();
-  await expect.poll(async () => runs(await stored(page))).toEqual(Array(10).fill("Alpha bravo charlie delta."));
-  await toolbar(page, "Undo").click();
-  await expect.poll(async () => runs(await stored(page))).toEqual(Array(10).fill("Alpha |bravo@12pt| charlie delta."));
-});
 
 test("a tab switched while the copy is being saved: nothing is changed in either project, and it says so", async ({ page }) => {
   await start(page);

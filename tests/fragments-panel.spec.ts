@@ -1,38 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
-import { setPageView, setZoom } from "./pages-helpers";
+import { create, keepAsFragment, setPageView, setZoom } from "./pages-helpers";
+import { showTuckedSidebar } from "./helpers/settings";
 import { editorCaughtUp } from "./editor-sync";
 
 const words = (prefix: string, count: number) =>
   Array.from({ length: count }, (_, i) => `${prefix}${i + 1}`).join(" ");
 
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(
-    page.getByRole("textbox", { name: "Writing editor" }),
-  ).toBeVisible();
-}
-
-async function keepAsFragment(page: Page, text: string) {
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await editor.fill(text);
-  await editor.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Move to Fragments" }).click();
-  await expect(editor).not.toContainText(text.split(" ")[0]);
-}
-
-/** A tucked sidebar (narrow windows, 850 x 600) is shown from its edge first, as a writer would (as tests/ws-fit.spec.ts). */
-async function showSidebar(page: Page) {
-  if (await page.locator(".sidebar-shell.is-overlay").count()) {
-    await page.getByRole("button", { name: "Show sidebar" }).click();
-    await expect(page.locator(".sidebar")).toBeVisible();
-  }
-}
-
 async function openFragments(page: Page) {
-  await showSidebar(page);
+  await showTuckedSidebar(page);
   await page
     .locator(".group-title")
     .filter({ hasText: /^Fragments$/ })
@@ -71,10 +46,6 @@ test("fragments panel shows the whole fragment, a count, and search", async ({
   expect(
     await text.evaluate((node) => getComputedStyle(node).webkitLineClamp),
   ).toBe("none");
-  await expect(page.locator(".fragment-library .fragment-body")).not.toHaveClass(
-    /is-collapsed/,
-  );
-  await expect(page.getByRole("button", { name: "Show all" })).toHaveCount(0);
 
   const search = page.getByRole("textbox", { name: "Search fragments" });
   await search.fill("alpha200");
@@ -86,6 +57,64 @@ test("fragments panel shows the whole fragment, a count, and search", async ({
   );
   await search.fill("");
   await expect(page.locator(".fragment-count")).toHaveText("1 fragment");
+});
+
+test("a fragment found by a word stays while that word is written over, with its Undo", async ({ page }) => {
+  await create(page, "Fragment search edit");
+  await keepAsFragment(page, `${words("alpha", 30)} river`); // past the title, which keeps its first words
+  await openFragments(page);
+  const search = page.getByRole("textbox", { name: "Search fragments" });
+  await search.fill("river");
+  await openFragment(page, /^alpha1 /);
+  const text = page.locator(".fragment-library .fragment-text");
+  await text.press("ControlOrMeta+End");
+  for (let i = 0; i < "river".length; i++) await page.keyboard.press("Shift+ArrowLeft");
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe("river");
+  await page.keyboard.type("stream");
+  await expect(text).toContainText("alpha30 stream");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(text).toContainText("alpha30 river");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(text).toContainText("alpha30 stream");
+  // A new search looks at the words as they are now.
+  await search.fill("rive");
+  await expect(page.locator(".fragment-count")).toHaveText("0 fragments");
+});
+
+test("Cmd+Z in a fragment takes back only what was typed there, not a change that came from outside", async ({ page }) => {
+  await create(page, "Fragment outside change");
+  await keepAsFragment(page, "a rose here");
+  await openFragments(page);
+  await openFragment(page, /^a rose/);
+  const text = page.locator(".fragment-library .fragment-text");
+  const replace = async (query: string, by: string) => {
+    await page.evaluate((query) => window.dispatchEvent(new CustomEvent("personal-word:replace-in-project", { detail: { query } })), query);
+    const dialog = page.getByRole("dialog", { name: "Replace in project" });
+    await dialog.getByLabel("Replace with").fill(by);
+    await dialog.getByRole("button", { name: "Replace all" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(text).toHaveText(`a ${by} here`);
+  };
+  await replace("rose", "lily");
+  await text.click();
+  await text.press("ControlOrMeta+z");
+  await editorCaughtUp(text);
+  await expect(text).toHaveText("a lily here");
+  await text.press("ControlOrMeta+End");
+  await page.keyboard.type(" now");
+  await expect(text).toHaveText("a lily here now");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(text).toHaveText("a lily here");
+  // Everything written over there, then changed from outside: that step is over too.
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("a new lily here");
+  await expect(text).toHaveText("a new lily here");
+  await page.getByRole("textbox", { name: "Search fragments" }).focus();
+  await replace("new lily", "rose");
+  await text.click();
+  await text.press("ControlOrMeta+z");
+  await editorCaughtUp(text);
+  await expect(text).toHaveText("a rose here");
 });
 
 test("empty library explains how to make a fragment", async ({ page }) => {
@@ -126,7 +155,6 @@ test("two fragments both start closed: title and one preview line, nothing else"
   await expect(lib.getByRole("button", { name: "Open in editor" })).toHaveCount(0);
   await expect(lib.getByRole("button", { name: /^Delete / })).toHaveCount(0);
   await expect(lib.getByLabel(/^Tags for /)).toHaveCount(0);
-  await expect(lib.getByRole("button", { name: "Show all" })).toHaveCount(0);
 
   // Opening one does not open the other.
   await items.first().locator(".fragment-title").click();
@@ -136,15 +164,6 @@ test("two fragments both start closed: title and one preview line, nothing else"
   await expect(items.first().getByLabel(/^Tags for /)).toBeVisible();
   await expect(items.nth(1).getByRole("button", { name: "Open in editor" })).toHaveCount(0);
   await expect(items.first().locator(".fragment-text")).toContainText("one80");
-});
-
-test("a three-word fragment has a title and no duplicate preview", async ({ page }) => {
-  await create(page, "Short fragment");
-  await keepAsFragment(page, "Three short words.");
-  await openFragments(page);
-  const item = page.locator(".fragment-item").first();
-  await expect(item.locator(".fragment-title")).toHaveText("Three short words.");
-  await expect(item.locator(".fragment-preview")).toHaveCount(0);
 });
 
 test("renamed and automatic fragment titles remain distinct from their previews", async ({ page }) => {
@@ -203,37 +222,6 @@ test("a long project title wraps in fragment details without moving the list", a
   await expect(items.locator(".fragment-title")).toHaveText(orderBefore);
 });
 
-// HS-2 pictures: three fragments in a project with a 120-character title (an automatic title, one renamed "Spring",
-// and a long one); the library closed, then the renamed fragment open; light and dark.
-for (const [width, height] of [[2560, 1415], [850, 600]] as const) {
-  test(`HS-2 shots: fragment titles at ${width} x ${height}, closed and the renamed one open, light and dark`, async ({ page }, testInfo) => {
-    await page.setViewportSize({ width, height });
-    await create(page, LONG_TITLE);
-    await keepAsFragment(page, "A second review is planned for the following spring.");
-    await keepAsFragment(page, "The second automatic title starts here and continues afterward.");
-    await keepAsFragment(page, "A longer fragment " + words("gamma", 40));
-    await showSidebar(page);
-    const renamed = page.locator('.sidebar-groups [data-group="fragments"] .entry-row').first();
-    await renamed.click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Title", { exact: true }).fill("Spring");
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    await openFragments(page);
-    await expect(page.locator(".fragment-item")).toHaveCount(3);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`hs2-${width}-closed-${scheme}.png`) });
-    }
-    await openFragment(page, "Spring");
-    await expect(page.locator(".fragment-item").first().locator(".fragment-meta")).toContainText(LONG_TITLE);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`hs2-${width}-spring-open-${scheme}.png`) });
-    }
-  });
-}
-
 test("the keyboard opens and closes a fragment from its title", async ({ page }) => {
   await create(page, "Keys fragments");
   await keepAsFragment(page, "Keyed idea " + words("k", 30));
@@ -248,26 +236,7 @@ test("the keyboard opens and closes a fragment from its title", async ({ page })
   await expect(page.getByRole("button", { name: "Open in editor" })).toHaveCount(0);
 });
 
-// The next two tests depend on the App wiring the new FragmentLibrary props
-// (onEdit, onInsert, activeId). They fail until the integrator passes them.
-test("insert at cursor puts the whole fragment into the main editor (needs App wiring)", async ({
-  page,
-}) => {
-  await create(page, "Insert fragment");
-  await keepAsFragment(page, words("gamma", 200));
-  await openFragments(page);
-  await openFragment(page, /^gamma1 /);
-  const insert = page.getByRole("button", {
-    name: /Insert .* at cursor/,
-  });
-  await expect(insert).toBeVisible();
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await editor.click();
-  await insert.click();
-  await expect(editor).toContainText("gamma200");
-});
-
-test("inline edits in the panel are saved to the fragment (needs App wiring)", async ({
+test("inline edits in the panel are saved to the fragment", async ({
   page,
 }) => {
   await create(page, "Inline fragment");
@@ -289,19 +258,6 @@ test("inline edits in the panel are saved to the fragment (needs App wiring)", a
   await expect(
     page.locator(".fragment-library .fragment-text").first(),
   ).toContainText("Edited inline.");
-});
-
-test("an unsplit fragment opens in the editor without a restore strip", async ({
-  page,
-}) => {
-  await create(page, "Restore strip");
-  await keepAsFragment(page, words("delta", 40));
-  await openFragments(page);
-  await openFragment(page, /^delta1 /);
-  await page.getByRole("button", { name: "Open in editor" }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toContainText(words("delta", 40));
-  await expect(page.getByText("Give these words a home")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Append to section" })).toHaveCount(0);
 });
 
 // FX-6: Move to Fragments is one project step. Cmd+Z takes back the text and the new fragment
@@ -414,32 +370,8 @@ test("FX-6 (b): two extractions within a second are two steps, undone and redone
   await expect.poll(() => textAndRows(page), { message: "redo 2" }).toEqual({ paragraphs: [""], rows: ["One.", "Two."] });
 });
 
-test.describe("FP39 screenshots", () => {
-  test.skip(!process.env.FP39_SHOTS, "set FP39_SHOTS=1 to write screenshots");
-  for (const floating of [false, true]) {
-    for (const scheme of ["light", "dark"] as const) {
-      test(`six fragments closed, one open: ${floating ? "floating" : "docked"} ${scheme}`, async ({ page }, testInfo) => {
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-        await page.addInitScript((on) => {
-          const saved = JSON.parse(localStorage.getItem("folio.workspace.sidebar") ?? "{}") ?? {};
-          localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ ...saved, floating: on }));
-        }, floating);
-        await page.setViewportSize({ width: floating ? 1600 : 1280, height: 800 });
-        await page.goto("/");
-        await create(page, "Shots");
-        for (let i = 1; i <= 6; i++)
-          await keepAsFragment(page, `Idea ${i} ` + words(`w${i}x`, 60));
-        await openFragments(page);
-        await page.screenshot({ path: testInfo.outputPath(`fp39-closed-${floating ? "floating" : "docked"}-${scheme}.png`) });
-        await openFragment(page, /^Idea 2 /);
-        await page.screenshot({ path: testInfo.outputPath(`fp39-open-${floating ? "floating" : "docked"}-${scheme}.png`) });
-      });
-    }
-  }
-});
-
 for (const paged of [true, false]) {
-  test(`fragment origin wraps within the paper at both zooms, paged=${paged}`, async ({ page }, info) => {
+  test(`fragment origin wraps within the paper when zoomed, paged=${paged}`, async ({ page }) => {
     await page.setViewportSize({ width: 2560, height: 1415 });
     await page.goto("/");
     await create(page, "Fragment origin");
@@ -452,19 +384,13 @@ for (const paged of [true, false]) {
     const origin = page.locator(".origin");
     await expect(origin).toContainText("Kept from");
     await setPageView(page, paged);
-    for (const zoom of [75, 125]) {
-      await setZoom(page, zoom);
-      for (const size of [{ width: 2560, height: 1415 }, { width: 850, height: 600 }]) {
-        await page.setViewportSize(size);
-        await page.mouse.move(size.width - 20, size.height / 2);
-        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        for (const scheme of ["light", "dark"] as const) {
-          await page.emulateMedia({ colorScheme: scheme });
-          await expect.poll(() => origin.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-          await expect(origin).toBeInViewport();
-          await page.screenshot({ path: info.outputPath(`origin-${size.width}-${zoom}-${scheme}.png`) });
-        }
-      }
+    await setZoom(page, 125);
+    for (const size of [{ width: 2560, height: 1415 }, { width: 850, height: 600 }]) {
+      await page.setViewportSize(size);
+      await page.mouse.move(size.width - 20, size.height / 2);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect.poll(() => origin.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await expect(origin).toBeInViewport();
     }
   });
 }

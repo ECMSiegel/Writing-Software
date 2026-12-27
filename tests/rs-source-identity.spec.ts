@@ -169,7 +169,6 @@ for (const [fontName, stack] of [["System", null], ["Futura", FUTURA]] as const)
     };
     // Pointer rest: the tip after the pause, whole, inside the window.
     await identity(page).hover();
-    await page.waitForTimeout(600);
     await expect(tip).toBeVisible();
     expect(await insideWindow(), "tip inside the window").toBe(true);
     await page.mouse.move(5, 5);
@@ -180,37 +179,5 @@ for (const [fontName, stack] of [["System", null], ["Futura", FUTURA]] as const)
     await expect(identity(page)).toBeFocused();
     await expect(tip).toBeVisible({ timeout: 300 });
     expect(await insideWindow(), "tip inside the window (focus)").toBe(true);
-  });
-}
-
-// SHOTS: 2560 x 1415 first (panel 390), then 1440 x 900 at panel 390 and 260; System and Futura, light and dark,
-// Plain and Color; Paper, Sepia, Night and High contrast at 260. The open source scrolled so its row is out of view.
-// Questions: "Which source is open?" and "Are Close and the tabs still in view?"
-const shots: { font: "System" | "Futura"; scheme: "light" | "dark"; look: string }[] = [];
-for (const font of ["System", "Futura"] as const) for (const scheme of ["light", "dark"] as const) for (const look of ["Plain", "Color"]) shots.push({ font, scheme, look });
-for (const look of ["paper", "sepia", "night", "high-contrast"]) shots.push({ font: "System", scheme: "light", look });
-for (const { font, scheme, look } of shots) {
-  test(`pictures: ${font}, ${scheme}, ${look}`, async ({ page }, testInfo) => {
-    test.setTimeout(90_000);
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.addInitScript(({ s, look }) => {
-      localStorage.setItem("personal-word.asidePanelWidth", "390");
-      if (s) { localStorage.setItem("personal-word.migrated.systemFont", "1"); localStorage.setItem("folio.workspace.interfaceFont", s); }
-      if (look === "Color") localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: "system", palette: "color" }));
-      else if (look !== "Plain") localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": look }) }));
-    }, { s: font === "Futura" ? FUTURA : null, look });
-    const named = look === "Plain" || look === "Color";
-    const sizes = named ? [[2560, 1415, 390], [1440, 900, 390], [1440, 900, 260]] as const : [[1440, 900, 260]] as const;
-    await page.setViewportSize({ width: sizes[0][0], height: sizes[0][1] });
-    await setUp(page, `RS-12 shots ${font} ${scheme} ${look}`);
-    for (const [w, h, panel] of sizes) {
-      await page.setViewportSize({ width: w, height: h });
-      if (panel === 260) await page.locator(".research-aside").evaluate((el) => { (el as HTMLElement).style.width = "260px"; });
-      await expect(page.locator(".research-aside")).toHaveCSS("width", `${panel}px`);
-      await scrollPast(page, 12);
-      await expect(identity(page)).toBeVisible();
-      await page.mouse.move(5, 5);
-      await page.screenshot({ path: testInfo.outputPath(`identity-${w}x${h}-${panel}-${font}-${scheme}-${look}.png`) });
-    }
   });
 }

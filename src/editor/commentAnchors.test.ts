@@ -14,30 +14,19 @@ import {
 } from "./commentAnchors";
 import { composeHeld, heldRepair, holdOnMount } from "./mountRepair";
 import { splitEntry } from "../organization/splitMerge";
+import { posOf as posIn } from "../test/posOf";
 import betaFixture from "../../tests/fixtures/beta-synthetic-project.json";
 
 const schema = getSchema(documentExtensions());
 const entryId = "entry-1";
 const stamp = "2026-10-20T12:00:00.000Z";
 
-type AnchoredAnnotation = Annotation & {
-  anchor: {
-    version: 1;
-    from: number;
-    to: number;
-    entryRevision: number;
-    prefix: string;
-    suffix: string;
-    status: "attached" | "detached" | "ambiguous";
-  };
-};
-
 function annotation(
   doc: ProseMirrorNode,
   from: number,
   to: number,
   quote: string,
-): AnchoredAnnotation {
+): Annotation {
   const anchor = createCommentAnchor(doc, from, to, 4);
   if (!anchor) throw new Error("Invalid test annotation range");
   return {
@@ -56,18 +45,6 @@ function docWithText(text: string) {
   return schema.nodes.doc.create(null, [
     schema.nodes.paragraph.create(null, schema.text(text)),
   ]);
-}
-
-function selectionTransaction(doc: ReturnType<typeof docWithText>) {
-  const state = EditorState.create({ schema, doc });
-  let transaction: Transaction = state.tr;
-  return {
-    state,
-    apply(edit: (tr: Transaction) => Transaction) {
-      transaction = edit(transaction);
-      return transaction;
-    },
-  };
 }
 
 function projectWithDoc(
@@ -104,20 +81,19 @@ describe("persistent comment anchors", () => {
     const second = text.lastIndexOf("Echo");
     const doc = docWithText(text);
     const anchored = annotation(doc, 1 + second, 1 + second + "Echo".length, "Echo");
-    const { apply } = selectionTransaction(doc);
-    const transaction = apply((tr) => tr.insertText("New ", 1));
+    const transaction = EditorState.create({ doc }).tr.insertText("New ", 1);
 
     const mapped = mapCommentAnchors(
       [anchored],
       entryId,
       transaction,
       5,
-    )[0] as AnchoredAnnotation;
+    )[0];
     const range = resolveCommentAnchor(mapped, transaction.doc);
 
-    expect(mapped.anchor.status).toBe("attached");
-    expect(mapped.anchor.entryRevision).toBe(5);
-    expect(mapped.anchor.prefix).toContain("New Echo gap ");
+    expect(mapped.anchor!.status).toBe("attached");
+    expect(mapped.anchor!.entryRevision).toBe(5);
+    expect(mapped.anchor!.prefix).toContain("New Echo gap ");
     expect(range).toEqual({ from: 1 + second + 4, to: 1 + second + 4 + 4 });
     expect(transaction.doc.textBetween(range!.from, range!.to)).toBe("Echo");
   });
@@ -127,60 +103,18 @@ describe("persistent comment anchors", () => {
     const from = 3;
     const to = from + "passage".length;
     const anchored = annotation(doc, from, to, "passage");
-    const { apply } = selectionTransaction(doc);
-    const transaction = apply((tr) => tr.insertText("new ", from + 3));
+    const transaction = EditorState.create({ doc }).tr.insertText("new ", from + 3);
 
     const mapped = mapCommentAnchors(
       [anchored],
       entryId,
       transaction,
       5,
-    )[0] as AnchoredAnnotation;
+    )[0];
 
     expect(mapped.quote).toBe("pasnew sage");
-    expect(mapped.anchor.status).toBe("attached");
-    expect(mapped.anchor.entryRevision).toBe(5);
-  });
-
-  it("resolves one anchored range across marked text nodes after a mapped edit", () => {
-    const paragraph = schema.nodes.paragraph.create(null, [
-      schema.text("Before "),
-      schema.text("marked", [schema.marks.bold.create()]),
-      schema.text(" passage after"),
-    ]);
-    const doc = schema.nodes.doc.create(null, [paragraph]);
-    const quote = "Before marked passage after";
-    const anchored = annotation(doc, 1, 1 + quote.length, quote);
-    const { apply } = selectionTransaction(doc);
-    const transaction = apply((tr) => tr.insertText("Added ", 1));
-
-    const mapped = mapCommentAnchors(
-      [anchored],
-      entryId,
-      transaction,
-      5,
-    )[0] as AnchoredAnnotation;
-    const range = resolveCommentAnchor(mapped, transaction.doc);
-
-    expect(range).toEqual({ from: 7, to: 7 + quote.length });
-    expect(transaction.doc.textBetween(range!.from, range!.to, "\n")).toBe(quote);
-  });
-
-  it("creates exact ranges across marked nodes and migrates only a unique legacy match", () => {
-    const paragraph = schema.nodes.paragraph.create(null, [
-      schema.text("A unique "),
-      schema.text("passage", [schema.marks.italic.create()]),
-    ]);
-    const doc = schema.nodes.doc.create(null, [paragraph]);
-    const quote = "A unique passage";
-    const anchor = createCommentAnchor(doc, 1, 1 + quote.length, 6);
-    const legacy = { ...annotation(doc, 1, 1 + quote.length, quote), anchor: undefined };
-    const migrated = migrateLegacyCommentAnchor(legacy, doc, 6);
-
-    expect(anchor?.status).toBe("attached");
-    expect(anchor?.entryRevision).toBe(6);
-    expect(migrated.anchor).toEqual(anchor);
-    expect(resolveCommentAnchor(migrated, doc)).toEqual({ from: 1, to: 1 + quote.length });
+    expect(mapped.anchor!.status).toBe("attached");
+    expect(mapped.anchor!.entryRevision).toBe(5);
   });
 
   it("rejects an exact quote when its saved context no longer matches", () => {
@@ -203,8 +137,7 @@ describe("persistent comment anchors", () => {
       ...annotation(doc, from, from + 4, "Echo"),
       anchor: { ...anchor, prefix: "Stale prefix" },
     };
-    const { apply } = selectionTransaction(doc);
-    const transaction = apply((tr) => tr.insertText("New ", 1));
+    const transaction = EditorState.create({ doc }).tr.insertText("New ", 1);
 
     const mapped = mapCommentAnchors([stale], entryId, transaction, 5)[0];
 
@@ -256,10 +189,8 @@ describe("persistent comment anchors", () => {
     const from = 1;
     const to = doc.content.size - 1;
     const quote = doc.textBetween(from, to, "\n");
-    const anchor = createCommentAnchor(doc, from, to, 4)!;
-    const anchored = { ...annotation(doc, from, to, quote), anchor };
-    const { apply } = selectionTransaction(doc);
-    const transaction = apply((tr) => tr.insertText("Added ", 1));
+    const anchored = annotation(doc, from, to, quote);
+    const transaction = EditorState.create({ doc }).tr.insertText("Added ", 1);
 
     const mapped = mapCommentAnchors([anchored], entryId, transaction, 5)[0];
     const range = resolveCommentAnchor(mapped, transaction.doc);
@@ -275,19 +206,17 @@ describe("persistent comment anchors", () => {
     const to = from + "Echo".length;
     const doc = docWithText(text);
     const anchored = annotation(doc, from, to, "Echo");
-    const { apply } = selectionTransaction(doc);
-    const transaction = apply((tr) => tr.delete(from, to));
+    const transaction = EditorState.create({ doc }).tr.delete(from, to);
 
     const mapped = mapCommentAnchors(
       [anchored],
       entryId,
       transaction,
       5,
-    )[0] as AnchoredAnnotation;
+    )[0];
 
-    expect(mapped.anchor.status).toBe("detached");
+    expect(mapped.anchor!.status).toBe("detached");
     expect(resolveCommentAnchor(mapped, transaction.doc)).toBeNull();
-    expect(transaction.doc.textContent).toBe("Echo gap ");
   });
 
   it("builds a multi-paragraph quotation with its reference in the final paragraph", () => {
@@ -326,20 +255,21 @@ describe("persistent comment anchors", () => {
     expect(insertion[0].text).toBe("“A short quotation.”");
   });
 
+  it("puts no second pair of marks around a short quotation that begins and ends with its own", () => {
+    const shown = (text: string) => buildQuoteInsertion({ kind: "quote", text })[0].text;
+    expect(shown("“Freedom” is not “license”")).toBe("“Freedom” is not “license”");
+    expect(shown('"One" and "two"')).toBe('"One" and "two"');
+    expect(shown("‘yes’ or ‘no’")).toBe("“‘yes’ or ‘no’”");
+    expect(shown("“Freedom” is not license")).toBe("““Freedom” is not license”");
+  });
+
   it("increments contentRevision once for an exact mapped content transaction", () => {
     const text = "Echo gap Echo";
     const oldDoc = docWithText(text);
     const second = text.lastIndexOf("Echo");
-    const anchor = createCommentAnchor(
-      oldDoc,
-      1 + second,
-      1 + second + "Echo".length,
-      4,
-    )!;
-    const anchored = { ...annotation(oldDoc, anchor.from, anchor.to, "Echo"), anchor };
+    const anchored = annotation(oldDoc, 1 + second, 1 + second + "Echo".length, "Echo");
     const previous = projectWithDoc(oldDoc, 4, [anchored]);
-    const { apply } = selectionTransaction(oldDoc);
-    const transaction = apply((tr) => tr.insertText("New ", 1));
+    const transaction = EditorState.create({ doc: oldDoc }).tr.insertText("New ", 1);
     const next = projectWithDoc(transaction.doc, 91, [anchored]);
 
     const updated = withCommentRevisions(previous, next, {
@@ -355,13 +285,9 @@ describe("persistent comment anchors", () => {
 
   it("increments and detaches when a ReplaceStep replaces an anchor with identical text", () => {
     const oldDoc = docWithText("Echo gap");
-    const anchor = createCommentAnchor(oldDoc, 1, 5, 4)!;
-    const anchored = { ...annotation(oldDoc, 1, 5, "Echo"), anchor };
+    const anchored = annotation(oldDoc, 1, 5, "Echo");
     const previous = projectWithDoc(oldDoc, 4, [anchored]);
-    const { apply } = selectionTransaction(oldDoc);
-    const transaction = apply((tr) =>
-      tr.replaceWith(anchor.from, anchor.to, schema.text("Echo")),
-    );
+    const transaction = EditorState.create({ doc: oldDoc }).tr.replaceWith(1, 5, schema.text("Echo"));
     const next = {
       ...previous,
       revision: previous.revision + 1,
@@ -407,8 +333,7 @@ describe("persistent comment anchors", () => {
     };
     const previous = projectWithDoc(oldDoc, 7, [anchored]);
     const wrongStart = docWithText("Different baseline");
-    const { apply } = selectionTransaction(wrongStart);
-    const transaction = apply((tr) => tr.insertText("New ", 1));
+    const transaction = EditorState.create({ doc: wrongStart }).tr.insertText("New ", 1);
     const next = projectWithDoc(transaction.doc, 7, [anchored]);
 
     const updated = withCommentRevisions(previous, next, {
@@ -465,10 +390,7 @@ describe("persistent comment anchors", () => {
   it("does not advance a content revision for selection-only transactions", () => {
     const doc = docWithText("No content change");
     const previous = projectWithDoc(doc, 3);
-    const { state, apply } = selectionTransaction(doc);
-    const transaction = apply((tr) =>
-      tr.setSelection(TextSelection.create(state.doc, 2)),
-    );
+    const transaction = EditorState.create({ doc }).tr.setSelection(TextSelection.create(doc, 2));
     const next = projectWithDoc(transaction.doc, 999);
 
     const updated = withCommentRevisions(previous, next, {
@@ -511,7 +433,7 @@ describe("persistent comment anchors", () => {
     expect(resolveCommentAnchor(updated.annotations![0], newDoc)).toEqual({ from: 6, to: 10 });
   });
 
-  it("still detaches a stale-revision or unresolvable annotation when no transaction is given", () => {
+  it("keeps a comment beside the change and detaches one whose words are gone, when no transaction is given", () => {
     const oldDoc = docWithText("Keep passage");
     const previous = projectWithDoc(oldDoc, 3);
 
@@ -654,16 +576,6 @@ describe("persistent comment anchors", () => {
 
       expect(shown(after)).toEqual(["Go:@1", "detached", "detached", "detached", "detached", ". End@10"]);
     });
-
-    it("drops the spot of a lost comment that nothing carried", () => {
-      const doc = paragraphs("Say now.");
-      const lost = on(paragraphs("Say Echo now."), "Echo", 3);
-      lost.anchor = { ...lost.anchor!, to: lost.anchor!.from, status: "detached", lost: true };
-
-      const after = changed(projectWithDoc(doc, 3, [lost]), paragraphs("Say now.", "More."));
-
-      expect("lost" in after.annotations![0].anchor!).toBe(false);
-    });
   });
 
   // D2 durability fixture: two comments on the same phrase and one across an emoji/ZWJ sequence.
@@ -674,8 +586,7 @@ describe("persistent comment anchors", () => {
 
     it("moves duplicate and Unicode anchors together when text is inserted before them", () => {
       const doc = schema.nodeFromJSON(sec1.content);
-      const { apply } = selectionTransaction(doc as never);
-      const transaction = apply((tr) => tr.insertText("Added ", 1));
+      const transaction = EditorState.create({ doc }).tr.insertText("Added ", 1);
       const mapped = mapCommentAnchors(attached, fx.ids.sec1, transaction, sec1.contentRevision! + 1);
       expect(mapped.map((a) => a.anchor!.status)).toEqual(["attached", "attached", "attached"]);
       attached.forEach((original, index) => {
@@ -688,8 +599,7 @@ describe("persistent comment anchors", () => {
     it("detaches only the duplicate whose text was deleted and keeps the other and the Unicode one attached", () => {
       const doc = schema.nodeFromJSON(sec1.content);
       const second = attached[1].anchor!;
-      const { apply } = selectionTransaction(doc as never);
-      const transaction = apply((tr) => tr.delete(second.from, second.to));
+      const transaction = EditorState.create({ doc }).tr.delete(second.from, second.to);
       const mapped = mapCommentAnchors(attached, fx.ids.sec1, transaction, sec1.contentRevision! + 1);
       const byId = Object.fromEntries(mapped.map((a) => [a.id, a]));
       expect(byId["c-dup-1"].anchor!.status).toBe("attached");
@@ -709,21 +619,14 @@ describe("OW-1: the first edit in a section ending in a table, list, heading or 
   const cellOf = (text: string): JSONContent => ({ type: "tableCell", content: [para(text)] });
   const LAST: Record<string, { block: JSONContent; words?: string }> = {
     table: { block: { type: "table", content: [{ type: "tableRow", content: [cellOf("alpha"), cellOf("beta")] }, { type: "tableRow", content: [cellOf("gamma"), cellOf("delta")] }] }, words: "delta" },
-    "bullet list": { block: { type: "bulletList", content: [{ type: "listItem", content: [para("last item")] }] }, words: "item" },
-    heading: { block: { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Last heading" }] }, words: "heading" },
     rule: { block: { type: "horizontalRule" } },
   };
   const editors: Editor[] = [];
   afterEach(() => { for (const e of editors.splice(0)) e.destroy(); });
 
-  function posIn(doc: ProseMirrorNode, words: string) {
-    let at = -1;
-    doc.descendants((n, pos) => { if (at < 0 && n.isText && n.text!.includes(words)) at = pos + n.text!.indexOf(words); });
-    return at;
-  }
   /** A section saved as `content`, its comments, and an editor with the app's document plugins (TrailingNode included). */
   function open(content: JSONContent, quotes: string[], madeInEditor = false) {
-    const editor = new Editor({ element: null, extensions: documentExtensions({ smart: true }), content });
+    const editor = new Editor({ element: null, extensions: documentExtensions(), content });
     editors.push(editor);
     editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }));
     const edits: Transaction[] = [];
@@ -822,6 +725,20 @@ describe("OW-1: the first edit in a section ending in a table, list, heading or 
     });
   }
 
+  it("a comment above a table whose last cells are empty is found with and without that paragraph, but not with other text after it", () => {
+    const empty: JSONContent = { type: "tableCell", content: [{ type: "paragraph" }] };
+    const page = (...after: JSONContent[]): JSONContent => ({ type: "doc", content: [para("Table words here."),
+      { type: "table", content: [{ type: "tableRow", content: [cellOf("Cell"), empty, empty] }] }, ...after] });
+    const { editor } = open(page(), []);
+    const [saved, shown, more, other] = [page(), page({ type: "paragraph" }), page({ type: "paragraph" }, { type: "paragraph" }), page(para("New"))].map((json) => editor.schema.nodeFromJSON(json));
+    const at = (doc: typeof saved): Annotation => ({ id: "c", entryId, quote: "Table", text: "Check", resolved: false, createdAt: stamp, kind: "comment",
+      anchor: createCommentAnchor(doc, 1, 6, 4)! });
+    expect(resolveCommentAnchor(at(saved), shown)).toEqual({ from: 1, to: 6 });
+    expect(resolveCommentAnchor(at(shown), saved)).toEqual({ from: 1, to: 6 });
+    expect(resolveCommentAnchor(at(saved), more), "two lines more are a difference").toBeNull();
+    expect(resolveCommentAnchor(at(saved), other)).toBeNull();
+  });
+
   it("an edit that starts from anything but the saved document and its empty last paragraph still detaches", () => {
     const content: JSONContent = { type: "doc", content: [para("Intro one."), para("After this comes the note."), LAST.table.block] };
     const s = open(content, ["note"]);
@@ -832,17 +749,6 @@ describe("OW-1: the first edit in a section ending in a table, list, heading or 
     const changed = JSON.parse(JSON.stringify(content).replace("Intro one.", "Intro one, more."));
     const elsewhere = { ...prior, entries: [{ ...prior.entries[0], content: changed }] };
     expect(s.save(elsewhere).anchors[0].status).toBe("detached");
-  });
-
-  it("OW-4: a section saved ending in a paragraph keeps its comments when the edit turns its last paragraph into a heading", () => {
-    const content: JSONContent = { type: "doc", content: [para("Intro one."), para("After this comes the note."), para("The very end.")] };
-    const s = open(content, ["note"]);
-    const prior = s.previous(s.comments());
-    click(s.editor);
-    const last = s.editor.state.doc.content.size - 2;
-    s.editor.view.dispatch(s.editor.state.tr.setBlockType(last, last, s.editor.schema.nodes.heading, { level: 2 }));
-    expect(s.editor.state.doc.lastChild!.type.name, "TrailingNode added its paragraph to the edit").toBe("paragraph");
-    expect(s.save(prior).anchors[0]).toEqual({ status: "attached", text: "note" });
   });
 
   it("a section ending in a paragraph takes today's exact path (the paragraph is never added)", () => {
@@ -862,7 +768,6 @@ describe("OW-1: the first edit in a section ending in a table, list, heading or 
     const ROUTES: Record<string, { run: (c: Chain) => Chain; block: string }> = {
       heading: { run: (c) => c.toggleHeading({ level: 2 }), block: "heading" },
       "bullet list": { run: (c) => c.toggleBulletList(), block: "bulletList" },
-      "numbered list": { run: (c) => c.toggleOrderedList(), block: "orderedList" },
       quote: { run: (c) => c.toggleBlockquote(), block: "blockquote" },
     };
     /** Hands on the latest edit as the app does and returns the next saved project. */

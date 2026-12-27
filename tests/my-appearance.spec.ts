@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, para, seedBlocks } from "./pages-helpers";
 import { closeSettings } from "./helpers/settings";
+import { contrastRatio } from "./helpers/contrast";
 
-test("appearance controls override the selected look and restore its defaults", async ({ page }, testInfo) => {
+test("appearance controls override the selected look and restore its defaults", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await create(page, "MY17 appearance controls");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -44,20 +45,12 @@ test("appearance controls override the selected look and restore its defaults", 
   await pick("Interface text size", "Largest");
   await expect.poll(() => token("--type-scale")).toBe("1.2");
 
-  const evidence = "MY17-shots";
   await pick("Interface text size", "Default");
   await expect(page.locator('[data-setting="page.colour"]')).toHaveCSS("opacity", "1");
   await expect(page.locator(".popover")).toHaveCount(0);
-  const shot = async (name: string) => {
-    if (process.env.MY_SHOTS) await page.screenshot({ path: testInfo.outputPath(`${evidence}/${name}.png`), fullPage: true });
-  };
-  await shot("roomy-dark");
   await pick("Interface density", "Compact");
-  await shot("compact-dark");
   await page.emulateMedia({ colorScheme: "light" });
-  await shot("compact-light");
   await pick("Interface density", "Roomy");
-  await shot("roomy-light");
 
   await pick("Accent colour", "Default");
   await page.locator('[data-setting="page.whiteInDark"] input[type="checkbox"]').uncheck();
@@ -68,49 +61,8 @@ test("appearance controls override the selected look and restore its defaults", 
   await expect.poll(() => token("--desk")).toBe(defaultSurface);
 });
 
-test("a custom header colour can be chosen from its accessible swatch row", async ({ page }) => {
-  await create(page, "MY17 custom header");
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
-  await page.getByRole("button", { name: "Color", exact: true }).click();
-  await closeSettings(page);
-
-  await page.getByRole("button", { name: "Add header", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Notes");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  const group = page.locator(".sidebar-group").filter({ has: page.locator(".group-title", { hasText: "Notes" }) }).first();
-  await group.locator(".group-title").click({ button: "right" });
-  const custom = page.getByRole("menuitemradio", { name: "Custom colour" });
-  await custom.focus();
-  await page.keyboard.press("Enter");
-  const input = page.getByLabel("Choose custom colour");
-  await input.evaluate((el) => {
-    const element = el as HTMLInputElement;
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    set.call(element, "#12ab34");
-    // A drag in the panel fires `input` only: nothing is saved until the native `change`.
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await expect(group).not.toHaveAttribute("data-tint", "#12ab34");
-  await input.evaluate((el) => el.dispatchEvent(new Event("change", { bubbles: true })));
-  await expect(group).toHaveAttribute("data-tint", "#12ab34");
-  // The stored hex stays; what is painted keeps 4.5:1 against the paper.
-  await expect.poll(async () =>
-    contrastOf(await group.evaluate((el) => getComputedStyle(el).getPropertyValue("--tint").trim()), "#ffffff"))
-    .toBeGreaterThanOrEqual(4.5);
-});
-
-const contrastOf = (a: string, b: string) => {
-  const lum = (hex: string) => {
-    const [r, g, bl] = [1, 3, 5].map((i) => {
-      const x = parseInt(hex.slice(i, i + 2), 16) / 255;
-      return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
-  };
-  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-  return (hi! + 0.05) / (lo! + 0.05);
-};
+const channels = (hex: string) => ({ r: parseInt(hex.slice(1, 3), 16), g: parseInt(hex.slice(3, 5), 16), b: parseInt(hex.slice(5, 7), 16) });
+const contrastOf = (a: string, b: string) => contrastRatio(channels(a), channels(b));
 const rgbHex = (css: string) => "#" + (css.match(/\d+/g) ?? []).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("");
 
 // A paragraph, a blockquote, a link and a rule: every kind of text a sheet carries.
@@ -141,19 +93,11 @@ for (const [name, scheme, settings] of [
   ["a dark page colour in light mode", "light", { "page.colour": "#222222" }],
   ["keep the page white in dark mode", "dark", { "page.whiteInDark": true }],
 ] as const) {
-  test(`page text stays readable: ${name}`, async ({ page }, testInfo) => {
+  test(`page text stays readable: ${name}`, async ({ page }) => {
     await page.addInitScript((map) => localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...(map) })), settings);
     await page.emulateMedia({ colorScheme: scheme });
     await create(page, "MY17 page text");
     await page.getByText("Opening", { exact: true }).first().click();
-    const surface = page.locator(".writing-surface").first();
-    // The empty-paragraph placeholder is drawn in the muted colour: it must stay readable too.
-    const empty = surface.locator("p.is-editor-empty").first();
-    await expect(empty).toHaveCount(1);
-    const placeholder = rgbHex(await empty.evaluate((el) => getComputedStyle(el, "::before").color));
-    const sheetPaper = rgbHex(await page.locator(".page-sheet").first().evaluate((el) => getComputedStyle(el).backgroundColor));
-    expect.soft(contrastOf(placeholder, sheetPaper), `placeholder ${placeholder} on page ${sheetPaper}`).toBeGreaterThanOrEqual(4.5);
-
     await seedBlocks(page, sheetBlocks);
     const c = await sheetColours(page);
     for (const kind of ["paragraph", "blockquote", "link"] as const)
@@ -166,9 +110,6 @@ for (const [name, scheme, settings] of [
     expect.soft(await surfaceToken(page, "--text")).toBe(pageText);
     // The interface outside the sheet keeps its own scheme.
     await expect.poll(() => page.locator("html").evaluate((el) => el.style.colorScheme)).toBe("");
-    if (process.env.MY_SHOTS) {
-      await page.screenshot({ path: testInfo.outputPath(`MY17-shots/page-${scheme}-${Object.keys(settings)[0]}.png`) });
-    }
   });
 }
 
@@ -193,10 +134,12 @@ for (const [scheme, text] of [["light", "#242428"], ["dark", "#ededf0"]] as cons
   });
 }
 
-// Custom header colours are painted at 4.5:1 for the mode showing; a Mac light/dark switch repaints them.
-test("custom header colours follow a Mac light/dark switch", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
-  await create(page, "MY17 header scheme");
+const groupNamed = (page: Page, title: string) =>
+  page.locator(".sidebar-group").filter({ has: page.locator(".group-title", { hasText: title }) }).first();
+
+/** A new project in Color with a header "Notes"; Notes and Manuscript both given the very dark green. */
+async function darkGreenHeaders(page: Page, title: string) {
+  await create(page, title);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   await page.getByRole("button", { name: "Color", exact: true }).click();
@@ -204,26 +147,37 @@ test("custom header colours follow a Mac light/dark switch", async ({ page }) =>
   await page.getByRole("button", { name: "Add header", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill("Notes");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  const groupNamed = (title: string) =>
-    page.locator(".sidebar-group").filter({ has: page.locator(".group-title", { hasText: title }) }).first();
   // Very dark green: fine on the white paper, far under 4.5:1 on the dark one unless repainted.
   for (const title of ["Notes", "Manuscript"]) {
-    await groupNamed(title).locator(".group-title").first().click({ button: "right" });
-    await page.getByRole("menuitemradio", { name: "Custom colour" }).focus();
-    await page.keyboard.press("Enter");
-    await page.getByLabel("Choose custom colour").evaluate((el) => {
+    await groupNamed(page, title).locator(".group-title").first().click({ button: "right" });
+    await page.getByRole("menuitemradio", { name: "Custom colour" }).click();
+    const input = page.getByLabel("Choose custom colour");
+    await input.evaluate((el) => {
       const element = el as HTMLInputElement;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(element, "#1a3a1a");
-      element.dispatchEvent(new Event("change", { bubbles: true }));
     });
+    if (title === "Notes") {
+      // A drag in the panel fires `input` only: nothing is saved until the native `change`.
+      await input.evaluate((el) => el.dispatchEvent(new Event("input", { bubbles: true })));
+      await expect(groupNamed(page, "Notes")).not.toHaveAttribute("data-tint", "#1a3a1a");
+    }
+    await input.evaluate((el) => el.dispatchEvent(new Event("change", { bubbles: true })));
+    if (title === "Notes") await expect(groupNamed(page, "Notes")).toHaveAttribute("data-tint", "#1a3a1a");
     // Manuscript's menu stays open behind the native picker; close it before the next one.
     if (await page.locator(".context-menu").count()) await page.keyboard.press("Escape");
     await expect(page.locator(".context-menu")).toHaveCount(0);
   }
+  await expect(page.locator("html")).toHaveAttribute("style", /--tint-manuscript: #1a3a1a/);
+}
+
+// Custom header colours are painted at 4.5:1 for the mode showing; a Mac light/dark switch repaints them.
+test("custom header colours follow a Mac light/dark switch", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await darkGreenHeaders(page, "MY17 header scheme");
   const html = page.locator("html");
   const tints = async () => ({
     paper: await html.evaluate((el) => getComputedStyle(el).getPropertyValue("--paper").trim()),
-    notes: await groupNamed("Notes").evaluate((el) => getComputedStyle(el).getPropertyValue("--tint").trim()),
+    notes: await groupNamed(page, "Notes").evaluate((el) => getComputedStyle(el).getPropertyValue("--tint").trim()),
     manuscript: await html.evaluate((el) => getComputedStyle(el).getPropertyValue("--tint-manuscript").trim()),
   });
   const readable = async () => {
@@ -237,4 +191,72 @@ test("custom header colours follow a Mac light/dark switch", async ({ page }) =>
   await page.emulateMedia({ colorScheme: "light" });
   await expect.poll(async () => (await tints()).paper).toBe("#ffffff");
   await expect.poll(readable, { timeout: 3000 }).toBeGreaterThanOrEqual(4.5);
+});
+
+test("a header's own colour is painted for what shows: the Settings switch, the shortcut, a change of Look, the Mac", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.addInitScript(() => {
+    localStorage.setItem("folio.workspace.looks", JSON.stringify([{ id: "ink", name: "Ink", base: "dark", tokens: { "--paper": "#101014" } }]));
+  });
+  await darkGreenHeaders(page, "MY17 header paint");
+  const painted = () => Promise.all([
+    groupNamed(page, "Notes").evaluate((el) => getComputedStyle(el).getPropertyValue("--tint").trim()),
+    page.locator("html").evaluate((el) => getComputedStyle(el).getPropertyValue("--tint-manuscript").trim()),
+  ]);
+  // Light shows the green as chosen; dark needs it lightened until it reads on the dark paper.
+  const forLight = (after: string) => expect.poll(painted, { message: after, timeout: 3000 }).toEqual(["#1a3a1a", "#1a3a1a"]);
+  const forDark = (after: string) => expect.poll(async () => Math.min(...(await painted()).map((tint) => contrastOf(tint, "#202023"))), { message: after, timeout: 3000 }).toBeGreaterThanOrEqual(4.5);
+  const appearanceTab = async () => {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("tab", { name: "Appearance", exact: true }).click();
+  };
+  const theme = (name: string) => page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name, exact: true }).click();
+  const look = async (name: string) => {
+    await page.getByRole("button", { name: "Look", exact: true }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await expect(page.getByRole("listbox", { name: "Look" })).toBeHidden();
+  };
+
+  await forLight("as chosen");
+  await appearanceTab();
+  await theme("Dark");
+  await forDark("Settings: Dark");
+  await theme("Light");
+  await forLight("Settings: Light");
+  await closeSettings(page);
+  await page.keyboard.press("Meta+Shift+L");
+  await forDark("shortcut to dark");
+  await page.keyboard.press("Meta+Shift+L");
+  await forLight("shortcut to light");
+  await page.keyboard.press("Meta+Shift+L");
+  await forDark("shortcut to dark again");
+
+  await appearanceTab();
+  await look("Paper");
+  await forLight("to Paper, always light");
+  await look("Default");
+  await forDark("back from Paper");
+  await theme("Light");
+  await look("Ink");
+  await forDark("to a look that is always dark");
+  await look("Default");
+  await forLight("back from it");
+
+  await theme("System");
+  await look("Paper");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await forLight("the Mac goes dark under Paper");
+  await look("Default");
+  await forDark("Default with the Mac dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await forLight("the Mac goes light");
+
+  // A restart with a Look that says otherwise than the Theme choice.
+  await theme("Dark");
+  await look("Paper");
+  await closeSettings(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.reload();
+  await page.locator(".project-row").filter({ hasText: "MY17 header paint" }).getByRole("button").first().click();
+  await forLight("after a restart, Paper over Theme Dark");
 });

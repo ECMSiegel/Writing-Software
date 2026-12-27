@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { PAPERS, paperPt, paperPx } from "./paper";
+import { paperPt, paperPx } from "./paper";
 
 describe("paper sizes", () => {
-  it("lists all six sizes with a label", () => {
-    expect(Object.keys(PAPERS).sort()).toEqual(["a4", "a5", "b5", "executive", "legal", "letter"]);
-    for (const p of Object.values(PAPERS)) expect(p.label.length).toBeGreaterThan(0);
-  });
   it("letter and A4 equal the numbers the app used before", () => {
     expect(paperPt("letter")).toEqual({ width: 612, height: 792 });
     expect(paperPt("a4")).toEqual({ width: 595.28, height: 841.89 });

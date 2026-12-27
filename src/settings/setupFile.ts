@@ -1,25 +1,22 @@
 import { allSettings, readSetting, resetSetting, writeSetting } from "./store";
-import { allActions } from "../actions/registry";
-import { chordProblem, getShortcutOverrides, setShortcutOverrides, type ShortcutOverrides } from "../shortcuts/store";
-import { isChord } from "../shortcuts/chords";
+import { checkOverrides, getShortcutOverrides, setShortcutOverrides } from "../shortcuts/store";
 import { BUILT_IN_LOOKS } from "../looks/builtin";
 import { customLooks, deleteCustomLook, parseLook, saveCustomLook, storedCustomLooks, type Look } from "../looks/looks";
-import { MAX_FILE_BYTES } from "../templates/templateFile";
+import { isObject, readEnvelope } from "../templates/templateFile";
 import { lookId } from "./defs/look";
 import { retiredActions, retiredSetting } from "./retired";
 
 const FORMAT = "personal-word-setup";
 const FIELDS = ["format", "version", "settings", "shortcuts", "looks"];
-/** Settings that only draw buttons (they hold nothing), and the looks, which travel in their own list. */
-const NOT_IN_SETUP = new Set(["look.custom", "setup.file", "look.file", "template.file", "storage.browser", "backup.restore"]);
+/** The looks, which travel in their own list. Settings that only draw buttons hold nothing and are left out too. */
+const NOT_IN_SETUP = new Set(["look.custom"]);
 /** A path on one Mac: a setup file never carries it, and one that names it (0.7.0 wrote it) changes nothing. */
 const NEVER_IN_SETUP = new Set(["backup.folder"]);
 
-export type SetupResult = { ok: true; applied: number } | { ok: false; reason: string };
+export type SetupResult = { ok: true } | { ok: false; reason: string };
 
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const setupSettings = () =>
-  allSettings().filter((def) => def.reach === "app" && !NOT_IN_SETUP.has(def.id) && !NEVER_IN_SETUP.has(def.id));
+  allSettings().filter((def) => def.reach === "app" && !def.buttonsOnly && !NOT_IN_SETUP.has(def.id) && !NEVER_IN_SETUP.has(def.id));
 
 /** Every app-wide setting, the person's key overrides and their own looks. Never a project, a section or a template. */
 export function exportSetup(): string {
@@ -32,22 +29,11 @@ export function exportSetup(): string {
   );
 }
 
-/** A setup saved before general.launch names general.restoreTabs (true = tabs, false = projects): read it as general.launch. */
-function launchFromLegacy(settings: Record<string, unknown>): Record<string, unknown> {
-  const { "general.restoreTabs": restore, ...rest } = settings;
-  if (restore === true) return { "general.launch": "tabs", ...rest };
-  if (restore === false) return { "general.launch": "projects", ...rest };
-  return settings;
-}
-
 /** Check the whole file first; only when every part is good is anything changed. `retired` is an argument for tests. */
 export function importSetup(text: string, retired: ReadonlySet<string> = retiredActions): SetupResult {
-  if (text.length > MAX_FILE_BYTES) return { ok: false, reason: "The setup file is over 1 MB." };
-  let parsed: unknown;
-  try { parsed = JSON.parse(text); } catch { return { ok: false, reason: "The setup file is not valid JSON." }; }
-  if (!isObject(parsed) || parsed.format !== FORMAT) return { ok: false, reason: "This is not a Writing Software setup file." };
-  if (typeof parsed.version === "number" && parsed.version > 1) return { ok: false, reason: "This setup was saved by a newer version of Writing Software." };
-  if (parsed.version !== 1) return { ok: false, reason: "This setup file has an unknown version." };
+  const read = readEnvelope(text, FORMAT, "setup");
+  if (!read.ok) return read;
+  const { parsed } = read;
   const extra = Object.keys(parsed).find((key) => !FIELDS.includes(key));
   if (extra) return { ok: false, reason: `The setup file has a part Writing Software does not know (${extra}).` };
   if (!isObject(parsed.settings) || !isObject(parsed.shortcuts) || !Array.isArray(parsed.looks)) {
@@ -56,7 +42,7 @@ export function importSetup(text: string, retired: ReadonlySet<string> = retired
 
   const known = new Map(setupSettings().map((def) => [def.id, def]));
   const writes: (() => void)[] = [];
-  for (const [id, value] of Object.entries(launchFromLegacy(parsed.settings))) {
+  for (const [id, value] of Object.entries(parsed.settings)) {
     const def = known.get(id);
     if (!def) {
       if (NEVER_IN_SETUP.has(id)) {
@@ -97,19 +83,10 @@ export function importSetup(text: string, retired: ReadonlySet<string> = retired
     have.push(kept);
   }
 
-  // Gather every override first, then check each against the finished set: a swapped pair is fine, order never matters.
-  const actions = new Map(allActions().map((a) => [a.id, a]));
-  const keys: ShortcutOverrides = {};
-  for (const [id, chord] of Object.entries(parsed.shortcuts)) {
-    const action = actions.get(id);
-    if (!action && retired.has(id)) continue; // a removed action: dropped before it can clash with a live one
-    if (!action || action.fixedChord || !isChord(chord)) return { ok: false, reason: `The shortcut for ${id} is not supported.` };
-    keys[id] = chord;
-  }
-  for (const [id, chord] of Object.entries(keys)) {
-    const problem = chordProblem(id, chord, keys);
-    if (problem) return { ok: false, reason: `The shortcut for ${id}: ${problem}` };
-  }
+  // The keys are a saved set, checked by the rule for stored keys and key files: as one whole (a swapped pair is fine,
+  // order never matters), and a key held from before a newer default, or before Redo took it, is kept.
+  const { kept: keys, refused } = checkOverrides(parsed.shortcuts, retired);
+  if (refused.length) return { ok: false, reason: `The shortcut for ${refused[0].replace(": action or shortcut is", " is")}` };
 
   // The chosen look follows a look kept under a fresh id; a look that does not exist falls back to Default.
   const chosen = parsed.settings[lookId.id];
@@ -121,7 +98,7 @@ export function importSetup(text: string, retired: ReadonlySet<string> = retired
   for (const write of writes) write();
   for (const look of looks) saveCustomLook(look);
   setShortcutOverrides(keys);
-  return { ok: true, applied: writes.length + looks.length + Object.keys(keys).length };
+  return { ok: true };
 }
 
 export type UndoResult = { ok: true } | { ok: false; reason: string };

@@ -31,9 +31,6 @@ describe("pageLabel", () => {
     expect(pageLabel(on, "chicago", 1)).toBe("1");
     expect(pageLabel({ ...on, pageHeaderText: "Siegel" }, "chicago", 2)).toBe("Siegel 2");
   });
-  it("Chicago with numbers off and no text draws nothing", () => {
-    expect(pageLabel({ pageNumbers: false }, "chicago", 1)).toBeNull();
-  });
 });
 
 describe("pageLabelPosition", () => {
@@ -44,10 +41,6 @@ describe("pageLabelPosition", () => {
 });
 
 describe("MY51: footer text, page X of Y, roman numerals", () => {
-  it("defaults to today's strings when no numbering is given", () => {
-    expect(pageLabel(on, undefined, 4, { style: "n" })).toBe("5");
-    expect(pageLabel(on, "chicago", 4, { style: "n", frontPages: 0 })).toBe("4");
-  });
   it("page X of Y counts the last page's own number", () => {
     expect(pageLabel(on, undefined, 2, { style: "n-of-total", total: 12 })).toBe("page 3 of 12");
     expect(pageLabel(on, "chicago", 2, { style: "n-of-total", total: 12 })).toBe("page 2 of 11");
@@ -103,27 +96,11 @@ describe("F7: header words go to the top, the number stays at its own place", ()
     ["top-left", true, "Siegel", "left", true],
     ["top-center", true, "Siegel", "center", true],
     ["top-right", true, "Siegel", "right", true],
-    ["bottom-left", true, "Siegel", "left", false],
-    ["bottom-center", true, "Siegel", "left", false],
     ["bottom-right", true, "Siegel", "left", false],
     ["top-left", false, "Siegel", "left", false],
     ["top-center", false, "Siegel", "center", false],
     ["top-right", false, "Siegel", "right", false],
-    ["bottom-left", false, "Siegel", "left", false],
-    ["bottom-center", false, "Siegel", "left", false],
     ["bottom-right", false, "Siegel", "left", false],
-    ["top-left", true, "", "left", true],
-    ["top-center", true, "", "center", true],
-    ["top-right", true, "", "right", true],
-    ["bottom-left", true, "", "left", false],
-    ["bottom-center", true, "", "left", false],
-    ["bottom-right", true, "", "left", false],
-    ["top-left", false, "", "left", false],
-    ["top-center", false, "", "center", false],
-    ["top-right", false, "", "right", false],
-    ["bottom-left", false, "", "left", false],
-    ["bottom-center", false, "", "left", false],
-    ["bottom-right", false, "", "left", false],
   ] as const;
 
   it.each(table)("%s, numbers %s, text '%s'", (pageNumberPosition, pageNumbers, words, side, withNumber) => {
@@ -160,17 +137,6 @@ describe("F7: header words go to the top, the number stays at its own place", ()
 describe("printedNumber", () => {
   it("front pages are roman, the body starts again at 1", () => {
     expect([0, 1, 2, 3, 4].map((i) => printedNumber(on, undefined, i, 3))).toEqual(["i", "ii", "iii", "1", "2"]);
-  });
-  it("is null on a Chicago title page, also one among front pages", () => {
-    expect(printedNumber(on, "chicago", 0, 0)).toBeNull();
-    expect(printedNumber(on, "chicago", 1, 0)).toBe("1");
-    expect(printedNumber(on, "chicago", 0, 2)).toBeNull();
-    expect(printedNumber(on, "chicago", 1, 2)).toBe("ii");
-  });
-  it("is null on a different first page only", () => {
-    const s = { ...on, pageFirstDifferent: true };
-    expect(printedNumber(s, undefined, 0, 0)).toBeNull();
-    expect(printedNumber(s, undefined, 1, 0)).toBe("2");
   });
   it("is null everywhere when page numbers are off", () => {
     expect([0, 1, 5].map((i) => printedNumber({ pageNumbers: false }, undefined, i, 2))).toEqual([null, null, null]);

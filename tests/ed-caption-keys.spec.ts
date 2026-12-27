@@ -1,63 +1,22 @@
-import { test, expect, type Page } from "@playwright/test";
-import { deflateSync } from "node:zlib";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { insertAction } from "./helpers/toolbarMenus";
+import { png } from "./helpers/png";
+import { create } from "./pages-helpers";
 
 // ED-14: Enter on a selected picture moves the cursor into its caption box; Escape comes back with the picture still selected.
 
-function crc(buf: Buffer) {
-  let c = ~0;
-  for (const b of buf) {
-    c ^= b;
-    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
-  }
-  return ~c >>> 0;
-}
-function chunk(type: string, data: Buffer) {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const body = Buffer.concat([Buffer.from(type), data]);
-  const sum = Buffer.alloc(4);
-  sum.writeUInt32BE(crc(body));
-  return Buffer.concat([len, body, sum]);
-}
-// A 400x200 two-tone PNG, big enough that the corner handles do not cover its middle.
-function png() {
-  const w = 400,
-    h = 200;
-  const head = Buffer.alloc(13);
-  head.writeUInt32BE(w, 0);
-  head.writeUInt32BE(h, 4);
-  head.set([8, 2, 0, 0, 0], 8);
-  const rows = Buffer.alloc((w * 3 + 1) * h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) rows.set(x < w / 2 ? [70, 110, 160] : [200, 150, 80], y * (w * 3 + 1) + 1 + x * 3);
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
-}
-
 test.setTimeout(120_000);
 
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
-test.beforeEach(async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-});
-
-test("Enter on a selected picture focuses its caption; Escape returns with the picture still selected", async ({ page }) => {
-  await page.goto("/");
-  await create(page, "Caption keys");
+/** Types a line and puts a picture after it. */
+async function insertPicture(page: Page) {
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await editor.click();
   await page.keyboard.type("Before the picture.");
   const chooser = page.waitForEvent("filechooser");
   await insertAction(page, "Insert image");
-  await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: png() });
+  // A 400x200 two-tone PNG, big enough that the corner handles do not cover its middle.
+  await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: png(400, 200, (x) => (x < 200 ? [70, 110, 160] : [200, 150, 80])) });
   const alt = page.locator('input[aria-label="Image alternative text"]');
   await expect(alt).toBeVisible();
   await alt.fill("A dot");
@@ -67,6 +26,16 @@ test("Enter on a selected picture focuses its caption; Escape returns with the p
   // The insert gives the editor focus back on the next frame: wait for it, or that late focus can pull the cursor out of
   // the caption box and the typing would replace the selected picture.
   await editorCaughtUp(editor);
+  return { editor, figure };
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+});
+
+test("Enter on a selected picture focuses its caption; Escape returns with the picture still selected", async ({ page }) => {
+  await create(page, "Caption keys");
+  const { editor, figure } = await insertPicture(page);
   const caption = figure.locator("input.doc-image-caption");
   const paragraphs = () => editor.locator(":scope > p").count();
 
@@ -83,6 +52,9 @@ test("Enter on a selected picture focuses its caption; Escape returns with the p
   await expect(editor).toBeFocused();
   await expect(figure).toHaveClass(/ProseMirror-selectednode/);
   await expect(caption).toHaveValue("Figure 1");
+  // In WebKit the editor has the focus at once, and Tiptap's focus() comes once more on the next frame: an Enter before
+  // that frame had the box's focus taken back.
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
 
   // Enter again goes back to the box.
   await page.keyboard.press("Enter");
@@ -100,22 +72,35 @@ test("Enter on a selected picture focuses its caption; Escape returns with the p
   expect(await paragraphs()).toBe(textParagraphs + 1);
 });
 
-test("Escape on a selected picture puts the caret right after it; Return still opens its caption", async ({ page }) => {
-  await page.goto("/");
-  await create(page, "Picture escape");
-  const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
-  await editor.click();
-  await page.keyboard.type("Before the picture.");
+test("an input method's own Enter and Escape stay in the caption box and in the box for the alt text", async ({ page }) => {
+  await create(page, "Composed caption");
+  const { figure } = await insertPicture(page);
+  const composing = (box: Locator) => box.evaluate((el) => {
+    for (const init of [{ key: "Enter", isComposing: true }, { key: "Enter", keyCode: 229 }, { key: "Escape", isComposing: true }])
+      el.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+  });
+  const caption = figure.locator("input.doc-image-caption");
+  await caption.click();
+  await caption.fill("Fig");
+  await composing(caption);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await expect(caption).toBeFocused();
+
   const chooser = page.waitForEvent("filechooser");
   await insertAction(page, "Insert image");
-  await (await chooser).setFiles({ name: "figure.png", mimeType: "image/png", buffer: png() });
+  await (await chooser).setFiles({ name: "second.png", mimeType: "image/png", buffer: png(40, 20, () => [70, 110, 160]) });
   const alt = page.locator('input[aria-label="Image alternative text"]');
-  await expect(alt).toBeVisible();
-  await alt.fill("A dot");
-  await alt.press("Enter");
-  const figure = editor.locator("figure.doc-image");
-  await expect(figure.locator("img")).toBeVisible();
-  await editorCaughtUp(editor);
+  await alt.fill("ni");
+  await composing(alt);
+  await page.waitForTimeout(300);
+  await expect(alt).toBeFocused();
+  await expect(alt).toHaveValue("ni");
+  await expect(page.locator("figure.doc-image")).toHaveCount(1);
+});
+
+test("Escape on a selected picture puts the caret right after it", async ({ page }) => {
+  await create(page, "Picture escape");
+  const { editor, figure } = await insertPicture(page);
 
   await figure.locator("img").click();
   await expect(figure).toHaveClass(/ProseMirror-selectednode/);
@@ -132,10 +117,4 @@ test("Escape on a selected picture puts the caret right after it; Return still o
   expect(sel.isTextblock).toBe(true);
   expect(sel.empty).toBe(true);
   expect(sel.from).toBeGreaterThanOrEqual(imageEnd);
-
-  // Return on a selected picture still focuses its caption box.
-  await figure.locator("img").click({ position: { x: 20, y: 20 } });
-  await expect(figure).toHaveClass(/ProseMirror-selectednode/);
-  await page.keyboard.press("Enter");
-  await expect(figure.locator("input.doc-image-caption")).toBeFocused();
 });

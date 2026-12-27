@@ -14,15 +14,3 @@ export const editorSettings = (stored?: StoredDocumentSettings): DocumentSetting
 
 /** What the PDF/Word export and the Export panel use for unstored settings. */
 export const exportSettings = editorSettings;
-
-/** Only the keys of `next` whose value differs from `before`. */
-export function changedSettings(
-  before: DocumentSettings,
-  next: DocumentSettings,
-): StoredDocumentSettings {
-  const out: Record<string, unknown> = {};
-  for (const key of Object.keys(next) as (keyof DocumentSettings)[]) {
-    if (next[key] !== before[key]) out[key] = next[key];
-  }
-  return out as StoredDocumentSettings;
-}

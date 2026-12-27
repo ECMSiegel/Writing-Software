@@ -81,7 +81,6 @@ const surfaces: LookSurface[] = [
       // A journal with no project of its own stays on the Projects page until it is set aside.
       await page.evaluate(() => {
         localStorage.setItem("folio.recovery.corrupt-key", "{not json");
-        localStorage.removeItem("personal-word.restoreTabs");
       });
       await page.addInitScript(() => localStorage.removeItem("personal-word.restoreTabs"));
       await page.reload();

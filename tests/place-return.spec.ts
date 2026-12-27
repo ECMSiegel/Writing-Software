@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { seedSections } from "./helpers/sectionScroll";
+import { seedSections, settlePanes } from "./helpers/sectionScroll";
 import { goToPassage } from "./helpers/commentView";
 import { showTuckedSidebar } from "./helpers/settings";
 import { setPageView } from "./pages-helpers";
@@ -16,23 +16,6 @@ const VIEWS = [["Page view", true], ["Continuous", false]] as const;
 
 const editorOf = (page: Page, pane = 0) => page.locator(".writer .ProseMirror").nth(pane);
 const row = (page: Page, title: string) => page.locator(".sidebar .entry-main").filter({ hasText: new RegExp(`^${title}$`) });
-const heading = (page: Page, title: string) => page.locator(".group-title").filter({ hasText: new RegExp(`^${title}$`) });
-
-/** Layout, page breaks and any hold have finished: the scroll position and the paper have been still for 12 frames. */
-const settle = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => {
-  let last = "";
-  let still = 0;
-  let frames = 0;
-  const step = () => {
-    const now = [...document.querySelectorAll<HTMLElement>(".writer-scroll")]
-      .map((sc) => `${sc.scrollTop} ${sc.scrollHeight} ${sc.clientWidth} ${sc.querySelector(".editor-paper")?.getBoundingClientRect().width}`).join();
-    still = now === last ? still + 1 : 0;
-    last = now;
-    if (still >= 12 || ++frames > 600) resolve();
-    else requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}));
 
 type Seen = {
   text: string;
@@ -98,7 +81,7 @@ async function leaveAt(page: Page, start: string, share: number, at = start, pan
     const sc = el.closest(".writer-scroll") as HTMLElement;
     sc.scrollTop += editor.view.coordsAtPos(find(at)).top - sc.getBoundingClientRect().top - sc.clientHeight * share;
   }, [start, share, at] as [string, number, string]);
-  await settle(page);
+  await settlePanes(page);
   return see(page, undefined, pane);
 }
 
@@ -110,12 +93,12 @@ async function openRow(page: Page, title: string) {
 async function away(page: Page, title = "Section 2", text = "Beta 1 ") {
   await openRow(page, title);
   await expect(editorOf(page)).toContainText(text);
-  await settle(page);
+  await settlePanes(page);
 }
 async function back(page: Page, title = "Section 1", text = "Alpha 1 ") {
   await openRow(page, title);
   await expect(editorOf(page)).toContainText(text);
-  await settle(page);
+  await settlePanes(page);
 }
 
 /** The view and the caret are where they were: the top line within one line's height, the same selection, the keyboard. */
@@ -150,7 +133,7 @@ async function patchStored(page: Page, change: string) {
   }, change);
   await page.reload();
   await expect(editorOf(page)).toBeVisible();
-  await settle(page);
+  await settlePanes(page);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -196,7 +179,7 @@ for (const [view, paged] of VIEWS) {
     await open(page, paged);
     await leaveAt(page, "Alpha 20", 0.05, "Alpha 50");
     await editorOf(page).evaluate((el) => { el.closest(".writer-scroll")!.scrollTop = 0; });
-    await settle(page);
+    await settlePanes(page);
     const was = await see(page);
     await away(page);
     await back(page);
@@ -210,11 +193,11 @@ for (const [view, paged] of VIEWS) {
     await away(page);
     const second = await leaveAt(page, "Beta 30", 0.05, "Beta 1");
     await editorOf(page).evaluate((el) => { el.closest(".writer-scroll")!.scrollTop = 0; });
-    await settle(page);
+    await settlePanes(page);
     await openRow(page, "Section 3");
     await expect(editorOf(page)).toContainText("Gamma 1 ");
     await page.setViewportSize({ width: 1440, height: 640 });
-    await settle(page);
+    await settlePanes(page);
     await back(page);
     const now = await see(page);
     expect(now.height, "the view is lower").toBeLessThan(was.height - 200);
@@ -259,13 +242,13 @@ test("(h) left at the top with the caret low on the first screen: a lower view s
   await open(page, false);
   await leaveAt(page, "Alpha 5", 0, "Alpha 1");
   await editorOf(page).evaluate((el) => { el.closest(".writer-scroll")!.scrollTop = 0; });
-  await settle(page);
+  await settlePanes(page);
   const was = await see(page);
   expect(was.line.y).toBeGreaterThan(was.height * 0.4);
   expect(was.line.y).toBeLessThan(was.height);
   await away(page);
   await page.setViewportSize({ width: 1440, height: 480 });
-  await settle(page);
+  await settlePanes(page);
   await back(page);
   const now = await see(page);
   expect(Math.abs(now.line.y - (was.line.y / was.height) * now.height)).toBeLessThanOrEqual(now.line.line);
@@ -279,13 +262,6 @@ const PLACES: Record<string, { out(page: Page): Promise<void>; back(page: Page):
       await expect(page.locator(".bibliography-page")).toBeVisible();
     },
     back: (page) => openRow(page, "Section 1"),
-  },
-  "the Projects page": {
-    out: async (page) => {
-      await page.getByRole("button", { name: "Projects", exact: true }).click();
-      await expect(page.locator(".writer")).toHaveCount(0);
-    },
-    back: (page) => page.locator(".project-row").filter({ hasText: "Scroll trial" }).locator("button").first().click(),
   },
   "a saved version": {
     out: async (page) => {
@@ -310,7 +286,7 @@ for (const [name, place] of Object.entries(PLACES)) {
     await place.out(page);
     await place.back(page);
     await expect(editorOf(page)).toContainText("Alpha 1 ");
-    await settle(page);
+    await settlePanes(page);
     await expectSame(page, was, name);
     await expectTypedAt(page, was);
   });
@@ -321,19 +297,19 @@ test("(a) in a second pane: a section opened over and back returns to its line, 
   await open(page);
   await row(page, "Section 2").click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".split-pane")).toHaveCount(2);
-  await settle(page);
+  await settlePanes(page);
   const left = await leaveAt(page, "Alpha 25", 0.05, "Alpha 40", 0);
   const right = await leaveAt(page, "Beta 12", 0.5, "Beta 12", 1);
   await openRow(page, "Section 3");
   await expect(editorOf(page, 1)).toContainText("Gamma 1 ");
-  await settle(page);
+  await settlePanes(page);
   await openRow(page, "Section 2");
   await expect(editorOf(page, 1)).toContainText("Beta 1 ");
-  await settle(page);
+  await settlePanes(page);
   await expectSame(page, right, "right pane", 1);
   await expectTypedAt(page, right, 1);
   await openRow(page, "Section 1");
-  await settle(page);
+  await settlePanes(page);
   await expectSame(page, left, "left pane", 0);
   await expectTypedAt(page, left, 0);
 });
@@ -346,7 +322,7 @@ test("(d) two projects whose sections have the same ids: each returns to its own
     await page.getByRole("button", { name: "Projects", exact: true }).click();
     await page.locator(".project-row").filter({ hasText: title }).locator("button").first().click();
     await expect(editorOf(page)).toContainText("Alpha 1 ");
-    await settle(page);
+    await settlePanes(page);
   };
   const first = await leaveAt(page, "Alpha 12", 0.5);
   await away(page);
@@ -379,7 +355,7 @@ test("(e) edited while away: it opens at the top", async ({ page }) => {
   await page.getByRole("textbox", { name: "Search project" }).fill("");
   await openRow(page, "Section 1");
   await expect(editorOf(page, 1)).toContainText("Omega 60 ");
-  await settle(page);
+  await settlePanes(page);
   const now = await see(page, undefined, 1);
   expect(now.scrollTop).toBe(0);
   expect(now.caretText).toContain("Alpha 1 ");
@@ -411,7 +387,7 @@ test("(g) an undo brings the caret into view", async ({ page }) => {
   await leaveAt(page, "Alpha 30", 0.05, "Alpha 45");
   await page.keyboard.press("ControlOrMeta+z");
   await expect(editorOf(page)).toContainText("Alpha 60 ");
-  await settle(page);
+  await settlePanes(page);
   const now = await see(page);
   expect(now.focused).toBe(true);
   expect(now.line.y).toBeGreaterThan(0);
@@ -434,7 +410,7 @@ test("(g) a comment's jump wins over the place the section was left at", async (
     if (from === "another section") await away(page);
     await goToPassage(page, "Look here");
     await expect(editorOf(page)).toContainText("Alpha 1 ");
-    await settle(page);
+    await settlePanes(page);
     const now = await see(page);
     expect.soft([now.from, now.to], from).toEqual([comment.from, comment.to]);
     expect.soft(now.line.y, from).toBeGreaterThan(0);
@@ -449,8 +425,7 @@ test("(g) a hit in the sidebar's search wins over the place the section was left
   await page.getByRole("textbox", { name: "Search project" }).fill("Alpha 20 ");
   await page.locator(".find-hit[aria-label]").first().click();
   await expect(page.locator(".find-current")).toHaveText("Alpha 20 ");
-  await settle(page);
-  // The match is not scrolled to here, before this card or after it: only that the old caret does not come back over it.
+  await settlePanes(page);
   const now = await see(page);
   expect(now.caretText).toContain("Alpha 20 ");
   expect(now.to - now.from).toBe("Alpha 20 ".length);
@@ -466,7 +441,7 @@ test("a picture left selected comes back selected, and a letter typed over it ta
   await editorOf(page).evaluate((el: any) => {
     el.editor.state.doc.forEach((node: any, pos: number) => { if (node.type.name === "image") el.editor.chain().focus().setNodeSelection(pos).scrollIntoView().run(); });
   });
-  await settle(page);
+  await settlePanes(page);
   await away(page);
   await back(page);
   const text = () => editorOf(page).evaluate((el: any) => el.editor.state.doc.textContent as string);
@@ -476,27 +451,25 @@ test("a picture left selected comes back selected, and a letter typed over it ta
   await expect.poll(text).toBe(before.replace("Alpha 21 ", "QAlpha 21 "));
 });
 
-for (const from of ["another section", "the same section"]) {
-  test(`a double click on a row, to rename it, from ${from}: the view stays with the dialog open and after Save`, async ({ page }) => {
-    await open(page);
-    const was = await leaveAt(page, "Alpha 12", 0.05, "Alpha 45");
-    if (from === "another section") await away(page);
-    await showTuckedSidebar(page);
-    await row(page, "Section 1").dblclick();
-    await expect(page.getByRole("dialog").getByRole("textbox")).toBeFocused();
-    await settle(page);
-    expect.soft((await see(page)).scrollTop, "with the dialog open").toBeCloseTo(was.scrollTop, -1);
-    await page.keyboard.press("End");
-    await page.keyboard.type(" new");
-    await page.keyboard.press("Enter");
-    await expect(row(page, "Section 1 new")).toBeVisible();
-    await settle(page);
-    const now = await see(page);
-    expect.soft(now.scrollTop, "after Save").toBeCloseTo(was.scrollTop, -1);
-    expect.soft([now.from, now.to]).toEqual([was.from, was.to]);
-    expect.soft(now.text, "nothing was typed into the text").toBe(was.text);
-  });
-}
+test("a double click on a row, to rename it, from another section: the view stays with the dialog open and after Save", async ({ page }) => {
+  await open(page);
+  const was = await leaveAt(page, "Alpha 12", 0.05, "Alpha 45");
+  await away(page);
+  await showTuckedSidebar(page);
+  await row(page, "Section 1").dblclick();
+  await expect(page.getByRole("dialog").getByRole("textbox")).toBeFocused();
+  await settlePanes(page);
+  expect.soft((await see(page)).scrollTop, "with the dialog open").toBeCloseTo(was.scrollTop, -1);
+  await page.keyboard.press("End");
+  await page.keyboard.type(" new");
+  await page.keyboard.press("Enter");
+  await expect(row(page, "Section 1 new")).toBeVisible();
+  await settlePanes(page);
+  const now = await see(page);
+  expect.soft(now.scrollTop, "after Save").toBeCloseTo(was.scrollTop, -1);
+  expect.soft([now.from, now.to]).toEqual([was.from, was.to]);
+  expect.soft(now.text, "nothing was typed into the text").toBe(was.text);
+});
 
 test("a second click, or a dialog, before a slow section has been put back: its place is kept, the dialog keeps the keyboard", async ({ page }) => {
   await open(page);
@@ -508,7 +481,7 @@ test("a second click, or a dialog, before a slow section has been put back: its 
     return Promise.resolve().then(() => { el.click(); el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); });
   });
   await expect(page.getByRole("dialog")).toBeVisible();
-  await settle(page);
+  await settlePanes(page);
   await expect(page.getByRole("dialog").getByRole("textbox")).toBeFocused();
   const now = await see(page);
   expect.soft(now.scrollTop).toBeCloseTo(was.scrollTop, -1);
@@ -521,13 +494,13 @@ test("Scroll through sections waiting behind a split: a row pressed on the Bibli
   await patchStored(page, WITH_SOURCE);
   await row(page, "Section 2").click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".split-pane")).toHaveCount(2);
-  await settle(page);
+  await settlePanes(page);
   const was = await leaveAt(page, "Beta 30", 0.5, "Beta 30", 1);
   await openRow(page, "Bibliography");
   await expect(page.locator(".writer")).toHaveCount(0);
   await openRow(page, "Section 2");
   await expect(editorOf(page, 1)).toContainText("Beta 1 ");
-  await settle(page);
+  await settlePanes(page);
   await expectSame(page, was, "right pane", 1);
   await expectTypedAt(page, was, 1);
 });

@@ -1,23 +1,11 @@
 // F8: the page header and footer fields, open over their margins.
 import { expect, type Page } from "@playwright/test";
-import { create, dense, seedBlocks, setPageView, settle } from "../pages-helpers";
+import { settle } from "../pages-helpers";
+import { open as openLabelled } from "./F7";
 import type { LookCheck, LookSurface } from "./types";
 
 async function open(page: Page, side: "header" | "footer") {
-  await create(page, "Look edges");
-  await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    p.documentSettings = {
-      ...(p.documentSettings ?? {}),
-      pageNumbers: true, pageNumberPosition: "bottom-right", pageHeaderText: "Siegel", pageFooterText: "Draft",
-    };
-    localStorage.setItem(key, JSON.stringify(p));
-  });
-  await seedBlocks(page, dense(30));
-  await setPageView(page, true);
-  await expect.poll(() => page.locator(".page-sheet").count()).toBeGreaterThanOrEqual(2);
-  await settle(page);
+  await openLabelled(page);
   await page.locator(`.page-edge[data-page="0"][data-side="${side}"]`).dblclick({ force: true });
   const field = page.getByRole("textbox", { name: side === "header" ? "Page header" : "Page footer", exact: true });
   await expect(field).toBeFocused();

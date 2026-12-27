@@ -3,23 +3,22 @@ import type { Editor } from "@tiptap/react";
 import { useOptionalAppContext, type AppContext } from "../actions/context";
 import { CARD_SLIM } from "../app/workspaceFit";
 import { CheckboxListRow } from "../components/CheckboxListRow";
-import { CARD_MIN, drawnEdges, FLOAT_GAP, reportsUnzoomedRects, totalZoom } from "../components/floating";
+import { CARD_MIN, drawnBox, FLOAT_GAP } from "../components/floating";
 import { createCommentAnchor } from "../editor/commentAnchors";
 import { forget } from "../editor/commentMemory";
-import { drawnSpan } from "../caretScroll";
 import { drawnIn, focusMounted, followCaret } from "../editor/restorePlace";
 import { animatesNow } from "../inputMode";
-import type { Annotation } from "../model";
+import type { Annotation, Project } from "../model";
 import { play, slideFrom, spacePx } from "../motion";
-import { addComment, COMMENT_LABELS, deleteComment, editComment, reattachComment, setResolved } from "../organization/commentOps";
+import { addComment, COMMENT_LABELS, deleteComment, editComment, putBackComment, reattachComment, setResolved } from "../organization/commentOps";
 import { focusMode } from "../settings/defs/writing";
 import { readSetting, useSetting } from "../settings/store";
 import { CommentCard, commentName, MeasureCards, type CommentActions, type CommentCardProps } from "./CommentCard";
 import { commentHighlightsKey } from "./commentHighlights";
 import { commentsInOrder, commentsOfDeletedSections, resolvedCount } from "./commentOrder";
 import {
-  askFocus, carryDraft, clearForProject, draftAnchorIn, endDraft, getCommentView, selectComment, setDraftPlace, setDraftText, setEdit,
-  setDeletedOpen, setHereCount, setShowResolved, useCommentView,
+  askFocus, carryDraft, clearForProject, draftAnchorIn, editOf, endDraft, getCommentView, keepAsItStands, selectComment, setDraftPlace,
+  setDraftText, setEdit, setDeletedOpen, setHereCount, setShowResolved, takenAway, useCommentView, type CommentDraft,
 } from "./commentViewStore";
 import { DeletedComments } from "./DeletedComments";
 import { SingleCard, useChosenCard, type WordsBox } from "./SingleCard";
@@ -44,7 +43,63 @@ export function showDraft() {
  */
 function hasCard({ id, resolved }: Pick<Annotation, "id" | "resolved">, asked = getCommentView().selectedId === id): boolean {
   const { edits, showResolved } = getCommentView();
-  return id in edits || ((!readSetting(focusMode) || asked) && (showResolved || !resolved));
+  return editOf(edits, id) !== undefined || ((!readSetting(focusMode) || asked) && (showResolved || !resolved));
+}
+
+/** The deleted sections have one card: one of them asked for brings it with all of them. */
+function deletedCards(project: Project, selectedId: string | null): Annotation[] {
+  const lost = commentsOfDeletedSections(project, true);
+  const asked = lost.some((c) => c.id === selectedId);
+  return lost.filter((c) => hasCard(c, asked));
+}
+
+/** The line of a draft that has no section left. */
+const ORPHAN = "Its section was deleted. Select words, then press Attach to selection.";
+
+const draftCard = (draft: CommentDraft, act: CommentActions) => ({
+  id: draft.id, name: commentName(draft.quote), mode: "draft" as const, text: draft.text, createdAt: draft.createdAt, resolved: false,
+  chosen: false, act, top: 0,
+});
+
+/**
+ * A comment that a restore or an Undo took away while words were being typed in it: it stands at the top of the pane,
+ * with those words, until they are saved (the comment comes back) or cancelled (K8.2).
+ */
+const takenCard = (was: Annotation, act: CommentActions): Card => ({
+  id: was.id, name: commentName(was.quote), mode: "draft", text: editOf(getCommentView().edits, was.id) ?? "", createdAt: was.createdAt,
+  resolved: was.resolved, quote: was.quote, line: "This comment was removed. Save puts it back.", chosen: false, attach: false, act,
+  top: 0, held: true, want: undefined,
+});
+
+/** The store holds this project's cards, and knows each comment that is open for Edit as it stands. */
+function useOwnCards(project: Project | null) {
+  const projectId = project?.id;
+  useEffect(() => {
+    if (projectId) clearForProject(projectId);
+  }, [projectId]);
+  useLayoutEffect(() => {
+    if (project) keepAsItStands(project.id, project.annotations);
+  });
+}
+
+/** Gives the keyboard to the card or row that is waiting for it, once it is drawn: its text box, or itself. */
+function useCardKeyboard(layerRef: RefObject<HTMLDivElement | null>, focusNext: RefObject<string | null>, ask: { id: string } | null) {
+  useLayoutEffect(() => {
+    // A command asked for a card (C13): it takes the keyboard once it is drawn, and is brought into view.
+    const wanted = ask && cardOf(layerRef.current, ask.id);
+    if (wanted) {
+      focusNext.current = ask.id;
+      wanted.scrollIntoView({ block: "nearest" });
+      askFocus(null);
+    }
+    const el = focusNext.current && cardOf(layerRef.current, focusNext.current);
+    if (!el || el.closest("[inert]")) return; // a card that is closing cannot take it: the next one does
+    focusNext.current = null;
+    const box = el.querySelector("textarea");
+    (box ?? el).focus({ preventScroll: true });
+    if (box) el.scrollIntoView({ block: "nearest" });
+    box?.setSelectionRange(box.value.length, box.value.length);
+  });
 }
 
 /** Why a comment is not beside its words; undefined: it is. `at` null: its section is here and holds its words no more. */
@@ -76,9 +131,7 @@ export const CommentLayer = memo(function CommentLayer({ editors, viewportRef, l
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   const projectId = project?.id;
-  useEffect(() => {
-    if (projectId) clearForProject(projectId);
-  }, [projectId]);
+  useOwnCards(project);
   useEffect(() => {
     const offs = Object.entries(editors).map(([id, editor]) => {
       const carry = ({ transaction }: { transaction: Parameters<typeof carryDraft>[1] }) => carryDraft(id, transaction);
@@ -102,15 +155,14 @@ export const CommentLayer = memo(function CommentLayer({ editors, viewportRef, l
   const orphan = !!draft && !!project && !project.entries.some((e) => e.id === draft.entryId);
   const draftHere = !!draft && draft.projectId === projectId && (column || single)
     && (orphan ? column || activeHere : draft.entryId in editors);
+  // Like a draft without its section: in the column, or on the one card of the pane that is being written in.
+  const taken = project && (column || (single && activeHere)) ? takenAway(project.id, project.annotations) : NONE;
   // One card at a time: the chosen comment of this pane, or the card of the deleted sections when it is one of those.
   const picked = single ? selectedId : null;
   const [comments, deleted] = useMemo(() => {
     if (!project || !(column || single)) return [NONE, NONE];
     const all = commentsInOrder(project, true).filter((c) => hasCard(c));
-    // The deleted sections have one card: one of them asked for brings it with all of them.
-    const lost = commentsOfDeletedSections(project, true);
-    const asked = lost.some((c) => c.id === selectedId);
-    const gone = lost.filter((c) => hasCard(c, asked));
+    const gone = deletedCards(project, selectedId);
     if (column) return [all, gone];
     return [all.filter((c) => c.id === picked && c.entryId in editors), activeHere && gone.some((c) => c.id === picked) ? gone : NONE];
   }, [project, column, single, selectedId, activeHere, editors, showResolved, focused, Object.keys(edits).join()]);
@@ -118,7 +170,7 @@ export const CommentLayer = memo(function CommentLayer({ editors, viewportRef, l
   const chosenShows = useChosenCard(comments.length || deleted.length ? picked : null);
   // Once it has had a card the layer stays, so that one closes as every popover does.
   const had = useRef(false);
-  if (single && (draftHere || comments.length || deleted.length)) had.current = true;
+  if (single && (draftHere || taken.length || comments.length || deleted.length)) had.current = true;
   const on = !!project && (column || (single && had.current));
   const places = useCommentPositions({ on, editors, comments, viewportRef, layerRef, layoutKey });
 
@@ -136,7 +188,7 @@ export const CommentLayer = memo(function CommentLayer({ editors, viewportRef, l
   // One left open for Edit is chosen again once nothing else is, as the draft shows again: typed words stay in sight.
   useLayoutEffect(() => {
     if (!single || selectedId || draft) return;
-    const left = project?.annotations?.find((c) => c.id in edits
+    const left = project?.annotations?.find((c) => editOf(edits, c.id) !== undefined
       && (c.entryId in editors || (activeHere && !project.entries.some((e) => e.id === c.entryId))));
     if (left) selectComment(left.id);
   });
@@ -170,7 +222,7 @@ export const CommentLayer = memo(function CommentLayer({ editors, viewportRef, l
       const want = (line ? places.sections.get(c.entryId)?.top : at) ?? undefined;
       const held = chosen && !!line;
       if (want === undefined && !held) continue;
-      const typed = edits[c.id];
+      const typed = editOf(edits, c.id);
       cards.push({
         id: c.id, name: commentName(c.quote), mode: typed === undefined ? "view" : "edit", text: typed ?? c.text, createdAt: c.createdAt, resolved: c.resolved,
         line: held && !onScreen(c.entryId) ? `${line} -- ${nameOf(c.entryId)}` : line, chosen, attach: chosen && !!line && !!c.quote, act, top: 0, held, want,
@@ -182,12 +234,13 @@ export const CommentLayer = memo(function CommentLayer({ editors, viewportRef, l
       const lost = !orphan && !(editor && !editor.isDestroyed && draftAnchorIn(draft, editor.state.doc));
       const want = orphan ? undefined : places.tops.get(draft.id) ?? undefined;
       if (orphan || want !== undefined) cards.push({
-        id: draft.id, name: commentName(draft.quote), mode: "draft", text: draft.text, createdAt: draft.createdAt, resolved: false,
-        line: orphan ? "Its section was deleted. Select words, then press Attach to selection."
-          : lost ? "Its words are gone. Select words, then press Attach to selection." : undefined,
-        chosen: false, attach: orphan || lost, act, top: 0, held: orphan, want,
+        ...draftCard(draft, act),
+        line: orphan ? ORPHAN : lost ? "Its words are gone. Select words, then press Attach to selection." : undefined,
+        attach: orphan || lost, held: orphan, want,
       });
     }
+    // After the draft: with one card at a time, a new comment is the one that shows.
+    if (!(single && chosenShows)) cards.push(...taken.map((was) => takenCard(was, act)));
   }
   // One card at a time: the deleted sections' card, or the chosen comment, or else the draft. The column is then empty.
   const [first] = single ? cards.splice(0) : [];
@@ -300,22 +353,7 @@ export const CommentLayer = memo(function CommentLayer({ editors, viewportRef, l
       }
     }
   });
-  useLayoutEffect(() => {
-    // A command asked for a card (C13): it takes the keyboard once it is drawn, and is brought into view.
-    const wanted = ask && cardOf(layerRef.current, ask.id);
-    if (wanted) {
-      focusNext.current = ask.id;
-      wanted.scrollIntoView({ block: "nearest" });
-      askFocus(null);
-    }
-    const el = focusNext.current && cardOf(layerRef.current, focusNext.current);
-    if (!el || el.closest("[inert]")) return; // a card that is closing cannot take it: the next one does
-    focusNext.current = null;
-    const box = el.querySelector("textarea");
-    (box ?? el).focus({ preventScroll: true });
-    if (box) el.scrollIntoView({ block: "nearest" });
-    box?.setSelectionRange(box.value.length, box.value.length);
-  });
+  useCardKeyboard(layerRef, focusNext, ask);
   // The card with the keyboard has gone and no other took it: back to the text. A closing popover is gone already.
   // Not when the column gave way to the one card or came back: the same card has it again, or the next letter typed
   // would go into the manuscript.
@@ -356,7 +394,7 @@ export const CommentLayer = memo(function CommentLayer({ editors, viewportRef, l
   const last = useRef<{ box: WordsBox; dismiss?: () => void; escape: () => void; content: ReactNode }>({ box: null, escape: () => {}, content: null });
   if (open) {
     const id = one?.id ?? picked!;
-    const writing = one ? one.mode !== "view" : id in edits;
+    const writing = one ? one.mode !== "view" : editOf(edits, id) !== undefined;
     const { want: _want, ...card } = one ?? ({} as Card);
     last.current = {
       box: at.box,
@@ -419,14 +457,12 @@ function wordsBox(editors: Editors, id: string, scroller: HTMLElement, columnTop
     if (!words) continue;
     const size = editor.state.doc.content.size;
     const a = editor.view.coordsAtPos(Math.min(words.from, size)), b = editor.view.coordsAtPos(Math.min(words.to, size), -1);
-    const zoom = totalZoom(editor.view.dom), unzoomed = reportsUnzoomedRects();
-    const y = drawnSpan({ start: Math.min(a.top, b.top), end: Math.max(a.bottom, b.bottom) }, zoom, unzoomed);
-    if (y.end - y.start > scroller.clientHeight / 3) return null;
-    const x = drawnEdges({ left: Math.min(a.left, b.left), right: Math.max(a.right, b.right) }, zoom, unzoomed);
+    const at = drawnBox(editor.view.dom, { left: Math.min(a.left, b.left), right: Math.max(a.right, b.right), top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) });
+    if (at.bottom - at.top > scroller.clientHeight / 3) return null;
     const pane = scroller.getBoundingClientRect();
-    const left = x.left - pane.left + scroller.scrollLeft;
+    const left = at.left - pane.left + scroller.scrollLeft;
     return {
-      left, top: y.start - pane.top + scroller.scrollTop - columnTop, width: x.right - x.left, height: y.end - y.start,
+      left, top: at.top - pane.top + scroller.scrollTop - columnTop, width: at.right - at.left, height: at.bottom - at.top,
       // It starts where the words do if it fits from there; else it ends where they do, and the Popover moves it inside.
       end: left + CARD_SLIM + FLOAT_GAP > scroller.scrollLeft + scroller.clientWidth,
     };
@@ -434,8 +470,10 @@ function wordsBox(editors: Editors, id: string, scroller: HTMLElement, columnTop
   return null;
 }
 
-const cardOf = (layer: HTMLElement | null, id: string) =>
-  layer?.querySelector<HTMLElement>(`:scope > [data-comment="${id}"], :scope > :not(.comment-measure) [data-comment="${id}"]`) ?? null;
+const cardOf = (layer: HTMLElement | null, id: string) => {
+  const own = `[data-comment="${CSS.escape(id)}"]`; // an id comes from a file: a quote in it is only a letter
+  return layer?.querySelector<HTMLElement>(`:scope > ${own}, :scope > :not(.comment-measure) ${own}`) ?? null;
+};
 
 const toText = (editor: Editor | null | undefined) => {
   if (editor && !editor.isDestroyed) focusMounted(editor);
@@ -458,9 +496,14 @@ function actions(
     if (all[at]?.contains(document.activeElement)) focusNext.current = (all[at + 1] ?? all[at - 1])?.dataset.comment ?? null;
   };
   const savedOf = (id: string) => now.current.ctx?.project?.annotations?.find((a) => a.id === id);
+  const takenOf = (id: string) => {
+    const p = now.current.ctx?.project;
+    return p ? takenAway(p.id, p.annotations).find((a) => a.id === id) : undefined;
+  };
   const close = (id: string) => {
+    const saved = savedOf(id);
     setEdit(id, undefined);
-    if (hasCard({ id, resolved: !!savedOf(id)?.resolved })) focusNext.current = id;
+    if (saved && hasCard(saved)) focusNext.current = id;
     else leave(id);
   };
   return {
@@ -484,8 +527,17 @@ function actions(
     save(id) {
       const draft = draftOf(id);
       const old = savedOf(id)?.text;
-      const text = draft ? draft.text : getCommentView().edits[id] ?? old;
+      const text = draft ? draft.text : editOf(getCommentView().edits, id) ?? old;
       if (!text?.trim()) return;
+      const taken = draft ? undefined : takenOf(id);
+      if (taken) {
+        // It comes back under the words that are typed. A change that was refused leaves them in the card.
+        if (change(COMMENT_LABELS.add, (p) => putBackComment(p, { ...taken, text })) === null) return;
+        setEdit(id, undefined);
+        focusNext.current = id;
+        selectComment(id);
+        return;
+      }
       if (!draft) {
         if (old === text || change(COMMENT_LABELS.edit, (p) => editComment(p, id, text)) !== null) close(id);
         return;
@@ -501,7 +553,13 @@ function actions(
     },
     cancel(id) {
       const draft = draftOf(id);
-      if (!draft) return close(id);
+      if (!draft) {
+        const gone = !savedOf(id);
+        close(id);
+        // Taken away and now dropped: nothing of it is left, so the keyboard goes to the text, as after a draft.
+        if (gone && !focusNext.current) toText(now.current.ctx?.editor);
+        return;
+      }
       endDraft();
       toText(now.current.editors[draft.entryId]);
     },
@@ -538,3 +596,38 @@ function actions(
 }
 
 const revisionOf = (p: NonNullable<AppContext["project"]>, entryId: string) => p.entries.find((e) => e.id === entryId)?.contentRevision ?? 0;
+
+/**
+ * No section is left (K8.2, K8.4): no page to stand beside, so what comment view holds stands under the button that
+ * makes one -- the card of the deleted sections, the unsaved comment, and what was typed for a comment taken away.
+ */
+export function CommentsWithoutPage() {
+  const ctx = useOptionalAppContext();
+  const { on, selectedId, draft, showResolved, ask } = useCommentView();
+  const [focused] = useSetting(focusMode);
+  const project = ctx?.project ?? null;
+  const layerRef = useRef<HTMLDivElement>(null);
+  const focusNext = useRef<string | null>(null);
+  const now = useRef<{ ctx: AppContext | null; editors: Editors }>({ ctx, editors: {} });
+  now.current = { ctx, editors: {} };
+  const act = useMemo(() => actions(now, layerRef, focusNext), []);
+  useOwnCards(project);
+  useCardKeyboard(layerRef, focusNext, ask);
+  if (!project || !on) return null;
+  const deleted = deletedCards(project, selectedId);
+  const resolved = focused ? 0 : resolvedCount(project);
+  const orphan = draft?.projectId === project.id && !project.entries.some((e) => e.id === draft.entryId) ? draft : null;
+  const cards = [
+    ...(orphan ? [{ ...draftCard(orphan, act), line: ORPHAN, attach: true }] : []),
+    ...takenAway(project.id, project.annotations).map((was) => takenCard(was, act)),
+  ];
+  return (
+    <div ref={layerRef} className="comments-alone panel choice-list gap-2" role="complementary" aria-label="Comments" style={{ "--measured-width": `${CARD_MIN}px` } as CSSProperties}>
+      {resolved > 0 && (
+        <div role="list"><CheckboxListRow grip="none" label={`Show resolved (${resolved})`} checked={showResolved} onChange={setShowResolved} /></div>
+      )}
+      {deleted.length > 0 && <DeletedComments comments={deleted} act={act} />}
+      {cards.map((card) => <CommentCard key={card.id} {...card} held={false} />)}
+    </div>
+  );
+}

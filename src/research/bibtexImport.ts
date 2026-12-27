@@ -1,4 +1,4 @@
-import { parseCslJson, type CslImportResult } from "./cslImport";
+import { importCslItems, type CslImportResult } from "./cslImport";
 import { normalizeThesisGenre } from "./chicago/fields";
 import { normalizeDoi } from "./identifiers";
 import type { Source } from "./types";
@@ -13,8 +13,6 @@ export const BIBTEX_MAX_ENTRIES = 5000;
 export const BIBTEX_MAX_DEPTH = 50;
 const MAX_VALUE_CHARS = 200_000;
 
-/** Fatal for the whole file (a limit was hit); malformed single entries are only warnings. */
-class FatalBibtexError extends Error {}
 /** Thrown inside one entry; the entry is skipped and parsing resumes. */
 class MalformedEntry extends Error {}
 
@@ -47,7 +45,7 @@ class Reader {
       const c = s[this.pos];
       if (c === "\\") { this.pos += 2; continue; }
       if (c === "{") {
-        if (++depth > BIBTEX_MAX_DEPTH) throw new FatalBibtexError(`BibTeX braces are nested more than ${BIBTEX_MAX_DEPTH} levels deep.`);
+        if (++depth > BIBTEX_MAX_DEPTH) throw new Error(`BibTeX braces are nested more than ${BIBTEX_MAX_DEPTH} levels deep.`);
       } else if (c === "}" && --depth === 0) {
         const text = s.slice(start, this.pos);
         this.pos++;
@@ -66,7 +64,7 @@ class Reader {
       const c = s[this.pos];
       if (c === "\\" && (s[this.pos + 1] === "{" || s[this.pos + 1] === "}")) { this.pos += 2; continue; }
       if (c === "{") {
-        if (++depth > BIBTEX_MAX_DEPTH) throw new FatalBibtexError(`BibTeX braces are nested more than ${BIBTEX_MAX_DEPTH} levels deep.`);
+        if (++depth > BIBTEX_MAX_DEPTH) throw new Error(`BibTeX braces are nested more than ${BIBTEX_MAX_DEPTH} levels deep.`);
       } else if (c === "}") depth--;
       else if (c === '"' && depth <= 0) {
         const text = s.slice(start, this.pos);
@@ -175,7 +173,7 @@ class Reader {
   readEntry(type: string, close: string) {
     const s = this.s;
     if (this.entries.length >= BIBTEX_MAX_ENTRIES) {
-      throw new FatalBibtexError(`This BibTeX file has more than ${BIBTEX_MAX_ENTRIES} entries. Split it into smaller files.`);
+      throw new Error(`This BibTeX file has more than ${BIBTEX_MAX_ENTRIES} entries. Split it into smaller files.`);
     }
     this.skipWs();
     const keyStart = this.pos;
@@ -215,8 +213,7 @@ const SYMBOLS: Record<string, string> = {
   ss: "ß", ae: "æ", AE: "Æ", oe: "œ", OE: "Œ", o: "ø", O: "Ø", aa: "å", AA: "Å", l: "ł", L: "Ł",
   i: "i", j: "j", ldots: "…", textendash: "–", textemdash: "—", textquoteright: "’", textquoteleft: "‘",
   // Title macros that produce their names verbatim (e.g. {\TeX}book
-  // must render "The TeXbook", not "The book" -- reproduced via
-  // tests/fixtures/sample.bib and the BibTeX import browser case).
+  // must render "The TeXbook", not "The book").
   TeX: "TeX", LaTeX: "LaTeX", BibTeX: "BibTeX",
 };
 
@@ -257,6 +254,7 @@ export function texToText(input: string, unknown?: Set<string>): string {
     } else if (s[at] === "\\" && /[ij]/.test(s[at + 1] ?? "") && !/[A-Za-z]/.test(s[at + 2] ?? "")) {
       arg = s[at + 1];
       next = at + 2;
+      while (isSpace(s[next])) next++; // the blank ends the command: "Garc\'\i a"
     } else if (at < s.length) {
       // The whole character: one outside the basic plane is two code units.
       arg = String.fromCodePoint(s.codePointAt(at)!);
@@ -276,7 +274,7 @@ export function texToText(input: string, unknown?: Set<string>): string {
         while (j < s.length && /[A-Za-z]/.test(s[j])) j++;
         const name = s.slice(i + 1, j);
         while (isSpace(s[j])) j++;
-        if (Object.hasOwn(MARKS, name) && name.length === 1) i = accent(MARKS[name], j);
+        if (Object.hasOwn(MARKS, name)) i = accent(MARKS[name], j);
         else {
           if (Object.hasOwn(SYMBOLS, name)) out += SYMBOLS[name];
           else if (!FORMATTING.has(name)) {
@@ -286,7 +284,9 @@ export function texToText(input: string, unknown?: Set<string>): string {
           i = j;
         }
       } else if (Object.hasOwn(MARKS, n)) {
-        i = accent(MARKS[n], i + 2);
+        let j = i + 2;
+        while (isSpace(s[j])) j++; // as after a letter accent: a blank is not its letter
+        i = accent(MARKS[n], j);
       } else if ("&%$#_{}".includes(n)) { out += n; i += 2; }
       else if (n === "\\" || n === "," || n === " " || n === ";") { out += " "; i += 2; }
       else { out += n; i += 2; }
@@ -332,6 +332,46 @@ function words(s: string): string[] {
   return result;
 }
 
+const PARTICLE = "von|vom|van|vande[nr]?|ver|zu[mr]?|de|de[eilnrs]|dell[aeo]|degli|dal|dalla|d[aiou]|d[ao]s|la|las|le|les|lo|los|te[nr]?|het|op|af|av|bin|ibn|al|el|ben|abu|aan|auf|uit|am|im|ze?";
+/** Where a small letter begins a new part of a name: "van Dam", "'t Hooft", "d'Arcy", "al-Hassan". */
+const NEW_WORD = new RegExp(`^(?:(?:${PARTICLE}|van['’]t|['’][ts])\\s|in\\s['’]t(?!\\p{L})|\\p{Ll}+['’]\\p{Lu}|[ae]l-)`, "u");
+/** The few that are hardly ever the end of a name: "Schr\o der", "St\aa le" and "Go\l da" are one word. */
+const SURE_PARTICLE = /^(?:von|vom|van|vande[nr]|zu[mr]?|af|de\s(?:las?|los))(?!\p{L})/u;
+
+/**
+ * The words of a name as a reader sees them. In TeX the blank after a command belongs to the command ("S\o ren",
+ * "Wa\l \k{e}sa", "Jos\' e"), so it parts no words here, unless what follows, once decoded, begins another word: a capital
+ * ("Pawe\l Adam") or a particle ("Pawe\l van Dam"). `part`: a whole name without a comma, or what stands before or after
+ * the comma.
+ */
+function nameWords(s: string, part: "whole" | "family" | "given"): string[] {
+  const pieces = words(s);
+  const result: string[] = [];
+  const goesOn = (before: string, piece: string, following = ""): boolean => {
+    const command = /\\([A-Za-z]+)$/.exec(before)?.[1];
+    if (!command) return /\\['`^"~=.]$/.test(before);
+    // An accent, a quote mark or a change of type ends no word.
+    if (Object.hasOwn(MARKS, command) || command.startsWith("text") || FORMATTING.has(command)) return true;
+    const rest = texToText(`${piece} ${following}`);
+    // "Mart\'\i": many files write this as if the blank after it were a real one.
+    const accented = /\\(?:[^A-Za-z\\]|[uvHckrdb])\\[ij]$/.test(before);
+    if (/^\p{Lu}/u.test(rest)) {
+      // In a name written in capitals the word may go on: "S\O RENSEN, Bo".
+      return part !== "whole" && !accented && /^\p{Lu}(?![\p{Ll}.])/u.test(rest) && /(?:^|[^\p{Ll}])\p{L}$/u.test(texToText(before));
+    }
+    if (accented && /^[iyez]\s/.test(rest)) return false; // "Mart\'\i y Soler"
+    // After the comma, and after a Nordic letter, only a sure particle parts ("Berg, Pawe\l von").
+    if (!accented && (part === "given" || /^(?:aa|ae|oe|o)$/.test(command))) return !SURE_PARTICLE.test(rest);
+    // Before the comma a small word goes on ("Go\l da, Jan"); after "Mart\'\i" any particle parts, the last word too.
+    return (!accented && part === "family") || !NEW_WORD.test(part === "given" ? `${rest} ` : rest);
+  };
+  pieces.forEach((piece, k) => {
+    if (k && goesOn(pieces[k - 1], piece, pieces[k + 1])) result[result.length - 1] += ` ${piece}`;
+    else result.push(piece);
+  });
+  return result;
+}
+
 function splitTopLevel(s: string, separator: string): string[] {
   const parts: string[] = [];
   let depth = 0;
@@ -360,21 +400,21 @@ function parseName(raw: string, unknown?: Set<string>): CslName | null {
     return literal ? { literal } : null;
   }
   const parts = splitTopLevel(text, ",");
-  const decode = (value: string) => texToText(value, unknown);
+  const decode = (value: string, part: "family" | "given") => nameWords(value, part).map((word) => texToText(word, unknown)).filter(Boolean).join(" ");
   if (parts.length === 1) {
-    const tokens = words(text);
-    if (tokens.length === 1) return { family: decode(tokens[0]) };
+    const tokens = nameWords(text, "whole");
+    if (tokens.length === 1) return { family: decode(tokens[0], "family") };
     const last = tokens.length - 1;
     let vonStart = -1;
     for (let i = 0; i < last; i++) {
       if (isLowerWord(tokens[i])) { vonStart = i; break; }
     }
-    if (vonStart < 0) return { given: decode(tokens.slice(0, last).join(" ")), family: decode(tokens[last]) };
-    return { given: decode(tokens.slice(0, vonStart).join(" ")), family: decode(tokens.slice(vonStart).join(" ")) };
+    if (vonStart < 0) return { given: decode(tokens.slice(0, last).join(" "), "given"), family: decode(tokens[last], "family") };
+    return { given: decode(tokens.slice(0, vonStart).join(" "), "given"), family: decode(tokens.slice(vonStart).join(" "), "family") };
   }
-  const family = decode(parts[0]);
-  const given = decode(parts.slice(parts.length >= 3 ? 2 : 1).join(", "));
-  const suffix = parts.length >= 3 ? decode(parts[1]) : "";
+  const family = decode(parts[0], "family");
+  const given = decode(parts.slice(parts.length >= 3 ? 2 : 1).join(", "), "given");
+  const suffix = parts.length >= 3 ? decode(parts[1], "given") : "";
   const name: CslName = {};
   if (family) name.family = family;
   if (given) name.given = given;
@@ -428,9 +468,13 @@ function buildItem(entry: RawEntry, byKey: Crossref, warnings: string[]): Record
   const parentKey = fields.get("crossref")?.trim();
   const parent = parentKey ? byKey.get(parentKey) : undefined;
   if (parent && parent !== entry) {
-    for (const [name, value] of parent.fields) if (!fields.has(name) && name !== "title") fields.set(name, value);
+    for (const [name, value] of parent.fields) if (!fields.has(name) && name !== "title" && name !== "subtitle") fields.set(name, value);
     const parentTitle = parent.fields.get("title");
-    if (parentTitle && !fields.has("booktitle")) fields.set("booktitle", parentTitle);
+    if (parentTitle && !fields.has("booktitle")) {
+      fields.set("booktitle", parentTitle);
+      const subtitle = parent.fields.get("subtitle");
+      if (subtitle && !fields.has("booksubtitle")) fields.set("booksubtitle", subtitle);
+    }
   }
   const unknown = new Set<string>();
   const text = (...names: string[]): string | undefined => {
@@ -440,7 +484,10 @@ function buildItem(entry: RawEntry, byKey: Crossref, warnings: string[]): Record
     }
     return undefined;
   };
-  const title = text("title");
+  /** BibLaTeX keeps a subtitle apart; here it is part of the title. Some files hold it in both. */
+  const whole = (title: string | undefined, subtitle: string | undefined) =>
+    !title || !subtitle || title.endsWith(subtitle) ? title : `${title}${/[?!:]$/.test(title) ? "" : ":"} ${subtitle}`;
+  const title = whole(text("title"), text("subtitle"));
   if (!title) {
     warnings.push(`Skipped @${entry.type} “${entry.key}”: it has no title.`);
     return null;
@@ -466,7 +513,7 @@ function buildItem(entry: RawEntry, byKey: Crossref, warnings: string[]): Record
       warnings.push(`“${title}” lists “and others” as ${role}s; only the named ones were imported. Add the rest by hand if you need them.`);
     }
   }
-  const container = text("journaltitle", "journal", "booktitle");
+  const container = text("journaltitle", "journal") ?? whole(text("booktitle"), text("booksubtitle"));
   if (container) item["container-title"] = container;
   else if (type === "webpage") { const site = text("organization", "website"); if (site) item["container-title"] = site; }
   const institution = text("school", "institution", "organization");
@@ -500,17 +547,17 @@ function buildItem(entry: RawEntry, byKey: Crossref, warnings: string[]): Record
   else if (entry.type === "mastersthesis") item.genre = "master's thesis";
   const venue = text("venue"); if (venue) item["event-place"] = venue;
   const partialDate = (raw: string | undefined) => {
-    const m = raw ? /^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/.exec(raw) : null;
-    return m ? { "date-parts": [m.slice(1).filter(Boolean).map(Number)] } : undefined;
+    // "2019/2022" is a range: both ends are kept.
+    const [start, end] = (raw?.split("/") ?? []).map((date) => /^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/.exec(date)?.slice(1).filter(Boolean).map(Number));
+    return start ? { "date-parts": end ? [start, end] : [start] } : undefined;
   };
   const eventDate = partialDate(text("eventdate")); if (eventDate) item["event-date"] = eventDate;
   const originalDate = partialDate(text("origdate", "origyear")); if (originalDate) item["original-date"] = originalDate;
 
-  const date = text("date");
-  const dateMatch = date ? /^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/.exec(date) : null;
+  const issued = partialDate(text("date"));
   const year = text("year");
-  if (dateMatch) {
-    item.issued = { "date-parts": [dateMatch.slice(1).filter(Boolean).map(Number)] };
+  if (issued) {
+    item.issued = issued;
   } else if (year) {
     const month = fields.get("month") !== undefined ? monthNumber(fields.get("month")!) : undefined;
     item.issued = /^\d{1,4}$/.test(year) ? { "date-parts": [month ? [Number(year), month] : [Number(year)]] } : { raw: year };
@@ -532,12 +579,7 @@ function buildItem(entry: RawEntry, byKey: Crossref, warnings: string[]): Record
 export function parseBibtex(text: string, existing: Source[] = []): CslImportResult {
   if (text.length > BIBTEX_MAX_CHARS) throw new Error("This BibTeX file is larger than 5 MB. Split it into smaller files.");
   const reader = new Reader(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
-  try {
-    reader.readAll();
-  } catch (error) {
-    if (error instanceof FatalBibtexError) throw new Error(error.message);
-    throw error;
-  }
+  reader.readAll();
   if (!reader.sawStructure) throw new Error("This file does not contain any BibTeX entries.");
 
   const warnings = [...reader.warnings];
@@ -551,15 +593,9 @@ export function parseBibtex(text: string, existing: Source[] = []): CslImportRes
   const items: Record<string, unknown>[] = [];
   let untitled = 0;
   for (const entry of reader.entries) {
-    const before = warnings.length;
     const item = buildItem(entry, byKey, warnings);
     if (item) items.push(item);
-    else if (warnings.length > before) untitled++;
+    else untitled++;
   }
-  const result = parseCslJson(JSON.stringify(items), existing);
-  for (const source of result.sources) source.lookupNote = "Imported from BibTeX";
-  const invalid = (result.skipped.invalid ?? 0) + reader.malformed + untitled;
-  if (invalid) result.skipped.invalid = invalid;
-  result.warnings = [...warnings, ...result.warnings];
-  return result;
+  return importCslItems(items, existing, "Imported from BibTeX", reader.malformed + untitled, warnings);
 }

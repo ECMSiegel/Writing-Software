@@ -1,7 +1,7 @@
-/* WS-4: the one shared tip (OverflowTip). Spacing comes from the .tip primitive (layout.css). */
+/* The one shared tip (OverflowTip). Spacing comes from the .tip primitive (layout.css). */
 .overflow-tip {
   position: fixed;
-  /* WS-18: above the overlay sidebar (60) and the context menu (70) that can hold its child; inside a dialog
+  /* Above the overlay sidebar (60) and the context menu (70) that can hold its child; inside a dialog
      the tip is drawn in the dialog itself. */
   z-index: var(--layer-modal-over);
   max-width: var(--tip-width);
@@ -14,7 +14,7 @@
   overflow-wrap: anywhere;
   pointer-events: none;
 }
-/* K3: words the child already holds (`drawn`): shown, read as the description, and not a second copy in the page. */
+/* Words the child already holds (`drawn`): shown, read as the description, and not a second copy in the page. */
 .overflow-tip[data-drawn]::after {
   content: attr(data-drawn);
 }

@@ -1,21 +1,10 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
 import { checkSurface, inside } from "./look-surfaces/types";
 
-// Card N8 (experiment): check whether labels or focus rings are cut at 1240x840 and 800x700,
+// Labels and focus rings are not cut at 1240x840 and 800x700,
 // in light and dark mode, in both colour palettes (Plain = Black & White, and Color),
 // across the Saved popover, Projects search, and intentionally shortened sidebar names with a tip.
-
-const SIZES = [
-  { width: 1240, height: 840 },
-  { width: 800, height: 700 },
-] as const;
-
-const SCHEMES = ["light", "dark"] as const;
-const PALETTES = [
-  { label: "plain", value: "plain" },
-  { label: "color", value: "color" },
-] as const;
 
 const LONG_FOLDER = "Archival manuscripts and editorial revisions across multiple drafts and volumes";
 const LONG_PROJECT = "The Complete Archival Collection of Nineteenth Century Manuscripts and Editorial Revisions";
@@ -36,13 +25,6 @@ async function assertPaletteApplied(page: Page, palette: "plain" | "color") {
   } else {
     await expect(page.locator("html")).not.toHaveAttribute("data-palette", "color");
   }
-}
-
-async function uiFont(page: Page): Promise<string> {
-  return page.evaluate(() => {
-    const body = getComputedStyle(document.body);
-    return `${body.fontSize} ${body.fontFamily}`;
-  });
 }
 
 async function createBlankProject(page: Page, title: string, folderName?: string) {
@@ -68,95 +50,84 @@ async function createBlankProject(page: Page, title: string, folderName?: string
   return editor;
 }
 
-async function recordFinding(page: Page, testInfo: TestInfo, label: string, problems: string[]) {
-  if (problems.length === 0) return;
-  const font = await uiFont(page);
-  const size = page.viewportSize()!;
-  const shot = testInfo.outputPath(`${label}.png`);
-  await page.screenshot({ path: shot });
-  console.log(`N8 FINDING [${label}] (${size.width}x${size.height}, font: ${font}) screenshot: ${shot}`);
-  for (const p of problems) console.log(`  - ${p}`);
-}
+const CASES = [
+  { size: { width: 1240, height: 840 }, scheme: "light", palette: { label: "plain", value: "plain" } },
+  { size: { width: 800, height: 700 }, scheme: "dark", palette: { label: "color", value: "color" } },
+] as const;
 
-for (const size of SIZES) {
-  for (const scheme of SCHEMES) {
-    for (const palette of PALETTES) {
-      const tag = `${size.width}x${size.height}-${scheme}-${palette.label}`;
+for (const { size, scheme, palette } of CASES) {
+  const tag = `${size.width}x${size.height}-${scheme}-${palette.label}`;
 
-      test(`Saved popover (${tag})`, async ({ page }, testInfo) => {
-        await page.setViewportSize(size);
-        await setAppearance(page, scheme, palette.value);
-        const editor = await createBlankProject(page, LONG_PROJECT, LONG_FOLDER);
-        await assertPaletteApplied(page, palette.value);
-        await editor.fill("Opening paragraph.");
-        const mark = page.locator(".save-status");
-        await expect(mark).toHaveText("Saved", { timeout: 10_000 });
-        await mark.click();
-        const popover = page.getByRole("dialog", { name: "Storage health" });
-        await expect(popover).toBeVisible();
-        await expect(popover.locator(".row-value").first()).not.toHaveText("Checking");
+  test(`Saved popover (${tag})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await setAppearance(page, scheme, palette.value);
+    const editor = await createBlankProject(page, LONG_PROJECT, LONG_FOLDER);
+    await assertPaletteApplied(page, palette.value);
+    await editor.fill("Opening paragraph.");
+    const mark = page.locator(".save-status");
+    await expect(mark).toHaveText("Saved", { timeout: 10_000 });
+    await mark.click();
+    const popover = page.getByRole("dialog", { name: "Storage health" });
+    await expect(popover).toBeVisible();
+    await expect(popover.locator(".row-value").first()).not.toHaveText("Checking");
 
-        const problems = await inside(page, [
-          ".health-popover",
-          ".health-popover .row",
-          ".health-popover .row-label",
-          ".health-popover .row-value",
-          ".health-popover button",
-        ]);
-        await recordFinding(page, testInfo, `saved-popover-${tag}`, problems);
-        expect(problems).toEqual([]);
-      });
+    const problems = await inside(page, [
+      ".health-popover",
+      ".health-popover .row",
+      ".health-popover .row-label",
+      ".health-popover .row-value",
+      ".health-popover button",
+    ]);
+    expect(problems).toEqual([]);
+  });
 
-      test(`Projects search (${tag})`, async ({ page }, testInfo) => {
-        await page.setViewportSize(size);
-        await setAppearance(page, scheme, palette.value);
-        const editor = await createBlankProject(page, LONG_PROJECT, LONG_FOLDER);
-        await assertPaletteApplied(page, palette.value);
-        await editor.fill(`Reference text mentioning ${LONG_PROJECT} in full.`);
-        await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  test(`Projects search (${tag})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await setAppearance(page, scheme, palette.value);
+    const editor = await createBlankProject(page, LONG_PROJECT, LONG_FOLDER);
+    await assertPaletteApplied(page, palette.value);
+    await editor.fill(`Reference text mentioning ${LONG_PROJECT} in full.`);
+    await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
 
-        await page.getByRole("button", { name: "Projects", exact: true }).click();
-        await expect(page.locator(".library")).toBeVisible();
+    await page.getByRole("button", { name: "Projects", exact: true }).click();
+    await expect(page.locator(".library")).toBeVisible();
 
-        await page.getByRole("button", { name: "Search projects", exact: true }).click();
-        const searchBox = page.getByRole("searchbox", { name: "Filter projects by title" });
-        await expect(searchBox).toBeFocused();
-        await searchBox.fill(LONG_PROJECT);
+    await page.getByRole("button", { name: "Search projects", exact: true }).click();
+    const searchBox = page.getByRole("searchbox", { name: "Filter projects by title" });
+    await expect(searchBox).toBeFocused();
+    await searchBox.fill(LONG_PROJECT);
 
-        await expect(page.locator(".outline-row").filter({ hasText: LONG_PROJECT })).toBeVisible();
-        await expect(page.locator(".search-result").first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator(".outline-row").filter({ hasText: LONG_PROJECT })).toBeVisible();
+    await expect(page.locator(".search-result").first()).toBeVisible({ timeout: 10_000 });
 
-        const problems = await inside(page, [
-          "#library-search-input",
-          ".library-toolbar button",
-          ".eyebrow",
-          ".outline-header .outline-sort",
-          ".outline-row .outline-open",
-          ".outline-row .outline-title",
-          ".outline-row .project-path",
-          ".outline-row .outline-cell",
-          ".search-result-project-title",
-          ".search-result",
-          ".search-result-title",
-          ".search-result-snippet",
-        ], { shortened: ".outline-title, .project-path" });
-        // A name and its path are shortened, never squeezed away and never drawn over a column (`inside` sees neither).
-        problems.push(...(await checkSurface(page, { name: "projects-search", open: async () => {}, checks: [
-          { kind: "apart", items: [".outline-row .outline-title", ".outline-row .project-path", ".outline-row .outline-cell"] },
-        ] })));
-        await recordFinding(page, testInfo, `projects-search-${tag}`, problems);
-        expect(problems).toEqual([]);
-        expect((await page.locator(".outline-row .outline-title").boundingBox())!.width).toBeGreaterThan(120);
-        // Shortened, so the whole name and path are in the shared tip by key.
-        await searchBox.focus();
-        await expect(async () => {
-          await page.keyboard.press("Tab");
-          await expect(page.locator(".outline-row .outline-open")).toBeFocused({ timeout: 100 });
-        }).toPass();
-        await expect(page.getByRole("tooltip")).toHaveText(`${LONG_PROJECT} -- ${LONG_FOLDER}`);
-      });
-    }
-  }
+    const problems = await inside(page, [
+      "#library-search-input",
+      ".library-toolbar button",
+      ".eyebrow",
+      ".outline-header .outline-sort",
+      ".outline-row .outline-open",
+      ".outline-row .outline-title",
+      ".outline-row .project-path",
+      ".outline-row .outline-cell",
+      ".search-result-project-title",
+      ".search-result",
+      ".search-result-title",
+      ".search-result-snippet",
+    ], { shortened: ".outline-title, .project-path" });
+    // A name and its path are shortened, never squeezed away and never drawn over a column (`inside` sees neither).
+    problems.push(...(await checkSurface(page, { name: "projects-search", open: async () => {}, checks: [
+      { kind: "apart", items: [".outline-row .outline-title", ".outline-row .project-path", ".outline-row .outline-cell"] },
+    ] })));
+    expect(problems).toEqual([]);
+    expect((await page.locator(".outline-row .outline-title").boundingBox())!.width).toBeGreaterThan(120);
+    // Shortened, so the whole name and path are in the shared tip by key.
+    await searchBox.focus();
+    await expect(async () => {
+      await page.keyboard.press("Tab");
+      await expect(page.locator(".outline-row .outline-open")).toBeFocused({ timeout: 100 });
+    }).toPass();
+    await expect(page.getByRole("tooltip")).toHaveText(`${LONG_PROJECT} -- ${LONG_FOLDER}`);
+  });
 }
 
 test("long names in the sidebar are cut on purpose with a shared tip", async ({ page }) => {

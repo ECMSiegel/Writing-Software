@@ -5,7 +5,7 @@ import { defaultDocumentSettings } from "../../research/types";
 import type { Block } from "../document";
 import type { ExportProject } from "../document";
 import type { ExportFontSource, ResolvedFont } from "../fontSource";
-import { pdfTypefaceVerdict } from "../pdf/fonts";
+import { pdfTypefaceVerdict } from "../pdf/typeface";
 import type { FontPlan } from "./types";
 
 type Style = { bold: boolean; italic: boolean };
@@ -31,7 +31,7 @@ export async function planFonts(
   const setting = { ...defaultDocumentSettings, ...project.documentSettings }.font;
   const resolveSafe = async (family: string, s: Style): Promise<ResolvedFont | null> => {
     try {
-      return (await fontSource.resolve(family, s.bold, s.italic)) ?? null;
+      return await fontSource.resolve(family, s.bold, s.italic);
     } catch {
       return null;
     }
@@ -75,7 +75,6 @@ export async function planFonts(
     const verdict = pdfTypefaceVerdict(chosen, await lookup(chosen, STYLES[0]));
     if (verdict.ok) {
       for (const s of STYLES) ask(chosen, s);
-      body = chosen;
     }
   }
 

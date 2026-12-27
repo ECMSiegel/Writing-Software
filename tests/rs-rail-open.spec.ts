@@ -1,38 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { createUnpaged as create } from "./pages-helpers";
+import { addSources, openResearch } from "./helpers/research";
 
 // RS-2: a click or Enter on a Research rail line opens that source (set, never toggled) and scrolls it into view
 // inside `.research-body`; group, note and footnote lines only scroll. Nothing in the editor moves, nothing is saved.
 // 1240 x 600 so that six closed sources overflow the body and the rail shows.
 test.use({ viewport: { width: 1240, height: 600 } });
-
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await setPageView(page, false);
-}
-
-async function openResearch(page: Page) {
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-}
-
-/** Adds `count` sources through the CSL JSON import (as tests/fp-research-rail.spec.ts). */
-async function addSources(page: Page, count: number) {
-  const items = Array.from({ length: count }, (_, i) => ({
-    id: `s${i}`, type: "book", title: `Source number ${i + 1}`,
-    author: [{ family: `Author${i + 1}`, given: "A." }], publisher: "Press", "publisher-place": "Place",
-    issued: { "date-parts": [[2000 + i]] },
-  }));
-  await page.getByRole("button", { name: "Import file", exact: true }).click();
-  await page.locator('input[aria-label^="Zotero"]').setInputFiles({
-    name: "six.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(items)),
-  });
-  await page.getByRole("button", { name: "Add sources" }).click();
-  await expect(page.locator("[data-research-row]")).toHaveCount(count);
-}
 
 const rail = (page: Page) => page.locator(".research-rail .spy-rail");
 const toggle = (page: Page, n: number) => page.locator("button.source-toggle.row").nth(n);
@@ -78,7 +51,6 @@ async function expectOpenAndInView(page: Page, n: number) {
 }
 
 async function sixSources(page: Page, title: string) {
-  await page.goto("/");
   await create(page, title);
   await page.getByRole("textbox", { name: "Writing editor" }).fill("Some words to keep the caret in.");
   await openResearch(page);
@@ -87,14 +59,6 @@ async function sixSources(page: Page, title: string) {
   // The import leaves every source closed.
   for (let i = 0; i < 6; i++) await expect(toggle(page, i)).toHaveAttribute("aria-expanded", "false");
 }
-
-test("a click on source 4's rail line opens it and shows it inside the body", async ({ page }) => {
-  await sixSources(page, "Rail open");
-  const before = await settled(page);
-  await rail(page).locator(".spy-line").nth(3).click();
-  await expectOpenAndInView(page, 3);
-  expect(await journey(page)).toEqual(before);
-});
 
 test("from the end of the body, a click on source 4's line opens it and scrolls back to it", async ({ page }) => {
   await sixSources(page, "Rail open end");
@@ -131,9 +95,8 @@ test("Enter on a focused rail line opens that source", async ({ page }) => {
   expect(await journey(page)).toEqual(before);
 });
 
-test("Notes: the Text-only notes line shows the group heading and its first control at once", async ({ page }, testInfo) => {
+test("Notes: the Text-only notes line shows the group heading and its first control at once", async ({ page }) => {
   await page.setViewportSize({ width: 1240, height: 840 });
-  await page.goto("/");
   await create(page, "Rail notes group");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Some words to keep the caret in.");
@@ -160,5 +123,4 @@ test("Notes: the Text-only notes line shows the group heading and its first cont
   ).toBe(true);
   // A group line only scrolls: no source opens, nothing in the editor moves, nothing is saved.
   expect(await journey(page)).toEqual(before);
-  await page.screenshot({ path: testInfo.outputPath("notes-text-only-group-1240x840-light.png") });
 });

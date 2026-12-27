@@ -41,13 +41,6 @@ describe("removeTextOnlyFootnote", () => {
     expect(out.entries[2].content).toEqual(doc(para(text("a")), para(text("keep"))));
   });
 
-  it("handles two markers of different notes in one entry, one at a time", () => {
-    const once = removeTextOnlyFootnote(fixture(), "t1")!;
-    const twice = removeTextOnlyFootnote(once, "t2")!;
-    expect(twice.entries[0].content).toEqual(doc(para(text("before "), text(" after "))));
-    expect(twice.research!.footnotes.map((n) => n.id)).toEqual(["cited", "orphan"]);
-  });
-
   it("leaves an empty paragraph when the marker was its only child", () => {
     expect(removeFootnoteMarkers(doc(para(mark("x"))), "x")).toEqual(doc({ type: "paragraph" }));
   });

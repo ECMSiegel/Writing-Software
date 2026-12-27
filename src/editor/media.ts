@@ -1,13 +1,10 @@
-import { Node, mergeAttributes } from "@tiptap/core";
+import { Node } from "@tiptap/core";
 import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, TextSelection } from "@tiptap/pm/state";
+import { isAssetId } from "../assets/assets";
 import { reportsUnzoomedRects, totalZoom } from "../components/floating";
 import { emptyReport, reportPaste } from "./pasteReport";
 import "./image-handles.css";
-
-const ASSET_ID = /^[0-9a-f]{64}$/;
-export const isAssetId = (value: unknown): value is string =>
-  typeof value === "string" && ASSET_ID.test(value);
 
 export type ImageAttrs = {
   assetId: string;
@@ -18,6 +15,9 @@ export type ImageAttrs = {
   /** Plain text shown under the image; null when there is none. */
   caption?: string | null;
 };
+
+/** A picture's link: a web or mail address, or none. */
+const linkOf = (href: unknown) => (typeof href === "string" && /^(https?|mailto):/i.test(href) ? href : null);
 
 /** Turns a stored asset id into a displayable (object) URL; null when the bytes are missing. */
 export type ImageSourceResolver = (assetId: string) => Promise<string | null>;
@@ -90,8 +90,7 @@ export const imageDragScale = (
   rectWidth: number,
   layoutWidth: number,
 ) => (zoom !== 1 && unzoomedRects ? zoom : layoutWidth > 0 && rectWidth > 0 ? rectWidth / layoutWidth : 1);
-export const pointerDeltaInLayoutPixels = (delta: number, scale: number) =>
-  delta / (Number.isFinite(scale) && scale > 0 ? scale : 1);
+export const pointerDeltaInLayoutPixels = (delta: number, scale: number) => delta / scale;
 /** When the resolver cannot load the file, use the saved width rather than an empty img's width. */
 export const imageResizeStartWidth = (displayedWidth: number, storedWidth: number | null) =>
   dimension(displayedWidth) ?? dimension(storedWidth) ?? 0;
@@ -147,13 +146,13 @@ export const Image = Node.create({
         parseHTML: (el) => captionText(el.querySelector("figcaption")?.textContent),
         renderHTML: () => ({}),
       },
-      // A picture that is a link in a Word file (WD-20). Optional: older builds ignore it. Never shown or edited here.
+      // A picture that is a link in a Word file (WD-20). Optional: older builds ignore it. Never shown or edited here, only carried along by cut and paste.
       href: {
         default: null,
         validate: (value: unknown) => {
           if (value != null && typeof value !== "string") throw new RangeError("Invalid image href");
         },
-        parseHTML: () => null,
+        parseHTML: (el) => linkOf(el.getAttribute("data-href")),
         renderHTML: () => ({}),
       },
     };
@@ -167,12 +166,12 @@ export const Image = Node.create({
     ];
   },
   renderHTML({ node }) {
-    const { assetId, alt, title, width, height, caption } = node.attrs;
+    const { assetId, alt, title, width, height, caption, href } = node.attrs;
     const img: Record<string, string> = { alt: alt ?? "" };
     if (title) img.title = title;
     if (width) img.width = String(width);
     if (height) img.height = String(height);
-    const figure = mergeAttributes({ "data-asset-id": assetId });
+    const figure = { "data-asset-id": assetId, ...(linkOf(href) && { "data-href": href }) };
     return captionText(caption)
       ? ["figure", figure, ["img", img], ["figcaption", {}, caption]]
       : ["figure", figure, ["img", img]];
@@ -224,7 +223,7 @@ export const Image = Node.create({
           if (!isAssetId(attrs.assetId)) return false;
           return commands.insertContent({
             type: this.name,
-            attrs: { alt: "", title: null, width: null, height: null, caption: null, ...attrs },
+            attrs,
           });
         },
     };
@@ -296,6 +295,7 @@ export const Image = Node.create({
       // The caption is saved as it is typed; an empty one is stored as null.
       caption.addEventListener("input", () => setAttrs({ caption: captionText(caption.value) }));
       caption.addEventListener("keydown", (event) => {
+        if (event.isComposing || event.keyCode === 229) return; // an input method's own key
         if (event.key === "Enter" || event.key === "Escape") {
           event.preventDefault();
           editor.commands.focus();
@@ -309,7 +309,7 @@ export const Image = Node.create({
           event.stopPropagation();
           const startX = event.clientX;
           // The page can be zoomed (CSS zoom): measure in the picture's own, unzoomed pixels.
-          const startWidth = img.offsetWidth;
+          const startWidth = imageResizeStartWidth(img.offsetWidth, current.attrs.width);
           const zoom = totalZoom(dom);
           const scale = imageDragScale(
             zoom,
@@ -335,7 +335,9 @@ export const Image = Node.create({
             handle.removeEventListener("pointermove", move);
             handle.removeEventListener("pointerup", finish);
             handle.removeEventListener("pointercancel", finish);
-            setAttrs({ width, height: null });
+            // A click that dragged nothing is no edit; it only puts back what a drag there and back changed on screen.
+            if (width === Math.round(startWidth)) paint();
+            else setAttrs({ width, height: null });
           };
           handle.addEventListener("pointermove", move);
           handle.addEventListener("pointerup", finish);

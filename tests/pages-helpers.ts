@@ -1,19 +1,79 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { runFromPalette } from "./helpers/documentSetup";
 
-// Shared helpers for the wave-4 page-view specs (pages-zoom, pages-gap).
-// `create`, `seedBlocks`, `togglePageView`, `settle`, `select` and
-// `measurePages` are copies of the helpers in tests/pages.spec.ts (that file
-// keeps its own copies; importing a spec from a spec registers its tests twice).
+// Shared helpers for the page-view specs.
 
 export async function create(page: Page, title: string, template = "Blank") {
   await page.goto("/");
+  await createHere(page, title, template);
+}
+
+/** `create` from the Projects page already on screen: no load, so what is open stays open. */
+export async function createHere(page: Page, title: string, template = "Blank") {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: template, exact: true }).click();
   await page.getByLabel("Project title").fill(title);
   await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 }
+
+/** `create`, then page view off. */
+export async function createUnpaged(page: Page, title: string) {
+  await create(page, title);
+  await setPageView(page, false);
+}
+
+/** `create`, with open tabs coming back after a reload. */
+export async function createProject(page: Page, title: string) {
+  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
+  await create(page, title);
+  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+}
+
+/** `createHere`, then back to the Projects page. */
+export async function createFromProjects(page: Page, title: string) {
+  await createHere(page, title);
+  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await expect(page.locator(".library")).toBeVisible();
+}
+
+// Collects every request that left the preview origin (anything that is not
+// the page's own origin, data: or blob:).
+export function watchOffOrigin(page: Page, origin: string): string[] {
+  const off: string[] = [];
+  page.on("request", (req) => {
+    const u = req.url();
+    if (u.startsWith(origin) || u.startsWith("data:") || u.startsWith("blob:") || u === "about:blank") return;
+    off.push(u);
+  });
+  return off;
+}
+
+/** The open project as saved: its footnote records, the marks in its writing, and the rest. */
+export const storedFootnotes = (page: Page) =>
+  page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const project = JSON.parse(localStorage.getItem(key)!);
+    const marks: string[] = [];
+    let words = "";
+    const walk = (node: any) => {
+      if (node?.type === "footnoteReference") marks.push(node.attrs.id);
+      if (node?.type === "text") words += node.text;
+      node?.content?.forEach(walk);
+    };
+    project.entries.forEach((entry: any) => walk(entry.content));
+    const snapshots = JSON.parse(localStorage.getItem("folio.preview.snapshots." + project.id) ?? "[]");
+    return {
+      records: (project.research?.footnotes ?? []) as { id: string }[],
+      style: project.research?.citationStyle as string | undefined,
+      settings: project.documentSettings ?? {},
+      content: project.entries[0].content,
+      snapshots: snapshots.map((s: any) => s.name) as string[],
+      marks,
+      words,
+    };
+  });
 
 /** A paragraph block with `text` ("" = an empty paragraph, as Enter makes). */
 export const para = (text: string) =>
@@ -92,10 +152,9 @@ export async function setPageView(page: Page, on: boolean) {
 
 /** Picks a toolbar zoom (50, 75, 100, 125, 150) through the "Editor zoom" dropdown. */
 export async function setZoom(page: Page, percent: number) {
-  let trigger = page.getByRole("button", { name: "Editor zoom", exact: true });
+  const trigger = page.getByRole("button", { name: "Editor zoom", exact: true });
   const inMore = !(await trigger.count());
   if (inMore) await page.getByRole("button", { name: "More formatting" }).click();
-  trigger = page.getByRole("button", { name: "Editor zoom", exact: true });
   await trigger.click();
   await page.getByRole("option", { name: `${percent}%`, exact: true }).click();
   if (inMore && (await page.getByRole("dialog", { name: "More formatting" }).count()))
@@ -112,6 +171,23 @@ export async function setZoom(page: Page, percent: number) {
     )
     .toBeLessThan(0.0005);
 }
+
+/** Waits `n` animation frames. */
+export const frames = (page: Page, n: number) => page.evaluate((n) => new Promise<void>((done) => {
+  const step = (left: number) => (left ? requestAnimationFrame(() => step(left - 1)) : done());
+  step(n);
+}), n);
+
+/** The computed colour of a CSS token ("--text"), as `where` would draw it. */
+export const colourOf = (where: Locator, token: string) =>
+  where.evaluate((el, name) => {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${name})`;
+    el.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }, token);
 
 export async function settle(page: Page) {
   await page.evaluate(
@@ -236,11 +312,8 @@ export function gapCheck(editor: Locator): Promise<Invariant> {
 
 export type Place = { page: number; ok: boolean; zone: string; top: number; bottom: number };
 export type Invariant = {
-  zoom: number;
-  scale: number;
   caret: Place & { head: number; from: number; to: number; source: string };
   empties: (Place & { block: number })[];
-  spacers: number;
 };
 
 /**
@@ -323,26 +396,71 @@ const invariantSource = `function invariantIn(surface) {
     const w = where(top, top + child.offsetHeight);
     if (!w.ok) empties.push({ block: index - 1, ...w });
   }
-  return { zoom, scale, caret, empties, spacers: surface.querySelectorAll(".page-spacer").length };
+  return { caret, empties };
 }`;
+
+/** Draws a PNG onto a canvas in the page and hands back its context: the pixels stay there. */
+export const drawnPng = (page: Page, png: Buffer) =>
+  page.evaluateHandle(async (b64) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + b64;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    return ctx;
+  }, png.toString("base64"));
 
 /** Decodes a PNG buffer in the page and returns the RGB of column `x` for every row. */
 export async function pngColumn(page: Page, png: Buffer, x: number) {
-  return page.evaluate(
-    async ({ b64, x }) => {
-      const img = new Image();
-      img.src = "data:image/png;base64," + b64;
-      await img.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext("2d")!;
-      ctx.drawImage(img, 0, 0);
-      const data = ctx.getImageData(Math.min(x, img.width - 1), 0, 1, img.height).data;
-      const rows: [number, number, number][] = [];
-      for (let y = 0; y < img.height; y++) rows.push([data[y * 4], data[y * 4 + 1], data[y * 4 + 2]]);
-      return rows;
-    },
-    { b64: png.toString("base64"), x },
-  );
+  const drawn = await drawnPng(page, png);
+  return drawn.evaluate((ctx, x) => {
+    const { width, height } = ctx.canvas;
+    const data = ctx.getImageData(Math.min(x, width - 1), 0, 1, height).data;
+    const rows: [number, number, number][] = [];
+    for (let y = 0; y < height; y++) rows.push([data[y * 4], data[y * 4 + 1], data[y * 4 + 2]]);
+    return rows;
+  }, x);
 }
+
+/** Types `text` into the writing and moves all of it to a fragment. */
+export async function keepAsFragment(page: Page, text: string) {
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.fill(text);
+  await editor.press("ControlOrMeta+a");
+  await page.getByRole("button", { name: "Move to Fragments" }).click();
+  await expect(editor).not.toContainText(text.split(" ")[0]);
+}
+
+/** Stores the floating sidebar setting before every load, keeping the rest of the sidebar's state, and reopens tabs. */
+export async function seedFloating(page: Page, floating: boolean) {
+  await page.addInitScript((on) => {
+    localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.sidebar") ?? "{}"), floating: on }));
+    localStorage.setItem("personal-word.restoreTabs", "true");
+  }, floating);
+}
+
+/** Merges `patch` into one object field of the stored preview project and saves it; the caller reloads. */
+export const patchProject = (page: Page, field: "documentSettings" | "pageLayout", patch: Record<string, unknown>) =>
+  page.evaluate(([field, patch]) => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const p = JSON.parse(localStorage.getItem(key)!);
+    p[field] = { ...(p[field] ?? {}), ...patch };
+    localStorage.setItem(key, JSON.stringify(p));
+  }, [field, patch] as const);
+
+/** What a rect read inside `el` is multiplied by to give drawn px: 1, except where the engine answers in a zoomed
+ *  element's own space (WebKit can), where it is the zoom of the element and its ancestors. */
+export const drawnScale = (el: Locator) =>
+  el.evaluate((node) => {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;visibility:hidden;width:100px;height:1px;zoom:0.5";
+    document.body.appendChild(probe);
+    const unzoomed = probe.getBoundingClientRect().width > 75;
+    probe.remove();
+    let k = 1;
+    if (unzoomed) for (let n: Element | null = node; n; n = n.parentElement) k *= parseFloat(getComputedStyle(n).zoom) || 1;
+    return k;
+  });

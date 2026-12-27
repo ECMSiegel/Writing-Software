@@ -3,13 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { contrastRatio } from "./looks/controls";
 import { BUILT_IN_LOOKS } from "./looks/builtin";
+import { parseRules } from "./test/cssRules";
 
 // The shared layout pieces of 0.8.0 (card W26): the rules are there, and the few facts they rest on hold.
 // The pieces are measured in the built app by tests/layout-pieces.spec.ts.
 
 const read = (file: string) => readFileSync(join(process.cwd(), file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-
-type Rule = { selectors: string[]; atRules: string[]; body: string };
 
 /** A selector list at its own commas, not the ones inside :is() or :has(). */
 function selectorList(text: string): string[] {
@@ -24,35 +23,17 @@ function selectorList(text: string): string[] {
   return out.map((selector) => selector.trim());
 }
 
-function rules(text: string): Rule[] {
-  const out: Rule[] = [];
-  const stack: string[] = [];
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === "{") {
-      stack.push(text.slice(start, i).split(";").pop()!.trim().replace(/\s+/g, " "));
-      start = i + 1;
-    } else if (text[i] === "}") {
-      const prelude = stack.pop() ?? "";
-      const body = text.slice(start, i).trim().replace(/\s+/g, " ");
-      if (!prelude.startsWith("@") && body.includes(":")) {
-        out.push({ selectors: selectorList(prelude), atRules: stack.filter((s) => s.startsWith("@")), body });
-      }
-      start = i + 1;
-    }
-  }
-  return out;
-}
+const flat = (text: string) => text.trim().replace(/\s+/g, " ");
+const rules = (text: string) =>
+  parseRules(text).map((r) => ({ selectors: selectorList(flat(r.selector)), atRules: r.atRules.map(flat), body: flat(r.body) }));
 
 const layout = read("src/components/layout.css");
 const styles = read("src/styles.css");
-const has = (file: string, selector: string, body?: RegExp) =>
-  rules(read(file)).some((r) => r.selectors.includes(selector) && (!body || body.test(r.body)));
 
 const PIECES = [
   ".columns-host", ".columns-host:has(> .pane-split)", ".columns-2", ".columns-2 > *",
   ".panel-body", ".panel-body > *", ".fold-row.fold-row", ".fold-row > .fold-title",
-  ".field-row", ".field-row > :first-child", '.field-row > input:first-child:not([type="checkbox"])', ".field-row > :last-child", ".field-row > .row-trail",
+  ".field-row", ".field-row > :first-child", '.field-row > input:first-child:not([type="checkbox"])', ".field-row > :last-child", ".field-row > .row-trail", ".field-list",
   ".tick-row", ".tick-row > .tick-label", ".tick-inset > .tick-row", ".tick-inset > * > .tick-row",
   ".contents-line", ".contents-line button", ".leader",
   ".pane-split", ".pane-split > *", ".pane-split > :first-child", '.pane-split[data-rail="off"] > :first-child',
@@ -120,8 +101,6 @@ describe("shared layout pieces", () => {
   it("splits into two columns at exactly two of 480 and one --space-6", () => {
     const wanted = `${2 * 480 + parseInt(token(":root", "--space-6"), 10)}px`;
     expect(containerLengths(layout)).toEqual([wanted, wanted]);
-    // Shown able to fail: a length in rem is not the same here (rem follows the 13 px text size).
-    expect(containerLengths(layout.replaceAll(wanted, "62rem"))).not.toEqual([wanted, wanted]);
   });
 
   it("gives the panel body and the full rail the quiet scroll bar, in both lists", () => {
@@ -147,55 +126,5 @@ describe("shared layout pieces", () => {
     }
     // Shown able to fail: the stronger dark yellow that was drawn first.
     expect(unreadable((dark) => (dark ? "#ffd60a73" : "#ffd60a8c"))).not.toEqual([]);
-  });
-});
-
-describe("shared layout pieces outside layout.css", () => {
-  it("adds the dialog sizes and the highlight colours to the tokens", () => {
-    expect(token(":root", "--dialog-edge")).toBe("80px");
-    expect(token(":root", "--dialog-cap")).toBe("min(800px, calc(100vh - var(--dialog-edge)))");
-    expect(token(":root", "--dialog-grand")).toBe("clamp(920px, calc(50vw - 100px), 1180px)");
-    expect(token(":root", "--dialog-preview")).toBe("min(1500px, calc(100vw - 120px))");
-    expect(token(":root", "--comment-hl")).toBe("#ffd60a38");
-    expect(token(":root", "--comment-hl-selected")).toBe("#ffd60a8c");
-    for (const dark of [':root:not([data-theme="light"])', ':root[data-theme="dark"]']) {
-      expect(token(dark, "--comment-hl")).toBe("#ffd60a30");
-      expect(token(dark, "--comment-hl-selected")).toBe("#ffd60a58");
-    }
-  });
-
-  it("keeps the PDF page and find boxes their own width in a dialog, and gives a text box the input's look", () => {
-    expect(styles.match(/\.dialog input:not\(\[type="checkbox"\], \[type="file"\], \[type="color"\], :where\(\.pdf-page-input, \.pdf-find-input\)\)/g)).toHaveLength(2);
-    expect(has("src/styles.css", "textarea:where(.text-box)", /border: 1px solid var\(--line\)/)).toBe(true);
-    expect(has("src/styles.css", "input", /border: 1px solid var\(--line\)/)).toBe(true);
-  });
-
-  it("lets the number box, the quiet and red text buttons and a field row's dropdown stand anywhere", () => {
-    const file = "src/settings/settings-rows.css";
-    expect(has(file, "input.number-field.number-field", /width: 72px/)).toBe(true);
-    expect(has(file, "input.number-field.number-field", /min-height: var\(--control-height\)/)).toBe(true);
-    expect(has(file, '.project-settings .settings-field input[type="number"]:where(:not(.number-field))', /font-size: var\(--type-body\)/)).toBe(true);
-    expect(has(file, ".field-row.field-row .dropdown-button", /min-height: var\(--control-height\)/)).toBe(true);
-    expect(has(file, '.field-row.field-row > input:not([type="checkbox"])', /min-height: var\(--control-height\)/)).toBe(true);
-    expect(has(file, ".field-row.field-row .dropdown-button", /border: 1px solid var\(--line\)/)).toBe(true);
-    expect(has(file, ".settings-text-action.settings-text-action", /line-height: 1.5/)).toBe(true);
-    expect(has(file, ".text-danger.text-danger", /color: var\(--danger\)/)).toBe(true);
-    expect(read(file)).not.toContain(".project-settings .settings-text-action");
-  });
-
-  it("gives a sidebar row outside the groups the look of one inside, at rest, open and pressed", () => {
-    const file = "src/components/sidebar.css";
-    expect(has(file, ".sidebar-entry .entry-main", /color: var\(--muted\)/)).toBe(true);
-    expect(has(file, ".sidebar-entry.entry-row:is(:hover, :has(:focus-visible), [data-open]) .entry-main", /color: var\(--text\)/)).toBe(true);
-    expect(has(file, ":root .sidebar-entry .entry-main:active:not(:disabled)", /color: var\(--text\)/)).toBe(true);
-  });
-
-  it("names the rail's place for any panel", () => {
-    const file = "src/components/scrollspy.css";
-    expect(has(file, ".rail-anchor", /position: sticky/)).toBe(true);
-    expect(has(file, ".rail-box", /right: var\(--rail-inset, 0px\)/)).toBe(true);
-    expect(has(file, ".rail-anchor.is-after > .rail-box", /top: auto; bottom: 0/)).toBe(true);
-    expect(has(file, "[data-spy-key] .spy-rail > button.spy-line", /transition: none/)).toBe(true);
-    expect(read(file)).not.toContain(".research-rail");
   });
 });

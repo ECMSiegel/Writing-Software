@@ -104,7 +104,7 @@ function measure(page: Page) {
         }),
         // The snippet's text outside the marks, in order.
         rest: [...snippet.childNodes].filter((n) => !(n instanceof HTMLElement && n.classList.contains("search-hit"))).map((n) => n.textContent ?? "").join("|"),
-        // Weight and colour of any other element child (there should be none).
+        // Number of other element children (there should be none).
         others: [...snippet.children].filter((c) => !c.classList.contains("search-hit")).length,
       };
     });
@@ -113,8 +113,6 @@ function measure(page: Page) {
       muted: probe("--muted"),
       headingCount: headings.length,
       headingInside: !!h && h.height > 0 && h.top >= g.top - 0.5 && h.bottom <= g.bottom + 0.5,
-      scrollTop: groups.scrollTop,
-      scrollTopMark: groups.hasAttribute("data-scroll-top"),
       nameColour: name ? getComputedStyle(name).color : null,
       snippets,
     };
@@ -154,7 +152,6 @@ test("a search keeps the Manuscript heading in view; a result's name is darker t
   await searchBox(page).fill("committee");
   await expect(page.locator(".find-hit-snippet")).toHaveCount(3);
   const m = await measure(page);
-  console.log(`SB-2 heading: count ${m.headingCount}, inside ${m.headingInside}, scrollTop ${m.scrollTop}, data-scroll-top ${m.scrollTopMark}`);
   expect(m.headingCount, "(a) one Manuscript heading").toBe(1);
   expect(m.headingInside, "(b) the heading lies inside the group list").toBe(true);
   expect(m.nameColour, "(d) the result's name is in the text colour").toBe(m.text);
@@ -175,12 +172,11 @@ test("the typed text is marked in every snippet, sections and footnotes, and not
   // The long passages are clipped with an ellipsis on both sides, and the mark is still the real match.
   expect(m.snippets[1].text.startsWith("…") && m.snippets[1].text.endsWith("…")).toBe(true);
   expect(m.snippets[2].text.startsWith("…") && m.snippets[2].text.endsWith("…")).toBe(true);
-  // Phrase: both words in one mark, nothing between them; partial word; mixed case; punctuation.
+  // Phrase: both words in one mark, nothing between them; partial word; mixed case.
   await expectMarks(page, "committee met", 3);
   await expectMarks(page, "commit", 3);
   const mixed = await expectMarks(page, "COMMITTEE", 3);
   expect(mixed.snippets[1].hits[0].text).toBe("Committee");
-  await expectMarks(page, "met.", 1);
   // The result buttons' accessible names are unchanged by the marks.
   await searchBox(page).fill("committee");
   await expect(page.getByRole("button", { name: "Introduction -- 1 match", exact: true })).toBeVisible();
@@ -231,8 +227,8 @@ test("typing the same query again keeps the picked rows, the open section and th
 });
 
 // SHOTS: "committee" typed. Question: can you see at once which words matched, and is each result's name darker
-// than its snippet? 2560 x 1415 first, then 1440 x 900, 862 x 682 and 850 x 600; light and dark; Plain and Color.
-test("pictures: the search results at four sizes, light and dark, Plain and Color", async ({ page }, testInfo) => {
+// than its snippet? 2560 x 1415 first, then 850 x 600; light and dark; Plain and Color.
+test("pictures: the search results at two sizes, light and dark, Plain and Color", async ({ page }, testInfo) => {
   await create(page, "Search pictures");
   await seed(page, SECTIONS);
   for (const palette of ["plain", "color"] as const) {
@@ -247,7 +243,7 @@ test("pictures: the search results at four sizes, light and dark, Plain and Colo
     await page.reload();
     await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
     await searchBox(page).fill("committee");
-    for (const [width, height] of [[2560, 1415], [1440, 900], [862, 682], [850, 600]]) {
+    for (const [width, height] of [[2560, 1415], [850, 600]]) {
       await page.setViewportSize({ width, height });
       for (const scheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme: scheme });

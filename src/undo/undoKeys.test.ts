@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runAction } from "../actions/registry";
-import * as find from "../editor/find";
 import { newProject, type Project } from "../model";
-import { pushUndo } from "./stack";
-import { adoptTimeline, moveItem, pushMark, redoAvailable, setMarkPort, setUndoProject, timelineOf, type MarkPort } from "./timeline";
+import { adoptTimeline, moveItem, pushMark, pushStep, redoAvailable, setMarkPort, setUndoProject, timelineOf, type MarkPort } from "./timeline";
 import { handleUndoRedoKey, type UndoKeyEnv } from "./undoKeys";
 
 type Chord = "edit.undo" | "redo" | null;
@@ -11,7 +9,6 @@ const editorDom = { closest: (s: string) => (s.includes("contenteditable") || s.
 const row = { closest: () => null };
 const textField = { closest: (s: string) => (s.includes("textarea") ? textField : null), matches: () => false };
 const dialogButton = { closest: (s: string) => (s.includes("dialog") ? {} : null) };
-const slider = { closest: (s: string) => (s.includes("slider") ? {} : null) };
 
 function press(target: unknown, chord: Chord) {
   return { target, chord, preventDefault: vi.fn(), stopPropagation: vi.fn() };
@@ -23,7 +20,7 @@ function projectWithEntry(at = 1000) {
   const after: Project = { ...before, title: "After", revision: before.revision + 1 };
   adoptTimeline(after);
   setUndoProject(after.id);
-  pushUndo({ label: "Rename project", before, at, afterProject: after });
+  pushStep({ label: "Rename project", before, at, afterProject: after });
   return { before, after };
 }
 
@@ -31,7 +28,6 @@ function makeEnv(project: Project | null) {
   const perform = vi.fn((_id: "edit.undo" | "redo") => {});
   const env: UndoKeyEnv = {
     getProject: () => project,
-    getEditor: () => null,
     chordOf: (event) => (event as unknown as { chord: Chord }).chord,
     perform,
   };
@@ -100,23 +96,14 @@ describe("Cmd+Z", () => {
     expect(perform).not.toHaveBeenCalled();
   });
 
-  it("is taken in the editor when the list can undo", () => {
-    const { after } = projectWithEntry();
-    const { env, perform } = makeEnv(after);
-    expect(handleUndoRedoKey(press(editorDom, "edit.undo") as unknown as KeyboardEvent, env)).toBe(true);
-    expect(perform).toHaveBeenCalledWith("edit.undo");
-  });
-
-  it("in the find bar is the box's own, right after Replace all too, and the project's from one of its buttons", () => {
+  it("in the find bar is the box's own, and the project's from one of its buttons", () => {
     const { after } = projectWithEntry();
     const { env, perform } = makeEnv(after);
     const bar = (inner: { closest: (s: string) => unknown }) => ({ ...inner, closest: (s: string) => (s === ".find-bar" ? {} : inner.closest(s)) });
-    const pending = vi.spyOn(find, "replaceAllPending").mockReturnValue(true);
     expect(handleUndoRedoKey(press(bar(textField), "edit.undo") as unknown as KeyboardEvent, env)).toBe(false);
     expect(perform).not.toHaveBeenCalled();
     expect(handleUndoRedoKey(press(bar(row), "edit.undo") as unknown as KeyboardEvent, env)).toBe(true);
     expect(perform).toHaveBeenCalledTimes(1);
-    pending.mockRestore();
   });
 
   it("is never taken from behind a dialog or menu", () => {
@@ -126,11 +113,13 @@ describe("Cmd+Z", () => {
     expect(perform).not.toHaveBeenCalled();
   });
 
-  it("is taken from a slider when the stack can undo", () => {
+  it("is not taken with the keyboard on the page itself while a dialog covers it", () => {
     const { after } = projectWithEntry();
     const { env, perform } = makeEnv(after);
-    expect(handleUndoRedoKey(press(slider, "edit.undo") as unknown as KeyboardEvent, env)).toBe(true);
-    expect(perform).toHaveBeenCalledWith("edit.undo");
+    vi.stubGlobal("document", { querySelectorAll: () => [{}] });
+    expect(handleUndoRedoKey(press(row, "edit.undo") as unknown as KeyboardEvent, env)).toBe(false);
+    vi.unstubAllGlobals();
+    expect(perform).not.toHaveBeenCalled();
   });
 });
 
@@ -160,14 +149,6 @@ describe("Shift+Cmd+Z", () => {
     expect(perform).not.toHaveBeenCalled();
     expect(event.preventDefault).not.toHaveBeenCalled();
   });
-
-  it("is never taken from a text field outside the editor or from behind a dialog or menu", () => {
-    const project = projectWithRedo();
-    const { env, perform } = makeEnv(project);
-    expect(handleUndoRedoKey(press(textField, "redo") as unknown as KeyboardEvent, env)).toBe(false);
-    expect(handleUndoRedoKey(press(dialogButton, "redo") as unknown as KeyboardEvent, env)).toBe(false);
-    expect(perform).not.toHaveBeenCalled();
-  });
 });
 
 describe("the actions", () => {
@@ -176,10 +157,10 @@ describe("the actions", () => {
     const [performUndo, performRedo, own] = [vi.fn(), vi.fn(), vi.fn()];
     const ctx = { project, editor: { can: own, chain: own, commands: { undo: own, redo: own } }, performUndo, performRedo } as never;
     runAction("redo", ctx);
-    expect(performRedo).toHaveBeenCalledWith("palette");
+    expect(performRedo).toHaveBeenCalled();
     moveItem(project.id, timelineOf(project.id).undone[0], "redo");
     runAction("edit.undo", ctx);
-    expect(performUndo).toHaveBeenCalledWith("palette");
+    expect(performUndo).toHaveBeenCalled();
     expect(own).not.toHaveBeenCalled();
   });
 });

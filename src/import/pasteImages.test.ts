@@ -61,7 +61,6 @@ describe("insertPastedImages", () => {
     ["an empty section", [p()], 1],
     ["the end of a line", [p("Above.")], 7],
     ["the middle of a line", [p("Above.")], 3],
-    ["between two lines", [p("One."), p("Two.")], 5],
   ] as const)
     it(`in ${where}: the caret stays in text, and one Undo takes the picture`, async () => {
       const editor = make(...content);

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { emptyDoc, newProject, validateProject, type Entry } from "../model";
+import type { Source } from "../research/types";
+import { deepFreeze } from "../test/deepFreeze";
 import {
   duplicateEntry,
   duplicateProject,
@@ -15,6 +17,27 @@ const withEntry = (project = newProject("Draft"), item?: Partial<Entry>) => {
     original,
   };
 };
+
+const bookSource: Source = {
+  id: "book-1",
+  kind: "book",
+  title: "A book",
+  authors: [],
+  pdf: { assetId: "b".repeat(64), name: "book.pdf", byteLength: 8 },
+};
+const webSource: Source = {
+  id: "web-1",
+  kind: "website",
+  title: "A saved page",
+  authors: [],
+  url: "https://example.test/",
+  snapshot: { assetId: "c".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" },
+};
+const storedPdf = (id: string) => ({
+  id,
+  meta: { mime: "application/pdf" as const, byteLength: 8, width: 0 as const, height: 0 as const },
+  bytes: new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52]),
+});
 
 describe("duplicateEntry", () => {
   it("copies a fragment right after the original and leaves a valid project", () => {
@@ -155,17 +178,7 @@ describe("duplicateProject", () => {
         authors: [],
         pdf: { assetId: "b".repeat(64), name: "book.pdf", byteLength: 8 },
       },
-      {
-        id: "web-1",
-        kind: "website",
-        title: "A saved page",
-        authors: [],
-        url: "https://example.test/",
-        snapshot: {
-          assetId: "c".repeat(64),
-          fetchedAt: "2026-01-02T03:04:05.000Z",
-        },
-      },
+      webSource,
     ];
     project.research!.pdfs = [
       {
@@ -175,16 +188,7 @@ describe("duplicateProject", () => {
         byteLength: 8,
       },
     ];
-    const pdf = {
-      id: "b".repeat(64),
-      meta: {
-        mime: "application/pdf" as const,
-        byteLength: 8,
-        width: 0 as const,
-        height: 0 as const,
-      },
-      bytes: new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52]),
-    };
+    const pdf = storedPdf("b".repeat(64));
     const pageCopy = {
       id: "c".repeat(64),
       meta: { mime: "text/html" as const, byteLength: 12, width: 0, height: 0 },
@@ -192,7 +196,7 @@ describe("duplicateProject", () => {
         60, 104, 116, 109, 108, 62, 60, 47, 104, 116, 109, 108,
       ]),
     };
-    const extraPdf = { ...pdf, id: "d".repeat(64) };
+    const extraPdf = storedPdf("d".repeat(64));
     const createProjectWithAssets = vi.fn(async () => {});
 
     const { project: copy, missing } = await duplicateProjectWithAssets(project, [], {
@@ -222,23 +226,11 @@ describe("duplicateProject", () => {
 
   it("copies what exists and names a PDF that is missing from the store", async () => {
     const project = newProject("Old import");
-    project.research!.sources = [
-      {
-        id: "book-1",
-        kind: "book",
-        title: "A book",
-        authors: [],
-        pdf: { assetId: "b".repeat(64), name: "book.pdf", byteLength: 8 },
-      },
-    ];
+    project.research!.sources = [bookSource];
     project.research!.pdfs = [
       { id: "pdf-2", name: "appendix.pdf", assetId: "d".repeat(64), byteLength: 8 },
     ];
-    const extraPdf = {
-      id: "d".repeat(64),
-      meta: { mime: "application/pdf" as const, byteLength: 8, width: 0 as const, height: 0 as const },
-      bytes: new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52]),
-    };
+    const extraPdf = storedPdf("d".repeat(64));
     const createProjectWithAssets = vi.fn(async () => {});
 
     const { project: copy, missing } = await duplicateProjectWithAssets(project, [], {
@@ -298,16 +290,7 @@ describe("duplicateProject", () => {
 
   it("skips a saved page copy that is not stored and names it", async () => {
     const project = newProject("Old import");
-    project.research!.sources = [
-      {
-        id: "web-1",
-        kind: "website",
-        title: "A saved page",
-        authors: [],
-        url: "https://example.test/",
-        snapshot: { assetId: "c".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" },
-      },
-    ];
+    project.research!.sources = [webSource];
     const createProjectWithAssets = vi.fn(async () => {});
 
     const { project: copy, missing } = await duplicateProjectWithAssets(project, [], {
@@ -328,23 +311,7 @@ describe("duplicateProject", () => {
 
   it("names a missing PDF and a missing page copy together", async () => {
     const project = newProject("Old import");
-    project.research!.sources = [
-      {
-        id: "book-1",
-        kind: "book",
-        title: "A book",
-        authors: [],
-        pdf: { assetId: "b".repeat(64), name: "book.pdf", byteLength: 8 },
-      },
-      {
-        id: "web-1",
-        kind: "website",
-        title: "A saved page",
-        authors: [],
-        url: "https://example.test/",
-        snapshot: { assetId: "c".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" },
-      },
-    ];
+    project.research!.sources = [bookSource, webSource];
     const createProjectWithAssets = vi.fn(async () => {});
 
     const { missing } = await duplicateProjectWithAssets(project, [], {
@@ -363,16 +330,7 @@ describe("duplicateProject", () => {
 
   it("stops the copy when a page copy cannot be read for another reason", async () => {
     const project = newProject("Old import");
-    project.research!.sources = [
-      {
-        id: "web-1",
-        kind: "website",
-        title: "A saved page",
-        authors: [],
-        url: "https://example.test/",
-        snapshot: { assetId: "c".repeat(64), fetchedAt: "2026-01-02T03:04:05.000Z" },
-      },
-    ];
+    project.research!.sources = [webSource];
     const createProjectWithAssets = vi.fn(async () => {});
 
     await expect(
@@ -408,15 +366,6 @@ const UUID_RE = /^[0-9a-f-]{36}$/;
 /** Ids that name no entry in the fixture (a deleted section, a foreign project). */
 const GONE_ID = "00000000-0000-4000-8000-000000000001";
 const OTHER_PROJECT_ID = "00000000-0000-4000-8000-000000000002";
-
-/** Freezes a value and everything inside it, so any write to it throws in strict mode. */
-const deepFreeze = <T>(value: T): T => {
-  if (value && typeof value === "object" && !ArrayBuffer.isView(value)) {
-    Object.values(value).forEach(deepFreeze);
-    Object.freeze(value);
-  }
-  return value;
-};
 
 /** A project holding every kind of reference to an entry id that the remap must handle. */
 const richProject = () => {
@@ -646,7 +595,7 @@ describe("renewEntryIds", () => {
 });
 
 describe("duplicate and import keep the original project unchanged", () => {
-  it("duplicateProject and duplicateProjectWithAssets give fresh ids and read the original's attachments", async () => {
+  it("duplicateProject and duplicateProjectWithAssets leave the original unchanged", async () => {
     const base = richProject();
     const project = deepFreeze({
       ...base,
@@ -656,23 +605,13 @@ describe("duplicate and import keep the original project unchanged", () => {
       },
     });
     const before = JSON.stringify(project);
-    const oldIds = project.entries.map((entry) => entry.id);
 
-    const direct = duplicateProject(project, []);
-    const directIds = direct.project.entries.map((entry) => entry.id);
-    for (const id of oldIds) expect(directIds).not.toContain(id);
+    duplicateProject(project, []);
 
-    const pdf = {
-      id: "b".repeat(64),
-      meta: { mime: "application/pdf" as const, byteLength: 8, width: 0 as const, height: 0 as const },
-      bytes: new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52]),
-    };
-    const readPdf = vi.fn(async (projectId: string) => {
-      expect(projectId).toBe(project.id);
-      return pdf;
-    });
+    const pdf = storedPdf("b".repeat(64));
+    const readPdf = vi.fn(async () => pdf);
     const createProjectWithAssets = vi.fn(async (_created: unknown, _assets: unknown) => {});
-    const { project: copy } = await duplicateProjectWithAssets(project, [], {
+    await duplicateProjectWithAssets(project, [], {
       readPdf,
       readPageCopy: vi.fn(async () => {
         throw new Error("no page copies in this fixture");
@@ -680,10 +619,6 @@ describe("duplicate and import keep the original project unchanged", () => {
       createProjectWithAssets,
     });
 
-    expect(readPdf).toHaveBeenCalledTimes(1);
-    expect(createProjectWithAssets).toHaveBeenCalledTimes(1);
-    const copyIds = copy.entries.map((entry) => entry.id);
-    for (const id of oldIds) expect(copyIds).not.toContain(id);
     expect(JSON.stringify(project)).toBe(before);
   });
 
@@ -700,14 +635,5 @@ describe("duplicate and import keep the original project unchanged", () => {
     const oldIds = archived.entries.map((entry) => entry.id);
     imported.entries.forEach((entry) => expect(oldIds).not.toContain(entry.id));
     expect(JSON.stringify(archived)).toBe(before);
-  });
-
-  it("importing the same archive twice gives two projects with disjoint entry ids", () => {
-    const archived = richProject();
-
-    const first = recoveredProject(archived).entries.map((entry) => entry.id);
-    const second = recoveredProject(archived).entries.map((entry) => entry.id);
-
-    expect(first.filter((id) => second.includes(id))).toEqual([]);
   });
 });

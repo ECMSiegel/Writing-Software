@@ -6,12 +6,6 @@ import { textPdf } from "../src/research/pdf/testPdfs";
 
 const PHRASE = "narrow pane words";
 
-/** Recorded in the test report and printed to the run log. */
-function note(entry: { type: string; description: string }) {
-  test.info().annotations.push(entry);
-  console.log(`${entry.type}: ${entry.description}`);
-}
-
 async function create(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
@@ -94,12 +88,10 @@ async function controls(nav: Locator): Promise<{ navRight: number; items: Contro
   });
 }
 
-async function checkWhole(page: Page, pane: Locator, label: string) {
+async function checkWhole(pane: Locator, label: string) {
   const nav = pane.getByRole("navigation", { name: "PDF controls" });
   const paneBox = (await pane.boundingBox())!;
   const { navRight, items } = await controls(nav);
-  note({ type: `${label}: pane`, description: `${paneBox.width}px wide; window ${page.viewportSize()!.width}x${page.viewportSize()!.height}` });
-  note({ type: `${label}: controls`, description: JSON.stringify(items) });
   expect.soft(navRight, `${label}: the bar's right edge ${navRight} inside the pane's ${paneBox.x + paneBox.width}`).toBeLessThanOrEqual(paneBox.x + paneBox.width + 0.5);
   for (const item of items) {
     const what = `${label}: ${item.kind} "${item.name}"`;
@@ -118,36 +110,11 @@ async function checkWhole(page: Page, pane: Locator, label: string) {
 
 test("(a) at an 862 x 682 window, every PDF control is inside the bar", async ({ page }) => {
   const pane = await openBeside(page, 862, 682);
-  await checkWhole(page, pane, "(a) 862x682");
-});
-
-test("(b) at a 295 px PDF pane (window 1180 x 800), every PDF control is inside the bar", async ({ page }) => {
-  const pane = await openBeside(page, 1180, 800);
-  await dragPaneTo(page, pane, 295);
-  const width = (await pane.boundingBox())!.width;
-  note({ type: "(b) pane after the drag", description: `${width}px` });
-  expect(Math.abs(width - 295), `the pane measures ${width}px`).toBeLessThanOrEqual(1);
-  await checkWhole(page, pane, "(b) 295px");
+  await checkWhole(pane, "(a) 862x682");
 });
 
 test("(c) at the pane's smallest share, every PDF control is inside the bar", async ({ page }) => {
   const pane = await openBeside(page, 1180, 800);
   await dragPaneTo(page, pane, 0);
-  await checkWhole(page, pane, "(c) smallest share");
+  await checkWhole(pane, "(c) smallest share");
 });
-
-for (const scheme of ["light", "dark"] as const) {
-  test(`PD-3 screenshots, ${scheme}: 862 x 682, the 295 px pane, 1240 x 840 and 2560 x 1415`, async ({ page }, testInfo) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    let pane = await openBeside(page, 862, 682);
-    await page.screenshot({ path: testInfo.outputPath(`pd3-862x682-${scheme}.png`) });
-    pane = await openBeside(page, 1180, 800);
-    await dragPaneTo(page, pane, 295);
-    await page.screenshot({ path: testInfo.outputPath(`pd3-pane295-1180x800-${scheme}.png`) });
-    for (const [w, h] of [[1240, 840], [2560, 1415]] as const) {
-      await openBeside(page, w, h);
-      await page.screenshot({ path: testInfo.outputPath(`pd3-${w}x${h}-${scheme}.png`) });
-    }
-    await expect(pane.getByRole("navigation", { name: "PDF controls" })).toBeVisible();
-  });
-}

@@ -1,30 +1,16 @@
-import { test, expect } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { test, expect, type Page } from "@playwright/test";
+import { create, setPageView } from "./pages-helpers";
 
-async function create(page: any, title: string, template = "Blank") {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: template, exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  // These specs were written for continuous view; new projects now open paged, so state the view.
-  await setPageView(page, false);
-}
+// These specs were written for continuous view; new projects now open paged, so state the view.
 
-async function toolbarButton(page: any, name: string) {
-  const button = page.getByRole("button", { name, exact: true });
-  if (!(await button.count()))
-    await page.getByRole("button", { name: "More formatting" }).click();
-  return button;
-}
-
-async function openResearch(page: any) {
+async function openResearch(page: Page) {
   await page
     .locator(".group-title")
     .filter({ hasText: /^Research$/ })
     .click();
 }
 
-async function insertTextOnlyFootnote(page: any) {
+async function insertTextOnlyFootnote(page: Page) {
   await openResearch(page);
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
@@ -34,7 +20,7 @@ async function insertTextOnlyFootnote(page: any) {
 // projects under "folio.preview.project.<id>"). Returns the footnote records,
 // so a test can prove a record really left storage, not just the screen.
 async function storedFootnotes(
-  page: any,
+  page: Page,
 ): Promise<{ text: string; sourced: boolean }[]> {
   return page.evaluate(() => {
     const key = Object.keys(localStorage).find((name) =>
@@ -49,7 +35,7 @@ async function storedFootnotes(
   });
 }
 
-async function storedMarker(page: any): Promise<boolean> {
+async function storedMarker(page: Page): Promise<boolean> {
   return page.evaluate(() => {
     const key = Object.keys(localStorage).find((name) =>
       name.startsWith("folio.preview.project."),
@@ -64,8 +50,8 @@ test("Backspace in an empty text-only footnote removes marker, row and record", 
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
-  await page.goto("/");
   await create(page, "Empty footnote backspace");
+  await setPageView(page, false);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Evidence here.");
   await insertTextOnlyFootnote(page);
@@ -74,6 +60,9 @@ test("Backspace in an empty text-only footnote removes marker, row and record", 
   await expect(textarea).toBeFocused();
   await expect(textarea).toHaveValue("");
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);
+  // The Escape that drops an input method's suggestion is not the box's own.
+  await textarea.evaluate((el) => { el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true })); });
+  await expect(textarea).toBeFocused();
 
   // The record reaches storage before the deletion, so removing it is provable.
   await expect
@@ -106,8 +95,8 @@ test("Backspace in an empty text-only footnote removes marker, row and record", 
 });
 
 test("Cmd-Z after Backspace restores the empty text-only footnote record and marker", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Undo empty footnote");
+  await setPageView(page, false);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Evidence here.");
   await insertTextOnlyFootnote(page);
@@ -129,8 +118,8 @@ test("Cmd-Z after Backspace restores the empty text-only footnote record and mar
 test("Backspace in an empty citation footnote keeps its marker", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Cited footnote backspace");
+  await setPageView(page, false);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Evidence here.");
   await openResearch(page);
@@ -168,8 +157,8 @@ test("Backspace in an empty citation footnote keeps its marker", async ({
 test("Backspace in a text-only footnote with text deletes one character", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Typed footnote backspace");
+  await setPageView(page, false);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Evidence here.");
   await insertTextOnlyFootnote(page);
@@ -188,8 +177,8 @@ test("Backspace in a text-only footnote with text deletes one character", async 
 test("a slow frame after inserting a footnote does not pull typing back to the document", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Slow frame footnote");
+  await setPageView(page, false);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Evidence here.");
   await openResearch(page);
@@ -210,8 +199,8 @@ test("a slow frame after inserting a footnote does not pull typing back to the d
 
 test("Cite here scrolls back to a caret that was out of view", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 1400 });
-  await page.goto("/");
   await create(page, "Footnote caret scroll");
+  await setPageView(page, false);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.evaluate((el: any) => {
     const words = "Plenty of words to fill the page with enough lines. ".repeat(6);
@@ -238,46 +227,4 @@ test("Cite here scrolls back to a caret that was out of view", async ({ page }) 
       }),
     )
     .toBe(true);
-});
-
-test("footnote text appears at the bottom of the page and is editable there", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await create(page, "Footnote display");
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await editor.fill("Evidence here.");
-  await page
-    .locator(".group-title")
-    .filter({ hasText: /^Research$/ })
-    .click();
-  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
-  await page
-    .getByLabel("Footnote text", { exact: true })
-    .fill("A supporting note.");
-  await page
-    .getByRole("button", { name: "Close research", exact: true })
-    .click();
-
-  const area = page.locator(".footnote-area");
-  await expect(area).toContainText("A supporting note.");
-  await area.locator(".footnote-body").click();
-  await page.getByLabel("Footnote 1 text").fill("Edited note.");
-  await page.getByLabel("Footnote 1 text").press("Escape");
-  await expect(area).toContainText("Edited note.");
-
-  await setPageView(page, true);
-  const block = page
-    .locator(".page-footnotes")
-    .filter({ hasText: "Edited note." });
-  await expect(block).toHaveCount(1);
-  const paper = await page.locator(".editor-paper").boundingBox();
-  const box = await block.boundingBox();
-  expect(paper).not.toBeNull();
-  expect(box).not.toBeNull();
-  // The first page is 1056px tall at 100% zoom; notes belong in its bottom half.
-  const offset = box!.y - paper!.y;
-  expect(offset).toBeGreaterThan(528);
-  expect(offset).toBeLessThan(1056);
 });

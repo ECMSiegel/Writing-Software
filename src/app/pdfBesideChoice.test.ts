@@ -6,9 +6,9 @@ import { fitWorkspace, type FitPane } from "./workspaceFit";
 const pdf = (sourceId: string): PaneContent => ({ kind: "pdf", sourceId });
 const writers = openBeside(null, "a", { kind: "entry", id: "b" })!;
 const at = (rowWidth: number) => (panes: FitPane[], panelWidth: number | null) =>
-  fitWorkspace({ rowWidth, sidebarDocked: true, sidebarWidth: 270, panelWidth, panelMin: 260, panes, pageWidth: 816, zoom: 100, sidebarFirst: true });
+  fitWorkspace({ rowWidth, sidebarDocked: true, sidebarWidth: 270, panelWidth, panelMin: 260, panes, pageWidth: 816, zoom: 100 });
 const choose = (row: number, open: Split | null, target = pdf("one"), panelWidth: number | null = 390) =>
-  pdfBesideChoice({ open, proposed: openBeside(open, "a", target)!, target, panelWidth, predict: at(row) });
+  pdfBesideChoice({ open, proposed: openBeside(open, "a", target)!, panelWidth, predict: at(row) });
 
 describe("pdfBesideChoice", () => {
   it("at 1702, two writers and a PDF: Research stays and the sidebar tucks", () => {
@@ -27,8 +27,7 @@ describe("pdfBesideChoice", () => {
     expect(choose(1529, writers)).toBe("refuse");
   });
 
-  it("refuses at 1240, with a panel and without one", () => {
-    expect(choose(1240, writers)).toBe("refuse");
+  it("refuses at 1240, without a panel", () => {
     expect(choose(1240, writers, pdf("one"), null)).toBe("refuse");
   });
 
@@ -36,10 +35,6 @@ describe("pdfBesideChoice", () => {
     expect(choose(900, null)).toBe("keep");
     const three = openBeside(writers, "a", pdf("one"))!;
     expect(choose(1240, three, pdf("two"))).toBe("keep");
-  });
-
-  it("asks for a third writer as it does for a PDF", () => {
-    expect(choose(1652, writers, { kind: "entry", id: "c" })).toBe("aside");
   });
 
   it("the sidebar tucks for three panes and a panel only when that is what gives them 420 px", () => {

@@ -181,12 +181,7 @@ const insideList = (state: EditorState) => {
  * so typing appends in the previous cell instead of replacing it.
  */
 function caretInsideCell(doc: PMNode, cellPos: number, cellSize: number, dir: 1 | -1): Selection | null {
-  if (dir === 1) {
-    const $start = doc.resolve(cellPos + 1);
-    return TextSelection.findFrom($start, 1, true);
-  }
-  const $end = doc.resolve(cellPos + cellSize - 1);
-  return TextSelection.findFrom($end, -1, true);
+  return TextSelection.findFrom(doc.resolve(dir === 1 ? cellPos + 1 : cellPos + cellSize - 1), dir, true);
 }
 
 /** Next/previous cell's open-token position, in reading order (a merged cell counts once). */
@@ -215,17 +210,15 @@ export const TableKeys = Extension.create({
         // navigate from the wrong cell. The state residue is a fallback for
         // headless contexts where no view/DOM selection exists.
         let $cell: ResolvedPos | null = null;
-        if (view) {
-          try {
-            const dom = view.dom;
-            const domSel = dom.ownerDocument.defaultView?.getSelection?.() ?? null;
-            if (domSel?.anchorNode && dom.contains(domSel.anchorNode)) {
-              const pos = view.posAtDOM(domSel.anchorNode, domSel.anchorOffset);
-              $cell = cellAround(doc.resolve(pos)) ?? null;
-            }
-          } catch {
-            $cell = null;
+        try {
+          const dom = view.dom;
+          const domSel = dom.ownerDocument.defaultView?.getSelection?.() ?? null;
+          if (domSel?.anchorNode && dom.contains(domSel.anchorNode)) {
+            const pos = view.posAtDOM(domSel.anchorNode, domSel.anchorOffset);
+            $cell = cellAround(doc.resolve(pos)) ?? null;
           }
+        } catch {
+          $cell = null;
         }
         if (!$cell && isInTable(state)) {
           try {
@@ -265,14 +258,11 @@ export const TableKeys = Extension.create({
         if (!cellNode) return false;
         const caret = caretInsideCell(doc, nextPos, cellNode.nodeSize, dir);
         if (!caret) return false;
-        if (dispatch) {
-          tr.setSelection(caret).scrollIntoView();
-          dispatch(tr);
-        }
+        if (dispatch) tr.setSelection(caret).scrollIntoView();
         return true;
       });
       // Close the history group after adding the row so typing straight into the new cell is its own Undo step.
-      if (addedRow && this.editor.view) this.editor.view.dispatch(closeHistory(this.editor.state.tr));
+      if (addedRow) this.editor.view.dispatch(closeHistory(this.editor.state.tr));
       return handled;
     };
     return { Tab: step(1), "Shift-Tab": step(-1) };
@@ -283,9 +273,9 @@ type TableCommand = (state: EditorState, dispatch?: (tr: Transaction) => void) =
 
 const MAX_WIDTH = 100000;
 /** store.rs: a missing or null span counts as 1; otherwise a whole JSON number from 1 to 50 (`as_i64`, so never text). */
-const spanOk = (v: unknown) => v == null || (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_SPAN);
+export const spanOk = (v: unknown) => v == null || (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_SPAN);
 /** store.rs: `colwidth` is null, or a list of at most 50 numbers, each 0 to 100000 (fractions allowed). */
-function widthsOk(w: unknown): boolean {
+export function widthsOk(w: unknown): boolean {
   if (w == null) return true;
   if (!Array.isArray(w) || w.length > MAX_SPAN) return false;
   // An index loop, not every(): every() skips the holes of a sparse array, which JSON writes as null and Rust refuses.
@@ -457,7 +447,7 @@ function repairTable(input: PMNode): PMNode | null {
   flat.forEach((row) => {
     const cells: PMNode[] = [];
     row.forEach((cell) => cells.push(cell));
-    while (cells.length < width) cells.push((row.lastChild ?? row.type.schema.nodes.tableCell.create()).type.createAndFill()!);
+    while (cells.length < width) cells.push(row.lastChild!.type.createAndFill()!);
     rows.push(row.copy(Fragment.from(cells)));
   });
   return flat.copy(Fragment.from(rows));

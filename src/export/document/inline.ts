@@ -23,6 +23,7 @@ function tint(attrs?: Record<string, unknown>) {
 // Turns a rich-text node into styled runs; footnote references go to the notes list.
 export function createInline(reference: (node: JSONContent) => Inline[]) {
   const inline = (node: JSONContent): Inline[] => {
+    const format = node.marks?.find((m) => m.type === "textFormat")?.attrs;
     if (node.type === "footnoteReference") return reference(node);
     if (node.type === "hardBreak") return [{ text: "", lineBreak: true }];
     if (node.type === "text")
@@ -36,14 +37,9 @@ export function createInline(reference: (node: JSONContent) => Inline[]) {
           ...(node.marks?.some((m) => m.type === "superscript") ? { superscript: true } : {}),
           ...(node.marks?.some((m) => m.type === "subscript") ? { subscript: true } : {}),
           link: node.marks?.find((m) => m.type === "link")?.attrs?.href,
-          fontFamily:
-            node.marks?.find((m) => m.type === "textFormat")?.attrs
-              ?.fontFamily ?? undefined,
-          fontSize:
-            parseFloat(
-              node.marks?.find((m) => m.type === "textFormat")?.attrs?.fontSize,
-            ) || undefined,
-          ...tint(node.marks?.find((m) => m.type === "textFormat")?.attrs),
+          fontFamily: format?.fontFamily ?? undefined,
+          fontSize: parseFloat(format?.fontSize) || undefined,
+          ...tint(format),
         },
       ];
     return (node.content ?? []).flatMap(inline);

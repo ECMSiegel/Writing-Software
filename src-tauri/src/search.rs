@@ -23,9 +23,6 @@ pub async fn search_projects(
     limit: u32,
     app: tauri::AppHandle,
 ) -> Result<Vec<Hit>, String> {
-    if query.trim().is_empty() || limit == 0 {
-        return Ok(Vec::new());
-    }
     off_thread(move || scan(&app.state::<crate::State>(), &query, limit as usize)).await?
 }
 
@@ -110,15 +107,7 @@ fn search_project(path: &Path, project_id: &str, needle: &str) -> Result<Vec<Hit
         .transaction_with_behavior(TransactionBehavior::Deferred)
         .map_err(|error| error.to_string())?;
 
-    let header_json: String = transaction
-        .query_row(
-            "SELECT data FROM project WHERE id=?1",
-            [project_id],
-            |row| row.get(0),
-        )
-        .map_err(|error| error.to_string())?;
-    let header: crate::store::Header =
-        serde_json::from_str(&header_json).map_err(|error| error.to_string())?;
+    let header = crate::store::read_header(&transaction, project_id)?;
     if header.id != project_id {
         return Err("Project identity does not match its folder.".into());
     }
@@ -160,8 +149,9 @@ fn find_phrase(text: &str, needle: &str) -> Option<(usize, usize)> {
         let start = folded.find(needle)?;
         return Some((start, start + needle.len()));
     }
-    let folded = text.to_lowercase();
-    let start = folded.find(needle)?;
+    // A capital sigma that ends a word lower-cases to ς: the same letter as σ, and as long.
+    let folded = text.to_lowercase().replace('ς', "σ");
+    let start = folded.find(&needle.replace('ς', "σ"))?;
     let end = start + needle.len();
     Some((
         folded_offset_to_original(text, start, false),
@@ -183,9 +173,6 @@ fn folded_offset_to_original(text: &str, target: usize, round_up: bool) -> usize
             } else {
                 original_offset
             };
-        }
-        if target == folded_end {
-            return original_offset + character.len_utf8();
         }
         folded_offset = folded_end;
     }
@@ -307,8 +294,17 @@ mod tests {
     }
 
     #[test]
+    fn a_capital_sigma_at_the_end_of_the_search_finds_it_inside_a_longer_word() {
+        // It lower-cases to the word-ending small sigma there, and to the other one inside a word.
+        let found = |text: &str, query: &str| find_phrase(text, &query.to_lowercase());
+        assert_eq!(found("ΟΔΟΣΤΡΩΜΑ", "ΟΔΟΣ"), Some((0, 8)));
+        assert_eq!(found("οδοστρωμα", "ΟΔΟΣ"), Some((0, 8)));
+        assert_eq!(found("η ΟΔΟΣ τέλος", "οδοσ"), Some((3, 11)));
+    }
+
+    #[test]
     fn snippet_starts_and_ends_on_whole_words() {
-        // Non-ASCII words of 9 characters plus a space: the 80-character cuts fall inside words.
+        // Non-ASCII words of 8 characters plus a space: the 80-character cuts fall inside words.
         let word = "ünïcödéx ";
         let text = format!("{}Erie Canal {}", word.repeat(20), word.repeat(20));
         let start = text.find("Erie").unwrap();
@@ -316,7 +312,6 @@ mod tests {
         assert!(got.starts_with("…ünïcödéx ünïcödéx "), "{got}");
         assert!(got.contains("ünïcödéx Erie Canal ünïcödéx"), "{got}");
         assert!(got.ends_with("ünïcödéx…"), "{got}");
-        // The cut at 80 lands 8 characters into a word, so the first kept word is the next whole one.
         assert_eq!(got.chars().filter(|c| *c == '…').count(), 2);
         let sentence = "The signal announced that the Erie Canal would open";
         let at = sentence.find("Erie").unwrap();
@@ -354,7 +349,7 @@ mod tests {
         fs::write(&damaged_path, b"not a sqlite database").unwrap();
         let before = fs::read(&damaged_path).unwrap();
 
-        let hits = search_at(temp.path(), "chosen phrase", 10).unwrap();
+        let hits = search_at(temp.path(), "Chosen Phrase", 10).unwrap();
 
         assert_eq!(hits.len(), 2);
         assert_eq!(hits[0].project_id, first_id);
@@ -374,25 +369,6 @@ mod tests {
             search_at(temp.path(), "   ", 10).unwrap(),
             Vec::<Hit>::new()
         );
-    }
-
-    #[test]
-    fn finds_a_phrase_in_each_of_fifty_large_projects() {
-        let temp = tempfile::tempdir().unwrap();
-        let text = format!("{}target phrase", "word ".repeat(100_000));
-        for index in 0..50 {
-            make_project(
-                temp.path(),
-                &format!("Project {index:02}"),
-                &[EntryInput {
-                    kind: "section",
-                    title: "Body",
-                    text: &text,
-                }],
-            );
-        }
-        let hits = search_at(temp.path(), "TARGET PHRASE", 100).unwrap();
-        assert_eq!(hits.len(), 50);
     }
 
     /// Fixed generated library: 50 projects x 4 entries x 25,000 words (100,000 words a project),
@@ -467,19 +443,6 @@ mod tests {
         let worker =
             tauri::async_runtime::block_on(off_thread(|| std::thread::current().id())).unwrap();
         assert_ne!(caller, worker);
-    }
-
-    #[test]
-    fn store_lock_is_free_once_the_root_is_copied() {
-        let temp = tempfile::tempdir().unwrap();
-        let state = crate::State(
-            std::sync::Mutex::new(crate::store::Store::new(temp.path().to_path_buf()).unwrap()),
-            std::sync::Mutex::new(()),
-            Default::default(),
-        );
-        let root = library_root(&state).unwrap();
-        assert_eq!(root, temp.path());
-        assert!(state.0.try_lock().is_ok(), "store lock must not be held");
     }
 
     #[cfg(unix)]

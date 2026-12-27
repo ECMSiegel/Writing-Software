@@ -1,6 +1,6 @@
 /**
  * A PDF's pages in a scroll area: the open document, the zoom, which pages are drawn, and going to a page.
- * Moved out of PdfViewer.tsx (0.8.0, card I3) so that the PDF pane and the PDF preview share one copy.
+ * Shared by the PDF pane and the PDF preview.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -15,12 +15,31 @@ export function usePdfZoom(base: Base | null, availableWidth: number) {
   const [manual, setManual] = useState<number | null>(null);
   const fit = base && availableWidth > 0 ? fitPercent(availableWidth, base.width) : 100;
   const percent = manual ?? fit;
-  const zoomBy = useCallback((direction: 1 | -1) => setManual(nextZoom(percent, direction)), [percent]);
-  const fitWidth = useCallback(() => setManual(null), []);
-  return { percent, fitting: manual === null, zoomBy, fitWidth };
+  const zoomBy = (direction: 1 | -1) => setManual(nextZoom(percent, direction));
+  const fitWidth = () => setManual(null);
+  return { percent, zoomBy, fitWidth };
 }
 
 const sameSet = (a: ReadonlySet<number>, b: ReadonlySet<number>) => a.size === b.size && [...a].every((i) => b.has(i));
+
+/** The page boxes an IntersectionObserver watches: `register` goes on every page box. `onRemove` may only touch refs. */
+export function usePageBoxes(onRemove?: (index: number) => void) {
+  const boxes = useRef(new Map<number, HTMLDivElement>());
+  const observer = useRef<IntersectionObserver | null>(null);
+  const register = useCallback((index: number, element: HTMLDivElement | null) => {
+    const previous = boxes.current.get(index);
+    if (previous === element) return;
+    if (previous) observer.current?.unobserve(previous);
+    if (element) {
+      boxes.current.set(index, element);
+      observer.current?.observe(element);
+    } else {
+      boxes.current.delete(index);
+      onRemove?.(index);
+    }
+  }, []);
+  return { boxes, observer, register };
+}
 
 export type PdfPagesOptions = {
   /** The PDF's bytes; null while there are none yet, and nothing is opened. */
@@ -39,9 +58,8 @@ export function usePdfPages({ bytes, onUnavailable }: PdfPagesOptions) {
   const [drawn, setDrawn] = useState<ReadonlySet<number>>(new Set());
   const regionRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const boxes = useRef(new Map<number, HTMLDivElement>());
-  const observer = useRef<IntersectionObserver | null>(null);
   const near = useRef(new Set<number>());
+  const { boxes, observer, register } = usePageBoxes((index) => near.current.delete(index));
   const drawnRef = useRef<ReadonlySet<number>>(new Set());
   const nearest = useRef(0);
   const anchor = useRef({ index: 0, fraction: 0 });
@@ -123,19 +141,6 @@ export function usePdfPages({ bytes, onUnavailable }: PdfPagesOptions) {
     sync();
   }, [count, sync]);
 
-  const register = useCallback((index: number, element: HTMLDivElement | null) => {
-    const previous = boxes.current.get(index);
-    if (previous === element) return;
-    if (previous) observer.current?.unobserve(previous);
-    if (element) {
-      boxes.current.set(index, element);
-      observer.current?.observe(element);
-    } else {
-      boxes.current.delete(index);
-      near.current.delete(index);
-    }
-  }, []);
-
   // One IntersectionObserver for every page box, with a screen of room above and below; one scroll listener for the viewer.
   useEffect(() => {
     const region = regionRef.current;
@@ -187,7 +192,7 @@ export function usePdfPages({ bytes, onUnavailable }: PdfPagesOptions) {
   }, [doc]);
 
   /** A page's box, while it is in the list. */
-  const boxOf = useCallback((index: number) => boxes.current.get(index) ?? null, []);
+  const boxOf = (index: number) => boxes.current.get(index) ?? null;
 
   /** Scrolls so the page's top edge is at the top of the scroll area. */
   const goToPage = useCallback((index: number) => {

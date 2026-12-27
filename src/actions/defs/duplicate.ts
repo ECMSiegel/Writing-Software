@@ -5,6 +5,7 @@ import {
   duplicateProjectWithAssets,
 } from "../../organization/duplicate";
 import { placeCopy } from "../../library/libraryStore";
+import { whyOf } from "../../save-queue";
 import { defineAction } from "../core";
 
 for (const [id, targetKind, label] of [
@@ -18,19 +19,17 @@ for (const [id, targetKind, label] of [
     group: "Edit",
     where: "editor",
     changesWriting: true,
+    menuBar: false,
     target: targetKind,
     enabled: (ctx, target) =>
       !!target &&
       !!ctx.project?.entries.some((entry) => entry.id === target.id),
     run: (ctx, target) => {
-      if (
-        !target ||
-        !ctx.project?.entries.some((entry) => entry.id === target.id)
-      )
-        return;
+      if (!target) return;
       ctx.mutate((project) => duplicateEntry(project, target.id), {
         label,
         undo: true,
+        discrete: true,
       });
     },
   });
@@ -43,6 +42,7 @@ defineAction({
   group: "File",
   where: "projects",
   target: "project",
+  menuBar: false,
   enabled: (ctx, target) => ctx.onProjects && !!target,
   run: async (ctx, target) => {
     if (!target) return;
@@ -71,11 +71,7 @@ defineAction({
           `Duplicated -- these attachments were already missing from the original and are missing from the copy: ${missing.join(", ")}.`,
         );
     } catch (error) {
-      ctx.notify(
-        error instanceof Error
-          ? error.message
-          : "Could not duplicate this project.",
-      );
+      ctx.notify(whyOf("Could not duplicate this project", error));
     }
   },
 });

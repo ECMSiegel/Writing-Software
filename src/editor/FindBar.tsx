@@ -3,7 +3,8 @@ import { CaseSensitive, ChevronDown, ChevronUp, ArrowLeftRight, Replace, Replace
 import type { Editor } from "@tiptap/react";
 import { getAction, runAction } from "../actions/registry";
 import { getShortcutOverrides, resolveChord } from "../shortcuts/store";
-import { clearReplaceAllPending, closeFind, findNext, findPrevious, getFind, replaceCurrent, setFind, setReplacement } from "./find";
+import { composingKey } from "../components/boxKeys";
+import { closeFind, findNext, findPrevious, getFind, replaceCurrent, setFind, setReplacement } from "./find";
 import "./find.css";
 
 /** The find and replace bar over the open section. It reads the find plugin's state and changes it only through find.ts. */
@@ -36,7 +37,7 @@ export function FindBar({ editor }: { editor: Editor }) {
     // Capture phase, only for this bar's own editor or lost focus: prosemirror-view marks
     // every Escape in the editor as handled (preventDefault) before a bubble listener sees it.
     const onCapture = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       const target = event.target as Element | null;
       if (!isLost(target) && !(target && editor.view.dom.contains(target))) return;
       if (dialogOwns(target)) return;
@@ -73,6 +74,7 @@ export function FindBar({ editor }: { editor: Editor }) {
   const none = find.matches.length === 0;
   const count = find.query === "" ? "" : find.matches.length === 0 ? "No matches" : `${find.current + 1} of ${find.matches.length}`;
   const keys = (event: React.KeyboardEvent) => {
+    if (composingKey(event)) return;
     if (event.key === "Escape") { event.preventDefault(); close(); return; }
     const pressed = resolveChord(event.nativeEvent, getShortcutOverrides());
     if (pressed === "edit.findNext") { event.preventDefault(); findNext(editor); }
@@ -86,11 +88,14 @@ export function FindBar({ editor }: { editor: Editor }) {
           type="text"
           className="toolbar-input find-input"
           aria-label="Find"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
           placeholder="Find"
           value={find.query}
-          onChange={(e) => { clearReplaceAllPending(); setFind(editor, { query: e.target.value }); }}
+          onChange={(e) => setFind(editor, { query: e.target.value })}
           onKeyDown={(e) => {
-            if (e.key === "Enter") { e.preventDefault(); if (e.shiftKey) findPrevious(editor); else findNext(editor); }
+            if (e.key === "Enter" && !composingKey(e)) { e.preventDefault(); if (e.shiftKey) findPrevious(editor); else findNext(editor); }
           }}
         />
         <span className="find-count" role="status" aria-live="polite">{count}</span>
@@ -108,10 +113,13 @@ export function FindBar({ editor }: { editor: Editor }) {
             type="text"
             className="toolbar-input find-input"
             aria-label="Replace with"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
             placeholder="Replace with"
             value={find.replacement}
-            onChange={(e) => { clearReplaceAllPending(); setReplacement(editor, e.target.value); }}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); replaceCurrent(editor, find.replacement); } }}
+            onChange={(e) => setReplacement(editor, e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !composingKey(e)) { e.preventDefault(); replaceCurrent(editor, find.replacement); } }}
           />
           {icon("edit.replaceOne", Replace, { disabled: none })}
           {icon("edit.replaceAll", ReplaceAll, { disabled: none })}

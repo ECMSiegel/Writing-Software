@@ -14,9 +14,9 @@ const memoryStore = (initial: string | null = null) => {
   return {
     written,
     getItem: () => raw,
-    setItem: (_k: string, v: string) => {
+    setItem: (k: string, v: string) => {
       raw = v;
-      written[SIDEBAR_KEY] = v;
+      written[k] = v;
     },
   };
 };
@@ -56,13 +56,6 @@ describe("sidebar preferences", () => {
     expect(readSidebarPreferences(store('{"floating":1}')).floating).toBe(false);
     expect(readSidebarPreferences(store('{"floating":true}')).floating).toBe(true);
   });
-  it("round-trips floating", () => {
-    const s = memoryStore();
-    writeSidebarPreferences(s, { floating: true });
-    expect(readSidebarPreferences(s).floating).toBe(true);
-    writeSidebarPreferences(s, { floating: false });
-    expect(readSidebarPreferences(s).floating).toBe(false);
-  });
   it("merges into the stored object so a caller that omits 'floating' keeps it", () => {
     // ProjectSidebar only knows { width, pinned } and writes them on every mount.
     const s = memoryStore(
@@ -97,11 +90,13 @@ describe("sidebar preferences", () => {
       floating: true,
     });
     // A store that cannot be read still gets the fields it was given.
+    const got: [string, string][] = [];
     const blocked = {
       getItem: () => { throw new Error("blocked"); },
-      setItem: (k: string, v: string) => { expect(k).toBe(SIDEBAR_KEY); expect(JSON.parse(v).floating).toBe(true); },
+      setItem: (k: string, v: string) => { got.push([k, v]); },
     };
     expect(() => writeSidebarPreferences(blocked, { floating: true })).not.toThrow();
+    expect(got).toEqual([[SIDEBAR_KEY, '{"floating":true}']]);
     expect(() =>
       writeSidebarPreferences({ getItem: () => null, setItem: () => { throw new Error("full"); } }, {
         width: 1,

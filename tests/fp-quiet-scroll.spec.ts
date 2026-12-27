@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { create } from "./pages-helpers";
+import { create, keepAsFragment } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
+import { showAids } from "./helpers/toolbarMenus";
 
 // FP23: panels and menus hide the Mac scroll bar; inner scrollers fade their cut edges, framed
 // surfaces (dialogs, popovers, menus) do not. The writing page, Read, Bibliography and the
@@ -64,23 +65,6 @@ async function expectKeysScroll(page: Page, loc: Locator, label: string) {
   await page.keyboard.press("ArrowDown", { delay: 200 });
   await page.keyboard.press("ArrowDown", { delay: 200 });
   await expect.poll(async () => (await state(loc)).scrollTop, `${label} arrow keys scroll`).toBeGreaterThan(0);
-}
-
-async function showAids(page: Page) {
-  const focus = page.getByRole("button", { name: "Focus mode", exact: true });
-  if (!(await focus.isVisible().catch(() => false))) {
-    const more = page.getByRole("button", { name: "More formatting", exact: true });
-    if (await more.isVisible().catch(() => false)) await more.click();
-  }
-  await expect(focus).toBeVisible({ timeout: 5_000 });
-}
-
-async function keepAsFragment(page: Page, text: string) {
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await editor.fill(text);
-  await editor.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Move to Fragments" }).click();
-  await expect(editor).not.toContainText(text.split(" ")[0]);
 }
 
 /** Shortcuts groups start closed (FP33): open every one, then go back to the top, so the tab
@@ -229,41 +213,3 @@ test("the writing page and the Projects list keep the Mac bar", async ({ page })
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   expect((await state(page.locator(".library").first())).bar).toBe("auto");
 });
-
-// SHOTS (card): Settings, a long menu, the Research panel and the fragment panel, each at the top,
-// the middle and the end of its scroll, light and dark. Saved under the test's output folder.
-for (const scheme of ["light", "dark"] as const) {
-  test(`shots: quiet scrolling (${scheme})`, async ({ page }, testInfo) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    const three = async (name: string, loc: Locator) => {
-      for (const [at, f] of [["top", 0], ["middle", 0.5], ["end", 1]] as const) {
-        await loc.evaluate((el, f) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * f; }, f);
-        await page.waitForTimeout(100);
-        await page.screenshot({ path: testInfo.outputPath(`${name}-${at}-${scheme}.png`) });
-      }
-    };
-    await page.setViewportSize({ width: 1100, height: 600 });
-    await page.goto("/");
-    await page.locator(".library-display > .library-settings").click();
-    const dialog = page.getByRole("dialog", { name: "Settings" });
-    await dialog.getByRole("tab", { name: "Shortcuts", exact: true }).click();
-    await openAllGroups(dialog);
-    await three("settings", dialog.getByRole("tabpanel"));
-    await page.keyboard.press("Escape");
-    await create(page, `Shots ${scheme}`);
-    // The menu first: the "kept in Fragments" notice and saves that follow re-render and close it.
-    await page.setViewportSize({ width: 1100, height: 220 });
-    await rightClickFirstSection(page);
-    await three("menu", page.getByRole("menu"));
-    await page.keyboard.press("Escape");
-    await keepAsFragment(page, words("alpha", 500));
-    await page.setViewportSize({ width: 1100, height: 420 });
-    await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-    await expect(page.locator(".research-aside")).toBeVisible();
-    await three("research", page.locator(".research-body"));
-    await showTuckedSidebar(page);
-    await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
-    await expect(page.locator(".fragment-aside")).toBeVisible();
-    await three("fragments", page.locator(".fragment-aside"));
-  });
-}

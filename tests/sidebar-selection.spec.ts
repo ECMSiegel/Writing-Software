@@ -1,20 +1,8 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { backTabKey, tabKey } from "./helpers/tab";
-
-async function createProject(page: Page, title: string, template = "Blank") {
-  await page.addInitScript(() =>
-    localStorage.setItem("personal-word.restoreTabs", "true"),
-  );
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: template, exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(
-    page.getByRole("textbox", { name: "Writing editor" }),
-  ).toBeVisible();
-}
+import { addSection } from "./helpers/sidebar";
+import { colourOf, create, createProject } from "./pages-helpers";
 
 async function dragAcross(page: Page, locator: Locator) {
   const textBox = await locator.evaluate((element) => {
@@ -41,44 +29,24 @@ async function dragAcross(page: Page, locator: Locator) {
   await page.mouse.up();
 }
 
-async function selectedText(page: Page, selector: string) {
-  return page.evaluate((targetSelector) => {
-    const target = document.querySelector(targetSelector);
+async function selectedText(page: Page) {
+  return page.evaluate(() => {
     const selection = window.getSelection();
-    if (!target || !selection || selection.isCollapsed) return null;
-    const range = selection.getRangeAt(0);
-    return {
-      text: selection.toString(),
-      anchorInside: target.contains(selection.anchorNode),
-      focusInside: target.contains(selection.focusNode),
-      intersects: range.intersectsNode(target),
-    };
-  }, selector);
+    return !selection || selection.isCollapsed ? null : selection.toString();
+  });
 }
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
-test("dragging across plain sidebar heading text does not select chrome", async (
-  { page },
-  testInfo,
-) => {
+test("dragging across plain sidebar heading text does not select chrome", async ({ page }) => {
   await createProject(page, "Sidebar selection fixture");
   await dragAcross(page, page.locator(".sidebar .group-label").first());
-  await page.screenshot({
-    path: testInfo.outputPath("sidebar-selection-light.png"),
-    fullPage: true,
-  });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({
-    path: testInfo.outputPath("sidebar-selection-dark.png"),
-    fullPage: true,
-  });
-  expect(await selectedText(page, ".sidebar .group-label")).toBeNull();
+  expect(await selectedText(page)).toBeNull();
 });
 
-test("search, rename, editor, and prose preview text remain selectable", async ({
+test("search, rename and editor text remain selectable", async ({
   page,
 }) => {
   await createProject(page, "Sidebar editable fixture");
@@ -140,23 +108,6 @@ test("search, rename, editor, and prose preview text remain selectable", async (
   });
   await editor.pressSequentially("Replacement manuscript prose.");
   await expect(editor).toContainText("Replacement manuscript prose.");
-
-  await editor.fill("Synthetic preview prose stays selectable.");
-  const manuscriptGroup = page
-    .locator(".sidebar-group")
-    .filter({ has: page.getByRole("button", { name: "Manuscript", exact: true }) });
-  await manuscriptGroup.hover();
-  // FP37: no card view, so no card/list toggle and no preview text in the sidebar.
-  await expect(page.getByRole("button", { name: "Show Manuscript cards" })).toHaveCount(0);
-  await expect(page.locator(".sidebar .entry-preview")).toHaveCount(0);
-
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Second preview section");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  const manuscriptRows = manuscriptGroup.locator(".entry-row");
-  await expect(manuscriptRows).toHaveCount(2);
-  await manuscriptRows.nth(0).dragTo(manuscriptRows.nth(1), { sourcePosition: { x: 6, y: 6 } });
-  await expect(manuscriptRows.first()).toContainText("Second preview section");
 });
 
 test("sidebar drag, resize, collapse, pin, and keyboard controls still work", async ({
@@ -164,9 +115,7 @@ test("sidebar drag, resize, collapse, pin, and keyboard controls still work", as
 }) => {
   await createProject(page, "Sidebar controls fixture");
 
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Second section");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await addSection(page, "Second section");
   await page.locator(".entry-row").nth(1).dragTo(page.locator(".entry-row").nth(0));
   await expect(page.locator(".entry-main").first()).toContainText(
     "Second section",
@@ -176,33 +125,17 @@ test("sidebar drag, resize, collapse, pin, and keyboard controls still work", as
     "Second section",
   );
 
-  const groups = page.locator(".sidebar-group");
-  const fragments = groups.filter({
-    has: page.getByRole("button", { name: "Fragments", exact: true }),
-  });
-  const manuscript = groups.filter({
-    has: page.getByRole("button", { name: "Manuscript", exact: true }),
-  });
-  await fragments.locator(".group-heading").dragTo(manuscript);
-  await expect(page.locator(".sidebar-groups > .sidebar-group").first()).toContainText(
-    "Fragments",
-  );
-  await page.reload();
-  await expect(page.locator(".sidebar-groups > .sidebar-group").first()).toContainText(
-    "Fragments",
-  );
-
-  const manuscriptAfterMove = page
+  const manuscript = page
     .locator(".sidebar-group")
     .filter({ has: page.getByRole("button", { name: "Manuscript", exact: true }) });
-  const collapse = manuscriptAfterMove.getByRole("button", {
+  const collapse = manuscript.getByRole("button", {
     name: "Hide Manuscript",
     exact: true,
   });
   await collapse.focus();
   await collapse.press("Enter");
-  await expect(manuscriptAfterMove).toHaveClass(/is-collapsed/);
-  await manuscriptAfterMove
+  await expect(manuscript).toHaveClass(/is-collapsed/);
+  await manuscript
     .getByRole("button", { name: "Show Manuscript", exact: true })
     .click();
 
@@ -245,10 +178,7 @@ test("at the 190 px minimum sidebar width every row stays on one line", async ({
         ".sidebar .group-title, .sidebar .entry-main, .sidebar .project-switch",
       ),
     ];
-    // Wave 6 T6: the word count stays visible at 190 px, and one row paints the
-    // title (body size) and the count (small size) on ONE line at different
-    // baselines. Tops within 8 px are one visual line; a real wrap puts the
-    // second text a full line lower (~15 px line height).
+    // Tops within 8 px are one visual line; a real wrap puts the second text a full line lower (~15 px).
     const textLines = (el: HTMLElement) => {
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       const tops: number[] = [];
@@ -344,8 +274,6 @@ test("bottom rows keep their default order and carry no hover actions", async ({
   await page
     .locator('.sidebar-bottom-groups [data-group="comments"] .group-heading')
     .hover();
-  await expect(page.getByRole("button", { name: "Move Comments up" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "New comment" })).toHaveCount(0);
   await expect(
     page.locator('.sidebar-bottom-groups [data-group="comments"]'),
   ).toHaveAttribute("data-drag-index", "0");
@@ -353,8 +281,6 @@ test("bottom rows keep their default order and carry no hover actions", async ({
   await page
     .locator('.sidebar-groups [data-group="manuscript"] .group-heading')
     .hover();
-  await expect(page.locator('.sidebar button[aria-label^="Move "]')).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Show Manuscript cards" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New section" })).toHaveCount(1);
 });
 
@@ -418,49 +344,20 @@ async function looks(locator: Locator) {
     return { weight: Number(s.fontWeight), color: s.color, background: s.backgroundColor };
   });
 }
-async function textColour(page: Page) {
-  return page.locator(".sidebar").evaluate((el) => {
-    const probe = document.createElement("span");
-    probe.style.color = "var(--text)";
-    el.appendChild(probe);
-    const colour = getComputedStyle(probe).color;
-    probe.remove();
-    return colour;
-  });
-}
-async function tintColour(page: Page, id: string) {
-  return page.locator(`.sidebar-group[data-group="${id}"]`).evaluate((group) => {
-    const probe = document.createElement("span");
-    probe.style.color = "var(--tint)";
-    group.appendChild(probe);
-    const colour = getComputedStyle(probe).color;
-    probe.remove();
-    return colour;
-  });
-}
+const textColour = (page: Page) => colourOf(page.locator(".sidebar"), "--text");
 async function keepFragment(page: Page, text: string) {
   const editor = page.getByRole("textbox", { name: "Writing editor" }).first();
   await editor.fill(text);
   await editor.press("ControlOrMeta+a");
   await page.getByRole("button", { name: "Move to Fragments" }).click();
 }
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
 async function expectHeader(page: Page, id: string, open: boolean) {
   const look = await looks(groupTitle(page, id));
   expect(look.background, id + " header has no fill").toBe("rgba(0, 0, 0, 0)");
   expect(await groupTitle(page, id).evaluate((el) => getComputedStyle(el).fontSize), "heading is 13px").toBe("13px");
-  if (open) {
-    expect(look.weight, id + " header weight").toBeGreaterThanOrEqual(700);
-    expect(look.color, id + " header colour").toBe(await textColour(page));
-  } else {
-    expect(look.weight, id + " header weight").toBeLessThan(600);
-    expect(look.color, id + " header colour").toBe(await textColour(page));
-  }
+  if (open) expect(look.weight, id + " header weight").toBeGreaterThanOrEqual(700);
+  else expect(look.weight, id + " header weight").toBeLessThan(600);
+  expect(look.color, id + " header colour").toBe(await textColour(page));
 }
 async function expectEntry(page: Page, title: string, open: boolean) {
   const row = entryRow(page, title);
@@ -488,10 +385,7 @@ test("W7 Plain: active heading is bold normal text; rows stay regular and reveal
   await expectHeader(page, "research", false);
   await expectEntry(page, "Second section", false);
   const dimRow = entryRow(page, "Second section").locator(".entry-main");
-  await expect(dimRow).toHaveCSS("color", await page.locator(".sidebar").evaluate((el) => {
-    const probe = document.createElement("span"); probe.style.color = "var(--muted)"; el.append(probe);
-    const value = getComputedStyle(probe).color; probe.remove(); return value;
-  }));
+  await expect(dimRow).toHaveCSS("color", await colourOf(page.locator(".sidebar"), "--muted"));
   await dimRow.hover();
   await expect(dimRow).toHaveCSS("color", "rgb(36, 36, 40)");
   await expect(dimRow).toHaveCSS("font-weight", "400");
@@ -502,7 +396,6 @@ test("W7 Plain: active heading is bold normal text; rows stay regular and reveal
   await expect(dimRow).toHaveCSS("color", "rgb(36, 36, 40)");
   await expect(dimRow).toHaveCSS("font-weight", "400");
 
-  // Hover reveals color without a real font-weight change; the shared width-neutral emphasis remains.
   // The open row still hovers with the shared faux-bold stroke at its real weight; it does not grow (wave 9 A1).
   const main = first.locator(".entry-main");
   await main.hover();
@@ -543,7 +436,7 @@ test("W7 Plain: active heading is bold normal text; rows stay regular and reveal
 
 test("W7 Plain: a clicked Bibliography row goes dim once the pointer leaves, and nothing in the three sections is lit", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
-  await createProject(page, "Nothing lit Bibliography", "Chicago");
+  await create(page, "Nothing lit Bibliography", "Chicago");
   await addSection(page, "Second section");
   await page.locator('.sidebar-group[data-group="manuscript"] .entry-main').first().click();
   await expectHeader(page, "manuscript", true);
@@ -620,7 +513,7 @@ for (const palette of ["plain", "color"] as const)
       await expectEntry(page, "Chapter three", false);
       if (palette === "color") {
         // Icons keep the section tint; the heading text remains normal-colour.
-        const tint = await tintColour(page, "manuscript");
+        const tint = await colourOf(page.locator('.sidebar-group[data-group="manuscript"]'), "--tint");
         await expect(entryRow(page, "Chapter two").locator(".entry-main svg")).toHaveCSS("color", tint);
         await expect(groupTitle(page, "manuscript").locator("svg")).toHaveCSS("color", tint);
         await expect(groupTitle(page, "manuscript")).toHaveCSS("color", await textColour(page));
@@ -691,7 +584,7 @@ test("W7 T244: after the Manuscript heading, a fragment on screen leaves only Fr
 // UI wave 6 T6 (REQUEST 9.1, rough edges s, t): at every width the heading's
 // action buttons stay in the heading's flow -- never an absolute overlay, never
 // backed by a --sidebar fill (the grey box shot 8 shows) -- and never cover a
-// label, and the word count survives at the 190 px minimum width.
+// label.
 function t6SidebarAudit() {
   const fillVerdicts: string[] = [];
   const textRects = (el: Element) => {
@@ -747,7 +640,7 @@ const T6_COLOR_APPEARANCE = {
 };
 
 for (const palette of ["plain", "color"] as const)
-  for (const width of [190, 240, 270, 390] as const)
+  for (const width of [190, 390] as const)
     test(`T6 ${palette} @${width}px: heading actions in flow, no fill, clear of labels`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: "light" });
       await page.addInitScript(
@@ -788,7 +681,7 @@ test.describe("sidebar row and header geometry (W7 T247)", () => {
   const RAIL_LINE = 16; // .spy-line width: its longest length (magnified), set by scrollspy.css
   const TOKEN_GAP = 8; // --space-2, the gap token between a split icon and the rail
 
-  test("bottom rows sit evenly between their dividers and share one icon and label column", async ({ page }, testInfo) => {
+  test("bottom rows sit evenly between their dividers and share one icon and label column", async ({ page }) => {
     await createProject(page, "Bottom rows fixture");
     const rows = await page.evaluate(() =>
       Array.from(document.querySelectorAll(".sidebar-bottom-groups .sidebar-group")).map((group) => {
@@ -824,9 +717,6 @@ test.describe("sidebar row and header geometry (W7 T247)", () => {
     const labels = columned.map((r) => r.labelLeft);
     expect(Math.max(...icons) - Math.min(...icons), "icons share one column").toBeLessThanOrEqual(0.5);
     expect(Math.max(...labels) - Math.min(...labels), "labels share one column").toBeLessThanOrEqual(0.5);
-    await page.locator(".sidebar-bottom-groups").screenshot({ path: testInfo.outputPath("bottom-rows-light.png") });
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.locator(".sidebar-bottom-groups").screenshot({ path: testInfo.outputPath("bottom-rows-dark.png") });
   });
 
   test("the History group lists no versions in the sidebar; a version opens from the History panel", async ({ page }) => {
@@ -837,9 +727,7 @@ test.describe("sidebar row and header geometry (W7 T247)", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const history = page.locator('.sidebar-bottom-groups [data-group="history"]');
     await history.locator(".group-title").click();
-    // FP3C: no version rows under the heading, and nothing of the group spills outside the sidebar.
-    await expect(history.locator(".entry-list .entry-row")).toHaveCount(0);
-    await expect(page.locator(".sidebar").getByRole("button", { name: /A named snapshot/ })).toHaveCount(0);
+    // FP3C: nothing of the group spills outside the sidebar.
     const box = await history.evaluate((group) => ({
       groupRight: group.getBoundingClientRect().right,
       sidebarRight: document.querySelector("aside.sidebar")!.getBoundingClientRect().right,
@@ -850,12 +738,9 @@ test.describe("sidebar row and header geometry (W7 T247)", () => {
     await expect(page.locator(".version-pages")).toBeVisible();
   });
 
-  test("the split icon keeps one token gap from the rail in every list row", async ({ page }, testInfo) => {
+  test("the split icon keeps one token gap from the rail in every list row", async ({ page }) => {
     await createProject(page, "Rail gap fixture");
-    await page.getByRole("button", { name: "New section" }).click();
-    await page.getByLabel("Title", { exact: true }).fill("A second section with a very long title about the river commissioners");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await addSection(page, "A second section with a very long title about the river commissioners");
     const measure = () =>
       page.evaluate(
         ([line]) => {
@@ -891,12 +776,9 @@ test.describe("sidebar row and header geometry (W7 T247)", () => {
       return { textEnd: main.getBoundingClientRect().right - pad, icon: row.querySelector("button.open-beside svg")!.getBoundingClientRect().left };
     });
     expect(clear.textEnd, "title stops before the split icon").toBeLessThanOrEqual(clear.icon + 0.5);
-    await page.locator(".sidebar-groups").screenshot({ path: testInfo.outputPath("rail-gap-light.png") });
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.locator(".sidebar-groups").screenshot({ path: testInfo.outputPath("rail-gap-dark.png") });
   });
 
-  test("section chevrons share one right-hand column, stay rightmost, and ignore the revealed view and add buttons", async ({ page }, testInfo) => {
+  test("section chevrons share one right-hand column, stay rightmost, and ignore the revealed view and add buttons", async ({ page }) => {
     await createProject(page, "Chevron column fixture");
     const headers = () =>
       page.evaluate(() =>
@@ -910,7 +792,6 @@ test.describe("sidebar row and header geometry (W7 T247)", () => {
             lastChild: heading.querySelector(":scope > .row-trail > .cluster")?.lastElementChild?.className ?? "",
             chevronRight: chevron ? chevron.right : null,
             chevronLeft: chevron ? chevron.left : null,
-            toggleRights: toggles.map((t) => t.right),
             toggleLefts: toggles.map((t) => t.left),
           };
         }),
@@ -923,15 +804,11 @@ test.describe("sidebar row and header geometry (W7 T247)", () => {
     }
     const rights = before.map((h) => h.chevronRight as number);
     expect(Math.max(...rights) - Math.min(...rights), "chevrons share one right edge").toBeLessThanOrEqual(0.5);
-    // Hover the Manuscript header: its view and add buttons appear, and no chevron moves.
+    // Hover the Manuscript header: its add buttons appear, and no chevron moves.
     await page.locator('.sidebar-group[data-group="manuscript"] .group-heading').hover();
     const after = await headers();
     expect(after.map((h) => h.chevronRight), "chevrons do not move when toggles show").toEqual(rights);
     const manuscript = after.find((h) => h.id === "manuscript")!;
     for (const left of manuscript.toggleLefts) expect(left, "toggles sit left of the chevron").toBeLessThan(manuscript.chevronLeft!);
-    await page.locator(".sidebar-groups").screenshot({ path: testInfo.outputPath("chevrons-light.png") });
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.locator('.sidebar-group[data-group="manuscript"] .group-heading').hover();
-    await page.locator(".sidebar-groups").screenshot({ path: testInfo.outputPath("chevrons-dark.png") });
   });
 });

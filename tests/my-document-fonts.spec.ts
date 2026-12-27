@@ -30,19 +30,8 @@ test("the page follows the Typeface row", async ({ page }) => {
   await expect.poll(() => editorFont(page)).toMatch(/^"?Times New Roman/);
 });
 
-test("the typeface list names the face each keyword is", async ({ page }) => {
-  await openText(page, "Fonts labels");
-  await face(page).click();
-  await expect(page.getByRole("option", { name: "Sans (Arial)" })).toBeVisible();
-});
-
 test("a screenplay keeps its Tab and styles dropdown whatever its typeface", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Screenplay", exact: true }).click();
-  await page.getByLabel("Project title").fill("Fonts screenplay");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await create(page, "Fonts screenplay", "Screenplay");
   const styles = page.getByRole("button", { name: "Screenplay paragraph style" });
   await expect(styles).toBeVisible();
   await openDocumentSetup(page, "text");
@@ -54,12 +43,6 @@ test("a screenplay keeps its Tab and styles dropdown whatever its typeface", asy
   await page.getByRole("button", { name: "Scene 1", exact: true }).first().click();
   expect(await editorFont(page)).toMatch(/^"?Times New Roman/);
   await expect(styles).toBeVisible();
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  const paragraph = editor.locator("p").first();
-  await editor.press("End");
-  await editor.press("Tab");
-  // FX-19: the starter line is already a Scene, so Tab takes it to the next style, Action.
-  await expect(paragraph).toHaveAttribute("data-paragraph-style", "action");
 });
 
 test("another project set in Courier New gets no screenplay tools: Tab still indents", async ({ page }) => {

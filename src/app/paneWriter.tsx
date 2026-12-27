@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { Editor } from "@tiptap/react";
-import { Writer } from "../Writer";
+import { WriterShell as Writer, type ScrollProps } from "../editor/WriterShell";
 import type { Entry, Project } from "../model";
 import type { ShortcutOverrides } from "../shortcuts/store";
 import type { WriterCommands } from "../actions/context";
@@ -9,7 +9,7 @@ import { projectLayout } from "../layoutTraits";
 import { paneNames } from "./panes";
 import { formatDate } from "../dates";
 import { makeWriterHandlers, type WriterBridge } from "./writerBridge";
-import type { ScrollProps } from "../editor/WriterShell";
+import type { NameDialog } from "./ProjectDialogs";
 
 type Citations = ReturnType<typeof useCitations>;
 
@@ -35,12 +35,8 @@ export type PaneWriterArgs = {
   proseCheck: boolean;
   setFocusMode: (value: boolean | ((prev: boolean) => boolean)) => void;
   setProseCheck: (value: boolean | ((prev: boolean) => boolean)) => void;
-  resolveAsset: (assetId: string) => Promise<string | null>;
   onInsertImage: (file: File) => Promise<{ assetId: string; alt: string; width: number; height: number } | null>;
-  footnoteNumbers: Citations["footnoteNumbers"];
-  inlineCitations: Citations["inlineCitations"];
-  peekNote: Citations["peekNote"];
-  writerFootnotes: Citations["writerFootnotes"];
+  citationsIn: Citations["citationsIn"];
   focusedEntryId: string;
   splitOn: boolean;
   splitToolbar: HTMLElement | null;
@@ -52,23 +48,20 @@ export type PaneWriterArgs = {
   setFocusFootnote: Dispatch<SetStateAction<string | undefined>>;
   setFocusSource: Dispatch<SetStateAction<string | undefined>>;
   setResearchEpoch: Dispatch<SetStateAction<number>>;
-  setResearchTab: Dispatch<SetStateAction<"sources" | "notes" | "footnotes">>;
-  setNameDialog: Dispatch<SetStateAction<{ title: string; label: string; value: string; action: (name: string) => Promise<void> | void } | null>>;
+  setResearchTab: Dispatch<SetStateAction<"sources" | "notes">>;
+  setNameDialog: Dispatch<SetStateAction<NameDialog | null>>;
   setPageStatus: Dispatch<SetStateAction<Record<string, { current: number; total: number }>>>;
-  /** SC-7: "Scroll through sections" is on in this pane (`entry` is the caret's section); its bindings carry the section writes. */
+  /** "Scroll through sections" is on in this pane (`entry` is the caret's section); its bindings carry the section writes. */
   scroll?: ScrollProps;
   pausedHistory?: ScrollProps["history"];
-  /** SC-7: in the mode, the pane's page status goes through the caret section's live mount. */
-  paneStatus?: (status: { current: number; total: number }) => void;
 };
 
 /** In the mode the shell's own section writes are unused: each body writes through its mount's binding. */
 const NO_EDIT = () => {};
 
 /**
- * The editor element for one pane. A plain function, not a component: `App` calls it while it
- * renders, so the element type, its `key` and its place in the tree are what they were when this
- * code lived in `App`, and no editor can remount because of the move.
+ * The editor element for one pane. A plain function, not a component: as a component it would change the element
+ * tree and remount the editor.
  */
 export function renderPaneWriter({
   entry,
@@ -88,12 +81,8 @@ export function renderPaneWriter({
   proseCheck,
   setFocusMode,
   setProseCheck,
-  resolveAsset,
   onInsertImage,
-  footnoteNumbers,
-  inlineCitations,
-  peekNote,
-  writerFootnotes,
+  citationsIn,
   focusedEntryId,
   splitOn,
   splitToolbar,
@@ -109,12 +98,10 @@ export function renderPaneWriter({
   setPageStatus,
   scroll,
   pausedHistory,
-  paneStatus,
 }: PaneWriterArgs) {
-  const mountEpoch = editorEpoch;
   const handlers = makeWriterHandlers(
     { current, editorEpochRef, pendingContentChange, pointerInput, mutate, notifyUndo },
-    { mountEpoch, projectId: project?.id ?? "", entryId: entry.id },
+    { mountEpoch: editorEpoch, projectId: project?.id ?? "", entryId: entry.id },
   );
   return project && (
     <Writer
@@ -127,15 +114,11 @@ export function renderPaneWriter({
       onToggleFocusMode={() => setFocusMode((value) => !value)}
       onToggleProseCheck={() => setProseCheck((value) => !value)}
       item={entry}
-      resolveAsset={resolveAsset}
       onInsertImage={onInsertImage}
       documentSettings={project.documentSettings}
       templateId={project.templateId}
       layoutTraits={projectLayout(project)}
-      footnoteNumbers={footnoteNumbers}
-      inlineCitations={inlineCitations}
-      peekNote={peekNote}
-      footnotes={writerFootnotes()}
+      {...citationsIn(entry)}
       onFootnoteTextChange={scroll ? undefined : handlers.onFootnoteTextChange}
       onFootnoteDelete={scroll ? undefined : handlers.onFootnoteDelete}
       onFootnote={(id) => {
@@ -163,7 +146,8 @@ export function renderPaneWriter({
           label: "Link address",
           value: value || "https://",
           action: (url) => {
-            if (!/^https?:\/\//i.test(url))
+            // Something after the scheme too: the box opens holding a bare "https://".
+            if (!/^https?:\/\/[^\s/?#]/i.test(url))
               throw new Error(
                 "Links must start with http:// or https://",
               );
@@ -172,7 +156,7 @@ export function renderPaneWriter({
         })
       }
       onEdit={scroll ? NO_EDIT : handlers.onEdit}
-      onPageStatus={scroll ? paneStatus : (s) =>
+      onPageStatus={scroll ? undefined : (s) =>
         setPageStatus((prev) =>
           prev[entry.id]?.current === s.current && prev[entry.id]?.total === s.total
             ? prev

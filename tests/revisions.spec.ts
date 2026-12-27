@@ -1,19 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
-
-async function createProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
-async function makeSnapshot(page: Page, name: string) {
-  await page.getByRole("button", { name: "Snapshot", exact: true }).click();
-  await page.getByLabel("Snapshot name").fill(name);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { insertAction } from "./helpers/toolbarMenus";
+import { snapshot as makeSnapshot } from "./helpers/snapshot";
+import { create as createProject } from "./pages-helpers";
 
 async function previewSnapshot(page: Page, name: string) {
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
@@ -36,10 +24,6 @@ test("word comparison labels changes, navigates them, and restores a changed ric
   await expect(dialog.getByRole("button", { name: "Previous change" })).toBeEnabled();
   await expect(dialog.getByRole("button", { name: "Next change" })).toBeEnabled();
   await expect(dialog.getByRole("button", { name: "Restore paragraph from snapshot" })).toHaveCount(1);
-  await dialog.screenshot({ path: "node_modules/.cache/personal-word-beta/e3/diff-light.png" });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await dialog.screenshot({ path: "node_modules/.cache/personal-word-beta/e3/diff-dark.png" });
-  await page.emulateMedia({ colorScheme: "light" });
   await dialog.getByRole("button", { name: "Restore paragraph from snapshot" }).click();
   await expect(editor).toContainText("Opening");
   await expect(editor).toContainText("Old passage");
@@ -188,23 +172,6 @@ test("a section deleted after the snapshot shows its old text and one 'was remov
   await expect(dialog.getByRole("region", { name: "Snapshot version" })).toContainText("Scratch words that were deleted");
   await expect(dialog.getByText(/was removed/)).toHaveCount(1);
   await expect(dialog.getByText(/has been removed/)).toHaveCount(0);
-  await page.screenshot({ path: test.info().outputPath("hs3-removed-light.png") });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({ path: test.info().outputPath("hs3-removed-dark.png") });
-});
-
-test("pictures: comparison of an unchanged section, 2560 x 1415, light and dark", async ({ page }) => {
-  await page.setViewportSize({ width: 2560, height: 1415 });
-  await createProject(page, "Unchanged comparison picture");
-  await page.getByRole("textbox", { name: "Writing editor" }).fill("Same words");
-  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
-  await makeSnapshot(page, "Same state");
-  await previewSnapshot(page, "Same state");
-  await expect(page.locator(".version-pages").getByText(/^No changes\.?$/)).toHaveCount(1);
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: test.info().outputPath(`hs3-unchanged-${scheme}.png`) });
-  }
 });
 
 // B8: both restores are a step of undo.
@@ -315,3 +282,72 @@ for (const [name, button] of [["version", "Restore this version"], ["paragraph",
     expect(await saved(page)).toEqual(before);
   });
 }
+
+/** Every picture inside `within` is really drawn: it loaded and has pixels. */
+const drawnPictures = (within: Locator) =>
+  within.evaluate((el) => [...el.querySelectorAll("figure.doc-image")].map((figure) => (figure.querySelector("img")?.naturalWidth ?? 0) > 0));
+
+test("a saved version and the history slider show the pictures, after the text has dropped them", async ({ page }) => {
+  await createProject(page, "Pictures in history");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.fill("A picture follows.");
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 40;
+    canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const chooser = page.waitForEvent("filechooser");
+  await insertAction(page, "Insert image");
+  await (await chooser).setFiles({ name: "square.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  const alt = page.getByRole("textbox", { name: "Image alternative text" });
+  await alt.fill("A black square");
+  await alt.press("Enter");
+  await expect(editor.locator("img")).toBeVisible();
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  await makeSnapshot(page, "With picture");
+  await editor.fill("The picture is gone.");
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  // Opened afresh: nothing of the picture is left in memory.
+  await page.reload();
+  await page.getByRole("button", { name: /Pictures in history/ }).first().click();
+  await expect(editor).toContainText("The picture is gone.");
+  await previewSnapshot(page, "With picture");
+  const pages = page.locator(".version-pages .read-prose");
+  await expect.poll(() => drawnPictures(pages)).toEqual([true]);
+
+  await page.locator(".versions").getByRole("button", { name: "Recovery history" }).click();
+  const slider = page.getByRole("slider", { name: "Slide through your automatic saves" });
+  const preview = page.locator(".versions .time-slider-preview");
+  await slider.focus();
+  // The newest saves come after the picture was dropped; step back to the last one that holds it.
+  await expect(preview.locator("h3")).toHaveText("Opening");
+  for (let step = 0; step < 20 && !(await preview.locator("figure.doc-image").count()); step++) {
+    await slider.press("ArrowLeft");
+    await expect(preview).not.toContainText("Loading");
+  }
+  await expect.poll(() => drawnPictures(preview)).toEqual([true]);
+});
+
+test("opening another saved version starts its comparison afresh", async ({ page }) => {
+  await createProject(page, "Comparison afresh");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await editor.fill("Words of the first section");
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  await makeSnapshot(page, "One section");
+  await page.getByRole("button", { name: "New section", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Later");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
+  await makeSnapshot(page, "Two sections");
+  await previewSnapshot(page, "Two sections");
+
+  const pages = page.locator(".version-pages");
+  await pages.getByRole("button", { name: /Compare section/ }).click();
+  await page.getByRole("option", { name: "Later", exact: true }).click();
+  // The version without that section is opened over this one: it compares its own section.
+  await page.locator(".versions").getByRole("button", { name: /One section/ }).click();
+  await expect(pages.locator(".version-pages-bar h2")).toHaveText("One section");
+  await expect(pages.getByRole("region", { name: "Snapshot version" })).toContainText("Words of the first section");
+});

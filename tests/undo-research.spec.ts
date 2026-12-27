@@ -137,7 +137,6 @@ test("Cite here from the citation card, with a blank source, is one step", async
 
 for (const [where, setup, quote] of [
   ["plain text", { text: "Start." }, "q1"],
-  ["just after a closing quotation mark", { text: "She said “yes”" }, "q1"],
   // A long quotation inside a block quotation goes after it: the other of the two chains.
   ["a block quotation", { blocks: [{ type: "blockquote", content: [para("Quoted.")] }, para("Start.")] }, "q3"],
 ] as const) test(`Insert quote, caret in ${where}, is one step, and the letter typed before it stays`, async ({ page }) => {

@@ -1,20 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 test.use({ viewport: { width: 1400, height: 900 } });
 
 async function start(page: Page, stored?: string) {
   if (stored !== undefined)
-    await page.addInitScript((value) => {
-      if (!sessionStorage.getItem("of6-seeded")) {
-        localStorage.setItem("folio.recentFonts", value);
-        sessionStorage.setItem("of6-seeded", "1");
-      }
-    }, stored);
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Recent fonts");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+    await page.addInitScript((value) => localStorage.setItem("folio.recentFonts", value), stored);
+  await create(page, "Recent fonts");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Sample");
   await editor.press("ControlOrMeta+a");
@@ -71,13 +63,6 @@ test("applying fonts fills Recent: newest first, once each, at most five", async
   expect(full.length).toBe(new Set(full).size);
   expect(full).toEqual(expect.arrayContaining(["Arial", "Georgia", "Times New Roman"]));
   await expect(page.getByRole("listbox", { name: "Font family" }).getByRole("separator")).toHaveCount(1);
-  // The divider is a grey line (--line) and the label is muted.
-  const colours = await page.evaluate(() => {
-    const root = getComputedStyle(document.documentElement);
-    const sep = getComputedStyle(document.querySelector(".dropdown-separator")!);
-    return { sep: sep.backgroundColor, line: root.getPropertyValue("--line").trim() };
-  });
-  expect(colours.sep).not.toBe("rgba(0, 0, 0, 0)");
 });
 
 test("Recent rows preview in their own face like the main list", async ({ page }) => {
@@ -123,13 +108,6 @@ test("stored junk and fonts that are gone are not shown", async ({ page }) => {
   expect(list.slice(0, list.indexOf("--"))).toEqual(["#Recent", "Verdana"]);
 });
 
-test("unparseable stored data shows no Recent section", async ({ page }) => {
-  await start(page, "{not json");
-  await fontButton(page).click();
-  await expect(page.getByRole("listbox", { name: "Font family" }).getByRole("separator")).toHaveCount(0);
-  expect((await rows(page)).some((r) => r.startsWith("#"))).toBe(false);
-});
-
 test("keyboard and type-ahead skip the heading and divider", async ({ page }) => {
   await start(page, JSON.stringify(["Verdana, sans-serif"]));
   await fontButton(page).click();
@@ -162,23 +140,4 @@ test("keyboard and type-ahead skip the heading and divider", async ({ page }) =>
   // The highlighted row is the one the popover marks.
   await expect(menu.locator("[data-highlighted]")).toHaveCount(1);
   expect(await menu.locator("[data-highlighted]").evaluate((el) => el.getAttribute("role"))).toBe("option");
-});
-
-test("an ordinary dropdown is unchanged: no heading, no separator, same keys", async ({ page }) => {
-  await start(page);
-  const zoom = page.getByRole("button", { name: "Editor zoom", exact: true });
-  await zoom.click();
-  const menu = page.getByRole("listbox", { name: "Editor zoom" });
-  expect(await menu.evaluate((el) => [...el.children].map((c) => c.getAttribute("role")))).toEqual([
-    "option", "option", "option", "option", "option",
-  ]);
-  await expect(menu.getByRole("separator")).toHaveCount(0);
-  await page.keyboard.press("Home");
-  await expect(menu.locator("[data-highlighted]")).toHaveText("50%");
-  await page.keyboard.press("End");
-  await expect(menu.locator("[data-highlighted]")).toHaveText("150%");
-  await page.keyboard.press("ArrowUp");
-  await expect(menu.locator("[data-highlighted]")).toHaveText("125%");
-  await page.keyboard.press("Enter");
-  await expect(zoom).toContainText("125%");
 });

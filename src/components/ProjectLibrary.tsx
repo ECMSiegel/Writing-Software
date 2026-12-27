@@ -2,19 +2,19 @@ import { FilePicker } from "./controls/FilePicker";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, FolderPlus, Search, Settings } from "lucide-react";
 import type { Summary } from "../model";
-import type { DamagedJournal } from "../save-queue";
+import { type DamagedJournal, journalKey } from "../save-queue";
 import { desktop } from "../storage";
 import { storageNote } from "../web/warnings";
 import { baseName, dropProblem, readDroppedPath } from "../import/dropImport";
 import { DropTarget, type DropItem } from "./DropTarget";
 import { Popover, PopoverItem } from "./Popover";
-import { play } from "../motion";
+import { play, prefersReducedMotion } from "../motion";
 import { getAction, runAction } from "../actions/registry";
 import { dropUndo, postNotice } from "./noticeQueue";
 import { OverflowTip } from "./OverflowTip";
 import { useOptionalAppContext } from "../actions/context";
 import {
-  LIBRARY_SORTS,
+  isPropertyKey,
   liveView,
   readLibraryPreferences,
   writeLibraryPreferences,
@@ -26,6 +26,8 @@ import { ContextMenuSlot } from "./ContextMenuSlot";
 import { prune as pruneSelection, range as selectionRange, toggle as toggleSelection } from "../organization/selection";
 import { projectSelectionLabels } from "../actions/defs/projectSelection";
 import { focusByKey } from "./focusByKey";
+import { useAnnouncer } from "./useAnnouncer";
+import { stripMove } from "./stripMove";
 import {
   ROOT,
   addFolder,
@@ -33,6 +35,8 @@ import {
   containerOf,
   deleteFolder,
   fileProject,
+  folderChain,
+  folderPath,
   moveFolder,
   itemKey,
   parseKey,
@@ -52,7 +56,7 @@ import { buildOutline, siblings, type OutlineRow } from "../library/outline";
 // resolve to outline.ts, so the component is imported with its extension.
 import { Outline, type OutlineRowWiring } from "../library/Outline.tsx";
 import { SortMenu } from "../library/SortMenu";
-import { columnMenuItems, toggleColumn } from "../library/columnMenu";
+import { COLUMN_LABELS, columnMenuItems, toggleColumn } from "../library/columnMenu";
 import { moveColumn } from "../library/columnOrder";
 import { addProperty, removeProperty, setValue, type PropertyDef } from "../library/properties";
 import { PropertyEditor } from "../library/PropertyEditor";
@@ -65,11 +69,9 @@ import { useLibrary } from "../library/useLibrary";
 import { useLibraryDrag, type DragRowInfo } from "../library/useLibraryDrag";
 import type { Drop } from "../library/outlineDrag";
 import { keyboardMove } from "./dragReorder";
-import { folderDestinations, folderPath } from "../library/LibraryFolders";
+import { folderDestinations } from "../library/LibraryFolders";
 import { LogoMark } from "./LogoMark";
 import "./library.css";
-
-const isPropertySort = (sort: LibraryPreferences["sort"]): sort is `prop:${string}` => sort.startsWith("prop:");
 
 /** This page's own Undo, in the app's one line of notices; it goes with the page. */
 let libraryStep = 0;
@@ -100,16 +102,15 @@ export function ProjectLibrary({
   projects: Summary[];
   /** True after the first successful project listing; until then no project pin counts as stale. */
   listed: boolean;
-  templates?: { id: string; name: string }[];
-  /** `folderId`: file the new project in that folder (FB4 "New project here"). */
+  templates: { id: string; name: string }[];
+  /** `folderId`: file the new project in that folder ("New project here"). */
   onCreate: (templateId?: string, folderId?: string) => void;
   /** The folder colour swatches; passed only in the Color palette. */
   colours?: { id: string; label: string; colour: string }[];
   onOpen: (id: string) => void;
   onDelete: (project: Summary) => void;
-  /** MY58: several projects to the Trash with one notice and one Undo. Without it the selection
-   *  menu does not offer the Trash row. */
-  onTrashMany?: (projects: Summary[]) => void;
+  /** Several projects to the Trash with one notice and one Undo. */
+  onTrashMany: (projects: Summary[]) => void;
   onImport: (file: File) => void;
   onImportWriting: (file: File) => void;
   damagedJournals: DamagedJournal[];
@@ -121,7 +122,7 @@ export function ProjectLibrary({
   dropEnabled: boolean;
   onDropError: (message: string) => void;
   /** The Settings popover is App's; this opens it. */
-  onOpenSettings?: () => void;
+  onOpenSettings: () => void;
 }) {
   const appContext = useOptionalAppContext();
   const [prefs, setPrefs] = useState<LibraryPreferences>(() =>
@@ -133,7 +134,7 @@ export function ProjectLibrary({
     // Choosing Custom remembers the sort the owner came from; that is what Custom shows
     // until the first hand-made order exists.
     if (change.sort === "custom")
-      next.fallbackSort = prefs.sort === "custom" || isPropertySort(prefs.sort) ? prefs.fallbackSort : prefs.sort;
+      next.fallbackSort = prefs.sort === "custom" || isPropertyKey(prefs.sort) ? prefs.fallbackSort : prefs.sort;
     setPrefs(next);
     writeLibraryPreferences(window.localStorage, next);
   };
@@ -150,20 +151,14 @@ export function ProjectLibrary({
   const createFade = useRef<Animation | null>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
-  const templateChoices: [string, string][] = templates?.map((t) => [t.id, t.name]) ?? [
-    ["blank", "Blank"],
-    ["chicago", "Chicago"],
-    ["apa", "APA 7 student paper"],
-    ["screenplay", "Screenplay"],
-  ];
   const needle = query.trim().toLocaleLowerCase();
   const textSearch = useTextSearch(query);
 
   useEffect(() => {
     let current = true;
     const refresh = () => {
-      void listTrash().then((items) => {
-        if (current) setTrashCount(items.length);
+      void listTrash().then(({ items, unreadable }) => {
+        if (current) setTrashCount(items.length + unreadable);
       }).catch(() => {
         if (current) setTrashCount(null);
       });
@@ -176,7 +171,7 @@ export function ProjectLibrary({
     };
   }, [projects]);
 
-  // Folders (FB4). Until the library has been read, and for good if the read failed, every
+  // Folders. Until the library has been read, and for good if the read failed, every
   // project shows at the top level and nothing about folders can be changed.
   const { state: lib, update, ready } = useLibrary(onDropError);
   const properties = lib.properties ?? [];
@@ -187,7 +182,7 @@ export function ProjectLibrary({
   const activeFilters = Object.fromEntries(Object.entries(view.filters).filter(([, value]) => value.trim()));
   const hasColumnFilter = Object.keys(activeFilters).length > 0;
   const clearFilters = () => changePrefs({ filters: {} });
-  const clearFiltersLabel = getAction("library.clearFilters")?.label ?? "Clear all filters";
+  const clearFiltersLabel = getAction("library.clearFilters")!.label;
   useEffect(() => {
     // The palette's "Clear all filters" (src/actions/defs/library.ts) reaches the page this way.
     const clear = () => setPrefs((now) => {
@@ -213,7 +208,7 @@ export function ProjectLibrary({
   const [menu, setMenu] = useState<
     (Point & { label: string; items: ContextMenuItem[]; focus: string; target?: { kind: "project"; id: string } }) | null
   >(null);
-  // MY58: the selected rows (item keys) and the row a Shift-click counts from.
+  // The selected rows (item keys) and the row a Shift-click counts from.
   const [picked, setPicked] = useState<string[]>([]);
   const pickAnchor = useRef<string | null>(null);
   // Escape clears the picks. It listens on the document: macOS WebKit leaves focus on the page body
@@ -250,7 +245,7 @@ export function ProjectLibrary({
     },
     onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
       if (e.target instanceof HTMLInputElement) return;
-      // Shift+Space selects or deselects the focused row (MY58, the keyboard way to select).
+      // Shift+Space selects or deselects the focused row (the keyboard way to select).
       if (e.key === " " && e.shiftKey && !e.repeat && e.target instanceof HTMLElement && e.target.closest(".outline-open, .folder-chevron")) {
         e.preventDefault();
         e.stopPropagation();
@@ -279,10 +274,8 @@ export function ProjectLibrary({
   });
   const projectFocus = (id: string) => `[data-project-id="${CSS.escape(id)}"] .row-label`;
   const folderFocus = (id: string) => `[data-folder-id="${CSS.escape(id)}"] .folder-chevron`;
-  const focusLater = (selector: string, fallback?: HTMLElement | null) =>
-    requestAnimationFrame(() =>
-      (tree.current?.querySelector<HTMLElement>(selector) ?? fallback)?.focus(),
-    );
+  const focusLater = (selector: string) =>
+    requestAnimationFrame(() => tree.current?.querySelector<HTMLElement>(selector)?.focus());
   /** "Move to folder…": replaces the open menu, at the same point, with the destinations. */
   const moveMenu = (
     at: Point,
@@ -327,7 +320,7 @@ export function ProjectLibrary({
     if (name === null && fresh) newFolderButton.current?.focus();
     else focusLater(folderFocus(id));
   };
-  // Custom order (OB5, Decision 4). Every hand reorder -- menu, Option+arrows or a drag, under any
+  // Custom order. Every hand reorder -- menu, Option+arrows or a drag, under any
   // sort -- moves just that row inside its container's saved order (or, with none, the order on
   // screen) and switches the sort to Custom (changePrefs records the sort it came from). Off while
   // searching (a filtered list is never saved as an order) and until the library has loaded.
@@ -335,15 +328,7 @@ export function ProjectLibrary({
   const toCustom = () => {
     if (sort !== "custom") changePrefs({ sort: "custom" });
   };
-  const [announcement, setAnnouncement] = useState("");
-  const announceFrame = useRef(0);
-  // Clear, then write on the next frame, so the same text twice is read again (as the sidebar does).
-  const announce = (text: string) => {
-    cancelAnimationFrame(announceFrame.current);
-    setAnnouncement("");
-    announceFrame.current = requestAnimationFrame(() => setAnnouncement(text));
-  };
-  useEffect(() => () => cancelAnimationFrame(announceFrame.current), []);
+  const [announcement, announce] = useAnnouncer();
   // A project that was in the listing and is gone (not damaged) was deleted: its pin goes with it.
   // Not "missing from the listing" alone: that list is empty until the first load.
   const seen = useRef<string[]>([]);
@@ -359,12 +344,13 @@ export function ProjectLibrary({
   // A listing that came back empty proves nothing about which projects exist (a slow or partial read
   // looks the same), so project pins are only judged stale against a non-empty, successful listing.
   const knowsProjects = (now: { ids: string[]; listed: boolean }) => now.listed && now.ids.length > 0;
-  // The page (OB1 model): one flat list of rows with depths. Search is a flat list of matches in
+  // The page: one flat list of rows with depths. Search is a flat list of matches in
   // the active sort (Custom shows its fallback sort), with no folders and no pinned rows.
   const outline = buildOutline({ projects, lib, sort, fallbackSort, reverse, foldersFirst, filters: view.filters, dateStyle: prefs.dateStyle });
   const matches = needle
     ? buildOutline({
-        projects: projects.filter((p) => p.title.toLocaleLowerCase().includes(needle)),
+        // As the text search: a capital sigma that ends a word lower-cases to ς, the same letter as σ.
+        projects: projects.filter((p) => p.title.toLocaleLowerCase().replaceAll("ς", "σ").includes(needle.replaceAll("ς", "σ"))),
         // Flat, so a project in a collapsed folder is found; the owner's columns still sort and filter.
         lib: { ...emptyLibrary, properties: lib.properties, values: lib.values },
         sort: sort === "custom" ? fallbackSort : sort,
@@ -378,7 +364,7 @@ export function ProjectLibrary({
         return { ...row, container: at, path: at === ROOT ? undefined : folderPath(lib, at) };
       })
     : [];
-  // Hand reorder (OB5). "Shown" is a container's order as the page draws it in the current sort,
+  // Hand reorder. "Shown" is a container's order as the page draws it in the current sort,
   // with every folder open (so a collapsed folder has its would-be order) and without the rows
   // lifted into the pinned band (they are not on screen in their container).
   const opened = (s: LibraryState): LibraryState => ({
@@ -391,7 +377,7 @@ export function ProjectLibrary({
       lib: opened(s),
       sort: asCustom ? "custom" : sort,
       // As toCustom/changePrefs: Custom falls back to the sort it came from.
-      fallbackSort: asCustom && sort !== "custom" && !isPropertySort(sort) ? sort : fallbackSort,
+      fallbackSort: asCustom && sort !== "custom" && !isPropertyKey(sort) ? sort : fallbackSort,
       reverse,
       foldersFirst,
     });
@@ -448,7 +434,7 @@ export function ProjectLibrary({
     }));
   };
   /** A drag released on a target (useLibraryDrag). `sources` is the dragged row, or the whole
-   *  selection in drawn order (MY58): each moves in turn, the first where the drop says and every
+   *  selection in drawn order: each moves in turn, the first where the drop says and every
    *  later one right after the one before it, so the block keeps its order. Rows changing container
    *  are filed or moved and placed in one write. A drop where nothing changes writes nothing (the
    *  sort stays). */
@@ -494,7 +480,7 @@ export function ProjectLibrary({
     update(plan);
     toCustom();
   };
-  // What the drag needs from the model about each drawn row (OB5a RowRect less its box).
+  // What the drag needs from the model about each drawn row (RowRect less its box).
   const all = needle ? [] : [...outline.pinned, ...outline.rows];
   // A selected row that is no longer on screen (collapsed, filtered, searched) leaves the selection.
   const shownKeys = all.map((row) => row.key);
@@ -504,21 +490,14 @@ export function ProjectLibrary({
   }, [shownKeys.join("|")]);
   const dragInfo = new Map<ItemKey, DragRowInfo>();
   all.forEach((row, i) => {
-    const ancestors: string[] = [];
-    for (let at = row.container; at !== ROOT; ) {
-      if (ancestors.includes(at)) break;
-      ancestors.unshift(at);
-      at = lib.folders.find((f) => f.id === at)?.parent ?? ROOT;
-    }
     dragInfo.set(row.key, {
       key: row.key,
       kind: row.kind,
       container: row.container,
-      depth: row.depth,
       expandedWithRows: row.kind === "folder" && all[i + 1]?.container === row.id,
       // The band's own rows: lifted, so depth 0 inside `pinned` (their children are deeper).
       pinnedTop: i < outline.pinned.length && row.depth === 0,
-      ancestors,
+      ancestors: folderChain(lib, row.container).map((f) => f.id),
     });
   });
   const { drag, onPointerDown: startDrag } = useLibraryDrag({
@@ -544,7 +523,7 @@ export function ProjectLibrary({
       "data-drop-end": drop?.kind === "end" && row.key === lastKey ? "" : undefined,
     };
   };
-  /** "Pin to top" / "Unpin" (OB6); at the limit an unpinned row's item is disabled and says so.
+  /** "Pin to top" / "Unpin"; at the limit an unpinned row's item is disabled and says so.
    *  Only live pins count: one whose project was deleted (or folder removed) holds no slot, and is
    *  dropped when the next pin is made. Damaged projects are kept (they may come back). */
   const pinItem = (key: ItemKey): ContextMenuItem => {
@@ -564,12 +543,12 @@ export function ProjectLibrary({
         }),
     };
   };
-  /** MY58 selection. A plain click clears it and acts as before; Cmd-click toggles one row;
-   *  Shift-click takes every row from the last Cmd-click to this one. True when the selection took the click. */
   const selectItem = (key: string) => {
     setPicked((now) => toggleSelection(now, key));
     pickAnchor.current = key;
   };
+  /** Selection. A plain click clears it and acts as before; Cmd-click toggles one row;
+   *  Shift-click takes every row from the last row clicked or selected to this one. True when the selection took the click. */
   const pickClick = (key: string, e: React.MouseEvent<Element>): boolean => {
     if (e.metaKey) {
       selectItem(key);
@@ -634,7 +613,7 @@ export function ProjectLibrary({
                 const { kind, id } = parseKey(key);
                 return kind === "project" ? fileProject(state, id, to) : moveFolder(state, id, to);
               }, s);
-            // One notice and one Undo for the whole selection (MY58).
+            // One notice and one Undo for the whole selection.
             const before = lib;
             const after = moveAll(before);
             update(moveAll);
@@ -643,7 +622,7 @@ export function ProjectLibrary({
             focusLater(focus);
           }),
       },
-      ...(onTrashMany && chosen.length
+      ...(chosen.length
         ? [{
           label: projectSelectionLabels.trash(chosen.length),
           danger: true,
@@ -723,11 +702,8 @@ export function ProjectLibrary({
     ];
   };
   /** A header click: another column sorts by it in its natural direction; the same one flips. */
-  const sortBy = (column: "name" | LibraryColumn) => {
-    const known = column === "name" || LIBRARY_SORTS.some((s) => s === column) ||
-      (column.startsWith("prop:") && properties.some((p) => `prop:${p.id}` === column));
-    if (known) changePrefs(sort === column ? { reverse: !reverse } : { sort: column, reverse: false });
-  };
+  const sortBy = (column: "name" | LibraryColumn) =>
+    changePrefs(sort === column ? { reverse: !reverse } : { sort: column, reverse: false });
   const reorderColumn = (from: LibraryColumn, to: LibraryColumn) => {
     const start = columns.indexOf(from);
     const end = columns.indexOf(to);
@@ -738,10 +714,7 @@ export function ProjectLibrary({
   const columnLabel = (column: "name" | LibraryColumn) => {
     if (column === "name") return "Name";
     if (column.startsWith("prop:")) return properties.find((p) => p.id === column.slice(5))?.name ?? "Column";
-    const labels: Record<Exclude<LibraryColumn, `prop:${string}`>, string> = {
-      edited: "Edited", words: "Words", sections: "Sections", added: "Added",
-    };
-    return labels[column as Exclude<LibraryColumn, `prop:${string}`>];
+    return COLUMN_LABELS[column];
   };
   const headerMenu = (at: Point, column: "name" | LibraryColumn) => {
     const items: ContextMenuItem[] = [
@@ -860,10 +833,9 @@ export function ProjectLibrary({
     // The menu covers the trigger; fade it out on open and back in on close.
     // Under reduced motion the menu simply covers it with no animation.
     if (!trigger) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (prefersReducedMotion()) {
       createFade.current?.cancel();
       createFade.current = null;
-      trigger.style.removeProperty("opacity");
       return;
     }
     if (createFade.current) {
@@ -905,33 +877,26 @@ export function ProjectLibrary({
       readDroppedPath(first).then(onImportWriting, (error) => onDropError(String(error)));
     else onImportWriting(first);
   };
-  const closeCreate = (refocus: boolean) => {
+  const closeCreate = () => {
     setCreating(false);
-    if (refocus) createButton.current?.focus();
+    createButton.current?.focus();
   };
   const onPanelKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       e.stopPropagation();
-      return closeCreate(true);
+      return closeCreate();
     }
     const items = [
       ...(createPanel.current?.querySelectorAll<HTMLButtonElement>("button") ??
         []),
     ];
     const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    const target =
-      e.key === "ArrowDown"
-        ? items[(at + 1) % items.length]
-        : e.key === "ArrowUp"
-          ? items[(at - 1 + items.length) % items.length]
-          : e.key === "Home"
-            ? items[0]
-            : e.key === "End"
-              ? items[items.length - 1]
-              : null;
-    if (!target) return;
+    // Up and Down step through the panel; Left and Right do nothing here.
+    const key = e.key === "ArrowDown" ? "ArrowRight" : e.key === "ArrowUp" ? "ArrowLeft" : e.key === "Home" || e.key === "End" ? e.key : "";
+    const next = stripMove(key, at, items.length);
+    if (next === null) return;
     e.preventDefault();
-    target.focus();
+    items[next].focus();
   };
   const closeSearch = (refocus: boolean) => {
     setQuery("");
@@ -949,7 +914,7 @@ export function ProjectLibrary({
           onKeyDown={(e) => {
             if (e.key === "Escape" && creating) {
               e.stopPropagation();
-              closeCreate(true);
+              closeCreate();
             }
           }}
           onBlur={(e) => {
@@ -982,7 +947,7 @@ export function ProjectLibrary({
             onKeyDown={onPanelKeyDown}
             ref={createPanel}
           >
-            {templateChoices.map(([id, label]) => (
+            {templates.map(({ id, name: label }) => (
               <PopoverItem
                 key={id}
                 onClick={() => {
@@ -1004,7 +969,7 @@ export function ProjectLibrary({
             </PopoverItem>
             <PopoverItem
               onClick={() => {
-                closeCreate(true); // what the file asks is a dialog: closing it gives the focus back here
+                closeCreate(); // what the file asks is a dialog: closing it gives the focus back here
                 projectInput.current?.click();
               }}
             >
@@ -1088,18 +1053,16 @@ export function ProjectLibrary({
               <FolderPlus size={16} />
             </button>
           </OverflowTip>
-          {onOpenSettings && (
-            <OverflowTip label="Settings" always>
-              <button
-                type="button"
-                className="library-settings icon-grow slot"
-                aria-label="Settings"
-                onClick={onOpenSettings}
-              >
-                <Settings size={16} aria-hidden="true" />
-              </button>
-            </OverflowTip>
-          )}
+          <OverflowTip label="Settings" always>
+            <button
+              type="button"
+              className="library-settings icon-grow slot"
+              aria-label="Settings"
+              onClick={onOpenSettings}
+            >
+              <Settings size={16} aria-hidden="true" />
+            </button>
+          </OverflowTip>
         </div>
       </div>
       {needle && matches.length > 0 && textSearch.hits.length > 0 && <h2 className="eyebrow">Project names</h2>}
@@ -1154,7 +1117,7 @@ export function ProjectLibrary({
                   already have.
                 </p>
                 <div className="library-empty-actions">
-                  {templateChoices.map(([id, label]) => (
+                  {templates.map(({ id, name: label }) => (
                     <button
                       key={id}
                       type="button"
@@ -1232,18 +1195,23 @@ export function ProjectLibrary({
       {(damagedJournals.length > 0 || damagedFolders.length > 0) && (
         <div className="damaged" role="region" aria-label="Needs attention">
           <div className="eyebrow">NEEDS ATTENTION</div>
-          {damagedJournals.map((d) => (
-            <div className="damaged-row" key={d.key}>
-              <span>
-                <strong>Damaged recovery journal</strong>
-                <small>
-                  {d.key.replace("folio.recovery.", "")} -- {d.message}
-                </small>
-              </span>
-              <button onClick={() => onExportJournal(d)}>Export</button>
-              <button onClick={() => onDiscardJournal(d)}>Set aside journal</button>
-            </div>
-          ))}
+          {damagedJournals.map((d) => {
+            // Named by its title when it is one of these projects: the key it is stored under tells a writer nothing.
+            const title = projects.find((p) => journalKey(p.id) === d.key)?.title;
+            return (
+              <div className="damaged-row" key={d.key}>
+                <span>
+                  <strong>Damaged recovery journal</strong>
+                  <small>
+                    {title && `“${title}” -- `}
+                    {d.said}
+                  </small>
+                </span>
+                <button onClick={() => onExportJournal(d)}>Export</button>
+                <button onClick={() => onDiscardJournal(d)}>Set aside journal</button>
+              </div>
+            );
+          })}
           {damagedFolders.map((id) => (
             <div className="damaged-row" key={id}>
               <span>

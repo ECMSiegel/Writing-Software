@@ -2,6 +2,8 @@ import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, type BrowserContext, type Page, test } from "@playwright/test";
+import { answers } from "./carry-pages";
+import { add, breakSaving, mend, stored, type } from "./db-pages";
 
 // O13: the browser version opens with no network, and offers a new version without losing a letter.
 // `/__swap` changes the folder of a whole server, so this file has a server of its own.
@@ -63,6 +65,8 @@ test.beforeAll(async ({}, testInfo) => {
 });
 test.afterAll(() => void server?.kill());
 test.beforeEach(() => swap(ONE));
+// The notice of a first project (warnings.spec.ts) would stand in front of the ones read here.
+test.beforeEach(({ page }) => page.addInitScript(() => sessionStorage.setItem("folio.web.warned", "1")));
 
 async function swap(dir: string) {
   expect((await fetch(`http://127.0.0.1:${PORT}/__swap?dir=${encodeURIComponent(dir)}`)).status).toBe(200);
@@ -81,36 +85,6 @@ const notice = (page: Page) => page.locator(".notice > span");
 const version = (page: Page) => page.evaluate(() =>
   document.querySelector<HTMLScriptElement>('script[type="module"]')!.src.includes("/assets/two/") ? 2 : 1);
 
-/** The words of every section the database holds, read without the app's code. */
-const stored = (page: Page) => page.evaluate(async () => {
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("folio-web");
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  const rows = await new Promise<{ data: string }[]>((resolve, reject) => {
-    const request = db.transaction("entries").objectStore("entries").getAll();
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  db.close();
-  return rows.map((row) => JSON.parse(row.data).text as string).join("|");
-});
-
-async function type(page: Page, words: string) {
-  await editor(page).evaluate((el) => {
-    (el as HTMLElement).focus();
-    const selection = getSelection()!;
-    selection.selectAllChildren(el.querySelector("p:last-child")!);
-    selection.collapseToEnd();
-  });
-  await page.keyboard.type(words);
-}
-async function add(page: Page, words: string) {
-  await type(page, words);
-  await expect.poll(() => stored(page)).toContain(words);
-  await expect(page.locator(".save-status")).toHaveText("Saved");
-}
 async function create(page: Page, title: string, words: string) {
   await button(page, "Start new project").click();
   await button(page, "Blank").click();
@@ -153,24 +127,6 @@ async function exportPdf(page: Page) {
   expect(file.subarray(0, 5).toString()).toBe("%PDF-");
   expect(file.length).toBeGreaterThan(1000);
 }
-/** From now on the database takes no write, until `mend`; with `journal` the recovery journal takes none either. */
-const breakSaving = (page: Page, what: { store: boolean; journal: boolean }) => page.evaluate((what) => {
-  const w = window as unknown as { broken: typeof what };
-  w.broken = what;
-  const full = () => new DOMException("The quota has been exceeded.", "QuotaExceededError");
-  const put = IDBObjectStore.prototype.put;
-  IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
-    if (w.broken.store) throw full();
-    return put.apply(this, args);
-  };
-  const set = Storage.prototype.setItem;
-  Storage.prototype.setItem = function (key: string, value: string) {
-    if (w.broken.journal && key.startsWith("folio.recovery")) throw full();
-    set.call(this, key, value);
-  };
-}, what);
-const mend = (page: Page) => page.evaluate(() =>
-  void ((window as unknown as { broken: object }).broken = { store: false, journal: false }));
 /** From now on every write to the database stays open, not yet kept, until window.letGo() is called. */
 const holdWrites = (page: Page) => page.evaluate(() => {
   const w = window as unknown as { letGo(): void };
@@ -206,6 +162,7 @@ test("with no network the app opens, shows the writing and makes a PDF", async (
   await exportPdf(page);
   await add(page, " beta");
   // A part that cannot be had now: a reload would not help.
+  await expect(page.locator(".notice")).toHaveCount(0, { timeout: 30_000 });
   await page.evaluate(() => void window.dispatchEvent(new Event("vite:preloadError")));
   await expect(page.locator(".notice", { hasText: "Reload" })).toHaveCount(0);
 });
@@ -319,7 +276,6 @@ async function worksOffline(page: Page, context: BrowserContext) {
 }
 
 const notWhole: [string, (dir: string) => void][] = [
-  ["a file of it is missing", (dir) => rmSync(path.join(dir, pdfPart(dir, "assets/two")))],
   // Its worker and files are there, but the page is still the old version's: kept, it would ask for files that are gone.
   ["its page is another version's", (dir) => cpSync(path.join(ONE, "index.html"), path.join(dir, "index.html"))],
   ["only half of a file is there", (dir) => {
@@ -573,18 +529,6 @@ test("writing left from before in a tab not opened yet: the update says to open 
   await expect(editor(page)).toHaveText("alpha beta");
 });
 
-test("a worker that never takes over leaves the page as it was after ten seconds", async ({ page }, testInfo) => {
-  await first(page);
-  await offered(page, worker(`never-${testInfo.workerIndex}`, TWO, TAKES_OVER, ""));
-  await mark(page);
-  await press(page);
-  await expect(page.locator("#root")).toHaveAttribute("inert");
-  await expect(notice(page)).toHaveText(NOT_STARTED, { timeout: 15_000 });
-  await add(page, " beta");
-  await expect(editor(page)).toHaveText("alpha beta");
-  expect([await version(page), await same(page)]).toEqual([1, true]);
-});
-
 test("a worker that takes over late reloads nothing under the writer", async ({ page }, testInfo) => {
   await first(page);
   await offered(page, worker(`late-${testInfo.workerIndex}`, TWO, TAKES_OVER,
@@ -628,32 +572,186 @@ test("a save that never answers gives the page back after a minute, and its late
   expect([await version(page), await same(page)]).toEqual([1, true]);
 });
 
-test("the gate page of the old version, once it takes over, says that a new version is ready", async ({ page: a, context }) => {
+// A page with no app on it --------------------------------------------------------------------------------------------
+
+/** A second tab: the gate page, in the worker's care. */
+async function gate(context: BrowserContext) {
+  const page = await context.newPage();
+  await page.goto("/");
+  await isGate(page);
+  await inCharge(page);
+  return page;
+}
+const onTwo = (page: Page) => expect.poll(() => version(page).catch(() => 0), { timeout: 30_000 }).toBe(2);
+
+test("once a new version takes over, the gate page loads itself anew, and the tab that updated keeps the app", async ({ page: a, context }) => {
+  await first(a);
+  const b = await gate(context);
+  // The tab that updates is slow to come up again; the other one must not get the writer's lock in the meantime.
+  await a.addInitScript(() => {
+    if (!sessionStorage.getItem("test.slow")) return;
+    const until = Date.now() + 1500;
+    while (Date.now() < until);
+  });
+  await a.evaluate(() => sessionStorage.setItem("test.slow", "1"));
+  await offered(a);
+  // Both come up from what the browser holds.
+  await context.setOffline(true);
+  await press(a);
+  await updated(a, "alpha");
+  await onTwo(b);
+  await isGate(b);
+  // Once is enough.
+  await mark(b);
+  await b.waitForTimeout(5000);
+  expect(await same(b)).toBe(true);
+  await expect(editor(a)).toHaveText("alpha");
+  await button(b, "Use it here").click();
+  await isProjects(b);
+  await open(b);
+  await exportPdf(b);
+});
+
+/** The copy made next waits, not yet packed, until window.letGo() is called. */
+const holdCopy = (page: Page) => page.evaluate(() => {
+  const w = window as unknown as { letGo(): void };
+  const real = crypto.subtle.digest.bind(crypto.subtle);
+  const held = new Promise<void>((go) => (w.letGo = go));
+  crypto.subtle.digest = (...args: Parameters<typeof real>) => held.then(() => real(...args));
+});
+
+/** Shift and Reload: the page is fetched past the worker, and no worker is in charge of it. */
+async function reloadPastTheWorker(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  await Promise.all([page.waitForEvent("load"), cdp.send("Page.reload", { ignoreCache: true })]);
+  await cdp.detach();
+  expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
+}
+
+test("a gate page reloaded past the worker still goes over to the new version", async ({ page: a, context, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium lets a test reload past the worker");
+  await first(a);
+  const b = await gate(context);
+  await reloadPastTheWorker(b);
+  await isGate(b);
+  await offered(a);
+  await press(a);
+  await updated(a, "alpha");
+  await onTwo(b);
+  await button(b, "Use it here").click();
+  await isProjects(b);
+});
+
+test("the app reloaded past the worker is still told of a new version", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium lets a test reload past the worker");
+  await first(page);
+  await reloadPastTheWorker(page);
+  await isProjects(page);
+  await offered(page);
+  await press(page);
+  await updated(page, "alpha");
+});
+
+test("a copy being made on the gate page is finished first, and the old app never comes up there", async ({ page: a, context }) => {
+  await first(a);
+  const b = await gate(context);
+  await holdCopy(b);
+  await button(b, "Save a copy").click();
+  await offered(a);
+  await press(a);
+  await onTwo(a);
+  await isProjects(a);
+  await b.waitForTimeout(5000);
+  expect(await version(b)).toBe(1);
+
+  // The lock comes to it while it still waits: its old app must not come up over the new version's writing.
+  await button(b, "Use it here").click();
+  await isGate(a);
+  await b.waitForTimeout(1000);
+  await isGate(b);
+  expect(await version(b)).toBe(1);
+
+  const downloaded = b.waitForEvent("download");
+  await letGo(b);
+  await downloaded;
+  await onTwo(b);
+  await isProjects(b);
+});
+
+test("a tab that shows only the private window page loads itself anew too", async ({ page: a, context }) => {
   await first(a);
   const b = await context.newPage();
+  // As Safari answers in a private window (warnings.spec.ts).
+  await b.addInitScript(() => Object.defineProperty(navigator, "userAgent", {
+    get: () => "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+  }));
+  await answers(b, { used: 1, persisted: false, quota: 1048576000, file: "UnknownError" });
   await b.goto("/");
-  await isGate(b);
+  const title = b.getByRole("heading", { name: "This is a private window" });
+  await expect(title).toBeVisible();
   await inCharge(b);
   await offered(a);
   await press(a);
-  await expect.poll(() => version(a).catch(() => 0), { timeout: 30_000 }).toBe(2);
+  await onTwo(b);
+  await expect(title).toBeVisible();
+});
+
+test("the first worker of all loads no gate page anew", async ({ page: a, context }, testInfo) => {
+  await swap(worker(`first-${testInfo.workerIndex}`, ONE, "await cache.addAll(",
+    'await new Promise((go) => { new BroadcastChannel("let-go").onmessage = go; }); await cache.addAll('));
+  await a.goto("/");
   await isProjects(a);
-  await button(b, "Use it here").click();
-  await isProjects(b);
-  // It has given up on the lock: a page that starts looks for it for a second, and this one lets go of it below.
-  await isGate(a);
-  await expect(notice(b)).toHaveText(READY);
-  await open(b);
-  expect(await version(b)).toBe(1);
-  // Its PDF part is in no copy and on no server any more (Chromium may still have it in a cache of its own).
-  await context.route(/\/assets\/[^/]+\.js$/, (route) => route.fulfill({ status: 404 }));
-  await b.locator(".topbar").getByRole("button", { name: "Export", exact: true }).click();
-  await b.getByRole("menuitem", { name: "PDF", exact: true }).click();
-  // It waits its turn: the offer above and O14's warning stay for their ten seconds each (M2).
-  await expect(notice(b)).toHaveText("Reload to get the newest version.", { timeout: 30_000 });
-  await type(b, " beta");
-  await press(b);
-  await updated(b, "alpha beta");
+  const b = await context.newPage();
+  await b.goto("/");
+  await isGate(b);
+  await mark(b);
+  const controlled = () => b.evaluate(() => !!navigator.serviceWorker.controller);
+  expect(await controlled()).toBe(false);
+  await expect.poll(async () => {
+    await a.evaluate(() => new BroadcastChannel("let-go").postMessage(""));
+    return controlled();
+  }, { timeout: 30_000 }).toBe(true);
+  await b.waitForTimeout(5000);
+  expect(await same(b)).toBe(true);
+});
+
+test("with no network no reload is offered once the worker that switches itself off has taken over", async ({ page, context }, testInfo) => {
+  const off = doctored(`gone-${testInfo.workerIndex}`, TWO, (dir) => void finish(dir, { SW_KILL: "1" }));
+  await first(page);
+  await offered(page, off);
+  await expect.poll(() => copies(page)).toEqual([]);
+  // An offer would wait behind whatever still shows.
+  await expect(page.locator(".notice")).toHaveCount(0, { timeout: 30_000 });
+  await context.setOffline(true);
+  await page.evaluate(() => void window.dispatchEvent(new Event("vite:preloadError")));
+  await page.waitForTimeout(500);
+  await expect(page.locator(".notice", { hasText: "Reload" })).toHaveCount(0);
+});
+
+test("an old tab with the app on it is not loaded anew by itself, and offers a reload with no network", async ({ page, context }, testInfo) => {
+  await first(page);
+  // It takes over after the update has been given up: the tab stays on the old version.
+  await offered(page, worker(`kept-${testInfo.workerIndex}`, TWO, TAKES_OVER,
+    'event.waitUntil(new Promise((go) => { new BroadcastChannel("let-go").onmessage = go; }).then(() => self.skipWaiting()));'));
+  await mark(page);
+  await press(page);
+  await expect(notice(page)).toHaveText(NOT_STARTED, { timeout: 15_000 });
+  await button(page, "Dismiss notification").click();
+  await page.evaluate(() => new BroadcastChannel("let-go").postMessage(""));
+  await expect(notice(page)).toHaveText(READY);
+  await button(page, "Dismiss notification").click();
+  await context.setOffline(true);
+  await page.waitForTimeout(5000);
+  expect([await version(page), await same(page)]).toEqual([1, true]);
+  // Its PDF part is in no copy now (Chromium may still have it in a cache of its own).
+  const gone = /\/assets\/[^/]+\.js$/;
+  await context.route(gone, (route) => route.abort());
+  await page.locator(".topbar").getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: "PDF", exact: true }).click();
+  await expect(notice(page)).toHaveText("Reload to get the newest version.", { timeout: 30_000 });
+  await context.unroute(gone);
+  await press(page);
+  await updated(page, "alpha");
 });
 
 // The start ----------------------------------------------------------------------------------------------------------

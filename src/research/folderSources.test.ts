@@ -2,11 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyLibrary, type LibraryState } from "../library/folders";
 import type { Summary, Project } from "../model";
 import { setDesktopForTesting } from "../storage";
-import {
-  folderSources,
-  folderSourcesResult,
-  readFolderSourcesResult,
-} from "../native/sources";
+import { folderSourcesResult } from "../native/sources";
 import type { Source } from "./types";
 import {
   copyFolderSource,
@@ -47,7 +43,7 @@ it("reads sibling source records from browser-preview project storage", async ()
     ),
   });
 
-  await expect(folderSources(["remote"])).resolves.toEqual([
+  expect((await folderSourcesResult(["remote"])).projects).toEqual([
     {
       projectId: "remote",
       projectTitle: "Preview sibling",
@@ -75,26 +71,6 @@ it("names a preview sibling it cannot read and still lists the others", async ()
     { projectId: "bad", title: "Bad one" },
     { projectId: "broken", title: "broken" },
   ]);
-});
-
-describe("readFolderSourcesResult", () => {
-  it("reads the object answer and an older plain list", () => {
-    const item = { projectId: "a", projectTitle: "A", sources: [] };
-    expect(
-      readFolderSourcesResult({
-        projects: [item],
-        skipped: [{ projectId: "b", title: "B" }],
-      }),
-    ).toEqual({ projects: [item], skipped: [{ projectId: "b", title: "B" }] });
-    expect(readFolderSourcesResult([item])).toEqual({
-      projects: [item],
-      skipped: [],
-    });
-    expect(readFolderSourcesResult(null)).toEqual({
-      projects: [],
-      skipped: [],
-    });
-  });
 });
 
 describe("skippedLine", () => {

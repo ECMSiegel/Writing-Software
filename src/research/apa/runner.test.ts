@@ -5,7 +5,7 @@ import { apaInputKey } from "./types";
 vi.setConfig({ testTimeout: 20_000 });
 
 // The engine is replaced by a counter: these tests are about when it is called, not what it prints.
-const engine = vi.hoisted(() => ({ calls: [] as unknown[], loads: 0, failWith: undefined as string | undefined, loadFails: false }));
+const engine = vi.hoisted(() => ({ calls: [] as unknown[], loads: 0, loadFails: false }));
 const input = (title: string): ApaInput => ({
   sources: [{ id: "a", kind: "book", title, authors: ["Ann Author"], year: "2020" }],
   listIds: ["a"],
@@ -37,7 +37,7 @@ function mockEngine() {
     return {
       formatApa: (input: ApaInput): ApaFormatted => {
         engine.calls.push(input);
-        return { key: JSON.stringify(input), inText: {}, inNote: {}, references: [], ...(engine.failWith ? { failed: engine.failWith } : {}) };
+        return { key: JSON.stringify(input), inText: {}, inNote: {}, references: [] };
       },
     };
   });
@@ -48,7 +48,6 @@ beforeEach(() => {
   mockEngine();
   engine.calls.length = 0;
   engine.loads = 0;
-  engine.failWith = undefined;
   engine.loadFails = false;
   FakeWorker.made = [];
   FakeWorker.throwOnCreate = false;
@@ -74,21 +73,13 @@ describe("requestApa on the main thread (no Worker in the test environment)", ()
     expect(two.key).toBe(apaInputKey(input("Two")));
   });
 
-  it("when A and B overlap, A's promise gets A's result but the kept latest result is B's", async () => {
-    const { requestApa, latestApa } = await load();
+  it("when A and B overlap, each promise gets its own result", async () => {
+    const { requestApa } = await load();
     const a = requestApa(input("A"));
     const b = requestApa(input("B"));
     const [resultA, resultB] = await Promise.all([a, b]);
     expect(resultA.key).toBe(apaInputKey(input("A")));
     expect(resultB.key).toBe(apaInputKey(input("B")));
-    expect(latestApa()).toBe(resultB);
-  });
-
-  it("an engine failure comes back as a result, never thrown", async () => {
-    engine.failWith = "The reference list did not match the sources.";
-    const { requestApa } = await load();
-    const result = await requestApa(input("One"));
-    expect(result.failed).toBe("The reference list did not match the sources.");
   });
 
   it("the engine file is not loaded until the first request", async () => {
@@ -134,18 +125,16 @@ describe("requestApa with a Worker", () => {
     expect(engine.loads).toBe(0);
   });
 
-  it("an older request that is answered after a newer one never replaces the latest result", async () => {
+  it("an older request that is answered after a newer one still gets its own result", async () => {
     vi.stubGlobal("Worker", FakeWorker);
-    const { requestApa, latestApa } = await load();
+    const { requestApa } = await load();
     const older = requestApa(input("A"));
     const newer = requestApa(input("B"));
     const [worker] = FakeWorker.made;
     const resultB = answer(worker, worker.posted[1]);
-    await newer;
-    expect(latestApa()).toEqual(resultB);
+    expect(await newer).toEqual(resultB);
     const resultA = answer(worker, worker.posted[0]);
     expect(await older).toEqual(resultA);
-    expect(latestApa()).toEqual(resultB);
   });
 
   it("a worker that cannot be created falls back to the main thread", async () => {

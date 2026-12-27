@@ -3,8 +3,9 @@ import "../components/popover.css";
 import { describeLastCopy } from "../carry/lastCopy";
 import { keepKeyFromText } from "../components/keepKeyFromText";
 import { formatDate } from "../dates";
-import { allSettings, readSetting } from "../settings/store";
-import { listBackups } from "../native/backup";
+import { backupFolder } from "../settings/defs/backup";
+import { readSetting } from "../settings/store";
+import { listBackups, newestBackup } from "../native/backup";
 import { projectHealth, type Health } from "../native/health";
 import { revealPath } from "../native/shell";
 import { storage } from "../storage";
@@ -13,7 +14,7 @@ import { capabilities } from "../web/capabilities";
 import type { SaveStatus } from "../save-queue";
 
 export type HealthRow = { label: string; value: string };
-export type BackupState = { state: "off" } | { state: "none" } | { state: "at"; madeAt: string };
+export type BackupState = { state: "off" } | { state: "none" } | { state: "unread" } | { state: "at"; madeAt: string };
 
 const when = (iso: string) => formatDate(new Date(iso), true);
 
@@ -26,7 +27,7 @@ export function healthRows(
   backup: BackupState,
   failed = false,
 ): HealthRow[] {
-  const unread = !health && failed;
+  const waiting = failed ? COULD_NOT_READ : "Checking";
   const lastSaved =
     status.state === "pending"
       ? "Waiting to save"
@@ -34,36 +35,16 @@ export function healthRows(
         ? "Saving now"
         : status.state === "error"
           ? `Not saved: ${status.message ?? "unknown error"}`
-          : health
-            ? health.savedAt
+          : !health
+            ? waiting
+            : health.savedAt
               ? when(health.savedAt)
-              : "Unknown"
-            : unread
-              ? COULD_NOT_READ
-              : "Checking";
-  const check = health
-    ? health.check === "ok"
-      ? "Passed"
-      : `Problem: ${health.check}`
-    : unread
-      ? COULD_NOT_READ
-      : "Checking";
-  const safety = health
-    ? health.safetyCopyAt
-      ? when(health.safetyCopyAt)
-      : "None yet"
-    : unread
-      ? COULD_NOT_READ
-      : "Checking";
-  const readable = health
-    ? health.readableCopyCurrent
-      ? "Up to date"
-      : "Out of date"
-    : unread
-      ? COULD_NOT_READ
-      : "Checking";
+              : "Unknown";
+  const check = !health ? waiting : health.check === "ok" ? "Passed" : `Problem: ${health.check}`;
+  const safety = !health ? waiting : health.safetyCopyAt ? when(health.safetyCopyAt) : "None yet";
+  const readable = !health ? waiting : health.readableCopyCurrent ? "Up to date" : "Out of date";
   const lastBackup =
-    backup.state === "off" ? "Off" : backup.state === "none" ? "None yet" : when(backup.madeAt);
+    backup.state === "at" ? when(backup.madeAt) : { off: "Off", none: "None yet", unread: COULD_NOT_READ }[backup.state];
   const rows = [
     { label: "Last saved", value: lastSaved },
     { label: "Storage check", value: check },
@@ -71,7 +52,7 @@ export function healthRows(
     { label: "Readable copy", value: readable },
     { label: "Last backup", value: lastBackup },
   ];
-  // region: last-copy-line. A browser keeps no safety copy, readable copy or backup folder: it has the last copy the
+  // A browser keeps no safety copy, readable copy or backup folder: it has the last copy the
   // writer saved, which may only have been handed over.
   if (home().kind === "web") {
     const changed = !!health?.changedSinceCopy || status.state !== "saved";
@@ -83,15 +64,15 @@ export function healthRows(
   return rows;
 }
 
-/** The backup folder setting (MY32 declares it as "backup.folder"; empty or missing means off). */
-async function readBackup(projectId: string): Promise<BackupState> {
-  const def = allSettings().find((d) => d.id === "backup.folder");
-  const folder = def ? String(readSetting(def)) : "";
+/** The backup folder setting ("backup.folder"; empty or missing means off). A folder that cannot be
+ *  looked into (a drive unplugged, a folder renamed) is "unread": it may well hold copies. */
+export async function readBackup(projectId: string): Promise<BackupState> {
+  const folder = readSetting(backupFolder);
   if (!folder) return { state: "off" };
-  const items = await listBackups(projectId, folder);
-  if (items.length === 0) return { state: "none" };
-  const latest = items.reduce((a, b) => (Date.parse(b.madeAt) > Date.parse(a.madeAt) ? b : a));
-  return { state: "at", madeAt: latest.madeAt };
+  const items = await listBackups(projectId, folder).catch(() => null);
+  if (!items) return { state: "unread" };
+  const latest = newestBackup(items);
+  return latest ? { state: "at", madeAt: latest.item.madeAt } : { state: "none" };
 }
 
 export function HealthPopover({
@@ -118,9 +99,7 @@ export function HealthPopover({
     projectHealth(projectId)
       .then((h) => live && setHealth(h))
       .catch((e) => live && setFailed(String(e)));
-    readBackup(projectId)
-      .then((b) => live && setBackup(b))
-      .catch(() => live && setBackup({ state: "none" }));
+    void readBackup(projectId).then((b) => live && setBackup(b));
     storage.path().then((p) => live && setRoot(p)).catch(() => {});
     return () => {
       live = false;

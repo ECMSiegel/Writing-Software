@@ -21,14 +21,15 @@ export function importKeySet(text: string): {
   } catch {
     return { applied: 0, refused: ["The key set is not valid JSON."] };
   }
+  const file = parsed as { format?: unknown; version?: unknown; shortcuts?: unknown } | null;
   if (
-    !parsed ||
-    typeof parsed !== "object" ||
-    (parsed as any).format !== FORMAT ||
-    (parsed as any).version !== 1 ||
-    !(parsed as any).shortcuts ||
-    typeof (parsed as any).shortcuts !== "object" ||
-    Array.isArray((parsed as any).shortcuts)
+    !file ||
+    typeof file !== "object" ||
+    file.format !== FORMAT ||
+    file.version !== 1 ||
+    !file.shortcuts ||
+    typeof file.shortcuts !== "object" ||
+    Array.isArray(file.shortcuts)
   ) {
     return {
       applied: 0,
@@ -37,7 +38,7 @@ export function importKeySet(text: string): {
   }
   const result = updateShortcutSet({
     type: "replace",
-    shortcuts: (parsed as any).shortcuts,
+    shortcuts: file.shortcuts,
   });
   return { applied: result.applied, refused: result.refused };
 }

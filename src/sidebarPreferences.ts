@@ -4,7 +4,7 @@ export type SidebarPreferences = {
   width: number;
   pinned: boolean;
   hover: boolean;
-  /** Floating sidebar and research (wave 5 C2). Additive: old values read as false. */
+  /** Floating sidebar and research. Additive: old values read as false. */
   floating: boolean;
 };
 export const defaultSidebarPreferences: SidebarPreferences = {

@@ -5,23 +5,23 @@ import type { ChangeOptions } from "../undo/stack";
 import type { ProjectSidebar } from "../components/ProjectSidebar";
 import { scrollSections } from "./sectionScroll";
 import { requestNoteFocus } from "../research/panel/useResearchPanel";
+import { emptyResearch } from "../research/types";
 
 export type SidebarHandlersInput = {
   project: Project;
   setPreview: Dispatch<SetStateAction<Project | null>>;
   /** A row's plain click opens its entry in the focused pane; with `beside`, in the pane beside. */
   selectEntry: (id: string, beside?: boolean) => void;
-  /** SC-23: set only while "Scroll through sections" is on; a manuscript section's row brings it into view instead. */
+  /** Set only while "Scroll through sections" is on; a manuscript section's row brings it into view instead. */
   revealSection: ((id: string, caret: "start") => void) | null;
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   openCard: (footnoteId?: string) => void;
   setDestination: Dispatch<SetStateAction<string>>;
   setFocusSource: Dispatch<SetStateAction<string | undefined>>;
   setFullResearch: Dispatch<SetStateAction<boolean>>;
-  setResearchTab: Dispatch<SetStateAction<"sources" | "notes" | "footnotes">>;
+  setResearchTab: Dispatch<SetStateAction<"sources" | "notes">>;
   setFocusFootnote: Dispatch<SetStateAction<string | undefined>>;
   setResearchEpoch: Dispatch<SetStateAction<number>>;
-  snapshot: () => void;
   mutate: (
     change: (p: Project) => Project,
     edit?: { entryId: string; transaction: Transaction },
@@ -42,7 +42,6 @@ export function makeSidebarHandlers({
   setResearchTab,
   setFocusFootnote,
   setResearchEpoch,
-  snapshot,
   mutate,
 }: SidebarHandlersInput): Pick<
   ComponentProps<typeof ProjectSidebar>,
@@ -51,7 +50,7 @@ export function makeSidebarHandlers({
   return {
     onSelect: (id, beside) => {
       if (!revealSection || beside || !scrollSections(project).some((e) => e.id === id)) return selectEntry(id, beside);
-      // As selectEntry, with the reveal in place of switching the pane (SD7).
+      // As selectEntry, with the reveal in place of switching the pane.
       revealSection(id, "start");
       setPreview(null);
       setDestination("manuscript");
@@ -66,18 +65,15 @@ export function makeSidebarHandlers({
     onCollectionSelect: (group, id) => {
       setPreview(null);
       // Bibliography is a page listed under Research: it asks for no panel.
-      setDestination(group === "research" && id === "bibliography" ? id : group);
+      setDestination(id === "bibliography" ? id : group);
       if (id === "bibliography") return;
-      if (
-        group === "research" &&
-        project.research?.notes.some((n) => n.id === id)
-      ) {
+      if (project.research?.notes.some((n) => n.id === id)) {
         setFullResearch(true);
         setResearchTab("notes");
         setFocusFootnote(undefined);
         setFocusSource(undefined);
         setResearchEpoch((n) => n + 1);
-      } else if (group === "research") {
+      } else {
         setFullResearch(true);
         setResearchTab("sources");
         setFocusFootnote(undefined);
@@ -86,32 +82,25 @@ export function makeSidebarHandlers({
       }
     },
     onCollectionAdd: (group) => {
-      if (group === "history") snapshot();
-      else {
-        // Adding a research note needs the panel's Notes tab.
-        setFullResearch(true);
-        setDestination(group);
-        setResearchTab("notes");
-        setFocusFootnote(undefined);
-        setFocusSource(undefined);
-        setResearchEpoch((n) => n + 1);
-        const id = crypto.randomUUID();
-        mutate((p) => ({
-          ...p,
-          research: {
-            ...(p.research ?? {
-              sources: [],
-              notes: [],
-              footnotes: [],
-            }),
-            notes: [
-              ...(p.research?.notes ?? []),
-              { id, kind: "personal", text: "" },
-            ],
-          },
-        }), undefined, { undo: true, label: "Add note", discrete: true });
-        requestNoteFocus(id);
-      }
+      // Adding a research note needs the panel's Notes tab.
+      setFullResearch(true);
+      setDestination(group);
+      setResearchTab("notes");
+      setFocusFootnote(undefined);
+      setFocusSource(undefined);
+      setResearchEpoch((n) => n + 1);
+      const id = crypto.randomUUID();
+      mutate((p) => ({
+        ...p,
+        research: {
+          ...(p.research ?? emptyResearch()),
+          notes: [
+            ...(p.research?.notes ?? []),
+            { id, kind: "personal", text: "" },
+          ],
+        },
+      }), undefined, { undo: true, label: "Add note", discrete: true });
+      requestNoteFocus(id);
     },
   };
 }

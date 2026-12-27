@@ -68,7 +68,6 @@ export type SectionBodyProps = {
   onEdit: (content: JSONContent, text: string, transaction: Transaction) => void;
   /** App's registration, unchanged (src/app/paneWriter.tsx). */
   onEditorReady?: (editor: Editor | null) => void;
-  onPageCountChange?: (count: number) => void;
   /** The shell's; the body's key handler runs actions through it. */
   actionCtxRef: MutableRefObject<AppContext>;
   /** The shell's root, for the table menu position. */
@@ -130,8 +129,8 @@ function KeptSectionBody(props: SectionBodyProps & { history: SectionHistoryPort
   return useBodyPaper(props, editor, <div ref={host} />);
 }
 
-/** The refs and setters a section's editor reads from its body (SC-21: shared with the trial's adapter). */
-export function useBodyPorts({
+/** The refs and setters a section's editor reads from its body. */
+function useBodyPorts({
   item,
   documentSettings,
   focusMode,
@@ -191,7 +190,7 @@ export function useBodyPorts({
 }
 
 /** Everything a body draws and keeps up around its editor: notes, sheets, labels, rulers and the hand-ups. */
-export function useBodyPaper(
+function useBodyPaper(
   {
     item,
     editorLabel,
@@ -211,7 +210,6 @@ export function useBodyPaper(
     focusMode,
     proseCheck,
     onEditorReady,
-    onPageCountChange,
     actionCtxRef,
     paperRef,
     prose,
@@ -231,12 +229,8 @@ export function useBodyPaper(
   useFootnoteNumbers(editor, footnoteNumbers, restartPerSection, inlineCitations);
   useEffect(() => {
     if (!editor) return;
-    editor.view.dispatch(
-      editor.state.tr
-        .setMeta(focusModeKey, "refresh")
-        .setMeta(proseCheckKey, "refresh"),
-    );
-  }, [editor, focusMode, proseCheck]);
+    editor.view.dispatch(editor.state.tr.setMeta(focusModeKey, "refresh"));
+  }, [editor, focusMode]);
   useEffect(() => {
     prose.setUnavailable(false);
     prose.setPending(proseCheck);
@@ -292,7 +286,6 @@ export function useBodyPaper(
           ? (paginationKey.getState(editor.state)?.pageCount ?? 1)
           : 1;
       setPages(count);
-      onPageCountChange?.(count);
     };
     // Layout props change the CSS variables the pagination plugin reads (and
     // the margins it caches); measure again once they are painted.
@@ -318,7 +311,6 @@ export function useBodyPaper(
     layoutTraits?.headingLook,
     layout.zoom,
     fitScale,
-    onPageCountChange,
     onCounted,
   ]);
   // A find asked for from the Projects page (src/editor/find.ts requestFind): take it now or when it arrives.
@@ -364,7 +356,7 @@ export function useBodyPaper(
           onPointerCancel={ruler.cancelRulerDrag}
           onKeyDown={ruler.adjustTopGapWithKey}
         >
-          <span className="sr-only">Top of document spacing</span>
+          <span className="visually-hidden">Top of document spacing</span>
         </div>
       )}
       {/* One sheet per page, laid out inside the zoomed paper so it

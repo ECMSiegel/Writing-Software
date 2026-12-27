@@ -13,6 +13,7 @@ import {
   recoveryChoice,
   setAsideFromLibrary,
   setJournalAside,
+  stoppedChoice,
   trashedJournal,
   trashedNotice,
 } from "./recoveryChoices";
@@ -21,6 +22,7 @@ import { DamagedJournal, entryKey, journalKey, RecoveryConflict, SaveQueue } fro
 import { entry, newProject, type Project } from "../model";
 import { setDesktopForTesting, storage } from "../storage";
 import type { ChoiceDialog } from "./ProjectDialogs";
+import { NO_ROOM } from "../storeHomes/web/idb";
 
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => false), invoke: vi.fn() }));
 
@@ -160,7 +162,7 @@ const storedProject = (r: Rig) => JSON.parse(r.data["folio.preview.project." + I
 type Ran = { opened: Project | null; notice?: string; stopped: Stopped | null; downloads: string[] };
 
 /** App's open up to the question, then one of its buttons pressed. */
-async function ask(r: Rig, before?: Stopped, hooked?: (s: Steps) => Steps) {
+async function ask(r: Rig, before?: Stopped, hooked?: (s: Steps) => Steps, leave = async () => {}) {
   const ran: Ran = { opened: null, stopped: null, downloads: [] };
   const queue = new SaveQueue((c) => storage.save(c), r.storage, () => {});
   const { project: saved, refusal } = await storage.open(ID);
@@ -168,7 +170,8 @@ async function ask(r: Rig, before?: Stopped, hooked?: (s: Steps) => Steps) {
     journal: r.storage,
     before,
     download: (name: string) => void ran.downloads.push(name),
-    opened: (result: { project: Project; notice: { text: string } }) => {
+    opened: async (result: { project: Project; notice: { text: string } }) => {
+      await leave();
       ran.opened = result.project;
       ran.notice = result.notice.text;
     },
@@ -181,7 +184,7 @@ async function ask(r: Rig, before?: Stopped, hooked?: (s: Steps) => Steps) {
     if (!hooked) dialog = recoveryChoice(e, { ...callbacks, saved, disk: saved, refusal });
     else {
       const shown = { journal: collectJournal(r.storage, ID)!, saved };
-      const steps = hooked(realSteps({ id: ID, saved, refusal, journal: r.storage }));
+      const steps = hooked(realSteps({ saved, refusal, journal: r.storage }));
       if (e instanceof RecoveryConflict) dialog = conflictChoice({ ...callbacks, shown, steps, disk: e.disk, copy: e.journal });
       else if (e instanceof DamagedJournal) dialog = damagedJournalChoice({ ...callbacks, shown, steps, disk: saved, damaged: e });
     }
@@ -249,7 +252,7 @@ describe("a choice with nothing going wrong", () => {
     if (chosen === "SAVED") expect(storedProject(r)).toEqual(before);
     else expect(storedProject(r).revision).toBe(before.revision + 1);
     nothingLost(r);
-    expect((await coldStart(r)).project && held((await coldStart(r)).project!)).toBe(chosen);
+    expect(held((await coldStart(r)).project!)).toBe(chosen);
   });
 
   it("the journal is removed header first, after both copies are kept and read back", async () => {
@@ -331,6 +334,16 @@ function hook(r: Rig, step: keyof Steps, nth: number, how: "Failure" | "Crash"):
   };
 }
 
+it("F6: a choice that worked, but the project on screen cannot be saved: nothing opens, and it says why and where the copy is", async () => {
+  const r = world("conflict");
+  const { press, ran } = await ask(r, undefined, undefined, () => Promise.reject(new Error("The disk is full.")));
+  await press("Keep journal copy");
+  expect(ran.opened).toBeNull();
+  expect(ran.stopped!.why).toBe("The disk is full. Nothing was opened.");
+  expect(ran.stopped!.kept.map((k) => k.name).sort()).toEqual(["Recovery journal", "Saved copy"]);
+  nothingLost(r);
+});
+
 describe("Keep journal copy, stopped: what the next opening gives", () => {
   const before = () => JSON.stringify(essay().entries[0].content);
   async function stopped(hooked: ((r: Rig) => (s: Steps) => Steps) | null, store: Store = "") {
@@ -368,7 +381,7 @@ describe("Keep journal copy, stopped: what the next opening gives", () => {
 
   it("the write fails with an error: the journal is put back and it asks again", async () => {
     const { r, ran, saved, journal } = await stopped(null, "write fails");
-    expect(ran.stopped!.why).toBe("The quota has been exceeded. Nothing was opened.");
+    expect(ran.stopped!.why).toBe(`${NO_ROOM} Nothing was opened.`);
     expect(ran.stopped!.kept.map((k) => k.name)).toEqual(["Recovery journal", "Saved copy"]);
     expect(storedProject(r)).toEqual(saved);
     expect(journalOf(r)).toEqual({ ...journal });
@@ -481,7 +494,7 @@ describe("when the journal has no room for the winner", () => {
     expect(journalOf(r)).toEqual(journal);
     expect(keptOf(r)).toHaveLength(2);
     nothingLost(r);
-    // The cost E3 accepted: the old journal is now lower than what is stored, so the next opening asks nothing.
+    // The cost accepted: the old journal is now lower than what is stored, so the next opening asks nothing.
     expect(held((await coldStart(r)).project!)).toBe("OTHER");
   });
 
@@ -575,9 +588,9 @@ describe("the question itself", () => {
     expect(dialog!.title).toBe("The recovery journal for this project is damaged.");
     expect(dialog!.body).toMatch(/^The saved copy last changed [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M\. The recovery journal was last written Mar 4, 2031, \d{1,2}:\d{2} [AP]M\./);
     expect(dialog!.body).toContain(" It may hold writing the saved copy does not. Setting it aside keeps a copy of both first. Nothing is deleted.");
-    expect(dialog!.actions.map((a) => [a.label, a.primary ?? false, a.destructive ?? false, a.keep])).toEqual([
-      ["Export journal", false, false, true],
-      ["Set aside and open", true, false, true],
+    expect(dialog!.actions.map((a) => [a.label, a.primary ?? false, a.keep])).toEqual([
+      ["Export journal", false, true],
+      ["Set aside and open", true, true],
     ]);
   });
 
@@ -596,6 +609,8 @@ describe("the question itself", () => {
     const r = world("conflict");
     const { dialog, press } = await ask(r);
     expect(dialog!.body).toContain("Both copies are kept first.");
+    // Recover from a project.json file refuses a picture the file only names: a later import is for words only.
+    expect(dialog!.body).toContain("Exporting the journal first saves its words as a file, which you can import later if the writing has no pictures.");
     expect(dialog!.actions.map((a) => [a.label, a.primary ?? false, a.keep])).toEqual([
       ["Export journal first", false, true],
       ["Keep disk copy", false, true],
@@ -605,6 +620,18 @@ describe("the question itself", () => {
     const ran = await press("Export journal first");
     expect(ran.downloads).toEqual(["Essay (recovery journal).json"]);
     expect(ran.stopped).toBeNull();
+  });
+
+  it("a stop with nothing left to ask still names every kept copy, each with its place", () => {
+    const kept: Kept[] = [{ name: "Recovery journal", where: "/Users/me/journal.json" }, { name: "Saved copy", where: "folio.preview.recovery-aside.x" }];
+    const dialog = stoppedChoice({ why: "It did not read back. Nothing was opened.", kept })!;
+    expect(dialog.result).toBe("It did not read back. Nothing was opened.");
+    expect(dialog.actions).toEqual([]);
+    expect(dialog.list!.map(({ name, note, actions }) => [name, note, actions.map((a) => a.label)])).toEqual([
+      ["Recovery journal", "/Users/me/journal.json", ["Show in Finder"]],
+      ["Saved copy", "In this browser's storage", []],
+    ]);
+    expect(stoppedChoice({ why: "No.", kept: [] })).toBeNull();
   });
 
   it("is null for any other error", () => {
@@ -637,7 +664,7 @@ describe("the question itself", () => {
 
   it("settle acts only when the saved copy's tables need repair", async () => {
     const r = world("conflict");
-    const steps = realSteps({ id: ID, saved: essay(), refusal: undefined, journal: r.storage });
+    const steps = realSteps({ saved: essay(), refusal: undefined, journal: r.storage });
     expect(await steps.settle(essay(), collectJournal(r.storage, ID)!)).toBeNull();
   });
 
@@ -649,7 +676,7 @@ describe("the question itself", () => {
 });
 
 describe("a journal whose header is an empty text", () => {
-  // E5 calls such a journal damaged and keeps it; it is never "nothing to keep".
+  // Such a journal is called damaged and is kept; it is never "nothing to keep".
   const empty = () => {
     const r = world("damaged");
     r.data[journalKey(ID)] = "";
@@ -661,7 +688,7 @@ describe("a journal whose header is an empty text", () => {
     for (const run of [
       async (r: Rig) => {
         const shown = { journal: collectJournal(r.storage, ID)!, saved: essay() };
-        const steps = realSteps({ id: ID, saved: shown.saved, refusal: undefined, journal: r.storage });
+        const steps = realSteps({ saved: shown.saved, refusal: undefined, journal: r.storage });
         await setJournalAside({ shown, open: shown.saved, steps, kept: [] });
       },
       async () => void (await setAsideFromLibrary(damaged)),
@@ -831,7 +858,7 @@ describe("keepJournalCopy by itself", () => {
     const calls: string[] = [];
     const answer = { project: saved, notice: "Repaired." };
     const steps: Steps = {
-      ...realSteps({ id: ID, saved, refusal: undefined, journal: r.storage }),
+      ...realSteps({ saved, refusal: undefined, journal: r.storage }),
       settle: async () => (calls.push("settle"), answer),
       hold: () => (calls.push("hold"), undefined as never),
       commit: async () => (calls.push("commit"), saved),

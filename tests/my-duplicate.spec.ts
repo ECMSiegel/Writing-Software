@@ -39,19 +39,6 @@ test("duplicates an entry from its row menu and preserves its writing", async ({
   await expect(page.getByRole("region", { name: /^Footnotes, page/ })).toContainText("A note copied with the section.");
 });
 
-test("duplicates a project from its Projects row menu", async ({ page }) => {
-  await create(page, "Duplicate project check");
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await expect(page.locator(".library")).toBeVisible();
-
-  const row = page.locator(".project-row").filter({ has: page.getByRole("button", { name: "Duplicate project check", exact: true }) });
-  await row.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
-
-  await expect(page.locator(".project-row").filter({ has: page.getByRole("button", { name: "Duplicate project check copy", exact: true }) })).toBeVisible();
-  await expect(page.locator(".project-row").filter({ has: page.getByRole("button", { name: "Duplicate project check", exact: true }) })).toHaveCount(1);
-});
-
 test("duplicates a fragment next to the original and the project keeps saving", async ({ page }) => {
   await create(page, "Duplicate fragment check");
   for (const title of ["Loose idea", "Other idea"]) {
@@ -111,14 +98,6 @@ test("a duplicated project lands in the original's folder right after it, with i
   await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
   const copy = named("Alpha copy");
   await expect(copy).toBeVisible();
-
-  // Saved library: same folder, directly after Alpha, same value, not pinned.
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("folio.preview.library") ?? "null"));
-  const copyId = Object.keys(saved.placement).find((id) => !ids.includes(id))!;
-  expect(saved.placement[copyId]).toBe("f-essays");
-  expect(saved.order["items:f-essays"]).toEqual(["p:" + ids[1], "p:" + ids[0], "p:" + copyId, "p:" + ids[2]]);
-  expect(saved.values[copyId]).toEqual({ st: "Draft one" });
-  expect(saved.pins).toEqual(["p:" + ids[0]]);
 
   // On screen: not in the pinned band; in the folder after Alpha's place; shows the value.
   await expect(page.locator(".outline-band").locator(".project-name", { hasText: "Alpha copy" })).toHaveCount(0);

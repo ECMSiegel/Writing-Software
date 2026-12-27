@@ -34,7 +34,7 @@ const drawn = (row: Locator) =>
   });
 
 for (const scheme of ["light", "dark"] as const) {
-  test(`ST-9: a Customise toolbar row reached by Tab wears the written ring (${scheme})`, async ({ page }, testInfo) => {
+  test(`ST-9: a Customise toolbar row reached by Tab wears the written ring (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 2560, height: 1415 });
     await openWriting(page);
@@ -50,11 +50,5 @@ for (const scheme of ["light", "dark"] as const) {
     expect(ring, "the ring the row draws").toEqual(await written(row));
     expect(ring.width).toBe("2px");
     expect(ring.style).toBe("solid");
-    await page.screenshot({ path: testInfo.outputPath(`toolbar-row-ring-2560-${scheme}.png`) });
-    // The same ring at the smaller window.
-    await page.setViewportSize({ width: 1240, height: 840 });
-    await expect(row).toBeFocused();
-    expect(await drawn(row)).toEqual(await written(row));
-    await page.screenshot({ path: testInfo.outputPath(`toolbar-row-ring-1240-${scheme}.png`) });
   });
 }

@@ -3,6 +3,7 @@ import type { Project } from "../model";
 import type { Footnote, Source } from "./types";
 import { citationCheck } from "./citationCheck";
 import { CitationCheckPanel } from "./CitationCheckPanel";
+import { deepFreeze } from "../test/deepFreeze";
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
@@ -205,7 +206,7 @@ describe("citationCheck", () => {
   it("does not flag missing fields when both manual notes are typed", () => {
     const typed: Source = {
       id: "typed",
-      kind: "other",
+      kind: "book",
       title: "Hand typed",
       authors: [],
       manualFull: "Hand full note.",
@@ -368,6 +369,11 @@ describe("citationCheck gates by kind (CH-21)", () => {
       expect(incompleteFor(broken), JSON.stringify(gone)).toHaveLength(1);
     }
   });
+  it("asks for a journal name once the Journal box is emptied, whatever an import kept beside it", () => {
+    const source: Source = { id: "j", kind: "journal", title: "T", ...who, container: "Nature", year: "2020" };
+    expect(incompleteFor(source)).toEqual([]);
+    expect(incompleteFor({ ...source, journal: "" })).toHaveLength(1);
+  });
   it("needs only a title for a film or an other source, with no year", () => {
     const film: Source = { id: "f", kind: "media", title: "T", authors: [], medium: "film", year: "2020", creators: [{ role: "director", given: "Di", family: "Rector" }] };
     expect(incompleteFor(film)).toEqual([]);
@@ -489,22 +495,14 @@ describe("CitationCheckPanel", () => {
     (button("Cancel")?.props?.onClick as (() => void) | undefined)?.();
     expect(buttons.map((element) => element.props?.children)).toEqual([
       "Go to citation",
-      "Export anyway",
       "Cancel",
+      "Export anyway",
     ]);
     expect(onGo).toHaveBeenCalledWith(issue);
     expect(onExportAnyway).toHaveBeenCalledOnce();
     expect(onCancel).toHaveBeenCalledOnce();
   });
 });
-
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === "object" && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    Object.values(value).forEach(deepFreeze);
-  }
-  return value;
-}
 
 type ElementLike = {
   type?: unknown;
@@ -523,3 +521,15 @@ function elements(node: unknown): ElementLike[] {
   const element = node as ElementLike;
   return [element, ...elements(element.props?.children)];
 }
+
+describe("citationCheck reads what the note prints from", () => {
+  const checked = (source: Source) => citationCheck(projectFor([source], [{ id: "n", text: "", sourceId: source.id, locator: "4" }], ["n"]));
+
+  it("a journal article's journal typed as the container title", () => {
+    expect(checked({ id: "j", kind: "journal", title: "A", authors: ["Ann Lee"], year: "2020", container: "Journal of X" })).toEqual([]);
+  });
+
+  it("a conference talk's date kept only in the data of an older import", () => {
+    expect(checked({ id: "c", kind: "conference", title: "Talk", authors: ["Ann Lee"], event: "Summit", cslData: { "event-date": { "date-parts": [[2025, 4]] } } })).toEqual([]);
+  });
+});

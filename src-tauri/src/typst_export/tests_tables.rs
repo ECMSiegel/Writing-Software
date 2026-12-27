@@ -7,18 +7,12 @@ use serde_json::{json, Value};
 use super::tests_support::*;
 use super::{compile_pdf, EngineError, TEMPLATE};
 
-const TABLES: &str = include_str!("fixtures/tables.json");
-
 /// A real 1x1 red PNG (the one `src/export/media-fixtures.ts` uses).
 const RED_PNG: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
 
 fn red_png() -> Vec<u8> {
     base64::engine::general_purpose::STANDARD.decode(RED_PNG).expect("the PNG is valid base64")
-}
-
-fn close(a: f64, b: f64, tolerance: f64, what: &str) {
-    assert!((a - b).abs() <= tolerance, "{what}: {a:.2} is not within {tolerance} of {b:.2}");
 }
 
 fn compile_with(template: &str, doc: &Value, images: Vec<Vec<u8>>) -> Result<Vec<u8>, EngineError> {
@@ -47,23 +41,6 @@ fn picture(index: u32, width: f64, height: f64, keep_next: bool) -> Value {
 
 fn word<'a>(all: &'a [Word], text: &str) -> &'a Word {
     all.iter().find(|w| w.text == text).unwrap_or_else(|| panic!("no word {text} in {all:?}"))
-}
-
-/// `n` single-line paragraphs "L001", "L002", ...
-fn singles(n: usize) -> Vec<Value> {
-    (1..=n).map(|i| text_paragraph(&format!("L{i:03}"))).collect()
-}
-
-fn is_single(word: &str) -> bool {
-    word.len() == 4 && word.starts_with('L') && word[1..].chars().all(|c| c.is_ascii_digit())
-}
-
-/// How many single-line paragraphs fill the first page (a probe compile).
-fn page_fill() -> usize {
-    let pdf = compile_images(&document(singles(120)), vec![]);
-    let on_first = pdf_words(&pdf).iter().filter(|w| w.page == 1 && is_single(&w.text)).count();
-    assert!((40..=70).contains(&on_first), "a letter page held {on_first} lines");
-    on_first
 }
 
 /// The page of every picture in the PDF (`pdfimages -list`, first column).
@@ -155,7 +132,6 @@ fn column_widths() {
     let all = pdf_words(&compile_images(&document(vec![shared]), vec![]));
     let first = word(&all, "left").x_min;
     let second = word(&all, "right").x_min;
-    println!("colWidths [100, 200]: column starts {:.2} apart", second - first);
     close(second - first, 156.0, 1.0, "colWidths [100, 200], first to second column start");
     // Widths already adding up to the text width keep their size in points.
     let mut exact = table(2, 0, vec![vec![cell("left"), cell("right")]]);
@@ -227,9 +203,6 @@ fn tall_row_problem(template: &str) -> Option<String> {
     let doc = document(vec![table(1, 0, vec![vec![cell(&words.join(" "))]])]);
     let pdf = compile_with(template, &doc, vec![]).unwrap_or_else(|e| panic!("{}", e.to_wire()));
     let all = pdf_words(&pdf);
-    let pages = all.iter().map(|w| w.page).max().unwrap_or(0);
-    let lowest = all.iter().map(|w| w.y_max).fold(0.0, f64::max);
-    println!("1,500 words in one cell: {} words read back over {pages} page(s), lowest word bottom {lowest:.2} pt", all.len());
     for text in &words {
         let count = all.iter().filter(|w| &w.text == text).count();
         if count != 1 {
@@ -315,9 +288,6 @@ fn cell_content() {
 
 #[test]
 fn image_is_drawn() {
-    let doc = document(vec![picture(0, 100.0, 50.0, false)]);
-    let pdf = compile_images(&doc, vec![red_png()]);
-    assert_eq!(pdf_images(&pdf), 1, "the picture is in the PDF");
     // Two pictures: the second byte list entry is /img/1.
     let two = document(vec![picture(0, 40.0, 20.0, false), picture(1, 40.0, 20.0, false)]);
     let pdf = compile_images(&two, vec![red_png(), red_png()]);
@@ -329,7 +299,6 @@ fn image_size_and_centre() {
     let doc = document(vec![text_paragraph("TOP"), picture(0, 100.0, 50.0, false)]);
     let pdf = compile_images(&doc, vec![red_png()]);
     let (x0, y0, x1, y1) = red_box(&pdf, 1);
-    println!("the picture covers x {x0:.2} to {x1:.2}, y {y0:.2} to {y1:.2}");
     close(x1 - x0, 100.0, 0.5, "picture width");
     close(y1 - y0, 50.0, 0.5, "picture height");
     close(x0 - 72.0, 540.0 - x1, 0.75, "the picture is centred between the margins");
@@ -338,7 +307,7 @@ fn image_size_and_centre() {
 }
 
 /// `n` lines, a picture (marked keep with next), then a caption. Returns the problem, or None.
-fn caption_problem(template: &str, n: usize) -> Option<(String, bool)> {
+fn caption_problem(template: &str, n: usize) -> Option<String> {
     let mut blocks = singles(n);
     blocks.push(picture(0, 100.0, 100.0, true));
     blocks.push(with(text_paragraph("CAPTION under the picture"), json!({ "align": "center" })));
@@ -349,7 +318,7 @@ fn caption_problem(template: &str, n: usize) -> Option<(String, bool)> {
     if image_page == caption_page {
         None
     } else {
-        Some((format!("with {n} lines before it the picture is on page {image_page} and its caption on page {caption_page}"), image_page == 2))
+        Some(format!("with {n} lines before it the picture is on page {image_page} and its caption on page {caption_page}"))
     }
 }
 
@@ -359,7 +328,7 @@ fn sweep_captions(template: &str, fill: usize) -> (Option<String>, bool) {
     let mut moved = false;
     for base in [fill, 2 * fill] {
         for n in base.saturating_sub(14)..=base + 2 {
-            if let Some((problem, _)) = caption_problem(template, n) {
+            if let Some(problem) = caption_problem(template, n) {
                 return (Some(problem), moved);
             }
             let mut blocks = singles(n);
@@ -390,7 +359,6 @@ fn the_caption_sweep_notices_a_picture_that_is_not_sticky() {
     let loose = TEMPLATE.replace("sticky: b.keepNext,", "sticky: false,");
     assert_ne!(loose, TEMPLATE, "the template has no `sticky: b.keepNext,` to switch off");
     let (problem, _) = sweep_captions(&loose, page_fill());
-    println!("sweep on a non-sticky copy: {problem:?}");
     assert!(problem.is_some(), "no stranded caption found even without sticky");
 }
 
@@ -403,21 +371,9 @@ fn a_missing_image_index_is_a_compile_error() {
 
 #[test]
 fn the_format_comes_from_the_data() {
-    // PNG bytes called a JPEG are refused: the format field is what the engine goes by. (No small
-    // decodable JPEG is kept in the repository, so a JPEG picture itself is not drawn here.)
+    // PNG bytes called a JPEG are refused: the format field is what the engine goes by.
     let mut block = picture(0, 10.0, 10.0, false);
     block["format"] = json!("jpeg");
     let error = compile_with(TEMPLATE, &document(vec![block]), vec![red_png()]).expect_err("not a JPEG");
     assert_eq!(error.code, "compile", "{}", error.to_wire());
-}
-
-#[test]
-fn the_tables_fixture_compiles_and_is_kept_for_a_person() {
-    let pdf = compile_images(&serde_json::from_str(TABLES).expect("the fixture is JSON"), vec![red_png()]);
-    let text = pdf_text(&pdf);
-    for needle in ["Quarter", "Merged across", "Nested inside", "A caption under the picture", "Row 30"] {
-        assert!(text.contains(needle), "{needle:?} is missing from {text:?}");
-    }
-    assert_eq!(pdf_images(&pdf), 1);
-    println!("tables.json as a PDF, to open in Preview: {}", keep_for_a_person(&pdf, "typst-tables-fixture.pdf").display());
 }

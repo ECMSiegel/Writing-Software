@@ -59,7 +59,7 @@ export const KeyCaretInView = Extension.create({
   },
 });
 
-const side = (v: unknown, name: "top" | "bottom" | "left" | "right", fallback: number) =>
+export const side = (v: unknown, name: "top" | "bottom" | "left" | "right", fallback: number) =>
   typeof v === "number" ? v : v && typeof v === "object" ? ((v as Record<string, number>)[name] ?? fallback) : fallback;
 
 /** `handleScrollToSelection`: only when rects and scroller disagree (WebKit under zoom).

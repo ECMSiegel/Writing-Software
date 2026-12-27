@@ -3,7 +3,7 @@
   --edge: 0px;
 }
 /* Layout primitives: .settings-section is a .stack.gap-4 (the panel's own gap parts the groups), .settings-form a .stack.gap-1,
-   .settings-field a .row.gap-3, a run of toggles a .stack.gap-0 of tick rows, .settings-checks a .stack.gap-2 and
+   .settings-field a .row.gap-3, a run of toggles a .stack.gap-0 of tick rows, and
    .settings-actions .cluster.gap-2 (classes in the JSX). */
 .project-settings .settings-section {
   min-width: 0;
@@ -35,7 +35,6 @@ input.number-field.number-field {
   width: 72px;
   padding-inline: var(--space-2);
   border: 1px solid var(--line);
-  border-radius: 0;
   background: var(--paper);
   color: var(--text);
   font-size: var(--type-body);
@@ -62,7 +61,6 @@ input.number-field.number-field {
 .field-row.field-row > input:not([type="checkbox"]),
 .field-row.field-row .dropdown-button,
 input.number-field.number-field {
-  box-sizing: border-box;
   min-height: var(--control-height);
   padding-block: 0;
   font-size: var(--type-body);
@@ -73,14 +71,8 @@ input.number-field.number-field {
   padding-inline: var(--space-2);
   border: 1px solid var(--line);
 }
-.project-settings .settings-checks {
-  align-items: flex-start;
-}
 .project-settings .settings-row .tick-label {
   cursor: default;
-}
-.project-settings input[type="checkbox"] {
-  margin: 0;
 }
 .project-settings .settings-actions {
   flex-wrap: wrap;
@@ -93,13 +85,6 @@ input.number-field.number-field {
   color: var(--text);
   justify-content: center;
 }
-.project-settings .settings-button.button-primary {
-  border-color: var(--accent);
-}
-.project-settings .settings-button.button-primary:hover {
-  background: var(--accent);
-  filter: brightness(0.95);
-}
 /* The one quiet text button, and the red one. Twice the class, so they look the same wherever they stand. */
 .settings-text-action.settings-text-action,
 .text-danger.text-danger {
@@ -108,10 +93,6 @@ input.number-field.number-field {
   font-size: var(--type-small);
   line-height: 1.5;
   justify-content: flex-start;
-}
-.settings-text-action.settings-text-action:hover,
-.text-danger.text-danger:hover {
-  background: transparent;
 }
 .text-danger.text-danger {
   color: var(--danger);

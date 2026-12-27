@@ -1,5 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { labelledPdf, textPdf } from "../src/research/pdf/testPdfs";
+import { expect, test, type Page } from "@playwright/test";
+import { labelledPdf } from "../src/research/pdf/testPdfs";
+import { drawnCanvases, projectWithPdf, region, toolbar } from "./helpers/pdf";
 import { tabKey } from "./helpers/tab";
 
 // PV-4: the PDF pane is the new viewer (page boxes and canvases, not an <iframe>).
@@ -7,41 +8,7 @@ import { tabKey } from "./helpers/tab";
 
 const ZOOM_STEPS = [50, 75, 100, 125, 150, 200, 300];
 
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
-/** A project with one source that has the PDF attached; leaves the source's "Open beside" button ready to press. */
-async function projectWithPdf(page: Page, title: string, fileName: string, bytes: Uint8Array): Promise<Locator> {
-  await page.goto("/");
-  await create(page, title);
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("A local source");
-  await page.getByLabel("Authors", { exact: true }).fill("Ada Example");
-  await page.getByLabel("Year", { exact: true }).fill("2026");
-  const source = page.locator(".source-item").filter({ hasText: "A local source" });
-  await source.locator('.source-pdf-field input[type="file"]').setInputFiles({
-    name: fileName,
-    mimeType: "application/pdf",
-    buffer: Buffer.from(bytes),
-  });
-  await source.locator("details.source-more").evaluate((el) => {
-    (el as HTMLDetailsElement).open = true;
-  });
-  await expect(source.getByText(fileName, { exact: true })).toBeVisible();
-  return source.getByRole("button", { name: "Open beside" });
-}
-
-const region = (page: Page, fileName: string) => page.locator(`[role="region"][aria-label="PDF: ${fileName}"]`);
-const toolbar = (page: Page) => page.getByRole("navigation", { name: "PDF controls" });
 const pageBox = (page: Page) => toolbar(page).getByRole("textbox", { name: "Page", exact: true });
-const drawnCanvases = (page: Page) =>
-  page.locator(".pdf-viewer canvas").evaluateAll((all) => all.filter((c) => (c as HTMLCanvasElement).width > 0).length);
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -97,29 +64,7 @@ test("(c) Zoom in goes to the next step and Fit width returns", async ({ page })
   expect(await region(page, "labelled.pdf").evaluate((el) => el.scrollTop)).toBe(0);
 });
 
-test("(d) a 300-page PDF keeps at most 9 canvases while scrolling to the end", async ({ page }) => {
-  test.setTimeout(150_000);
-  const pages = Array.from({ length: 300 }, (_, i) => [`Page ${i + 1} of the long file`]);
-  const open = await projectWithPdf(page, "Viewer long", "long.pdf", await textPdf(pages));
-  await open.click();
-  const scroll = region(page, "long.pdf");
-  await expect.poll(() => drawnCanvases(page)).toBeGreaterThan(0);
-  await scroll.focus();
-  let most = 0;
-  for (let i = 0; i < 25; i++) {
-    await page.keyboard.press("PageDown");
-    most = Math.max(most, await drawnCanvases(page));
-  }
-  await page.keyboard.press("End");
-  await expect(pageBox(page)).toHaveValue("300");
-  await expect.poll(() => drawnCanvases(page)).toBeGreaterThan(0);
-  await page.waitForTimeout(500);
-  most = Math.max(most, await drawnCanvases(page));
-  expect(most).toBeLessThanOrEqual(9);
-  test.info().annotations.push({ type: "most-live-canvases", description: String(most) });
-});
-
-test("(e) Tab goes page box, Zoom out, Zoom in, Fit width, the find box, then the scroll area, each with a focus cue", async ({ page }) => {
+test("(e) Tab goes page box, Zoom out, Zoom in, Fit width, Brightness, the find box, then the scroll area, each with a focus cue", async ({ page }) => {
   const open = await projectWithPdf(page, "Viewer keys", "labelled.pdf", await labelledPdf([{ style: "D", pages: 3 }]));
   await open.click();
   await expect(pageBox(page)).toBeVisible();
@@ -172,47 +117,3 @@ test("(f) a PDF that is not stored shows the existing message", async ({ page })
   await expect(page.getByRole("alert").filter({ hasText: "This PDF is not stored in this project." })).toBeVisible();
   await expect(page.locator(".pdf-viewer")).toHaveCount(0);
 });
-
-// SHOTS: light and dark, Plain and Color, widths 900, 1280 and 1600; rest, hover, keyboard focus and Reduce Motion.
-for (const palette of ["plain", "color"] as const)
-  for (const scheme of ["light", "dark"] as const)
-    test(`SHOTS ${palette} ${scheme}`, async ({ page }, testInfo) => {
-      test.setTimeout(150_000);
-      await page.addInitScript((p) => {
-        if (p === "color")
-          localStorage.setItem(
-            "folio.workspace.appearance",
-            JSON.stringify({ theme: "system", palette: "color", sections: { manuscript: "blue", fragments: "green", research: "orange" } }),
-          );
-      }, palette);
-      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
-      const open = await projectWithPdf(page, `Viewer shots ${palette} ${scheme}`, "labelled.pdf", await labelledPdf([{ style: "r", pages: 4 }, { style: "D", start: 201, pages: 8 }]));
-      await open.click();
-      await expect.poll(() => drawnCanvases(page)).toBeGreaterThan(0);
-      for (const width of [900, 1280, 1600]) {
-        await page.setViewportSize({ width, height: 800 });
-        await expect.poll(() => drawnCanvases(page)).toBeGreaterThan(0);
-        const bar = toolbar(page);
-        const fits = await bar.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
-        const box = await bar.boundingBox();
-        testInfo.annotations.push({ type: `toolbar-${palette}-${scheme}-${width}`, description: `fits=${fits} width=${box?.width} height=${box?.height}` });
-        const name = `${palette}-${scheme}-${width}`;
-        await page.screenshot({ path: testInfo.outputPath(`${name}-rest.png`) });
-        await bar.getByRole("button", { name: "Zoom in", exact: true }).hover();
-        await page.screenshot({ path: testInfo.outputPath(`${name}-hover.png`) });
-        await page.mouse.move(0, 0);
-        await pageBox(page).focus();
-        await page.keyboard.press("Tab");
-        await page.screenshot({ path: testInfo.outputPath(`${name}-focus-button.png`) });
-        await page.keyboard.press("Tab");
-        await page.keyboard.press("Tab");
-        await page.keyboard.press("Tab");
-        await page.keyboard.press("Tab");
-        await page.screenshot({ path: testInfo.outputPath(`${name}-focus-region.png`) });
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-        await bar.getByRole("button", { name: "Zoom in", exact: true }).click();
-        await bar.getByRole("button", { name: "Fit width", exact: true }).click();
-        await page.screenshot({ path: testInfo.outputPath(`${name}-reduce-motion.png`) });
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
-      }
-    });

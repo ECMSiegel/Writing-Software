@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
-import { screenplayAttributes } from "./editor/formatting";
+import { screenplayAttributes, type PageLayout } from "./editor/formatting";
 import {
   defaultDocumentSettings,
   type DocumentSettings,
@@ -10,22 +10,16 @@ export type WritingTemplate = {
   description: string;
   sections: { title: string; content: JSONContent }[];
   settings: DocumentSettings;
+  /** The paper and the margins (px) of the project it was saved from; absent (built-in, or saved by 0.7.0) means Letter and one margin. */
+  page?: Pick<PageLayout, "paper" | "margins" | "marginsLinked">;
   custom?: boolean;
   /** Hidden from the create menu and the Settings picker; still openable by id. */
   hidden?: boolean;
   /** The citation style a project made from this template starts in; absent means Chicago. */
   citationStyle?: "apa";
 };
-const doc = (text = ""): JSONContent => ({
-  type: "doc",
-  content: [
-    {
-      type: "paragraph",
-      ...(text ? { content: [{ type: "text", text }] } : {}),
-    },
-  ],
-});
-const section = (title: string, text = "") => ({ title, content: doc(text) });
+const doc = (): JSONContent => ({ type: "doc", content: [{ type: "paragraph" }] });
+const section = (title: string) => ({ title, content: doc() });
 /** The APA student title page: the title in bold, a blank line, then the lines a student fills in, all centred. */
 const apaTitlePage = (): JSONContent => {
   const centred = { textAlign: "center", firstLineIndent: "0" };

@@ -3,11 +3,11 @@ import { flushSync } from "react-dom";
 import { pageLeft } from "../app/pageLeft";
 
 export const FLOAT_GAP = 16;
+/** The sidebar's resize clamp (ProjectSidebar.tsx): C3 renders min(prefs.width, floatFit.width). */
 export const SIDEBAR_MIN = 190;
+export const SIDEBAR_MAX = 520;
 export const CARD_MIN = 280;
 export const CARD_MAX = 360;
-// Focus mode reserves the reveal band above the content (toolbar-motion.css:58-68).
-export const FOCUS_REVEAL_BAND = "calc(var(--control-height) + 2 * var(--space-1))";
 
 /** documentOnScreen false (a destination page or Versions covers the document): does not fit.
  *  key: any change re-measures (App folds in the project, destination, entry, zoom and
@@ -24,8 +24,7 @@ export type Fit = { fits: boolean; width: number };
 
 export function marginFit(side: "left" | "right", marginPx: number, wanted: number): Fit {
   const min = side === "left" ? SIDEBAR_MIN : CARD_MIN;
-  const max = side === "right" ? CARD_MAX : wanted;
-  const width = Math.min(max, wanted, marginPx - 2 * FLOAT_GAP);
+  const width = Math.min(wanted, marginPx - 2 * FLOAT_GAP);
   return { fits: width >= min, width: Math.max(0, width) };
 }
 
@@ -67,6 +66,15 @@ export function totalZoom(el: Element | null) {
   if (typeof window === "undefined") return zoom;
   for (let n = el; n; n = n.parentElement) zoom *= parseFloat(getComputedStyle(n).zoom) || 1;
   return zoom;
+}
+
+export type Box = { left: number; right: number; top: number; bottom: number };
+
+/** An element's box, or `r` inside it, in drawn pixels (WebKit reports a zoomed element's own space). */
+export function drawnBox(el: Element | null, r: Box = el!.getBoundingClientRect()): Box {
+  const zoom = totalZoom(el);
+  const k = zoom !== 1 && reportsUnzoomedRects() ? zoom : 1;
+  return { left: r.left * k, right: r.right * k, top: r.top * k, bottom: r.bottom * k };
 }
 
 /** A column's left/right in drawn pixels. */
@@ -186,14 +194,12 @@ export function jointFit(row: Row, room: Room, sidebarWanted: number) {
   return { left: none, right: none };
 }
 
-const noRoom = (): Room => ({ sidebar: 0, aside: 0, asideStays: true });
-
 export function useMarginFit(
   root: RefObject<HTMLElement | null>,
   ctx: FloatContext,
   enabled: boolean,
-  sidebarWidth = 270,
-  room: () => Room = noRoom,
+  sidebarWidth: number,
+  room: () => Room,
 ) {
   const [value, setValue] = useState({ left: { fits: false, width: 0 }, right: { fits: false, width: 0 }, top: 0, bottom: 0 });
   // The latest render's room (it reads App state), not the one from when the effect ran.

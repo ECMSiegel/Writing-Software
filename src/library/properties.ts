@@ -20,7 +20,7 @@ export const PROPERTY_KINDS: readonly PropertyKind[] = [
   "tags",
 ];
 
-const record = (value: unknown): value is Record<string, unknown> =>
+export const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
 function cloneJson(value: unknown): JsonValue | undefined {
@@ -65,10 +65,10 @@ export function parseProperties(raw: unknown): PropertyDef[] {
     )
       continue;
     ids.add(item.id);
-    const kind = item.kind as PropertyKind;
+    const kind = item.kind;
     const clone = cloneJson(item) as Record<string, unknown> | undefined;
     if (!clone) continue;
-    if (PROPERTY_KINDS.includes(kind as (typeof PROPERTY_KINDS)[number])) {
+    if (PROPERTY_KINDS.includes(kind)) {
       const options = Array.isArray(item.options)
         ? item.options.filter((o): o is string => typeof o === "string")
         : undefined;
@@ -119,19 +119,6 @@ function withProperties(
   return next;
 }
 
-const copyValues = (values: PropertyValues | undefined): PropertyValues =>
-  Object.fromEntries(
-    Object.entries(values ?? {}).map(([project, byProperty]) => [
-      project,
-      Object.fromEntries(
-        Object.entries(byProperty).map(([id, v]) => [
-          id,
-          cloneJson(v) as JsonValue,
-        ]),
-      ),
-    ]),
-  );
-
 export function addProperty(
   state: LibraryState,
   def: PropertyDef,
@@ -147,33 +134,16 @@ export function addProperty(
   return withProperties(
     state,
     [...(state.properties ?? []), added],
-    copyValues(state.values),
-  );
-}
-
-export function renameProperty(
-  state: LibraryState,
-  id: string,
-  name: string,
-): LibraryState {
-  const trimmed = name.trim();
-  if (!trimmed || !(state.properties ?? []).some((p) => p.id === id))
-    return state;
-  return withProperties(
-    state,
-    state.properties!.map((p) => (p.id === id ? { ...p, name: trimmed } : p)),
-    copyValues(state.values),
+    state.values ?? {},
   );
 }
 
 /** Removes the property and every project's value for it. */
 export function removeProperty(state: LibraryState, id: string): LibraryState {
   if (!(state.properties ?? []).some((p) => p.id === id)) return state;
-  const values = copyValues(state.values);
-  for (const [project, byProperty] of Object.entries(values)) {
-    delete byProperty[id];
-    if (!Object.keys(byProperty).length) delete values[project];
-  }
+  const values: PropertyValues = {};
+  for (const [project, { [id]: _removed, ...kept }] of Object.entries(state.values ?? {}))
+    if (Object.keys(kept).length) values[project] = kept;
   return withProperties(
     state,
     state.properties!.filter((p) => p.id !== id),
@@ -190,7 +160,7 @@ export function setValue(
   value: PropertyValue | undefined,
 ): LibraryState {
   if (!(state.properties ?? []).some((p) => p.id === propertyId)) return state;
-  const values = copyValues(state.values);
+  const values = { ...state.values };
   const mine = { ...(values[projectId] ?? {}) };
   if (
     value === undefined ||
@@ -201,19 +171,7 @@ export function setValue(
   else mine[propertyId] = Array.isArray(value) ? [...value] : value;
   if (Object.keys(mine).length) values[projectId] = mine;
   else delete values[projectId];
-  return withProperties(
-    state,
-    state.properties!.map((p) => ({ ...p })),
-    values,
-  );
-}
-
-export function valueOf(
-  state: LibraryState,
-  projectId: string,
-  propertyId: string,
-): PropertyValue | undefined {
-  return state.values?.[projectId]?.[propertyId];
+  return withProperties(state, state.properties!, values);
 }
 
 /** The text a value is searched and shown as. */
@@ -242,11 +200,7 @@ export function compareValues(
       const time = Date.parse(first);
       return Number.isNaN(time) ? first : time;
     }
-    return typeof first === "number"
-      ? first
-      : typeof first === "string"
-        ? first
-        : JSON.stringify(first);
+    return typeof first === "number" || typeof first === "string" ? first : JSON.stringify(first);
   };
   const ka = key(a);
   const kb = key(b);

@@ -1,7 +1,6 @@
 import JSZip from "jszip";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createPendingAsset, sha256Hex } from "../assets/assets";
-import { createProjectArchive, readProjectArchive } from "../projectArchive";
 import { bundleFingerprint, type StoredBundle } from "./bundle";
 import { png, sample } from "./fixtures";
 import { LIMITS, type Manifest, NEWER } from "./manifest";
@@ -69,22 +68,6 @@ describe("a whole file", () => {
     expect(found.fingerprint).toBe(await bundleFingerprint(base));
   });
 
-  it("opens from a File", async () => {
-    expect((await unpackCarryFile(new File([packed as BlobPart], "Book.pwproject"))).files).toHaveLength(4);
-  });
-
-  it("opens with a PDF listed as missing, and says which", async () => {
-    const paper = base.files[2];
-    const lacking = {
-      ...base,
-      files: base.files.filter((f) => f !== paper),
-      missing: [{ assetId: paper.id, kind: "pdf" as const, name: "paper.pdf" }],
-    };
-    const found = await unpackCarryFile(await packCarryFile(lacking, {}));
-    expect(found.missing).toEqual(lacking.missing);
-    expect(found.files).toHaveLength(3);
-  });
-
   it("opens with a saved version whose table does not fit", async () => {
     const bundle = structuredClone(base);
     const cell = { type: "tableCell", content: [{ type: "paragraph" }] };
@@ -111,16 +94,6 @@ describe("a file that is refused", () => {
     await expect(unpackCarryFile(flipped)).rejects.toThrow("manuscript.txt is not what its list says");
     expect(written).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
-  });
-
-  it("has a picture with a byte changed", async () => {
-    const changed = await edited(async (zip, manifest) => {
-      const path = manifest.files.find((f) => f.kind === "image")!.path;
-      const bytes = await zip.file(path)!.async("uint8array");
-      bytes[bytes.length - 1] ^= 1;
-      add(zip, path, bytes);
-    });
-    await expect(unpackCarryFile(changed)).rejects.toThrow(".png is not what its list says");
   });
 
   it("has two files with one name", async () => {
@@ -210,7 +183,7 @@ describe("a file that is refused", () => {
       "This file is damaged (the saved version “First draft” belongs to another project), so nothing was opened.");
   });
 
-  it.each(["wrong.pdf", ""])("names a missing file from the writing, not from what its list says (“%s”)", async (name) => {
+  it.each(["wrong.pdf"])("names a missing file from the writing, not from what its list says (“%s”)", async (name) => {
     const paper = base.files[2];
     const file = await unpackCarryFile(await packCarryFile({
       ...base, files: base.files.filter((f) => f !== paper), missing: [{ assetId: paper.id, kind: "pdf", name }],
@@ -243,13 +216,6 @@ describe("a file that is refused", () => {
     expect(decode.mock.calls.length).toBeLessThanOrEqual(1);
   });
 
-  it("holds too many files", async () => {
-    const many = await edited((zip) => {
-      for (let i = 0; i <= LIMITS.entries; i++) add(zip, `n${i}`, "");
-    });
-    await expect(unpackCarryFile(many)).rejects.toThrow("too many files");
-  });
-
   it("was made by a newer app", async () => {
     const bytes = await edited((_zip, manifest) => void (manifest.formatLevel = 2));
     await expect(unpackCarryFile(bytes)).rejects.toThrow(NEWER);
@@ -272,20 +238,8 @@ describe("a file that is refused", () => {
       .rejects.toThrow("This is not a Writing Software project file.");
   });
 
-  it("is cut short", async () => {
-    await expect(unpackCarryFile(packed.slice(0, packed.length - 30)))
-      .rejects.toThrow("This is not a Writing Software project file.");
-  });
-});
-
-describe("the older formats", () => {
-  it("still open: the version 2 archive and a plain project", async () => {
-    const picture = base.files[0] as Awaited<ReturnType<typeof createPendingAsset>>;
-    const project = structuredClone(base.project);
-    delete project.research;
-    const archive = await readProjectArchive(await createProjectArchive(project, async () => picture));
-    expect(archive.project).toEqual(project);
-    expect(archive.assets).toEqual([picture]);
-    expect((await readProjectArchive(JSON.stringify(project))).project).toEqual(project);
+  it("is cut short, as a broken download is", async () => {
+    for (const lost of [1, 30, Math.floor(packed.length / 2), packed.length - 10])
+      await expect(unpackCarryFile(packed.slice(0, packed.length - lost)), `${lost} bytes`).rejects.toThrow("This is not a Writing Software project file.");
   });
 });

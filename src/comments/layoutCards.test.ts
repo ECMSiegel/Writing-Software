@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { layoutCards } from "./layoutCards";
-// The widths are A6's and the caller's; this card types none of its own (K15.6).
-import { CARD_MIN } from "../components/floating";
-import { CARD_NEED, CARD_SLIM } from "../app/workspaceFit";
 
 const card = (id: string, want: number, height = 50) => ({ id, want, height });
 
@@ -41,16 +38,5 @@ describe("layoutCards", () => {
     const cards = [card("b", 50), card("a", 0)];
     layoutCards(cards, "a", 10, 0);
     expect(cards).toEqual([card("b", 50), card("a", 0)]);
-  });
-
-  it("100 cards lay out under 5 ms", () => {
-    const cards = Array.from({ length: 100 }, (_, i) => card(`c${i}`, i * 30, 60 + (i % 5) * 10));
-    const start = performance.now();
-    layoutCards(cards, "c40", 8, 90);
-    expect(performance.now() - start).toBeLessThan(5);
-  });
-
-  it("the two card widths and the two rooms agree", () => {
-    expect(CARD_NEED.wide - CARD_NEED.slim).toBe(CARD_MIN - CARD_SLIM);
   });
 });

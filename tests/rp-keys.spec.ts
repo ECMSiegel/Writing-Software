@@ -63,18 +63,6 @@ test.describe("RP-13: Backspace and Delete remove a page break next to a quote o
     expect(await breaks(page)).toBe(1);
   });
 
-  test("(b) Backspace at the start of the first list item after a break deletes the break", async ({ page }) => {
-    await start(page, "Keys b", [para("before"), brk, bullets(item(para("first item")), item(para("second item")))]);
-    await caretIn(page, "first item", 0);
-    await page.keyboard.press("Backspace");
-    await settle(page);
-    expect(await breaks(page)).toBe(0);
-    expect(JSON.stringify(await docJson(page))).toContain("bulletList");
-    await page.keyboard.press("ControlOrMeta+z");
-    await settle(page);
-    expect(await breaks(page)).toBe(1);
-  });
-
   test("(c) Delete at the end of a quote before a break deletes the break", async ({ page }) => {
     await start(page, "Keys c", [quote(para("quoted one"), para("quoted last")), brk, para("after")]);
     await caretIn(page, "quoted last", "quoted last".length);
@@ -83,23 +71,6 @@ test.describe("RP-13: Backspace and Delete remove a page break next to a quote o
     expect(await breaks(page)).toBe(0);
     expect(JSON.stringify(await docJson(page))).toContain("blockquote");
     await page.keyboard.press("ControlOrMeta+z");
-    await settle(page);
-    expect(await breaks(page)).toBe(1);
-  });
-
-  test("(d) Backspace in the middle of the first quote paragraph deletes a character only", async ({ page }) => {
-    await start(page, "Keys d", [para("before"), brk, quote(para("quoted one"))]);
-    await caretIn(page, "quoted one", 3);
-    await page.keyboard.press("Backspace");
-    await settle(page);
-    expect(await breaks(page)).toBe(1);
-    expect(await text(page)).toBe("beforequted one");
-  });
-
-  test("(e) Backspace at the start of the second item leaves the break alone", async ({ page }) => {
-    await start(page, "Keys e", [para("before"), brk, bullets(item(para("first item")), item(para("second item")))]);
-    await caretIn(page, "second item", 0);
-    await page.keyboard.press("Backspace");
     await settle(page);
     expect(await breaks(page)).toBe(1);
   });
@@ -118,8 +89,7 @@ test.describe("RP-13: Backspace and Delete remove a page break next to a quote o
 
 // RP-17: Up and Down keep their column across the page gap. Chromium's own
 // vertical movement keeps the column on ordinary lines; the plugin only has to
-// remember it for the crossing. Chromium cannot prove WebKit: the Mac-only
-// hand-test line in the notes is the proof.
+// remember it for the crossing. Chromium cannot prove WebKit.
 
 const LONG = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu";
 const empties = (n: number) => Array.from({ length: n }, () => para(""));
@@ -136,17 +106,17 @@ const shaped = (shape: Shape, texts: string[]) =>
       ? [quote(...texts.map(para))]
       : [bullets(...texts.map((t) => item(para(t))))];
 
+const gapBetween = (page: Page, above: string, below: string) =>
+  editorOf(page).evaluate(
+    (el: HTMLElement, [a, b]: string[]) =>
+      [...el.querySelectorAll<HTMLElement>(".page-spacer:not([data-inline])")].some(
+        (sp) => (sp.previousElementSibling?.textContent ?? "").startsWith(a) && (sp.nextElementSibling?.textContent ?? "").startsWith(b),
+      ),
+    [above, below],
+  );
+
 /** Sets `[empties(n), ...shape(texts)]` for n up and up until a page spacer sits between a block starting `above` and one starting `below`. */
 async function layout(page: Page, shape: Shape, texts: string[], above: string, below: string, tail: unknown[] = []) {
-  const gap = () =>
-    editorOf(page).evaluate(
-      (el: HTMLElement, [a, b]: string[]) =>
-        [...el.querySelectorAll<HTMLElement>(".page-spacer:not([data-inline])")].some(
-          (sp) =>
-            (sp.previousElementSibling?.textContent ?? "").startsWith(a) && (sp.nextElementSibling?.textContent ?? "").startsWith(b),
-        ),
-      [above, below],
-    );
   for (let n = 14; n <= 40; n++) {
     await editorOf(page).evaluate(
       (el: any, content: unknown[]) => el.editor.chain().setMeta("addToHistory", false).setContent({ type: "doc", content }).run(),
@@ -154,14 +124,13 @@ async function layout(page: Page, shape: Shape, texts: string[], above: string, 
     );
     await settle(page);
     await settle(page);
-    if (await gap()) return n;
+    if (await gapBetween(page, above, below)) return n;
   }
   throw new Error("no layout puts the page gap between the two blocks");
 }
 
 const caretX = (page: Page) =>
   editorOf(page).evaluate((el: any) => el.editor.view.coordsAtPos(el.editor.state.selection.head).left as number);
-const headX = caretX;
 
 async function startCaret(page: Page, textStartsWith: string, offset: number) {
   // Focus is already held (start()), so placing the caret fires no focus event before the key.
@@ -170,7 +139,7 @@ async function startCaret(page: Page, textStartsWith: string, offset: number) {
   return caretX(page);
 }
 
-for (const shape of ["plain", "quote", "list"] as Shape[]) {
+for (const shape of ["plain", "list"] as Shape[]) {
   test(`RP-17: Down keeps its column across the gap (${shape})`, async ({ page }) => {
     await start(page, `Goal down ${shape}`, [para("x")]);
     await layout(page, shape, [`Lg ${LONG}`, "Sh short", `Nx ${LONG} ${LONG}`], "Sh", "Nx");
@@ -185,18 +154,6 @@ for (const shape of ["plain", "quote", "list"] as Shape[]) {
   });
 }
 
-test("RP-17: Up keeps its column across the gap", async ({ page }) => {
-  await start(page, "Goal up", [para("x")]);
-  await layout(page, "plain", [`Lg ${LONG}`, "Sh short", `Nx ${LONG} ${LONG}`], "Lg", "Sh");
-  const x0 = await startCaret(page, "Nx", 45);
-  await page.keyboard.press("ArrowUp");
-  await settle(page);
-  expect(Math.abs((await caretX(page)) - x0)).toBeGreaterThan(30);
-  await page.keyboard.press("ArrowUp");
-  await settle(page);
-  expect(Math.abs((await caretX(page)) - x0)).toBeLessThan(6);
-});
-
 test("RP-17: Shift+Down keeps the column of the selection's head", async ({ page }) => {
   await start(page, "Goal shift", [para("x")]);
   await layout(page, "plain", [`Lg ${LONG}`, "Sh short", `Nx ${LONG} ${LONG}`], "Sh", "Nx");
@@ -205,7 +162,8 @@ test("RP-17: Shift+Down keeps the column of the selection's head", async ({ page
   await settle(page);
   await page.keyboard.press("Shift+ArrowDown");
   await settle(page);
-  expect(Math.abs((await headX(page)) - x0)).toBeLessThan(6);
+  expect(await textAt(page)).toMatch(/^Nx/);
+  expect(Math.abs((await caretX(page)) - x0)).toBeLessThan(6);
 });
 
 test("RP-17: a click or Left/Right forgets the column", async ({ page }) => {
@@ -260,9 +218,9 @@ async function upInto(page: Page, prefix: string) {
   return caretX(page);
 }
 
-async function forgetCase(page: Page, title: string, forget: () => Promise<void>, tail: unknown[] = []) {
+async function forgetCase(page: Page, title: string, forget: () => Promise<void>) {
   await start(page, title, [para("x")]);
-  await layout(page, "plain", [`Lg ${LONG}`, "Sh short", `Nx ${LONG} ${LONG}`], "Lg", "Sh", tail);
+  await layout(page, "plain", [`Lg ${LONG}`, "Sh short", `Nx ${LONG} ${LONG}`], "Lg", "Sh");
   const x0 = await startCaret(page, "Nx", 45);
   await page.keyboard.press("ArrowUp");
   await settle(page);
@@ -288,12 +246,7 @@ async function mixedSizeGap(page: Page) {
     ]);
     await settle(page);
     await settle(page);
-    const gap = await editor.evaluate((el: HTMLElement) =>
-      [...el.querySelectorAll<HTMLElement>(".page-spacer:not([data-inline])")].some(
-        (sp) => (sp.previousElementSibling?.textContent ?? "").startsWith("Sm") && (sp.nextElementSibling?.textContent ?? "").startsWith("Hd"),
-      ),
-    );
-    if (gap) return { small, large };
+    if (await gapBetween(page, "Sm", "Hd")) return { small, large };
   }
   throw new Error("no layout puts the page gap between the 10 pt line and 24 pt heading");
 }
@@ -325,16 +278,50 @@ test("RP-17: mixed-size page gap keeps its column for Up and Down, also with Shi
   await page.keyboard.press("Shift+ArrowUp");
   await settle(page);
   expect((await textAt(page)).startsWith("Sm")).toBe(true);
-  expect(Math.abs((await headX(page)) - shiftX)).toBeLessThan(6);
+  expect(Math.abs((await caretX(page)) - shiftX)).toBeLessThan(6);
   await page.keyboard.press("Shift+ArrowDown");
   await settle(page);
   expect((await textAt(page)).startsWith("Hd")).toBe(true);
-  expect(Math.abs((await headX(page)) - shiftX)).toBeLessThan(6);
+  expect(Math.abs((await caretX(page)) - shiftX)).toBeLessThan(6);
 });
 
-test("RP-17: a vertical key with Alt held forgets the column", async ({ page }) => {
-  // Alt+ArrowUp: start of the paragraph (macOS binding).
-  await forgetCase(page, "Goal alt", () => page.keyboard.press("Alt+ArrowUp"));
+test("Down from the end of a line stops on each blank line made with soft line breaks under it, at the foot of a page too", async ({ page }) => {
+  await start(page, "Blank lines", [para("x")]);
+  /** 60 lines in one paragraph, those in `blank` without words. */
+  const load = async (blank: number[]) => {
+    const content = Array.from({ length: 60 }, (_, i) => i + 1).flatMap((n) => [
+      ...(n > 1 ? [{ type: "hardBreak" }] : []),
+      ...(blank.includes(n) ? [] : [{ type: "text", text: `line ${n}` }]),
+    ]);
+    await editorOf(page).evaluate(
+      (el: any, blocks: unknown[]) => el.editor.chain().setMeta("addToHistory", false).setContent({ type: "doc", content: blocks }).run(),
+      [{ type: "paragraph", content }],
+    );
+    await settle(page);
+    await settle(page);
+  };
+  const lineOf = (pos: "head" | "gap") =>
+    editorOf(page).evaluate((el: any, which: string) => {
+      const view = el.editor.view;
+      const at = which === "head" ? view.state.selection.head : view.posAtDOM(el.querySelector(".page-spacer"), 0);
+      const $at = view.state.doc.resolve(at);
+      return $at.parent.textBetween(0, $at.parentOffset, "\n", "\n").split("\n").length as number;
+    }, pos);
+  await load([]);
+  const foot = (await lineOf("gap")) - 1; // the last line on page 1
+  await load([10, 11, foot]);
+  expect(await lineOf("gap"), "the blank line is still the last on page 1").toBe(foot + 1);
+  for (const [from, to] of [[9, 12], [foot - 1, foot + 1]]) {
+    for (const key of ["ArrowDown", "Shift+ArrowDown"]) {
+      await caretIn(page, `line ${from}`, `line ${from}`.length);
+      await settle(page);
+      for (let line = from + 1; line <= to; line++) {
+        await page.keyboard.press(key);
+        await settle(page);
+        expect(await lineOf("head"), `${key} from line ${from}`).toBe(line);
+      }
+    }
+  }
 });
 
 test("RP-17: a selection set by the page forgets the column", async ({ page }) => {

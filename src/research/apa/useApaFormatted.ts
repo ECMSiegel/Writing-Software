@@ -6,7 +6,7 @@ import { apaInputKey, type ApaFormatted, type ApaInput } from "./types";
 export const APA_QUIET_MS = 300;
 
 /** Ask immediately on first use, then keep the last result visible while edits settle. */
-export function createApaFormatter(request: (input: ApaInput) => Promise<ApaFormatted> = requestApa, quietMs = APA_QUIET_MS) {
+export function createApaFormatter(request: (input: ApaInput) => Promise<ApaFormatted> = requestApa) {
   let result: ApaFormatted | undefined;
   let requested = false;
   let seenKey: string | undefined;
@@ -47,7 +47,7 @@ export function createApaFormatter(request: (input: ApaInput) => Promise<ApaForm
           publish();
         });
       };
-      if (requested) timer = setTimeout(ask, quietMs);
+      if (requested) timer = setTimeout(ask, APA_QUIET_MS);
       else ask();
     },
     /** The component went away: nothing more is published. */

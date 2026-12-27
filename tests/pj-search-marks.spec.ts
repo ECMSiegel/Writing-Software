@@ -1,23 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { addProject, addText, search } from "./helpers/projectsSearch";
 import { tabKey } from "./helpers/tab";
 
 // PJ-6: the words you typed are marked in each result by weight and colour, never a fill.
-
-async function addText(page: Page, text: string) {
-  await page.getByRole("textbox", { name: "Writing editor" }).fill(text);
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-}
-
-async function addProject(page: Page, title: string, text: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  await addText(page, text);
-}
 
 async function seed(page: Page) {
   await create(page, "Harbour notes");
@@ -25,13 +11,6 @@ async function seed(page: Page) {
   await addProject(page, "Quiet pier", "A lantern near the harbour wall.");
   await addProject(page, "Third", "Lanterns hang from every post.");
 }
-
-const search = async (page: Page, word: string) => {
-  const button = page.getByRole("button", { name: "Search projects", exact: true });
-  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
-  await page.getByRole("searchbox", { name: "Filter projects by title" }).fill(word);
-  await expect(page.getByText("Searching…")).toHaveCount(0);
-};
 
 test("each result marks the typed word by weight and colour, with no fill", async ({ page }) => {
   await page.setViewportSize({ width: 1240, height: 840 });
@@ -98,18 +77,13 @@ test("a long passage with the match near its end keeps the mark in view at narro
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toContainText("finally the lantern shows");
 });
 
-for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }]) {
-  for (const scheme of ["light", "dark"] as const) {
-    for (const palette of ["plain", "color"] as const) {
-      test(`pictures: three hits ${size.width}x${size.height} ${scheme} ${palette}`, async ({ page }, testInfo) => {
-        await page.setViewportSize(size);
-        await page.emulateMedia({ colorScheme: scheme });
-        await seed(page);
-        if (palette === "color") await page.evaluate(() => { document.documentElement.dataset.palette = "color"; });
-        await search(page, "lantern");
-        await expect(page.locator(".search-hit")).toHaveCount(3);
-        await page.screenshot({ path: testInfo.outputPath(`marks-${size.width}-${scheme}-${palette}.png`) });
-      });
-    }
-  }
-}
+test("a Greek search that ends in a capital sigma finds the name and the text that hold it", async ({ page }) => {
+  await page.setViewportSize({ width: 1240, height: 840 });
+  // Capitals that lower-case to the word-ending small sigma in what is typed, and to the other one here.
+  await create(page, "ΟΔΟΣΤΡΩΜΑ");
+  await addText(page, "ΟΔΟΣΤΡΩΜΑ του λιμανιού");
+  await addProject(page, "Third", "Nothing of the kind.");
+  await search(page, "ΟΔΟΣ");
+  await expect(page.locator(".search-result .search-hit")).toHaveText("ΟΔΟΣ");
+  await expect(page.getByRole("heading", { name: "Project names" })).toBeVisible();
+});

@@ -191,6 +191,7 @@ export function noteSelection(view: EditorView, prev: EditorState) {
  * Up or Down from a line next to a page gap moves to the nearest line across
  * the gap. WebKit's own line movement skips page 1's last line when it moves
  * up from page 2's first line, so the plugin moves the caret itself there.
+ * Down onto a blank line between two soft line breaks is made here too, wherever it stands.
  */
 export function arrowAcrossGap(view: EditorView, event: KeyboardEvent) {
   const up = event.key === "ArrowUp";
@@ -198,6 +199,14 @@ export function arrowAcrossGap(view: EditorView, event: KeyboardEvent) {
   if ((!up && event.key !== "ArrowDown") || event.altKey || event.metaKey || event.ctrlKey) return false;
   const { selection, doc } = view.state;
   if (!(selection instanceof TextSelection)) return false;
+  // From the end of a line, ProseMirror passes every blank line between soft breaks below it, at a gap or not: step onto it here.
+  const { $head } = selection;
+  const isBreak = (i: number) => $head.parent.maybeChild(i)?.type.name === "hardBreak";
+  if (!up && (selection.empty || event.shiftKey) && isBreak($head.index()) && isBreak($head.index() + 1)) {
+    const blank = $head.pos + 1;
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, event.shiftKey ? selection.anchor : blank, blank)).scrollIntoView());
+    return true;
+  }
   const caret = view.coordsAtPos(selection.head);
   const line = caret.bottom - caret.top;
   for (const spacer of view.dom.querySelectorAll<HTMLElement>(".page-spacer")) {
@@ -218,8 +227,12 @@ export function arrowAcrossGap(view: EditorView, event: KeyboardEvent) {
     const found = view.posAtCoords({ left: column ?? caret.left, top: y });
     if (!found) return false;
     let pos = found.pos;
-    const end = typeof view.domAtPos === "function" ? charRect(view, pos - 1) : null;
-    const start = typeof view.domAtPos === "function" ? charRect(view, pos) : null;
+    // WebKit answers a blank Shift+Return line above the gap with the place past its break, which is drawn below.
+    if (up && doc.resolve(pos).nodeBefore?.type.name === "hardBreak" && view.coordsAtPos(pos).top >= below - 1) pos -= 1;
+    // Only the letters beside that position count: on a blank line charRect would answer with a later line's.
+    const { nodeBefore, nodeAfter } = doc.resolve(pos);
+    const end = nodeBefore?.isText && typeof view.domAtPos === "function" ? charRect(view, pos - 1) : null;
+    const start = nodeAfter?.isText && typeof view.domAtPos === "function" ? charRect(view, pos) : null;
     const hit = end && start
       ? (Math.abs(y - (end.top + end.bottom) / 2) < Math.abs(y - (start.top + start.bottom) / 2) ? end : start)
       : end ?? start;

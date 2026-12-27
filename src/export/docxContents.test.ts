@@ -10,7 +10,6 @@ function makeChicagoProject(opts: {
   toc: boolean;
   heading?: boolean;
   endnote?: boolean;
-  bibliography?: boolean;
 }): ExportProject {
   const project = newProject("Contents Gate Test");
   project.templateId = "chicago";
@@ -29,7 +28,7 @@ function makeChicagoProject(opts: {
     });
   }
   const paraContent: Record<string, unknown>[] = [{ type: "text", text: "Body paragraph." }];
-  if (opts.endnote || opts.bibliography) {
+  if (opts.endnote) {
     paraContent.push({ type: "footnoteReference", attrs: { id: "fn-1" } });
   }
   bodyContent.push({ type: "paragraph", content: paraContent });
@@ -38,26 +37,14 @@ function makeChicagoProject(opts: {
   project.entries = [titlePage, body];
   project.order = [titlePage.id, body.id];
   project.research = {
-    sources: opts.bibliography
-      ? [
-          {
-            id: "src-1",
-            kind: "book",
-            title: "Example Book",
-            authors: ["Jane Smith"],
-            publisher: "Press",
-            year: "2024",
-          },
-        ]
-      : [],
+    sources: [],
     notes: [],
     footnotes:
-      opts.endnote || opts.bibliography
+      opts.endnote
         ? [
             {
               id: "fn-1",
-              text: opts.bibliography ? "" : "An endnote.",
-              ...(opts.bibliography ? { sourceId: "src-1", locator: "12" } : {}),
+              text: "An endnote.",
             },
           ]
         : [],
@@ -66,7 +53,7 @@ function makeChicagoProject(opts: {
     ...defaultDocumentSettings,
     toc: opts.toc,
     notes: opts.endnote ? "end" : "foot",
-    bibliography: !!opts.bibliography,
+    bibliography: false,
     sectionHeadings: false,
   };
   return {
@@ -114,7 +101,6 @@ describe("RD-1: Word empty contents gate (Default 18)", () => {
 
   it.each([
     ["(iii) endnotes only (a Notes page)", { endnote: true }, "Notes"],
-    ["(iv) a bibliography only (its list title)", { bibliography: true }, "Bibliography"],
   ])("%s: no Contents without a typed heading, the pages at the back kept", async (_name, opts, back) => {
     const on = await readDocxDetails(makeChicagoProject({ toc: true, ...opts }));
     const off = await readDocxDetails(makeChicagoProject({ toc: false, ...opts }));

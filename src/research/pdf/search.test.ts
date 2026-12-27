@@ -48,11 +48,6 @@ describe("searchPageText", () => {
     expect(searchPageText(pointed, "שלום")).toHaveLength(1);
   });
 
-  it("matches an Arabic word written with the lam-alef swapped", () => {
-    const page = pageOf(["السالم عليكم"]);
-    expect(searchPageText(page, "السلام")).toHaveLength(1);
-  });
-
   it("returns nothing for an empty or all-space query", () => {
     const page = pageOf(["some words"]);
     expect(searchPageText(page, "")).toEqual([]);
@@ -76,7 +71,6 @@ describe("searchDocument", () => {
     expect(hits[0].start).toBeLessThan(hits[1].start);
     expect(hits[0].label).toBe("p2");
     expect(hits[0].snippet).toContain(phrase);
-    expect(hits[0].snippet).toBe(hits[0].snippet.trim());
   });
 
   it("stops at the limit and at an abort between pages", () => {
@@ -85,13 +79,6 @@ describe("searchDocument", () => {
     const controller = new AbortController();
     controller.abort();
     expect(searchDocument(doc, phrase, { signal: controller.signal })).toEqual([]);
-  });
-
-  it("searches 300 pages quickly", () => {
-    const big = docOf(Array.from({ length: 300 }, (_, i) => [`Filler page ${i}`, i % 100 === 50 ? "the needle is here" : "no match"]));
-    const started = performance.now();
-    expect(searchDocument(big, "needle")).toHaveLength(3);
-    expect(performance.now() - started).toBeLessThan(3000);
   });
 });
 

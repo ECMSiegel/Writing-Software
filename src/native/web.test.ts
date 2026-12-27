@@ -66,17 +66,9 @@ describe("shell calls in the web version", () => {
 });
 
 describe("what a browser has no place for", () => {
-  it("keeps and listens to nothing: Dock icon and menu, menu bar, app links", async () => {
-    const icon = await import("./appicon");
-    const dock = await import("./dock");
+  it("listens to nothing: menu bar, app links", async () => {
     const menu = await import("./menu");
     const links = await import("./links");
-    await icon.setDockIcon(Uint8Array.of(1));
-    expect(icon.previewDockIcon).toEqual({ size: 0, last: null });
-    await dock.setDockRecent([{ id: "a", title: "A" }]);
-    expect(dock.previewDockRecent.list).toEqual([]);
-    await menu.setAppMenu([{ title: "File", items: [] }]);
-    expect(menu.previewMenu.model).toBeNull();
     const heard = vi.fn();
     const stops = [await menu.onMenuClick(heard), await links.onOpenLink(heard)];
     menu.clickPreviewMenu("file.print");
@@ -117,15 +109,5 @@ describe("what a browser has no place for", () => {
     expect(getAction("project.copyLink")!.enabled!(ctx, { id: "p" })).toBe(false);
     expect(getAction("section.copyLink")!.enabled!(ctx, { id: "s" })).toBe(false);
     expect(getAction("backup.restore")!.enabled!(ctx)).toBe(true);
-  });
-});
-
-describe("health in the web version", () => {
-  it("is never the preview's fixed \"ok\": a project that cannot be read says so", async () => {
-    vi.stubGlobal("localStorage", { getItem: () => null });
-    const { webHome } = await import("../storeHomes/web/webHome");
-    vi.spyOn(webHome, "loadRaw").mockRejectedValue(new Error("The stored project is damaged."));
-    const { projectHealth } = await import("./health");
-    expect(await projectHealth("p")).toMatchObject({ check: "The stored project is damaged.", savedAt: null, revision: null });
   });
 });

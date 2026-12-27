@@ -9,7 +9,7 @@ import { addHighlight, makeHighlight, removeHighlight, resolveHighlight } from "
 import { subscribePdfJump, takePdfJump } from "./jump";
 import { cleanPastedQuote } from "../quoteText";
 import { labelFor } from "./pageLabels";
-import type { DocumentText, PageText, Rect } from "./pageText";
+import { round4, type DocumentText, type PageText, type Rect } from "./pageText";
 import { searchDocument } from "./search";
 import { chooseOccurrence, type Occurrence } from "./selectionAnchor";
 import { pdfWorkerMode } from "./pdfjs";
@@ -43,7 +43,6 @@ const CAP_NOTICE = "This PDF has the most highlights it can hold.";
 type SelectionAnchor = { page: PageText; occurrence: Occurrence; rects: Rect[] };
 
 const pageBoxOf = (node: Node | null): HTMLElement | null => (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>(".pdf-page") ?? null;
-const round4 = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
 
 /** The selection's client rectangles as one rectangle per line, clipped to the page box, as fractions of it. */
 function selectionRects(range: Range, box: DOMRect): Rect[] {
@@ -94,22 +93,12 @@ export function PdfViewer(props: PdfViewerProps) {
   const [jumpMark, setJumpMark] = useState<CurrentHit | null>(null);
   const [dimState, setDimState] = useState(() => ({ assetId, value: readBrightness(localStorage, assetId) }));
   const brightness = dimState.assetId === assetId ? dimState.value : readBrightness(localStorage, assetId);
-  useEffect(() => {
-    setDimState((prev) => (prev.assetId === assetId ? prev : { assetId, value: readBrightness(localStorage, assetId) }));
-  }, [assetId]);
-  const changeBrightness = useCallback(
-    (next: number) => {
-      const value = clampBrightness(next);
-      setDimState({ assetId, value });
-      writeBrightness(localStorage, assetId, value);
-    },
-    [assetId],
-  );
+  const changeBrightness = (next: number) => {
+    const value = clampBrightness(next);
+    setDimState({ assetId, value });
+    writeBrightness(localStorage, assetId, value);
+  };
   const textJob = useRef<AbortController | null>(null);
-  const highlightsRef = useRef(highlights);
-  highlightsRef.current = highlights;
-  const docTextRef = useRef<DocumentText | null>(null);
-  docTextRef.current = docText;
 
   // The PDF's text is read (once per viewer) only when it is needed: the PDF has highlights, or the writer selects something.
   const ensureText = useCallback(() => {
@@ -127,13 +116,6 @@ export function PdfViewer(props: PdfViewerProps) {
       });
   }, [projectId, assetId]);
   useEffect(() => {
-    setDocText(null);
-    setSelectedId(null);
-    setFind(null);
-    setFindText("");
-    setJumpMark(null);
-    setReading(null);
-    setTextFailed(false);
     return () => {
       textJob.current?.abort();
       textJob.current = null;
@@ -184,8 +166,8 @@ export function PdfViewer(props: PdfViewerProps) {
     const root = regionRef.current;
     const selection = window.getSelection();
     const none = () => {
-      setPicked((previous) => (previous === null ? previous : null));
-      setGrabbed((previous) => (previous === null ? previous : null));
+      setPicked(null);
+      setGrabbed(null);
     };
     if (!root || !selection || selection.rangeCount === 0 || selection.isCollapsed) return none();
     const range = selection.getRangeAt(0).cloneRange();
@@ -205,28 +187,28 @@ export function PdfViewer(props: PdfViewerProps) {
     setGrabbed((previous) => (previous && previous.text === selected && previous.index === startIndex ? previous : { text: selected, index: startIndex }));
     ensureText();
     // A selection across two pages can be captured but not highlighted.
-    if (box !== endBox) return setPicked((previous) => (previous === null ? previous : null));
-    const unplaced = () => setPicked((previous) => (previous === null ? previous : null));
-    const page = docTextRef.current?.pages[startIndex];
-    if (!page) return unplaced();
+    if (box !== endBox) return setPicked(null);
+    const page = docText?.pages[startIndex];
+    if (!page) return setPicked(null);
     const bounds = box.getBoundingClientRect();
     let rects = selectionRects(range, bounds);
     const first = rects[0];
     const found = chooseOccurrence(page, selected, first ? { x: first[0], y: first[1] } : null);
-    if (!found) return unplaced();
+    if (!found) return setPicked(null);
     if (rects.length === 0) rects = page.rectsFor(found.variant, found.start, found.end);
     setPicked({ page, occurrence: found, rects });
     setNotice("");
-  }, [ensureText]);
+  }, [ensureText, docText]);
   useEffect(() => {
     if (!doc) return;
     document.addEventListener("selectionchange", readSelection);
     readSelection();
     return () => document.removeEventListener("selectionchange", readSelection);
-  }, [doc, docText, readSelection]);
+  }, [doc, readSelection]);
 
-  const highlightSelection = useCallback(() => {
-    const fromHit = !picked && hit && docText?.pages[hit.page] ? { page: docText.pages[hit.page], occurrence: hit } : null;
+  const highlightSelection = () => {
+    // The hit stands in only when nothing is selected: a selection that cannot be marked (one across two pages) marks nothing.
+    const fromHit = !picked && !grabbed && hit && docText?.pages[hit.page] ? { page: docText.pages[hit.page], occurrence: hit } : null;
     const source = picked ?? fromHit;
     if (!source || !onHighlightsChange) return;
     const { page, occurrence } = source;
@@ -237,7 +219,7 @@ export function PdfViewer(props: PdfViewerProps) {
     let capped = false;
     onHighlightsChange((all) => {
       // The same range highlighted again (Highlight pressed twice on one hit) stores nothing new.
-      if (all.some((h) => h?.assetId === made.assetId && h.holderId === made.holderId && h.page === made.page && h.start === made.start && h.end === made.end)) return all;
+      if (all.some((h) => h.assetId === made.assetId && h.holderId === made.holderId && h.page === made.page && h.start === made.start && h.end === made.end)) return all;
       const next = addHighlight(withList(all), made);
       if (!next) {
         capped = true;
@@ -248,16 +230,16 @@ export function PdfViewer(props: PdfViewerProps) {
     setNotice(capped ? CAP_NOTICE : "");
     window.getSelection()?.removeAllRanges();
     setPicked(null);
-  }, [picked, hit, docText, onHighlightsChange, holderId, assetId]);
+  };
 
   /** "Capture quote": the selected words (a real selection wins over a current search hit) and the printed label of the page they start on. */
-  const captureQuote = useCallback(() => {
+  const captureQuote = () => {
     if (!onCapture) return;
     if (grabbed) return onCapture({ text: cleanPastedQuote(grabbed.text), locator: labelFor(labels, grabbed.index) });
     const page = hit ? docText?.pages[hit.page] : null;
     if (!hit || !page) return;
     onCapture({ text: cleanPastedQuote(page.text(hit.variant).text.slice(hit.start, hit.end)), locator: labelFor(labels, hit.page) });
-  }, [onCapture, grabbed, hit, docText, labels]);
+  };
 
   const removeById = useCallback(
     (id: string) => {
@@ -269,20 +251,17 @@ export function PdfViewer(props: PdfViewerProps) {
   );
 
   // A plain click (nothing selected) on a mark makes it the current one; a click anywhere else lets go.
-  const pickHighlight = useCallback(
-    (event: React.MouseEvent) => {
-      const selection = window.getSelection();
-      if (selection && !selection.isCollapsed) return;
-      const box = pageBoxOf(event.target as Node);
-      if (!box) return setSelectedId(null);
-      const at = box.getBoundingClientRect();
-      const x = (event.clientX - at.left) / at.width;
-      const y = (event.clientY - at.top) / at.height;
-      const hit = (drawnByPage.get(Number(box.dataset.pageIndex)) ?? NO_DRAWN).find((h) => h.rects.some((r) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]));
-      setSelectedId(hit?.id ?? null);
-    },
-    [drawnByPage],
-  );
+  const pickHighlight = (event: React.MouseEvent) => {
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed) return;
+    const box = pageBoxOf(event.target as Node);
+    if (!box) return setSelectedId(null);
+    const at = box.getBoundingClientRect();
+    const x = (event.clientX - at.left) / at.width;
+    const y = (event.clientY - at.top) / at.height;
+    const hit = (drawnByPage.get(Number(box.dataset.pageIndex)) ?? NO_DRAWN).find((h) => h.rects.some((r) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]));
+    setSelectedId(hit?.id ?? null);
+  };
 
   // A request to show a page (from a search result or Quote check): now if this viewer is open, or the waiting one on opening.
   useEffect(() => {
@@ -312,24 +291,18 @@ export function PdfViewer(props: PdfViewerProps) {
   }, [markedHit, docText, measure]);
 
   /** Previous or Next: to the neighbouring hit of the search that was run, wrapping at the ends. */
-  const stepFind = useCallback(
-    (direction: 1 | -1) => {
-      const n = hits?.length ?? 0;
-      if (find && n > 0) setFind({ query: find.query, index: (find.index + direction + n) % n });
-    },
-    [find, hits],
-  );
+  const stepFind = (direction: 1 | -1) => {
+    const n = hits?.length ?? 0;
+    if (find && n > 0) setFind({ query: find.query, index: (find.index + direction + n) % n });
+  };
   /** Enter: a new phrase starts a search; the same phrase steps on (Shift+Enter steps back). */
-  const submitFind = useCallback(
-    (backwards: boolean) => {
-      if (findText.trim() === "") return;
-      if (find && find.query === findText) return stepFind(backwards ? -1 : 1);
-      ensureText();
-      setJumpMark(null);
-      setFind({ query: findText, index: 0 });
-    },
-    [findText, find, stepFind, ensureText],
-  );
+  const submitFind = (backwards: boolean) => {
+    if (findText.trim() === "") return;
+    if (find && find.query === findText) return stepFind(backwards ? -1 : 1);
+    ensureText();
+    setJumpMark(null);
+    setFind({ query: findText, index: 0 });
+  };
   const clearFind = () => {
     setFind(null);
     setFindText("");

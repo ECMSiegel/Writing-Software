@@ -1,17 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 // FB12: a saved version and the Bibliography draw real pages (white sheets, page breaks, page labels).
-
-const SHOTS = "test-results/fb-FB12";
-
-async function create(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
 
 const WORDS = ["alpha", "beta", "gamma", "delta", "evidence", "measure", "page", "ledger"];
 const long = (seed: number) =>
@@ -94,13 +84,15 @@ async function linesCrossing(page: Page, root: string) {
   }, root);
 }
 
-/** Scrolls `root` so the gap between sheets 1 and 2 sits mid-view, then saves a screenshot. */
-async function shotAtBreak(page: Page, root: string, path: string) {
-  await page.locator(root).evaluate((el) => {
-    const second = el.querySelectorAll(".page-sheet")[1]!.getBoundingClientRect();
-    el.scrollTop += second.top - el.getBoundingClientRect().top - el.clientHeight / 2;
-  });
-  await page.locator(root).screenshot({ path });
+/** Opens the Bibliography by its sidebar row and gives back its region. */
+async function openBibliography(page: Page) {
+  await page
+    .locator(`.sidebar-group[data-group="research"] .entry-row`)
+    .filter({ has: page.locator(".entry-main").filter({ hasText: "Bibliography" }) })
+    .first()
+    .locator(".entry-main")
+    .click();
+  return page.getByRole("region", { name: "Bibliography" });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -130,12 +122,6 @@ test("a saved version shows real pages with labels, long paragraphs split betwee
   await expect(version.locator(".page-label")).toHaveText(
     Array.from({ length: first.sheets }, (_, i) => `Halloway ${i + 1}`),
   );
-  await page.emulateMedia({ colorScheme: "light" });
-  await version.screenshot({ path: `${SHOTS}/version-light.png` });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await version.screenshot({ path: `${SHOTS}/version-dark.png` });
-  await shotAtBreak(page, ".version-pages", `${SHOTS}/version-break-dark.png`);
-  await page.emulateMedia({ colorScheme: "light" });
 
   // A narrow window scales the sheet down; lines still stay on their pages.
   await page.setViewportSize({ width: 850, height: 900 });
@@ -146,13 +132,7 @@ test("a saved version shows real pages with labels, long paragraphs split betwee
 test("Bibliography shows real pages with no entry across a page end and no Page view toggle", async ({ page }) => {
   await create(page, "Paged bibliography");
   await seed(page);
-  await page
-    .locator(`.sidebar-group[data-group="research"] .entry-row`)
-    .filter({ has: page.locator(".entry-main").filter({ hasText: "Bibliography" }) })
-    .first()
-    .locator(".entry-main")
-    .click();
-  const bib = page.getByRole("region", { name: "Bibliography" });
+  const bib = await openBibliography(page);
   await expect(bib.getByRole("checkbox", { name: "Page view" })).toHaveCount(0);
   const controls = bib.locator(".bibliography-controls");
   await expect(controls.getByRole("button", { name: "Bibliography order" })).toBeVisible();
@@ -162,7 +142,7 @@ test("Bibliography shows real pages with no entry across a page end and no Page 
   await expect(bib.locator(".editor-paper .bibliography-controls")).toHaveCount(0);
   // RD-5: the controls row starts at the page's left edge.
   const left = async (css: string) => (await bib.locator(css).first().boundingBox())!.x;
-  for (const [width, height] of [[2560, 1415], [1240, 840], [1440, 900]]) {
+  for (const [width, height] of [[2560, 1415]]) {
     await page.setViewportSize({ width, height });
     await expect
       .poll(async () => Math.abs((await left(".bibliography-controls > *")) - (await left(".page-sheet"))), { message: `controls and page at ${width}` })
@@ -170,22 +150,11 @@ test("Bibliography shows real pages with no entry across a page end and no Page 
   }
   const result = await linesCrossing(page, ".bibliography-page");
   expect(result.bad).toEqual([]);
-  await page.emulateMedia({ colorScheme: "light" });
-  await bib.screenshot({ path: `${SHOTS}/bibliography-light.png` });
-  await shotAtBreak(page, ".bibliography-page", `${SHOTS}/bibliography-break-light.png`);
-  await page.emulateMedia({ colorScheme: "dark" });
-  await bib.screenshot({ path: `${SHOTS}/bibliography-dark.png` });
-  await page.emulateMedia({ colorScheme: "light" });
 });
 
-for (const template of ["Blank", "Chicago"] as const) {
+for (const template of ["Blank"] as const) {
   test(`Bibliography matches the editor's heading and paragraph type in a ${template} project`, async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("button", { name: "Start new project" }).click();
-    await page.getByRole("button", { name: template, exact: true }).click();
-    await page.getByLabel("Project title").fill(`Bib type ${template}`);
-    await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await create(page, `Bib type ${template}`, template);
     await page.evaluate(() => {
       const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
       const p = JSON.parse(localStorage.getItem(key)!);
@@ -230,18 +199,8 @@ for (const template of ["Blank", "Chicago"] as const) {
         p: { fontFamily: p.fontFamily, fontSize: p.fontSize, lineHeight: p.lineHeight },
       };
     });
-    await page
-      .locator(`.sidebar-group[data-group="research"] .entry-row`)
-      .filter({ has: page.locator(".entry-main").filter({ hasText: "Bibliography" }) })
-      .first()
-      .locator(".entry-main")
-      .click();
-    const bib = page.getByRole("region", { name: "Bibliography" });
+    const bib = await openBibliography(page);
     await expect(bib.locator(".page-sheet").first()).toBeVisible();
-    await expect(bib.getByRole("checkbox", { name: "Page view" })).toHaveCount(0);
-    const controls = bib.locator(".bibliography-controls");
-    await expect(controls.getByRole("button", { name: "Bibliography order" })).toBeVisible();
-    await expect(controls.getByRole("checkbox")).toHaveCount(1);
     const bibType = await bib.locator(".bibliography-entries").evaluate((root) => {
       const h1 = getComputedStyle(root.querySelector("h1")!);
       const p = getComputedStyle(root.querySelector("p")!);

@@ -1,4 +1,4 @@
-// Format > Edit page header and Edit page footer: the keyboard's way to the field a double-click opens (F8).
+// Format > Edit page header and Edit page footer: the keyboard's way to the field a double-click opens.
 import { requestPageEdgeEdit } from "../../editor/PageEdges";
 import { defineAction } from "../core";
 

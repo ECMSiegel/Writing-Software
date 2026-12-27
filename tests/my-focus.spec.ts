@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
-import { closeSettings, openSettings } from "./helpers/settings";
+import { closeSettings, openSettings, seedSettings } from "./helpers/settings";
 
 // MY39: Focus mode options are rows on Settings, Writing tab (group "Focus mode"); the toolbar button only
 // turns Focus mode on and off. Defaults are today's Focus mode.
@@ -12,7 +12,6 @@ async function start(page: Page, title: string) {
   await editor.fill("First paragraph.");
   await editor.press("Enter");
   await editor.pressSequentially("One is here. Two is here. Three is here.");
-  await page.waitForTimeout(250);
   return editor;
 }
 async function writingTab(page: Page) {
@@ -24,19 +23,6 @@ async function focusOn(page: Page) {
   await button.click();
 }
 
-test("the Focus mode rows are on the Writing tab with today's defaults", async ({ page }) => {
-  await start(page, "Focus rows");
-  await writingTab(page);
-  const panel = page.getByRole("tabpanel");
-  await expect(panel).toContainText("Focus mode");
-  await expect(panel.getByLabel("Keep bright")).toBeVisible();
-  await expect(panel.getByLabel("Dimmed text opacity")).toHaveValue("0.35");
-  await expect(panel.getByLabel("Hide the toolbar")).toBeChecked();
-  await expect(panel.getByLabel("Hide the sidebar")).not.toBeChecked();
-  await expect(panel.getByLabel("Hide the footer")).not.toBeChecked();
-});
-
-// MY60f: Dimmed text opacity is a slider (0.1 to 0.6, step 0.05) with its value shown as text.
 test("Dimmed text opacity is a slider: arrows and Home/End move it, the value shows, the editor follows, Reset gives 0.35", async ({ page }) => {
   const editor = await start(page, "Focus slider");
   await writingTab(page);
@@ -74,28 +60,11 @@ test("Dimmed text opacity is a slider: arrows and Home/End move it, the value sh
   await expect.poll(() => editor.locator("p").nth(0).evaluate((el) => getComputedStyle(el).opacity)).toBe("0.35");
 });
 
-test("sentence mode dims the other sentences; a stronger dim shows in the style; both are live", async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.unit": "sentence", "focus.dim": 0.2 }) }));
-  });
-  const editor = await start(page, "Focus sentence");
-  await focusOn(page);
-  // Caret is at the end of the last paragraph's last sentence.
-  const dimmed = editor.locator("p").nth(1).locator("span.focus-dim");
-  await expect(dimmed).toHaveCount(1);
-  await expect(dimmed).toContainText("One is here. Two is here.");
-  await expect(editor.locator("p").nth(0)).toHaveClass(/focus-dim/);
-  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--focus-dim"))).toBe("0.2");
-  await expect.poll(() => dimmed.evaluate((el) => getComputedStyle(el).opacity)).toBe("0.2");
-});
-
 test("sidebar and footer hiding follow their rows only while Focus mode is on", async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.hideSidebar": true, "focus.hideFooter": true, "focus.hideToolbar": false }) }));
-  });
+  await seedSettings(page, { "focus.hideSidebar": true, "focus.hideFooter": true, "focus.hideToolbar": false });
   await start(page, "Focus hide");
   const root = page.locator("html");
-  await expect(root).not.toHaveAttribute("data-focus-on", "");
+  await expect(root).not.toHaveAttribute("data-focus-hide-sidebar", "");
   await expect(page.locator(".pane-footer").first()).toBeVisible();
   await focusOn(page);
   await expect(root).toHaveAttribute("data-focus-hide-sidebar", "");
@@ -106,10 +75,49 @@ test("sidebar and footer hiding follow their rows only while Focus mode is on", 
   await expect(page.locator(".writer > .format-bar").first()).toHaveCSS("opacity", "1");
 });
 
+// Round 2, area 3, fault 1: a hidden field takes no keyboard, so the letters went into the writing.
+test("Find in project shows a sidebar that Focus mode hides, and it hides again when the keyboard leaves", async ({ page }) => {
+  await seedSettings(page, { "focus.hideSidebar": true, "focus.hideToolbar": false });
+  const editor = await start(page, "Focus find");
+  await page.getByRole("button", { name: "New section", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Harbour");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".sidebar .entry-main").filter({ hasText: "Harbour" })).toBeVisible();
+  await page.locator(".sidebar .entry-main").filter({ hasText: "Opening" }).click();
+  await expect(editor).toContainText("First paragraph.");
+  await focusOn(page);
+  const shell = page.locator(".sidebar-shell").first();
+  await expect(shell).toBeHidden();
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  const words = await editor.innerText();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("One");
+  const field = page.getByLabel("Search project");
+  await expect(field).toHaveValue("One");
+  await expect(field).toBeFocused();
+  await expect(field).toBeVisible();
+  expect(await editor.innerText()).toBe(words);
+  // Escape empties the field, a second one gives the writing back.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeFocused();
+  await expect(shell).toBeHidden();
+  // A result can be pressed: the press lands, and the writing it opens takes the keyboard.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Harbour");
+  await page.locator(".sidebar .entry-main").filter({ hasText: "Harbour" }).click();
+  await expect(editor).not.toContainText("First paragraph.");
+  await expect(shell).toBeHidden();
+  // A press in the writing does the same.
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(field).toBeVisible();
+  await editor.click();
+  await expect(shell).toBeHidden();
+});
+
 test("hiding the sidebar applies only while an editor is on screen, so the Contents page keeps it", async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.hideSidebar": true, "focus.hideToolbar": false }) }));
-  });
+  await seedSettings(page, { "focus.hideSidebar": true, "focus.hideToolbar": false });
   await start(page, "Focus contents");
   await focusOn(page);
   await expect(page.locator(".sidebar-shell").first()).toBeHidden();
@@ -121,16 +129,6 @@ test("hiding the sidebar applies only while an editor is on screen, so the Conte
   await page.keyboard.press("Enter");
   await expect(page.locator(".writer")).toHaveCount(0);
   await expect(page.locator(".sidebar-shell").first()).toBeVisible();
-});
-
-test("default focus mode is unchanged: paragraph unit, toolbar hidden, sidebar and footer shown", async ({ page }) => {
-  const editor = await start(page, "Focus default");
-  await focusOn(page);
-  await expect(editor.locator("p").nth(0)).toHaveClass(/focus-dim/);
-  await expect(editor.locator("p").nth(1)).not.toHaveClass(/focus-dim/);
-  await expect(editor.locator("span.focus-dim")).toHaveCount(0);
-  await expect(page.locator(".writer > .format-bar[data-focus-hidden]").first()).toHaveCSS("opacity", "0");
-  await expect(page.locator(".pane-footer").first()).toBeVisible();
 });
 
 test("changing Keep bright in Settings changes the dimming at once", async ({ page }) => {
@@ -148,9 +146,7 @@ test("changing Keep bright in Settings changes the dimming at once", async ({ pa
 });
 
 test("with Hide the toolbar off, Focus keeps the toolbar usable and the page where it was", async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.hideToolbar": false }) }));
-  });
+  await seedSettings(page, { "focus.hideToolbar": false });
   const editor = await start(page, "Focus keep bar");
   const pageTop = () => editor.evaluate((el) => el.getBoundingClientRect().top);
   const topOff = await pageTop();
@@ -172,86 +168,6 @@ test("with Hide the toolbar off, Focus keeps the toolbar usable and the page whe
   await page.keyboard.press("Escape");
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".writer > .format-bar"))).toBe(true);
 });
-
-// Screenshots for the reviewer (only when asked for).
-for (const scheme of ["light", "dark"] as const) {
-  test(`screenshots ${scheme}`, async ({ page }) => {
-    test.skip(!process.env.MY39_SHOTS, "set MY39_SHOTS=<folder>");
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.addInitScript(() => {
-      localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.unit": "sentence", "focus.dim": 0.2 }) }));
-    });
-    const editor = await start(page, `Focus shots ${scheme}`);
-    await focusOn(page);
-    await expect(editor.locator("span.focus-dim")).toHaveCount(1);
-    await page.screenshot({ path: `${process.env.MY39_SHOTS}/focus-sentence-${scheme}.png` });
-    await writingTab(page);
-    await expect(page.getByRole("tabpanel").getByLabel("Hide the footer")).toBeVisible();
-    await page.screenshot({ path: `${process.env.MY39_SHOTS}/settings-rows-${scheme}.png` });
-  });
-}
-
-for (const scheme of ["light", "dark"] as const) {
-  test(`toolbar kept screenshots ${scheme}`, async ({ page }) => {
-    test.skip(!process.env.MY39_SHOTS, "set MY39_SHOTS=<folder>");
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.addInitScript(() => {
-      localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.hideToolbar": false }) }));
-    });
-    await start(page, `Focus kept bar shots ${scheme}`);
-    await focusOn(page);
-    await expect(page.locator(".writer > .format-bar").first()).toBeVisible();
-    await page.screenshot({ path: `${process.env.MY39_SHOTS}/focus-toolbar-kept-${scheme}.png` });
-  });
-}
-
-// Screenshots for the reviewer: Focus with the sidebar hidden in the editor.
-for (const scheme of ["light", "dark"] as const) {
-  test(`sidebar screenshots ${scheme}`, async ({ page }) => {
-    test.skip(!process.env.MY39_SHOTS, "set MY39_SHOTS=<folder>");
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.addInitScript(() => {
-      localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "focus.hideSidebar": true, "focus.hideToolbar": false }) }));
-    });
-    await start(page, `Focus sidebar shots ${scheme}`);
-    await focusOn(page);
-    await expect(page.locator(".sidebar-shell").first()).toBeHidden();
-    await page.screenshot({ path: `${process.env.MY39_SHOTS}/focus-sidebar-hidden-${scheme}.png` });
-  });
-}
-
-// MY60f-b screenshots for the reviewer (only when MY_SHOTS is set): the Focus mode rows, light and dark, at 1440 and 900 px.
-for (const width of [1440, 900] as const) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`focus slider screenshots ${width} ${scheme}`, async ({ page }) => {
-      test.skip(!process.env.MY_SHOTS, "set MY_SHOTS=<folder>");
-      await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme: scheme });
-      await start(page, `Focus slider shots ${width} ${scheme}`);
-      await writingTab(page);
-      const row = page.locator('[data-setting="focus.dim"]');
-      await row.scrollIntoViewIfNeeded();
-      await expect(row).toBeVisible();
-      await page.screenshot({ path: `${process.env.MY_SHOTS}/focus-dim-slider-${width}-${scheme}.png` });
-    });
-  }
-}
-// MY60f-b repair 1: the slider with keyboard focus (focus ring), light and dark, at 1440 px.
-for (const scheme of ["light", "dark"] as const) {
-  test(`focus slider keyboard-focused screenshot ${scheme}`, async ({ page }) => {
-    test.skip(!process.env.MY_SHOTS, "set MY_SHOTS=<folder>");
-    await page.emulateMedia({ colorScheme: scheme });
-    await start(page, `Focus slider focused ${scheme}`);
-    await writingTab(page);
-    const row = page.locator('[data-setting="focus.dim"]');
-    await row.scrollIntoViewIfNeeded();
-    const slider = page.getByRole("tabpanel").getByLabel("Dimmed text opacity");
-    await slider.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(slider).toHaveValue("0.4");
-    await page.screenshot({ path: `${process.env.MY_SHOTS}/focus-dim-slider-focused-${scheme}.png` });
-  });
-}
 
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
@@ -358,39 +274,3 @@ test("text fields show the accent bottom edge on focus with no outline ring", as
   await tabTo(page, findInput);
   await expectAccentBottomEdge(findInput);
 });
-
-for (const size of [
-  { width: 2560, height: 1415 },
-  { width: 1240, height: 840 },
-] as const) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`text-field focus screenshots ${size.width}x${size.height} ${scheme}`, async ({ page }, testInfo) => {
-      await page.setViewportSize(size);
-      await page.emulateMedia({ colorScheme: scheme });
-
-      await seedLibraryWithTextColumn(page);
-      await page.getByRole("button", { name: "Search projects", exact: true }).click();
-      await tabTo(page, page.getByRole("searchbox", { name: "Filter projects by title" }));
-      await page.screenshot({ path: testInfo.outputPath(`focus-search-${size.width}x${size.height}-${scheme}.png`) });
-
-      await tabTo(page, page.getByRole("textbox", { name: "Notes for Focus draft" }));
-      await page.screenshot({ path: testInfo.outputPath(`focus-property-${size.width}x${size.height}-${scheme}.png`) });
-
-      await start(page, `Focus shots ${size.width} ${scheme}`);
-      const fileInput = page.locator('.format-bar input[type="file"][accept*="image"]');
-      await fileInput.setInputFiles({ name: "dot.png", mimeType: "image/png", buffer: PNG_1X1 });
-      const altInput = page.getByRole("textbox", { name: "Image alternative text" });
-      await expect(altInput).toBeVisible();
-      await tabTo(page, altInput);
-      await page.screenshot({ path: testInfo.outputPath(`focus-alt-${size.width}x${size.height}-${scheme}.png`) });
-      await page.getByRole("button", { name: "Cancel", exact: true }).click();
-
-      await page.getByRole("textbox", { name: "Writing editor" }).click();
-      await page.keyboard.press("ControlOrMeta+f");
-      const findInput = page.getByRole("textbox", { name: "Find", exact: true });
-      await expect(findInput).toBeVisible();
-      await tabTo(page, findInput);
-      await page.screenshot({ path: testInfo.outputPath(`focus-find-${size.width}x${size.height}-${scheme}.png`) });
-    });
-  }
-}

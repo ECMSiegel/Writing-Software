@@ -44,7 +44,6 @@ function parseHeadersFile(dir) {
 }
 
 function matchPattern(pattern, urlPath) {
-  if (pattern === "/*") return true;
   if (pattern.endsWith("/*")) {
     return urlPath.startsWith(pattern.slice(0, -1));
   }
@@ -61,30 +60,10 @@ function headersFor(dir, urlPath) {
   return out;
 }
 
-function readBody(req) {
-  return new Promise((resolveBody) => {
-    const chunks = [];
-    req.on("data", (c) => chunks.push(c));
-    req.on("end", () => resolveBody(Buffer.concat(chunks).toString("utf8")));
-  });
-}
-
-const server = http.createServer(async (req, res) => {
+const server = http.createServer((req, res) => {
   const reqUrl = new URL(req.url || "/", `http://127.0.0.1:${port}`);
   if (reqUrl.pathname === "/__swap") {
-    let dirParam = reqUrl.searchParams.get("dir") || "";
-    if (!dirParam && req.method === "POST") {
-      const raw = (await readBody(req)).trim();
-      if (raw.startsWith("{")) {
-        try {
-          dirParam = String(JSON.parse(raw).dir || "");
-        } catch {
-          dirParam = "";
-        }
-      } else {
-        dirParam = raw;
-      }
-    }
+    const dirParam = reqUrl.searchParams.get("dir");
     const nextDir = dirParam ? resolve(dirParam) : "";
     if (!nextDir || !existsSync(nextDir) || !statSync(nextDir).isDirectory()) {
       res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });

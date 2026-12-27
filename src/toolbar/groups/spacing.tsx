@@ -1,13 +1,7 @@
 import { BetweenHorizontalStart } from "lucide-react";
+import { LINE_PRESETS } from "../../editor/formatting";
 import { NumberInput } from "../../editor/ToolbarControls";
 import { defineToolbarGroup } from "../core";
-
-const LINE_PRESETS = [
-  { value: 1, label: "Single" },
-  { value: 1.15, label: "1.15" },
-  { value: 1.5, label: "1.5" },
-  { value: 2, label: "Double" },
-];
 
 defineToolbarGroup({
   id: "spacing",

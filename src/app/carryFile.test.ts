@@ -2,11 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { saveCompleteCopy } from "../carry/saveCopy";
 import { newProject } from "../model";
 import type { SaveResult } from "../native/saveFile";
+import { readProjectArchive } from "../projectArchive";
 import { makeCarryFile } from "./carryFile";
+import { storage } from "../storage";
 import { saveEverything } from "./saveGate";
 
 vi.mock("./saveGate", () => ({ saveEverything: vi.fn() }));
-vi.mock("../carry/saveCopy", () => ({ saveCompleteCopy: vi.fn() }));
+vi.mock("../projectArchive", () => ({ readProjectArchive: vi.fn() }));
+vi.mock("../carry/saveCopy", async (real) => ({ ...(await real<object>()), saveCompleteCopy: vi.fn() }));
 
 const project = newProject("Book");
 const setNotice = vi.fn();
@@ -80,4 +83,15 @@ describe("exporting the complete project", () => {
     expect(setNotice.mock.calls)
       .toEqual([["A copy was handed to your browser. The project itself lacked: paper.pdf, A page."]]);
   });
+});
+
+it("F6: a recovered project does not open over one that was typed in meanwhile and cannot be saved", async () => {
+  vi.mocked(readProjectArchive).mockResolvedValue({ project: newProject("Old"), assets: [] } as never);
+  vi.spyOn(storage, "createProjectWithAssets").mockResolvedValue();
+  const safeToLeave = vi.fn(async () => Promise.reject(new Error("The disk is full.")));
+  const [queue, enter] = [{ flush: vi.fn(), open: vi.fn(), safeToLeave }, vi.fn()];
+  const { importProject } = makeCarryFile({ queue: queue as never, current: { current: project }, project: null, setNotice, enter });
+  await expect(importProject(new File(["{}"], "project.json"))).rejects.toThrow("The disk is full.");
+  expect(safeToLeave).toHaveBeenCalledWith(project.id);
+  expect(enter).not.toHaveBeenCalled();
 });

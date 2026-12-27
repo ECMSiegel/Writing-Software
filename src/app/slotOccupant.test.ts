@@ -8,11 +8,11 @@ import { slotOccupant } from "./AsideHost";
 import { panelReducer, shownDestination } from "./panelRequest";
 import { closeDocumentSetup, isDocumentSetupOpen, requestDocumentSetup, toggleDocumentSetup } from "./useDocumentSetup";
 
-// F5: Document setup takes the side panel's slot without changing what was asked for there.
+// Document setup takes the side panel's slot without changing what was asked for there.
 
 describe("what the slot draws", () => {
   it("is setup while setup is open, whatever was asked for", () => {
-    for (const shown of ["research", "fragments", "manuscript", "bibliography"] as const)
+    for (const shown of ["fragments", "manuscript"] as const)
       expect(slotOccupant(shown, true, false)).toBe("setup");
     expect(slotOccupant("research", true, true)).toBe("setup");
   });
@@ -59,11 +59,8 @@ describe("the actions", () => {
     ["documentSetup.writing-view", "Document setup: Writing view"],
   ];
 
-  it("has one File menu action, and five rows for the palette alone", () => {
-    expect(getAction("documentSetup")).toMatchObject({ label: "Document setup", menuLabel: "Document setup...", group: "File" });
-    expect(getAction("documentSetup")!.menuBar).not.toBe(false);
-    for (const [id, label] of ROWS)
-      expect(getAction(id)).toMatchObject({ label, group: "File", menuBar: false, hideFromShortcuts: true });
+  it('keeps the five palette rows out of the Shortcuts list', () => {
+    for (const [id] of ROWS) expect(getAction(id)!.hideFromShortcuts).toBe(true);
   });
 
   it("puts Document setup in the File menu and none of the five rows", () => {

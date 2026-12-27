@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { importDocx, p, r } from "./docxTestKit";
+import { importDocx, p, r, textIn } from "./docxTestKit";
 
 const TAB = "<w:r><w:tab/></w:r>";
 const blocks = async (body: string, extra: Record<string, string> = {}) =>
   (await importDocx({ body, ...extra })).project.entries[0].content.content ?? [];
-const textIn = (n: any): string =>
-  n?.type === "text" ? n.text : n?.type === "hardBreak" ? "\n" : (n?.content ?? []).map(textIn).join("");
 
 describe("tabs, hyphens and line returns from Word (WD-14)", () => {
   it("(a) a leading tab is a first-line indent: 1, 2 and more than 4 tabs", async () => {
@@ -58,10 +56,5 @@ describe("tabs, hyphens and line returns from Word (WD-14)", () => {
     });
     expect(textIn(d.project.entries[0].content.content?.[0])).toBe("ab");
     expect(d.warnings.filter((w) => w === "A symbol character was omitted.")).toHaveLength(1);
-  });
-
-  it("no word is lost: every word of a mixed paragraph arrives", async () => {
-    const b = await blocks(p(TAB, r("alpha"), TAB, r("beta"), "<w:r><w:noBreakHyphen/></w:r>", r("gamma"), "<w:r><w:cr/></w:r>", r("delta")));
-    expect(textIn(b[0]).split(/[\s-]+/)).toEqual(["alpha", "beta", "gamma", "delta"]);
   });
 });

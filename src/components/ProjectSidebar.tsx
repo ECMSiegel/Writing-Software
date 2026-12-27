@@ -1,8 +1,9 @@
 import { ColourInput } from "./controls/ColourField";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Pin, PinOff, Plus, Search, X } from "lucide-react";
 import { useNewFragmentRow } from "../research/snipMotion";
-import { readSidebarPreferences, writeSidebarPreferences } from "../sidebarPreferences";
+import { writeSidebarPreferences } from "../sidebarPreferences";
+import { settingsStorage } from "../settings/store";
 import { requestFind } from "../editor/find";
 import { REPLACE_IN_PROJECT_EVENT } from "../organization/replaceAll";
 import { findTextRanges } from "../organization/findCore";
@@ -10,6 +11,8 @@ import { contentsOf } from "../organization/contents";
 import { rowShown } from "../organization/sidebarRows";
 import { type Swatch } from "../appearance";
 import { ContextMenuSlot } from "./ContextMenuSlot";
+import { NameInput } from "./NameInput";
+import { SIDEBAR_MAX, SIDEBAR_MIN } from "./floating";
 import { useClearPicksOnEscape } from "./useClearPicksOnEscape";
 import { useDragReorder } from "./useDragReorder";
 import { useFoldSlide } from "./useFoldSlide";
@@ -19,6 +22,8 @@ import { useSpyDock } from "./scrollspy";
 import { useRovingLists } from "./rovingList";
 import { scrollFadeRef, watchScrollFade } from "./scrollFade";
 import { focusByKey } from "./focusByKey";
+import { useAnnouncer } from "./useAnnouncer";
+import { focusText } from "../editor/restorePlace";
 import "./drag-reorder.css";
 import "./scrollspy.css";
 import "./floating.css";
@@ -30,17 +35,8 @@ import { SidebarGroup } from "./sidebar/SidebarGroup";
 import { useSidebarFind } from "./sidebar/useSidebarFind";
 import { useSidebarMenu } from "./sidebar/useSidebarMenu";
 import { useSidebarDock, useSidebarPrefs } from "./sidebar/useSidebarDock";
-import {
-  bottomGroups,
-  collapsibleGroups,
-  rowById,
-  workspaceGroups,
-  type CollectionRow,
-  type Props,
-  type SidebarCtx,
-} from "./sidebar/types";
-
-export { workspaceGroups, collapsibleGroups, bottomGroups };
+import { onPressOutside } from "./pressOutside";
+import { rowById, type CollectionRow, type Props, type SidebarCtx } from "./sidebar/types";
 
 export function ProjectSidebar(props: Props) {
   const {
@@ -55,7 +51,7 @@ export function ProjectSidebar(props: Props) {
   } = props;
   // The hooks below run in this order on purpose: the order their effects run in is the order
   // they are called in. Dock hooks are called in two places, before and after the colour and title
-  // effects, as they were when the code was one piece.
+  // effects.
   const { prefs, setPrefs } = useSidebarPrefs();
   // Custom header colours are painted for the mode showing (tintPaint): re-render when the Mac switches light/dark.
   const [, setSchemeTick] = useState(0);
@@ -86,15 +82,8 @@ export function ProjectSidebar(props: Props) {
     return () => input?.removeEventListener("change", commit);
   }, []);
   const [editingTitle, setEditingTitle] = useState(false);
-  const [titleDraft, setTitleDraft] = useState("");
   const titleButtonRef = useRef<HTMLButtonElement>(null);
-  const suppressTitleBlur = useRef(false);
   const [titleRefocus, setTitleRefocus] = useState(false);
-  const commitTitle = () => {
-    const next = titleDraft.trim();
-    if (next && next !== project.title) onRenameProject(next);
-    setEditingTitle(false);
-  };
   useEffect(() => {
     if (!editingTitle && titleRefocus) {
       titleButtonRef.current?.focus();
@@ -122,12 +111,6 @@ export function ProjectSidebar(props: Props) {
     setSelectedIds([]);
     selectionAnchor.current = null;
   });
-  useEffect(() => setCollapsed({}), [project.id]);
-  useEffect(() => {
-    setSelectedIds([]);
-    selectionAnchor.current = null;
-  }, [project.id]);
-  const [localOrder, setLocalOrder] = useState(workspaceGroups);
   const find = useSidebarFind(project, query, props);
   const { findHits, footnoteHits, replaceLabel, matches, allFragments, fragmentEntries, shownSources, shownNotes, allSourceIds, allNoteIds } = find;
   // Move and Delete act on the selection, so it never holds rows that are hidden by the
@@ -139,53 +122,27 @@ export function ProjectSidebar(props: Props) {
     });
     setSelectedIds((current) => pruneSelection(current, shown) as string[]);
   }, [query, collapsed]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [localBottomOrder, setLocalBottomOrder] = useState(() => bottomRows(project));
   const searchReturnTo = useRef<HTMLElement | null>(null);
   useNewFragmentRow(aside, props.newFragmentId);
   useEffect(() => {
-    // Spread the stored value first so fields this component does not own
-    // (the floating switch) survive its writes.
-    writeSidebarPreferences(localStorage, {
-      ...readSidebarPreferences(localStorage),
-      ...prefs,
-      hover: hoverReveal,
-    });
+    writeSidebarPreferences(settingsStorage, { ...prefs, hover: hoverReveal });
     props.onDock?.({ pinned: prefs.pinned, width: prefs.width });
   }, [prefs, hoverReveal]);
-  useEffect(() => {
-    setLocalOrder(workspaceGroups);
-    setLocalBottomOrder(bottomRows(project));
-  }, [project.id]);
   const hiddenGroups = props.hiddenGroups ?? [];
   // The three built-in sections plus any custom top-level sections (HS9), in sidebar order.
-  // When App owns the order (onGroupOrder given) only the project's saved order counts, so a
-  // restored version without one cannot keep a stale session order (HS9 review fix).
-  const fullTopOrder = topGroupOrder({
-    ...project,
-    sidebarOrder: props.onGroupOrder ? props.groupOrder : localOrder,
-  });
-  const topOrder = shownTopOrder({
-    ...project,
-    sidebarOrder: props.onGroupOrder ? props.groupOrder : localOrder,
-    sidebarHidden: hiddenGroups,
-  });
+  const fullTopOrder = topGroupOrder(project);
+  const topOrder = shownTopOrder({ ...project, sidebarHidden: hiddenGroups });
   const isTop = (id: string) => topOrder.includes(id);
   const msGroups = manuscriptGroupOrder(project);
   const labelOf = (id: string) => (isTop(id) ? groupTitle(project, id) : rowById.get(id)!.label);
-  const bottomOrder = bottomRows({
-    ...project,
-    bottomOrder: props.onBottomOrder ? project.bottomOrder : localBottomOrder,
-  }, hiddenGroups);
-  const order = [...topOrder, ...bottomOrder];
+  const bottomOrder = bottomRows(project, hiddenGroups);
   const moveGroup = (id: string, to: number) => {
     if (!isTop(id)) return;
     const top = topOrder.filter((x) => x !== id);
     top.splice(Math.max(0, Math.min(topOrder.length - 1, to)), 0, id);
     let i = 0;
-    const merged = fullTopOrder.map((x) => (topOrder.includes(x) ? top[i++] : x));
-    const next = [...merged, ...bottomGroups];
-    setLocalOrder(next);
-    props.onGroupOrder?.(next);
+    const next = fullTopOrder.map((x) => (topOrder.includes(x) ? top[i++] : x));
+    props.onGroupOrder(next);
   };
   const moveBottom = (id: string, to: number) => {
     if (isTop(id)) return;
@@ -193,9 +150,7 @@ export function ProjectSidebar(props: Props) {
     next.splice(Math.max(0, Math.min(bottomOrder.length - 1, to)), 0, id);
     // Hidden rows stay stored, and so do names this version has no row for, such as the old "read".
     const kept = (project.bottomOrder ?? []).filter((row) => !next.includes(row));
-    const saved = [...next, ...kept];
-    if (props.onBottomOrder) props.onBottomOrder(saved);
-    else setLocalBottomOrder(saved);
+    props.onBottomOrder([...next, ...kept]);
   };
   const selectDestination = (id: string) => {
     props.onDestination?.(id);
@@ -220,7 +175,7 @@ export function ProjectSidebar(props: Props) {
       selectionAnchor.current ??= id;
       return;
     }
-    // SC-11 step 4: with nothing picked yet a range starts from the lit row (`active`: in the scrolling view the viewed
+    // With nothing picked yet a range starts from the lit row (`active`: in the scrolling view the viewed
     // section, which a scroll moves without a click); once picking has started it keeps its anchor.
     const from = (selectedIds.length ? selectionAnchor.current : null) ?? active;
     setSelectedIds((current) => selectionRange(current, groupIds, from, id));
@@ -248,7 +203,7 @@ export function ProjectSidebar(props: Props) {
     selectionAnchor.current = id;
     onSelect(id);
   };
-  /** SB-2: a result's snippet with each match of the query (the search's own rule) in a `.search-hit`. */
+  /** A result's snippet with each match of the query (the search's own rule) in a `.search-hit`. */
   const markHits = (snippet: string) => {
     const pieces: React.ReactNode[] = [];
     let at = 0;
@@ -260,6 +215,24 @@ export function ProjectSidebar(props: Props) {
     if (at < snippet.length) pieces.push(snippet.slice(at));
     return pieces;
   };
+  const titleOf = (entryId: string) => project.entries.find((e) => e.id === entryId)?.title || "Untitled";
+  /** One result of Find in project: its row, and under it the words around a match. */
+  const findHit = (key: string, name: string, label: string, count: number, snippet: string, open: () => void) => (
+    <div key={key} className="stack gap-0">
+      <button
+        type="button"
+        className="find-hit row"
+        aria-label={`${name} -- ${count} ${count === 1 ? "match" : "matches"}`}
+        onClick={open}
+      >
+        <span className="row-label">{label}</span>
+        <span className="row-trail">{count}</span>
+      </button>
+      <span className="row">
+        <span className="row-label find-hit-snippet">{markHits(snippet)}</span>
+      </span>
+    </div>
+  );
   // Rows drag with the pointer; Option+Up/Down (`chord`) is the keyboard way.
   const groupDrag = useDragReorder({
     items: topOrder,
@@ -298,16 +271,7 @@ export function ProjectSidebar(props: Props) {
   });
   // Keyboard reorder: one live region announces each move, and focus returns
   // to the moved row (found by data-row-id) after the re-render.
-  const [announcement, setAnnouncement] = useState("");
-  // Clear, then write on the next frame: the same text twice (e.g. "already last") is a
-  // React no-op, and a screen reader re-reads a live region only when its text is rewritten.
-  const announceFrame = useRef(0);
-  const announce = (text: string) => {
-    cancelAnimationFrame(announceFrame.current);
-    setAnnouncement("");
-    announceFrame.current = requestAnimationFrame(() => setAnnouncement(text));
-  };
-  useEffect(() => () => cancelAnimationFrame(announceFrame.current), []);
+  const [announcement, announce] = useAnnouncer();
   const pendingFocus = useRef<string | null>(null);
   useEffect(() => {
     const id = pendingFocus.current;
@@ -320,15 +284,15 @@ export function ProjectSidebar(props: Props) {
   // Right-click menus, Option+Up/Down and the Move items (see useSidebarMenu).
   const menuState = useSidebarMenu({ aside, announce, pendingFocus });
   const { menu, setMenu, closeMenu } = menuState;
-  // Line rail (wave 6 T7b): one SpyRail per list group, a button per item (named by its title);
+  // Line rail: one SpyRail per list group, a button per item (named by its title);
   // the row buttons stay as they are. useSpyDock magnifies the lines by pointer proximity.
   useSpyDock(groupsContainer);
   // Each section (its heading and rows) is one Tab stop; the open row is the way in, else the heading.
   // Not while the sidebar is hidden: measuring a hidden sidebar would drop keyboard focus out of it (a tuck
   // that keeps the focused control shown has to reveal it first).
   const shownRef = useRef(true);
-  const rovingRoot = useMemo(() => ({ get current() { return shownRef.current ? groupsContainer.current : null; } }), []);
-  const bottomRovingRoot = useMemo(() => ({ get current() { return shownRef.current ? bottomGroupsContainer.current : null; } }), []);
+  const rovingRoot = { get current() { return shownRef.current ? groupsContainer.current : null; } };
+  const bottomRovingRoot = { get current() { return shownRef.current ? bottomGroupsContainer.current : null; } };
   const sectionKeys = useRovingLists(rovingRoot, {
     lists: ".sidebar-group",
     rows: ".group-heading, .entry-row",
@@ -370,13 +334,7 @@ export function ProjectSidebar(props: Props) {
   useEffect(() => {
     if (docked || isFloating || !revealed) return;
     // The pointer may already be over the page after a keyboard reveal. Let the press through.
-    const dismiss = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Element) || shell.current?.contains(target) || target.closest('[role="menu"], [role="dialog"]')) return;
-      setRevealed(false);
-    };
-    document.addEventListener("pointerdown", dismiss, true);
-    return () => document.removeEventListener("pointerdown", dismiss, true);
+    return onPressOutside((target) => !shell.current?.contains(target) && !target.closest('[role="menu"], [role="dialog"]'), () => setRevealed(false), true);
   }, [docked, isFloating, revealed]);
   const floatTop = props.floatFit?.top ?? 0;
   // floatFit is in viewport px; the shell is placed inside .app, which sits
@@ -488,30 +446,15 @@ export function ProjectSidebar(props: Props) {
       >
         <div className="sidebar-title-row bar">
           {editingTitle ? (
-            <input
+            <NameInput
               className="project-switch project-title-input"
-              aria-label="Project title"
-              autoFocus
-              value={titleDraft}
-              onChange={(e) => setTitleDraft(e.target.value)}
-              onFocus={(e) => e.currentTarget.select()}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  suppressTitleBlur.current = true;
-                  commitTitle();
-                  setTitleRefocus(true);
-                } else if (e.key === "Escape") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  suppressTitleBlur.current = true;
-                  setEditingTitle(false);
-                  setTitleRefocus(true);
-                }
-              }}
-              onBlur={() => {
-                if (!suppressTitleBlur.current) commitTitle();
-                suppressTitleBlur.current = false;
+              label="Project title"
+              initial={project.title}
+              onDone={(name, viaKey) => {
+                const next = name?.trim();
+                if (next && next !== project.title) onRenameProject(next);
+                setEditingTitle(false);
+                if (viaKey) setTitleRefocus(true);
               }}
             />
           ) : (
@@ -519,11 +462,7 @@ export function ProjectSidebar(props: Props) {
               ref={titleButtonRef}
               className="project-switch"
               title="Rename project"
-              onClick={() => {
-                suppressTitleBlur.current = false;
-                setTitleDraft(project.title);
-                setEditingTitle(true);
-              }}
+              onClick={() => setEditingTitle(true)}
             >
               <span>{project.title}</span>
             </button>
@@ -543,6 +482,9 @@ export function ProjectSidebar(props: Props) {
           <Search size={16} />
           <input
             aria-label="Search project"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
             placeholder="Find in project"
             value={query}
             onChange={(e) => onQuery(e.target.value)}
@@ -550,21 +492,20 @@ export function ProjectSidebar(props: Props) {
               if (e.relatedTarget instanceof HTMLElement) searchReturnTo.current = e.relatedTarget;
             }}
             onKeyDown={(e) => {
-              // Escape empties a typed query and stays in the field. On an empty
-              // field with the sidebar pinned and nothing picked it gives focus back
-              // to where it was (the writing by default); otherwise it falls through
-              // to the sidebar's own Escape handling.
+              // Escape empties a typed query and stays in the field. On an empty field with nothing picked it gives
+              // focus back to where it was (the writing by default when pinned) and a sidebar shown for the search
+              // goes; otherwise it falls through to the sidebar's own Escape handling.
               if (e.key === "Escape" && query) {
                 e.stopPropagation();
                 onQuery("");
-              } else if (e.key === "Escape" && docked && !selectedIds.length) {
+              } else if (e.key === "Escape" && !selectedIds.length) {
+                const from = searchReturnTo.current;
+                const back = from?.isConnected && !aside.current?.contains(from) ? from : null;
+                if (!docked && !back) return;
                 e.stopPropagation();
-                const back = searchReturnTo.current;
-                focusByKey(
-                  back && back.isConnected && !aside.current?.contains(back)
-                    ? back
-                    : document.querySelector<HTMLElement>(".ProseMirror"),
-                );
+                setRevealed(false);
+                const to = back ?? document.querySelector<HTMLElement>(".ProseMirror");
+                if (!focusText(to)) focusByKey(to);
               }
             }}
           />
@@ -598,48 +539,15 @@ export function ProjectSidebar(props: Props) {
               <span className="row-label">{replaceLabel}</span>
             </button>
             {findHits.map((hit) => {
-              const title = project.entries.find((e) => e.id === hit.entryId)?.title || "Untitled";
-              return (
-                <div key={hit.entryId} className="stack gap-0">
-                  <button
-                    type="button"
-                    className="find-hit row"
-                    aria-label={`${title} -- ${hit.count} ${hit.count === 1 ? "match" : "matches"}`}
-                    onClick={() => {
-                      requestFind(hit.entryId, query);
-                      onSelect(hit.entryId);
-                    }}
-                  >
-                    <span className="row-label">{title}</span>
-                    <span className="row-trail">{hit.count}</span>
-                  </button>
-                  <span className="row">
-                    <span className="row-label find-hit-snippet">{markHits(hit.snippets[0])}</span>
-                  </span>
-                </div>
-              );
+              const title = titleOf(hit.entryId);
+              return findHit(hit.entryId, title, title, hit.count, hit.snippets[0], () => {
+                requestFind(hit.entryId, query);
+                onSelect(hit.entryId);
+              });
             })}
             {footnoteHits.map((hit) => {
-              const title = project.entries.find((e) => e.id === hit.entryId)?.title || "Untitled";
-              return (
-                <div key={hit.footnoteId} className="stack gap-0">
-                  <button
-                    type="button"
-                    className="find-hit row"
-                    aria-label={`${title} footnote -- ${hit.count} ${hit.count === 1 ? "match" : "matches"}`}
-                    onClick={() => {
-                      if (props.onGoToFootnote) props.onGoToFootnote(hit.footnoteId);
-                      else onSelect(hit.entryId);
-                    }}
-                  >
-                    <span className="row-label">Footnote in {title}</span>
-                    <span className="row-trail">{hit.count}</span>
-                  </button>
-                  <span className="row">
-                    <span className="row-label find-hit-snippet">{markHits(hit.snippet)}</span>
-                  </span>
-                </div>
-              );
+              const title = titleOf(hit.entryId);
+              return findHit(hit.footnoteId, `${title} footnote`, `Footnote in ${title}`, hit.count, hit.snippet, () => props.onGoToFootnote(hit.footnoteId));
             })}
           </div>
         )}
@@ -665,9 +573,7 @@ export function ProjectSidebar(props: Props) {
           {rowShown(project, "contents") && (
             <ContentsRow count={contentsOf(project).length} active={props.activeDestination === "contents"} onOpen={() => selectDestination("contents")} />
           )}
-          {order
-            .filter(isTop)
-            .map((id) => <SidebarGroup key={id} id={id} index={order.indexOf(id)} ctx={ctx} />)}
+          {topOrder.map((id, index) => <SidebarGroup key={id} id={id} index={index} ctx={ctx} />)}
           {props.onAddGroup && (
             <button className="entry-main row add-top-section" type="button" onClick={props.onAddGroup}>
               <Plus size={16} />
@@ -687,8 +593,8 @@ export function ProjectSidebar(props: Props) {
           role="separator"
           aria-label="Sidebar width"
           aria-orientation="vertical"
-          aria-valuemin={190}
-          aria-valuemax={520}
+          aria-valuemin={SIDEBAR_MIN}
+          aria-valuemax={SIDEBAR_MAX}
           aria-valuenow={prefs.width}
           tabIndex={0}
           onPointerDown={startResize}
@@ -698,8 +604,8 @@ export function ProjectSidebar(props: Props) {
               setPrefs((p) => ({
                 ...p,
                 width: Math.max(
-                  190,
-                  Math.min(520, p.width + (e.key === "ArrowRight" ? 20 : -20)),
+                  SIDEBAR_MIN,
+                  Math.min(SIDEBAR_MAX, p.width + (e.key === "ArrowRight" ? 20 : -20)),
                 ),
               }));
             }

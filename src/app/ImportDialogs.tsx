@@ -1,9 +1,12 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { ManuscriptPreview } from "../import/manuscript";
-import { ImportBusy, ImportPreview, type ImportDraft } from "../import/ImportPreview";
+import { ImportBusy, ImportPreview } from "../import/ImportPreview";
+import type { ImportDraft } from "../import/importLimits";
 import { CslImportPreview, type SourceFieldUpdate } from "../research/CslImportPreview";
 import type { CslImportResult } from "../research/cslImport";
 import type { ZoteroImportResult } from "../research/zotero";
+
+export type PendingSourceImport = CslImportResult & { projectId: string; zotero?: ZoteroImportResult["zotero"] };
 
 export type ImportDialogsProps = {
   importBusy: { filename: string } | null;
@@ -14,8 +17,8 @@ export type ImportDialogsProps = {
   setBusy: Dispatch<SetStateAction<boolean>>;
   run: (action: () => Promise<void>) => Promise<void>;
   confirmImport: (title: string) => Promise<void>;
-  cslImportPreview: (CslImportResult & { projectId: string; zotero?: ZoteroImportResult["zotero"] }) | null;
-  setCslImportPreview: Dispatch<SetStateAction<(CslImportResult & { projectId: string; zotero?: ZoteroImportResult["zotero"] }) | null>>;
+  cslImportPreview: PendingSourceImport | null;
+  setCslImportPreview: Dispatch<SetStateAction<PendingSourceImport | null>>;
   confirmSourceImport: (selectedSources: CslImportResult["sources"], updates: SourceFieldUpdate[]) => Promise<void>;
 };
 

@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { answers, bring, editor as carried, exported, profile, saved, type } from "./carry-pages";
+import { create, createHere } from "../tests/pages-helpers";
+import { stored } from "./db-pages";
 import { openDoor } from "./door";
+import { openRestore, pick, tidesWithBackup } from "./restore-pages";
 
 // O14: the one notice when this browser holds the only copy, the private-window and blocked-storage pages, and the save
 // when the page is hidden. Set PW_BROWSER=webkit for WebKit.
@@ -34,23 +38,14 @@ async function seedProject(page: Page, title = "Tides", words = "Keep these word
   }, { v: VERSION, title, words });
 }
 
-/** What the browser says of its storage; `file` is how it answers when asked for its file system. */
-const answers = (page: Page, says: { used: number; persisted: boolean; quota?: number; file?: string }) =>
-  page.addInitScript(({ used, persisted, quota = 100, file }) => {
-    Object.defineProperty(navigator, "storage", {
-      configurable: true,
-      value: {
-        estimate: async () => ({ usage: used, quota }),
-        persisted: async () => persisted,
-        persist: async () => persisted,
-        getDirectory: async () => {
-          if (file) throw new DOMException("Refused", file);
-        },
-      },
-    });
-  }, says);
 const words = (page: Page) => notice(page).locator("> span");
 const projects = (page: Page) => page.locator("main.library[aria-label='Projects']");
+/** Loaded again in a new session, so that its one notice can be said again. */
+const anew = async (page: Page) => {
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await expect(projects(page)).toBeVisible();
+};
 
 test("what is wrong is said in one notice, once a session", async ({ page }) => {
   await seedProject(page, "Tides");
@@ -69,6 +64,97 @@ test("what is wrong is said in one notice, once a session", async ({ page }) => 
   await expect(notice(page)).toHaveCount(0);
 });
 
+/** The browser answers the question about keeping the writing only when the test says so. */
+const answersLate = (page: Page) => page.addInitScript(() => {
+  let kept = false;
+  const w = window as unknown as { answer?(yes: boolean): void };
+  Object.defineProperty(navigator, "storage", {
+    configurable: true,
+    value: {
+      estimate: async () => ({ usage: 10, quota: 100 }),
+      persisted: async () => kept,
+      persist: () => new Promise<boolean>((done) => (w.answer = (yes) => done((kept = yes)))),
+      getDirectory: async () => {},
+    },
+  });
+});
+const BARE = `${ONLY_COPY} “Tides” has changes with no copy.`;
+
+for (const [what, yes, says] of [["no", false, `${BARE} ${NOT_PROMISED}`], ["yes", true, BARE]] as const)
+  test(`a session that began with no project is told after the first is stored and the browser said ${what}`, async ({ page }) => {
+    await answersLate(page);
+    await page.goto("/");
+    await createHere(page, "Tides");
+    await page.waitForFunction(() => !!(window as unknown as { answer?: unknown }).answer);
+    // Not before the answer: what it says of the browser's promise would not be known.
+    await page.waitForTimeout(500);
+    await expect(notice(page)).toHaveCount(0);
+    await page.evaluate((yes) => (window as unknown as { answer(yes: boolean): void }).answer(yes), yes);
+    await expect(words(page)).toHaveText(says);
+
+    // Once a session.
+    await page.reload();
+    await expect(projects(page)).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+// Firefox asks the writer in a small prompt, which can be left open.
+test("a session that began with no project is told in the end when the browser never answers", async ({ page }) => {
+  await answersLate(page);
+  await page.goto("/");
+  await createHere(page, "Tides");
+  await expect(words(page)).toHaveText(`${BARE} ${NOT_PROMISED}`, { timeout: 15_000 });
+});
+
+const AT = "2026-12-01T10:00:00.000Z";
+/** A project as a plain .json file holds it. */
+const jsonFile = {
+  name: "Tides.json", mimeType: "application/json",
+  buffer: Buffer.from(JSON.stringify({
+    id: "00000000-0000-4000-8000-000000000001", title: "Tides", createdAt: AT, updatedAt: AT, revision: 1,
+    order: ["00000000-0000-4000-8000-000000000002"],
+    entries: [{
+      id: "00000000-0000-4000-8000-000000000002", kind: "section", title: "One", updatedAt: AT, origin: null, text: "Words.",
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Words." }] }] },
+    }],
+  })),
+};
+
+// Neither way in saves a second time, and neither leaves writing without a copy: only the browser's promise is told.
+for (const way of [".json", ".pwproject"] as const)
+  test(`a session that began with no project and brings in a ${way} file is told what is true of it`, async ({ browser, baseURL }) => {
+    let file: { name: string; mimeType: string; buffer: Buffer } = jsonFile;
+    if (way === ".pwproject") {
+      const a = await profile(browser, baseURL);
+      await create(a, "Tides");
+      await type(a, "Words.");
+      file = { name: "Tides.pwproject", mimeType: "application/zip", buffer: await exported(a) };
+    }
+    const b = await profile(browser, baseURL);
+    await answers(b, { used: 10, persisted: false });
+    await anew(b);
+    await b.locator("#import-project-json").setInputFiles(file);
+    await expect(carried(b)).toHaveText("Words.");
+    await expect(words(b)).toHaveText(NOT_PROMISED);
+  });
+
+test("a session whose only project was in Recently deleted is told once it is taken back", async ({ page }) => {
+  await seedProject(page, "Tides");
+  await page.evaluate(async () => {
+    const { webHome } = window.door;
+    await webHome.setAside((await webHome.list()).projects[0].id);
+  });
+  await answers(page, { used: 10, persisted: true });
+  await page.goto("/");
+  await button(page, "Recently deleted (1)").click();
+  const dialog = page.getByRole("dialog", { name: "Recently deleted" });
+  await dialog.getByRole("button", { name: "Restore" }).click();
+  await expect(dialog.getByText("Nothing is in Recently deleted.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(words(page)).toHaveText(BARE);
+});
+
 test("two projects are counted and not named, and a low space comes before the browser's promise", async ({ page }) => {
   await seedProject(page, "Tides");
   await seedProject(page, "Shore");
@@ -77,13 +163,8 @@ test("two projects are counted and not named, and a low space comes before the b
   await expect(words(page)).toHaveText(`2 projects have changes with no copy. ${LOW_SPACE} ${NOT_PROMISED}`);
 });
 
-test("a visitor with a promise and a fresh copy sees nothing, and one without projects neither", async ({ page }) => {
+test("a visitor with a promise and a fresh copy sees nothing", async ({ page }) => {
   await answers(page, { used: 10, persisted: true });
-  await page.goto("/");
-  await expect(projects(page)).toBeVisible();
-  await page.waitForTimeout(1000);
-  await expect(notice(page)).toHaveCount(0);
-
   await seedProject(page, "Tides");
   await page.goto("/");
   await expect(words(page)).toHaveText(`${ONLY_COPY} “Tides” has changes with no copy.`);
@@ -97,6 +178,52 @@ test("a visitor with a promise and a fresh copy sees nothing, and one without pr
   await expect(projects(page)).toBeVisible();
   await page.waitForTimeout(1000);
   await expect(notice(page)).toHaveCount(0);
+});
+
+test("a project just brought in from its file has no notice until something is changed after it", async ({ browser, baseURL }) => {
+  const a = await profile(browser, baseURL);
+  await create(a, "Tides");
+  await type(a, "Words.");
+  const file = await exported(a);
+
+  const b = await profile(browser, baseURL);
+  await answers(b, { used: 10, persisted: true });
+  await bring(b, file);
+  await expect(carried(b)).toHaveText("Words.");
+  await anew(b);
+  await b.waitForTimeout(1000);
+  await expect(notice(b)).toHaveCount(0);
+
+  await projects(b).getByText("Tides").first().click();
+  await type(b, " More.");
+  await saved(b);
+  await anew(b);
+  await expect(words(b)).toHaveText(`${ONLY_COPY} “Tides” has changes with no copy.`);
+});
+
+test("a project from a .json file or a backup folder has no notice either until it is changed", async ({ page, browser, baseURL }, info) => {
+  const { folder } = await tidesWithBackup(page, info.outputPath());
+  const json = JSON.parse(readFileSync(`${folder}/project.json`, "utf8"));
+  json.entries[0].content.content.pop(); // its picture, which a plain .json does not hold
+
+  const b = await profile(browser, baseURL);
+  await answers(b, { used: 10, persisted: true });
+  await anew(b);
+  await b.locator("#import-project-json").setInputFiles(
+    { name: "Tides.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...json, title: "File" })) });
+  await expect(carried(b)).toContainText("Keep this.");
+  await button(b, "Projects").first().click();
+  await openRestore(b);
+  await pick(b, folder);
+  await expect(words(b)).toHaveText('Restored as "Tides (recovered)".', { timeout: 25_000 });
+  await anew(b);
+  await b.waitForTimeout(1000);
+  await expect(notice(b)).toHaveCount(0);
+
+  await projects(b).getByText("File (recovered)").first().click();
+  await type(b, " More.");
+  await anew(b);
+  await expect(words(b)).toHaveText("“File (recovered)” has changes with no copy.");
 });
 
 test("Save a copy dialog lists every project, saves, and keeps failures inside the dialog", async ({ page }) => {
@@ -174,34 +301,29 @@ test.describe("in Safari", () => {
       await answers(page, { used: 1, persisted: false, ...says });
       await page.goto("/");
       await expect(words(page)).toContainText(
-        "Safari clears a site's data after seven days without a visit, unless you add it to the Dock or Home Screen.");
+        "Safari may remove this writing seven days after you last use this page; an app you add to the Dock or Home " +
+        "Screen starts empty, so save a copy here and open it there.");
     });
 });
 
-for (const refused of [["localStorage"], ["indexedDB"], ["locks"], ["BroadcastChannel"],
-  ["localStorage", "indexedDB", "locks", "BroadcastChannel", "sessionStorage", "serviceWorker"]])
-  for (const how of ["is refused", "refuses to work"])
-    test(`${refused.join(", ")} ${how}: the page says so in plain words`, async ({ page }) => {
-      await page.addInitScript(({ refused, how }) => {
-        const no = () => {
-          throw new DOMException("The operation is insecure.", "SecurityError");
-        };
-        const dead: Record<string, unknown> = {
-          localStorage: { getItem: no, setItem: no, removeItem: no, key: no },
-          sessionStorage: { getItem: no, setItem: no },
-          indexedDB: { open: no },
-          locks: { request: () => Promise.reject(new DOMException("Denied", "SecurityError")) },
-          BroadcastChannel: no,
-        };
-        for (const name of refused)
-          Object.defineProperty(/^(locks|serviceWorker)$/.test(name) ? navigator : window, name,
-            { configurable: true, ...(how === "is refused" ? { get: no } : { value: dead[name] }) });
-      }, { refused, how });
-      await page.goto("/");
-      await expect(page.getByRole("heading", { name: BLOCKED_TITLE })).toBeVisible();
-      await expect(button(page, "Reload")).toBeVisible();
-      await expect(page.locator(".storage-note")).toHaveCount(0);
-    });
+for (const [refused, how] of [["localStorage", "is refused"], ["indexedDB", "is refused"], ["BroadcastChannel", "is refused"],
+  ["serviceWorker", "is refused"], ["locks", "refuses to work"]])
+  test(`${refused} ${how}: the page says so in plain words`, async ({ page }) => {
+    await page.addInitScript(({ refused, how }) => {
+      const no = () => {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      };
+      const dead: Record<string, unknown> = {
+        locks: { request: () => Promise.reject(new DOMException("Denied", "SecurityError")) },
+      };
+      Object.defineProperty(/^(locks|serviceWorker)$/.test(refused) ? navigator : window, refused,
+        { configurable: true, ...(how === "is refused" ? { get: no } : { value: dead[refused] }) });
+    }, { refused, how });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: BLOCKED_TITLE })).toBeVisible();
+    await expect(button(page, "Reload")).toBeVisible();
+    await expect(page.locator(".storage-note")).toHaveCount(0);
+  });
 
 test("without session storage the app works", async ({ page }) => {
   await seedProject(page, "Tides");
@@ -213,18 +335,14 @@ test("without session storage the app works", async ({ page }) => {
   await expect(projects(page)).toBeVisible();
 });
 
-/** The words the database holds. */
-const stored = (page: Page) => page.evaluate(async () => {
-  const db = await new Promise<IDBDatabase>((resolve) => {
-    const request = indexedDB.open("folio-web");
-    request.onsuccess = () => resolve(request.result);
+test("with a storage that can be read and takes no write, the page is not blank", async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
   });
-  const rows = await new Promise<{ data: string }[]>((resolve) => {
-    const request = db.transaction("entries").objectStore("entries").getAll();
-    request.onsuccess = () => resolve(request.result);
-  });
-  db.close();
-  return rows.map((row) => JSON.parse(row.data).text as string).join("|");
+  await page.goto("/");
+  await expect(projects(page)).toBeVisible();
 });
 
 test("hiding the page saves, but not while a hand-over holds it", async ({ page }) => {

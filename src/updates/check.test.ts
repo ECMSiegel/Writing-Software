@@ -18,7 +18,6 @@ describe("check for updates", () => {
   });
   it("reads the latest stable release only when called and reports a newer version", async () => {
     const fetchText = vi.fn(async () => response("v0.4.0"));
-    expect(fetchText).not.toHaveBeenCalled();
     await expect(checkForUpdate("0.3.0", fetchText)).resolves.toEqual({
       state: "newer", version: "0.4.0", notes: "A plain release note.",
       url: "https://github.com/ECMSiegel/Writing-Software/releases/tag/v0.4.0",

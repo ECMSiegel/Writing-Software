@@ -4,29 +4,28 @@ import { Extension, type Editor, type JSONContent } from "@tiptap/core";
 import { EditorState, Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { ReplaceStep } from "@tiptap/pm/transform";
 import type { Mark, Node as PMNode, Slice } from "@tiptap/pm/model";
-import type { AppContext, UndoSource } from "../../actions/context";
+import type { AppContext } from "../../actions/context";
 import { closeGroupOn, registerLiveEditor } from "../../undo/editorMarks";
 import { inTextField } from "../../undo/undoKeys";
 import { heldRepair, normalizeOnMount, releaseHeld } from "../mountRepair";
 import type { LivePart } from "./index";
 
 export const part: LivePart = {
-  order: 0,
   build(ports) {
     let leave: (() => void) | undefined;
-    const ctx = (): AppContext | undefined => ports().actionCtxRef?.current;
+    const ctx = (): AppContext | undefined => ports().actionCtxRef.current;
     /** False without an open project (a test's bare editor): the editor's own undo answers. */
-    const press = (redo: boolean, source: UndoSource): boolean => {
+    const press = (redo: boolean): boolean => {
       const app = ctx();
       if (!leave || !app) return false;
-      if (redo) app.performRedo(source);
-      else app.performUndo(source);
+      if (redo) app.performRedo();
+      else app.performUndo();
       return true;
     };
     return Extension.create({
       name: "undoMarks",
       onBeforeCreate() {
-        const [project, section] = [ctx()?.project, ports().itemRef?.current];
+        const [project, section] = [ctx()?.project, ports().itemRef.current];
         if (!project || !section) return;
         const { editor } = this;
         leave = registerLiveEditor(project.id, section.id, editor, (content) => applyContentInPlace(editor, content));
@@ -36,8 +35,8 @@ export const part: LivePart = {
         leave = undefined;
       },
       addKeyboardShortcuts() {
-        const undo = () => press(false, "key");
-        const redo = () => press(true, "key");
+        const undo = () => press(false);
+        const redo = () => press(true);
         // The keys of Tiptap's own undo and redo.
         return { "Mod-z": undo, "Mod-я": undo, "Shift-Mod-z": redo, "Shift-Mod-я": redo, "Mod-y": redo };
       },
@@ -55,7 +54,7 @@ export const part: LivePart = {
                 if (inputType !== "historyUndo" && inputType !== "historyRedo") return false;
                 // A caption's own undo: the browser does it, and the editor's history must not answer too.
                 if (inTextField(target)) return true;
-                if (!press(inputType === "historyRedo", "menu")) return false;
+                if (!press(inputType === "historyRedo")) return false;
                 event.preventDefault();
                 return true;
               },

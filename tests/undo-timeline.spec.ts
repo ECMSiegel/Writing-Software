@@ -3,7 +3,8 @@ import type { Editor } from "@tiptap/core";
 import { editorCaughtUp } from "./editor-sync";
 import { create, togglePageView } from "./pages-helpers";
 import { seedSections } from "./helpers/sectionScroll";
-import { chooseSetup, closeDocumentSetup, openDocumentSetup } from "./helpers/documentSetup";
+import { chooseSetup, closeDocumentSetup, openDocumentSetup, runFromPalette } from "./helpers/documentSetup";
+import { addSection } from "./helpers/sidebar";
 
 // Card B2: the Undo button and the stored history outlive typing, the Projects page and other projects.
 
@@ -13,7 +14,7 @@ const text = (value: string) => ({ type: "text", text: value });
 const mark = (id: string) => ({ type: "footnoteReference", attrs: { id } });
 
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
-const row = (page: Page, title: string) => page.locator(".sidebar .entry-row").filter({ hasText: title });
+const row = (page: Page, title: string | RegExp) => page.locator(".sidebar .entry-row").filter({ hasText: title });
 const notice = (page: Page) => page.locator(".notice");
 const noticeUndo = (page: Page) => notice(page).getByRole("button", { name: "Undo", exact: true });
 const toolbarUndo = (page: Page) => page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Undo", exact: true });
@@ -65,13 +66,17 @@ async function typeAtEnd(page: Page, words: string) {
   await page.keyboard.type(words);
   await expect(editorOf(page)).toContainText(words);
 }
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(row(page, title)).toBeVisible();
-}
 const deleteSection = (page: Page) => page.getByRole("button", { name: "Delete section", exact: true }).click();
+/** Replaces `word` by `by` through the project search, and empties the search box again. */
+async function replaceInProject(page: Page, word: string, by: string) {
+  const search = page.getByRole("textbox", { name: "Search project" });
+  await search.fill(word);
+  await page.locator(".find-hits").getByRole("button", { name: "Replace in project..." }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Replace with").fill(by);
+  await dialog.getByRole("button", { name: "Replace all" }).click();
+  await search.fill("");
+}
 
 test("delete a note, type in its section, press Undo in the notice: the reason shows and nothing changes", async ({ page }) => {
   await seedNotes(page);
@@ -179,25 +184,18 @@ test("the caret stays in its paragraph when Cmd+Z puts a note back above it", as
 });
 
 test("the Undo of a replacement is gone once another project is open, and that project keeps its own", async ({ page }) => {
-  const replace = async (word: string, by: string) => {
-    await page.getByRole("textbox", { name: "Search project" }).fill(word);
-    await page.locator(".find-hits").getByRole("button", { name: "Replace in project..." }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Replace with").fill(by);
-    await dialog.getByRole("button", { name: "Replace all" }).click();
-    await expect(notice(page)).toContainText("Replaced 1");
-    await page.getByRole("textbox", { name: "Search project" }).fill("");
-  };
   await create(page, "First");
   await typeAtEnd(page, "draft one");
-  await replace("draft", "final");
+  await replaceInProject(page, "draft", "final");
+  await expect(notice(page)).toContainText("Replaced 1");
   await page.getByRole("button", { name: "Projects", exact: true }).first().click();
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
   await page.getByLabel("Project title").fill("Second");
   await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await typeAtEnd(page, "draft two");
-  await replace("draft", "final");
+  await replaceInProject(page, "draft", "final");
+  await expect(notice(page)).toContainText("Replaced 1");
   await page.locator(".project-tab").filter({ hasText: "First" }).getByRole("button").first().click();
   await expect(editorOf(page)).toHaveText("final one");
   await expect(notice(page)).toHaveCount(0);
@@ -371,20 +369,23 @@ test("a comment made after a note was deleted is undone first, then the note com
   await expect.poll(comment).toEqual({ notes: 2 });
 });
 
-test("Redo from before a version was restored is gone", async ({ page }) => {
-  await seedNotes(page);
+async function deleteUndoAndOpenHistory(page: Page) {
   await row(page, "Section 2").locator(".entry-main").click();
   await deleteSection(page);
   await expect(row(page, "Section 2")).toHaveCount(0);
   await toolbarUndo(page).click();
   await expect(row(page, "Section 2")).toHaveCount(1);
-  const redo = page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Redo", exact: true });
-  await expect(redo).toBeEnabled();
+  await expect(toolbarRedo(page)).toBeEnabled();
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
+}
+
+test("Redo from before a version was restored is gone", async ({ page }) => {
+  await seedNotes(page);
+  await deleteUndoAndOpenHistory(page);
   await page.locator(".versions").getByRole("button", { name: /Before deleting/ }).first().click();
   await page.getByRole("button", { name: "Restore this version" }).click();
   await expect(notice(page)).toContainText("Version restored");
-  await expect(redo).toBeDisabled();
+  await expect(toolbarRedo(page)).toBeDisabled();
 });
 
 test("Redo from before a version with other words was restored is gone", async ({ page }) => {
@@ -394,18 +395,11 @@ test("Redo from before a version with other words was restored is gone", async (
   await page.getByLabel("Snapshot name").fill("Early");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await typeAtEnd(page, " later");
-  await row(page, "Section 2").locator(".entry-main").click();
-  await deleteSection(page);
-  await expect(row(page, "Section 2")).toHaveCount(0);
-  await toolbarUndo(page).click();
-  await expect(row(page, "Section 2")).toHaveCount(1);
-  const redo = page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Redo", exact: true });
-  await expect(redo).toBeEnabled();
-  await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
+  await deleteUndoAndOpenHistory(page);
   await page.locator(".versions").getByRole("button", { name: /Early/ }).first().click();
   await page.getByRole("button", { name: "Restore this version" }).click();
   await expect(notice(page)).toContainText("Version restored");
-  await expect(redo).toBeDisabled();
+  await expect(toolbarRedo(page)).toBeDisabled();
 });
 
 test("the caret stays in its paragraph after Undo in the notice or in the toolbar", async ({ page }) => {
@@ -442,6 +436,38 @@ const everything = (page: Page) =>
       fragments: p.entries.filter((e: { kind: string }) => e.kind === "fragment").map(line) as string[],
     };
   }, PRE);
+/**
+ * All that is saved of the project, but for the stamps, and what is stored in two ways that say the same: an empty list
+ * or none, the empty attributes that only an editor writes, and one newline or two between the paragraphs of the plain text.
+ */
+const wholeProject = (page: Page) =>
+  page.evaluate((prefix) => {
+    const stamps = ["revision", "updatedAt", "contentRevision", "entryRevision"];
+    const mayBeEmpty = ["attrs", "annotations", "research", "sources", "notes", "footnotes"];
+    return JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith(prefix))!)!, (key, value) =>
+      stamps.includes(key) || value === null || (mayBeEmpty.includes(key) && !Object.keys(value).length) ? undefined
+        : key === "text" && typeof value === "string" ? value.replace(/\n+/g, "\n") : value);
+  }, PRE);
+/** Cmd+Z through all of `states` to the first, Shift+Cmd+Z to the last, and both once more. */
+async function thereAndBack(page: Page, states: unknown[]) {
+  for (const round of [1, 2]) {
+    for (let at = states.length - 2; at >= 0; at--) {
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect.poll(() => wholeProject(page), { message: `round ${round}, Undo to ${at}` }).toEqual(states[at]);
+    }
+    for (let at = 1; at < states.length; at++) {
+      await page.keyboard.press("ControlOrMeta+Shift+z");
+      await expect.poll(() => wholeProject(page), { message: `round ${round}, Redo to ${at}` }).toEqual(states[at]);
+    }
+  }
+  await expect(notice(page).filter({ hasText: "Could not" })).toHaveCount(0);
+}
+async function newSection(page: Page, title: string) {
+  await page.getByRole("button", { name: "New section", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(async () => (await everything(page)).sections.join()).toContain(title + ": ");
+}
 /** Every section editor on the page holds what is saved (its marks and attributes too). */
 const pageIsSaved = (page: Page) =>
   expect.poll(() => page.evaluate((prefix) => {
@@ -469,14 +495,6 @@ async function afterReload(page: Page, now: { sections: string[]; fragments: str
 }
 const anyEditor = (page: Page) => page.getByRole("textbox", { name: /Writing editor/ }).first();
 const toolbarRedo = (page: Page) => page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Redo", exact: true });
-async function byPalette(page: Page, name: "Undo" | "Redo") {
-  await page.keyboard.press("Meta+Shift+p");
-  const palette = page.getByRole("dialog", { name: "Command palette" });
-  await expect(palette).toBeVisible();
-  await page.keyboard.type(name);
-  await palette.getByRole("option").filter({ hasText: new RegExp(`^${name}`) }).first().click();
-  await expect(palette).toHaveCount(0);
-}
 /** The caret at the end of the first section's first paragraph. */
 async function caretInFirst(page: Page) {
   await anyEditor(page).locator("p").first().click();
@@ -527,7 +545,7 @@ for (const scroll of [false, true])
       await is(2, "Cmd+Z takes the second letter");
       await toolbarUndo(page).click();
       await is(1, "the toolbar brings the fragment back");
-      await byPalette(page, "Undo");
+      await runFromPalette(page, "Undo");
       await is(0, "the palette takes the first letter");
       await expect(toolbarUndo(page)).toBeDisabled();
       await pageIsSaved(page);
@@ -535,7 +553,7 @@ for (const scroll of [false, true])
       await is(1, "Shift+Cmd+Z puts the first letter back");
       await toolbarRedo(page).click();
       await is(2, "the toolbar deletes the fragment again");
-      await byPalette(page, "Redo");
+      await runFromPalette(page, "Redo");
       await is(3, "the palette puts the second letter back");
       await expect(toolbarRedo(page)).toBeDisabled();
       await afterReload(page, states[3]);
@@ -567,7 +585,7 @@ for (const scroll of [false, true])
       await expect(page.locator(".writing-surface").filter({ hasText: "Section 2 body text." }).first()).toBeVisible();
       await quickClick(page, "Delete section");
       await expect(row(page, "Section 2")).toHaveCount(0);
-      const near = page.locator(".writing-surface:focus, .writing-surface").first();
+      const near = page.locator(".writing-surface").first();
       await near.locator("p").first().click();
       await page.keyboard.press("Meta+ArrowRight");
       await page.keyboard.type("xyz");
@@ -583,15 +601,9 @@ for (const scroll of [false, true])
     test("typing, then a Replace in project that changes it too: two Cmd+Z give the start, two Shift+Cmd+Z the end", async ({ page }) => {
       const first = await start(page);
       await page.keyboard.type(" body");
-      const search = page.getByRole("textbox", { name: "Search project" });
-      await search.fill("body");
-      await page.locator(".find-hits").getByRole("button", { name: "Replace in project..." }).click();
-      const dialog = page.getByRole("dialog");
-      await dialog.getByLabel("Replace with").fill("main");
-      await dialog.getByRole("button", { name: "Replace all" }).click();
+      await replaceInProject(page, "body", "main");
       const last = { sections: ["Section 1: Section 1 main text. main", "Section 2: Section 2 main text."], fragments: first.fragments };
       await expect.poll(() => everything(page)).toEqual(last);
-      await search.fill("");
       await anyEditor(page).locator("p").first().click();
       await page.keyboard.press("ControlOrMeta+z");
       await expect.poll(() => everything(page)).toEqual({ ...first, sections: [first.sections[0] + " body", first.sections[1]] });
@@ -602,7 +614,229 @@ for (const scroll of [false, true])
       await page.keyboard.press("ControlOrMeta+Shift+z");
       await afterReload(page, last);
     });
+
+    for (const end of ["heading"]) test(`a section that ends in a ${end}: Replace in project, a letter, two Cmd+Z give the start, two Shift+Cmd+Z the end`, async ({ page }) => {
+      await page.setViewportSize({ width: 1600, height: 950 });
+      const heading = { type: "heading", attrs: { level: 2 }, content: [text("A body")] };
+      const list = { type: "bulletList", content: [{ type: "listItem", content: [para(text("A body"))] }] };
+      await seedSections(page, { count: 2, scroll, blocks: (i) => (i ? [para(text("Other."))] : [para(text("Here.")), end === "list" ? list : heading]) });
+      const last = anyEditor(page).locator(end === "list" ? "li" : "h2");
+      // The editor's own empty last line is no word: it is on the page all along, and saved with the first letter.
+      const words = async () => (await everything(page)).sections[0].trim().replace(/\n+/g, "\n");
+      await replaceInProject(page, "body", "main");
+      await expect.poll(words).toBe("Section 1: Here.\nA main");
+      await caretInFirst(page);
+      await page.keyboard.type("x");
+      await expect.poll(words).toBe("Section 1: Here.x\nA main");
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect.poll(words).toBe("Section 1: Here.\nA main");
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect.poll(words).toBe("Section 1: Here.\nA body");
+      await expect(notice(page).filter({ hasText: "Could not" })).toHaveCount(0);
+      await expect(last).toHaveText("A body");
+      await page.keyboard.press("ControlOrMeta+Shift+z");
+      await page.keyboard.press("ControlOrMeta+Shift+z");
+      await expect.poll(words).toBe("Section 1: Here.x\nA main");
+      await expect(last).toHaveText("A main");
+      await expect(anyEditor(page).locator("p").first()).toHaveText("Here.x");
+    });
+
+    if (scroll) test("a section split at the end of a heading, a letter there and one in the section after: three Cmd+Z give the start, three Shift+Cmd+Z the end", async ({ page }) => {
+      await page.setViewportSize({ width: 1600, height: 950 });
+      const heading = { type: "heading", attrs: { level: 2 }, content: [text("Head")] };
+      await seedSections(page, { count: 2, scroll, blocks: (i) => (i ? [para(text("Other."))] : [para(text("Here.")), heading, para(text("Tail."))]) });
+      const words = async () => (await everything(page)).sections.map((s) => s.trim().replace(/\n+/g, "\n"));
+      const endOf = async (saying: string) => {
+        await page.locator(".writing-surface :is(p, h2)").filter({ hasText: saying }).click();
+        await page.keyboard.press("Meta+ArrowRight");
+      };
+      const first = await words();
+      await endOf("Head");
+      await editorCaughtUp(anyEditor(page));
+      await runFromPalette(page, "Split section at cursor");
+      // Section 1 now ends in its heading: its editor holds the empty last line, and saves it with the letter.
+      const split = ["Section 1: Here.\nHead", "New section: \nTail.", "Section 2: Other."];
+      await expect.poll(words).toEqual(split);
+      await endOf("Here.");
+      await page.keyboard.type("x");
+      const one = ["Section 1: Here.x\nHead", split[1], split[2]];
+      await expect.poll(words).toEqual(one);
+      await endOf("Other.");
+      await page.keyboard.type("y");
+      const last = [one[0], one[1], "Section 2: Other.y"];
+      await expect.poll(words).toEqual(last);
+      for (const state of [one, split, first]) {
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect.poll(words).toEqual(state);
+      }
+      for (const state of [split, one, last]) {
+        await page.keyboard.press("ControlOrMeta+Shift+z");
+        await expect.poll(words).toEqual(state);
+      }
+      await expect(notice(page).filter({ hasText: "Could not" })).toHaveCount(0);
+    });
+
+    for (const way of ["a new section", "a split"]) test(`${way}, typing in it${scroll ? " and a letter in the first section" : ""}: Cmd+Z to the start, Shift+Cmd+Z to the end, and the project is the same at every step`, async ({ page }) => {
+      await start(page);
+      const texts = async () => (await everything(page)).sections;
+      const whole = () => wholeProject(page);
+      const states = [await whole()];
+      const before = await texts();
+      const at = way === "a split" ? 1 : 2; // where the section stands
+      if (way === "a split") {
+        for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft"); // before "text."
+        await editorCaughtUp(anyEditor(page));
+        await runFromPalette(page, "Split section at cursor");
+      } else {
+        await newSection(page, "Added");
+      }
+      await expect.poll(texts).toHaveLength(3);
+      states.push(await whole());
+      const title = (await texts())[at].split(": ")[0];
+      const added = scroll ? page.locator(".writing-surface").nth(at) : anyEditor(page);
+      await row(page, title).first().locator(".entry-main").click();
+      await expect(added).toHaveText(way === "a split" ? "text." : "");
+      await added.click();
+      await page.keyboard.press("Meta+ArrowRight");
+      for (const words of ["one", " two"]) {
+        await page.keyboard.type(words);
+        await expect.poll(async () => (await texts())[at]).toContain(words);
+        states.push(await whole());
+        await page.waitForTimeout(700); // typing after a rest is a step of its own
+      }
+      if (scroll) { // the letter's editor stays; its section is not the one that goes
+        await caretInFirst(page);
+        await page.keyboard.type("y");
+        await expect.poll(async () => (await texts())[0]).toMatch(/y$/);
+        states.push(await whole());
+        await added.click();
+      }
+      for (const _round of [1, 2]) {
+        for (const state of states.slice(0, -1).reverse()) {
+          await page.keyboard.press("ControlOrMeta+z");
+          await expect.poll(whole).toEqual(state);
+        }
+        expect(await texts()).toEqual(before);
+        for (const state of states.slice(1)) {
+          await page.keyboard.press("ControlOrMeta+Shift+z");
+          await expect.poll(whole).toEqual(state);
+        }
+      }
+      await expect(toolbarRedo(page)).toBeDisabled();
+      await expect(notice(page).filter({ hasText: "Could not" })).toHaveCount(0);
+      await row(page, title).first().locator(".entry-main").click();
+      await expect(added).toContainText("one two");
+      await pageIsSaved(page);
+    });
+
+    test("a new section with words, a footnote with its text and a comment whose words are then deleted: all of it goes with Cmd+Z and comes back with Shift+Cmd+Z", async ({ page }) => {
+      await start(page);
+      const saved = () => wholeProject(page);
+      const states = [await saved()];
+      const did = async (what: string, there: (p: string) => boolean) => {
+        await expect.poll(async () => there(JSON.stringify(await saved())), { message: what }).toBe(true);
+        states.push(await saved());
+        await page.waitForTimeout(700); // typing after a rest is a step of its own
+      };
+      await newSection(page, "Added");
+      const added = scroll ? page.locator(".writing-surface").nth(2) : anyEditor(page);
+      await expect(added).toHaveText("");
+      await did("the section", (p) => p.includes('"Added"'));
+      await added.click();
+      await page.keyboard.type("Echo one");
+      await did("the words", (p) => p.includes("Echo one"));
+      await editorCaughtUp(added);
+      await runFromPalette(page, "Insert footnote");
+      await expect(added.locator("[data-footnote-id]")).toHaveCount(1);
+      await did("the note", (p) => p.includes("footnoteReference"));
+      const field = page.getByRole("textbox", { name: /^Footnote \d+ text$/ });
+      if (!(await field.count())) await page.getByRole("region", { name: /^Footnotes/ }).getByRole("button").first().click();
+      await field.first().click();
+      await page.keyboard.type("Said there");
+      await did("the note's text", (p) => p.includes("Said there"));
+      const choose = async () => {
+        await added.focus();
+        await editorCaughtUp(added);
+        await added.evaluate((el: HTMLElement & { editor?: Editor }) => void el.editor!.commands.setTextSelection({ from: 1, to: 5 }));
+        await editorCaughtUp(added);
+      };
+      await choose();
+      await page.getByRole("button", { name: "Comment on selection" }).click();
+      await page.getByLabel("Comment", { exact: true }).fill("Why this word?");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await did("the comment", (p) => p.includes("Why this word?"));
+      await choose();
+      await page.keyboard.press("Backspace");
+      await did("the comment's words gone", (p) => p.includes('"lost":true'));
+      await page.keyboard.press("Meta+ArrowRight");
+      await editorCaughtUp(added);
+      await page.keyboard.type(" later");
+      await did("more words", (p) => p.includes(" later"));
+      await thereAndBack(page, states);
+      await row(page, "Added").first().locator(".entry-main").click();
+      await expect(added).toContainText("later");
+      await expect(added.locator("[data-footnote-id]")).toHaveCount(1);
+      await pageIsSaved(page);
+    });
   });
+
+test("Scroll through sections, a replacement, a letter in the last section taken back, then away from it: Undo takes the replacement back and Redo brings both", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 950 });
+  await seedSections(page, { count: 40, scroll: true, blocks: (i) => [para(text(i === 39 ? "A quillwort." : `Words of ${i + 1}.`)), para(text(`End of ${i + 1}.`))] });
+  const last = page.locator(".writing-surface").filter({ hasText: "End of 40." });
+  const states = [await wholeProject(page)];
+  await replaceInProject(page, "quillwort", "moss");
+  await expect.poll(async () => JSON.stringify(await wholeProject(page))).toContain("A moss.");
+  states.push(await wholeProject(page));
+  await row(page, "Section 40").first().locator(".entry-main").click();
+  await last.locator("p").first().click();
+  await page.keyboard.press("Meta+ArrowRight");
+  await page.keyboard.type("x");
+  await expect.poll(async () => JSON.stringify(await wholeProject(page))).toContain("A moss.x");
+  states.push(await wholeProject(page));
+  const press = async (keys: string, at: number) => {
+    await page.keyboard.press(keys);
+    await expect.poll(() => wholeProject(page), { message: `${keys} to ${at}` }).toEqual(states[at]);
+  };
+  await press("ControlOrMeta+z", 1);
+  await row(page, /^Section 1$/).first().locator(".entry-main").click();
+  await page.locator(".writing-surface").filter({ hasText: "Words of 1." }).locator("p").first().click();
+  await expect(last).toHaveCount(0); // more sections than are drawn at once: its editor is kept, off the page
+  await press("ControlOrMeta+z", 0);
+  await press("ControlOrMeta+Shift+z", 1);
+  await press("ControlOrMeta+Shift+z", 2);
+  await expect(toolbarRedo(page)).toBeDisabled();
+  await press("ControlOrMeta+z", 1);
+  await press("ControlOrMeta+z", 0);
+  await expect(notice(page).filter({ hasText: "Could not" })).toHaveCount(0);
+});
+
+test("two panes, typing in a new section and in the one beside it: Cmd+Z to the start closes the pane, Shift+Cmd+Z brings the section and all the words back", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 950 });
+  await seedSections(page, { count: 2 });
+  const states = [await wholeProject(page)];
+  await newSection(page, "Added");
+  states.push(await wholeProject(page));
+  await row(page, "Section 1").first().locator(".entry-main").click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator(".split-pane")).toHaveCount(2);
+  const pane = (words: string) => page.locator(".split-pane .writing-surface").filter({ hasText: words });
+  const typeIn = async (surface: ReturnType<typeof pane>, words: string) => {
+    await surface.locator("p").first().click();
+    await page.keyboard.press("Meta+ArrowRight");
+    await editorCaughtUp(surface);
+    await page.keyboard.type(words);
+    await expect.poll(async () => JSON.stringify(await wholeProject(page))).toContain(words);
+    states.push(await wholeProject(page));
+    await page.waitForTimeout(700);
+  };
+  await typeIn(pane(/^$/), "newest");
+  await typeIn(pane("Section 1 body"), "beside");
+  await typeIn(pane("newest"), "again");
+  await thereAndBack(page, states);
+  await row(page, "Added").first().locator(".entry-main").click();
+  await expect(page.locator(".writing-surface").filter({ hasText: "newestagain" }).first()).toBeVisible();
+  await pageIsSaved(page);
+});
 
 test("two panes: the toolbar's Undo of typing in the other pane takes the keyboard there, and the next letter lands there", async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 950 });

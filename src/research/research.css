@@ -1,6 +1,5 @@
 .research-panel {
   --edge: 0px;
-  box-sizing: border-box;
   min-width: 0;
   font-family: var(--ui-font);
   font-size: var(--type-body);
@@ -35,8 +34,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: none;
-  border: 0;
   padding: 0;
   text-align: left;
 }
@@ -45,7 +42,6 @@
   min-height: 0;
   overflow-y: auto;
 }
-.research-panel *,
 .research-panel *::before,
 .research-panel *::after {
   box-sizing: border-box;
@@ -56,7 +52,6 @@
   color: var(--accent);
   background: none;
   border: 0;
-  border-radius: 0;
   padding: var(--space-1) 0;
   text-align: left;
   cursor: default;
@@ -83,15 +78,17 @@
   color: var(--text);
 }
 .research-panel button:focus-visible,
-.research-panel .dropdown-button:focus-visible,
-.research-panel .source-toggle:focus-visible {
+.citation-card button:focus-visible,
+.citation-card .dropdown-button:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 1px;
 }
-/* A text field in a Settings row (Export document's Page header text) keeps the shared field look instead. */
+/* The :not() adds weight so these beat `.field-row.field-row > input`. */
 .research-panel input[type="text"]:not(.settings-field > input),
 .research-panel input:not([type]):not(.settings-field > input),
-.research-panel textarea {
+.research-panel textarea,
+.citation-card input[type="text"],
+.citation-card textarea {
   width: 100%;
   min-width: 0;
   font: inherit;
@@ -100,10 +97,10 @@
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--line);
-  border-radius: 0;
   padding: var(--space-1) 0;
 }
-.research-panel textarea {
+.research-panel textarea,
+.citation-card textarea {
   min-height: 44px;
   resize: vertical;
 }
@@ -112,26 +109,16 @@
   resize: none;
   min-height: 0;
 }
-.research-panel input[type="checkbox"] {
-  margin: 0;
-}
-.research-panel .dropdown-button {
+.research-panel .dropdown-button,
+.citation-card .dropdown-button {
   padding: var(--space-1) 0;
   border: 0;
   border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
   color: var(--text);
   font-size: var(--type-body);
 }
-.research-panel .dropdown-button:hover,
-.research-panel .dropdown-button[aria-expanded="true"] {
-  background: transparent;
-}
-.research-panel .dropdown-button svg {
-  color: var(--muted);
-}
-.research-panel .dropdown-menu {
+.research-panel .dropdown-menu,
+.citation-card .dropdown-menu {
   font-size: var(--type-body);
 }
 
@@ -149,15 +136,6 @@
   color: var(--muted);
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
-}
-/* RS-3: a hidden bold copy reserves each label's chosen width, so choosing a tab moves no other (as tabs.css). */
-.research-tabs button::after {
-  content: attr(data-label);
-  font-weight: 600;
-  height: 0;
-  overflow: hidden;
-  visibility: hidden;
-  pointer-events: none;
 }
 .research-tabs button[aria-pressed="true"] {
   color: var(--accent);
@@ -192,9 +170,6 @@
   background: var(--paper);
   color: var(--muted);
   font-size: var(--type-small);
-}
-.research-lookup input {
-  flex: 1 1 180px;
 }
 .research-hint,
 .research-help,
@@ -263,7 +238,7 @@
 .source-item {
   border-bottom: 1px solid var(--line);
 }
-/* The rule above Text-only notes closes the list: no second line just above it. */
+/* The .research-rule below closes the list, so there is no second line just above it. */
 .source-item:last-child {
   border-bottom: 0;
 }
@@ -308,12 +283,6 @@
 .research-collapse-toggle[aria-expanded="true"] svg {
   transform: rotate(90deg);
 }
-@media (prefers-reduced-motion: reduce) {
-  .source-toggle svg,
-  .research-collapse-toggle svg {
-    transition: none;
-  }
-}
 
 .source-body {
   padding: 0 0 var(--space-4);
@@ -356,12 +325,8 @@
 .research-fields .field-group,
 .research-fields > .research-hint,
 .research-fields > details,
-.research-fields > button,
 .research-fields > .row {
   grid-column: 1 / -1;
-}
-.note-actions {
-  margin-bottom: 0;
 }
 /* RS-5 (RS-D19): the columns that fit. auto-fill keeps an empty third track, so a two-cell group (Year and Article
    number) lines up with a three-cell one (Volume, Issue, Pages); an author's two names stack below 312 px. */
@@ -374,8 +339,7 @@
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
-.preview,
-.cite-preview {
+.preview {
   display: grid;
   gap: 2px;
 }
@@ -397,10 +361,6 @@
 .footnote-item {
   padding: var(--space-3) 0 var(--space-3) var(--space-3);
   border-left: 2px solid var(--selection);
-}
-.note-item {
-  padding: 0;
-  border-left: 0;
 }
 .note-item + .note-item {
   border-top: 1px solid var(--line);
@@ -424,9 +384,6 @@
   cursor: default;
 }
 
-.research-bibliography {
-  font-size: var(--type-body);
-}
 .research-bibliography summary {
   padding: var(--space-1) 0;
   cursor: default;
@@ -438,50 +395,6 @@
 .research-bibliography li {
   margin-bottom: var(--space-2);
   overflow-wrap: anywhere;
-}
-
-.template-list {
-  display: grid;
-}
-.template-row {
-  display: flex;
-  align-items: stretch;
-  gap: var(--space-3);
-  border-bottom: 1px solid var(--line);
-}
-.template-choice {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px;
-  padding: var(--space-3) 0;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-}
-.template-choice:hover {
-  background: transparent;
-}
-.template-choice strong {
-  font-weight: 500;
-}
-.template-choice small {
-  font-size: var(--type-small);
-  font-weight: 400;
-  color: var(--muted);
-}
-.template-delete {
-  align-self: center;
-  padding: 0;
-  font-size: var(--type-small);
-  color: var(--muted);
-}
-.template-delete:hover {
-  background: transparent;
-  color: var(--danger);
 }
 
 /* Bibliography page (sidebar Research > Bibliography):
@@ -511,8 +424,6 @@
 .source-more > .research-fields {
   margin-top: var(--space-2);
 }
-.source-more > .research-fields > .research-hint,
-.source-more > .research-fields > .source-pdf-field,
-.source-more > .research-fields > details {
+.source-more > .research-fields > .source-pdf-field {
   grid-column: 1 / -1;
 }

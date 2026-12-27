@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  changedSettings,
   editorSettings,
   exportSettings,
 } from "./documentSettingsDefaults";
@@ -14,12 +13,6 @@ describe("document settings fallbacks", () => {
     expect(editorSettings(stored).font).toBe("serif");
     expect(editorSettings(stored)).toEqual(exportSettings(stored));
     expect(editorSettings(stored).pageNumbers).toBe(false);
-  });
-  it("changedSettings keeps only the differing keys", () => {
-    expect(changedSettings(defaultDocumentSettings, { ...defaultDocumentSettings, fontSize: 11 })).toEqual({ fontSize: 11 });
-  });
-  it("survives a JSON round trip as a partial object", () => {
-    expect(JSON.parse(JSON.stringify({ pageNumbers: true }))).toEqual({ pageNumbers: true });
   });
 });
 

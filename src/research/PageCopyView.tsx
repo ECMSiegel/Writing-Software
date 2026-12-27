@@ -13,10 +13,7 @@ export function PageCopyView({ projectId, source }: { projectId: string; source:
     let active = true;
     setText(null);
     setError("");
-    if (!snapshot) {
-      setError("This source has no saved page copy.");
-      return () => { active = false; };
-    }
+    if (!snapshot) return;
     storage.readPageCopy(projectId, source.id, snapshot.assetId)
       .then((asset) => {
         if (active) setText(readablePage(new TextDecoder("utf-8", { fatal: true }).decode(asset.bytes)));

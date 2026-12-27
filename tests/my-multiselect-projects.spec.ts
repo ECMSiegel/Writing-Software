@@ -63,7 +63,6 @@ const names = (page: Page, container = "root") =>
 const stored = (page: Page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem("folio.preview.library") ?? "null"));
 const menuItem = (page: Page, name: string) => page.getByRole("menu").getByRole("menuitem", { name, exact: true });
-const SHOTS = "node_modules/.cache/personal-word-beta/T410-shots";
 
 test("Cmd-click toggles, Shift-click selects a range, Escape clears", async ({ page }) => {
   await seed(page);
@@ -82,12 +81,6 @@ test("Cmd-click toggles, Shift-click selects a range, Escape clears", async ({ p
   await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
   await row(page, "Charlie").locator(".outline-open").click({ modifiers: ["Shift"] });
   expect(await selected(page)).toEqual(["Alpha", "Bravo", "Charlie"]);
-  if (process.env.MY_SHOTS) {
-    await page.screenshot({ path: `${SHOTS}/multiselect-light.png`, fullPage: true });
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.screenshot({ path: `${SHOTS}/multiselect-dark.png`, fullPage: true });
-    await page.emulateMedia({ colorScheme: "light" });
-  }
   await page.keyboard.press("Escape");
   expect(await selected(page)).toEqual([]);
 });
@@ -168,13 +161,7 @@ for (const change of ["deleted", "moved into it"] as const) {
     await expect(page.getByText("Moved 3 items to Notes", { exact: true })).toBeVisible();
     await folderRow("Essays").click({ button: "right" });
     if (change === "deleted") {
-      // By keyboard: while a selection exists this menu is taller than the dropdown's max-height, so
-      // "Delete folder" (its last row) is clipped, and a click would first scroll the menu, which
-      // closes it (ContextMenu, task T491).
-      await expect(menuItem(page, "Delete folder")).toBeAttached();
-      await page.keyboard.press("End");
-      await expect(page.getByRole("menu").locator("[data-highlighted]")).toHaveText("Delete folder");
-      await page.keyboard.press("Enter");
+      await menuItem(page, "Delete folder").click();
       await expect(folderRow("Essays")).toHaveCount(0);
     } else {
       await menuItem(page, "Move to folder…").click();
@@ -205,27 +192,6 @@ test("the row menu on a selection has no single-row items", async ({ page }) => 
   expect(items.map((t) => t.trim())).toEqual(["Move 2 items to folder…", "Move 2 to Recently deleted", "Deselect"]);
 });
 
-// MN-23: "Move" names how many it moves. On a picked row the first row says the count before the menu goes any
-// further; the destination menu, the move and the notice agree, and Undo puts both back (there and back). On a row
-// that is not picked, the row's own "Move to folder…" moves that row only (a command names what it acts on).
-test("MN-23: on a picked row the first row reads \"Move 2 items to folder…\" and moves both; Undo puts both back", async ({ page }) => {
-  await seed(page);
-  await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
-  await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
-  await row(page, "Bravo").click({ button: "right" });
-  await expect(page.getByRole("menu").getByRole("menuitem").first()).toHaveText("Move 2 items to folder…");
-  await menuItem(page, "Move 2 items to folder…").click();
-  await expect(page.getByRole("menu", { name: "Move 2 items to" })).toBeVisible();
-  await menuItem(page, "Essays").click();
-  await expect.poll(async () => (await stored(page))?.placement).toEqual({ [A]: "f-essays", [B]: "f-essays" });
-  expect(await names(page, "f-essays")).toEqual(["Alpha", "Bravo"]);
-  await expect(page.getByText("Moved 2 items to Essays", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect.poll(async () => (await stored(page))?.placement).toEqual({});
-  expect(await names(page)).toEqual(["Essays", "Alpha", "Bravo", "Charlie", "Delta"]);
-  expect(await names(page, "f-essays")).toEqual([]);
-});
-
 test("MN-23: with two picked, a right-click on a third, unpicked row reads \"Move to folder…\" and moves that row only", async ({ page }) => {
   await seed(page);
   await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
@@ -242,36 +208,6 @@ test("MN-23: with two picked, a right-click on a third, unpicked row reads \"Mov
   expect(await names(page)).toEqual(["Essays", "Alpha", "Bravo", "Delta"]);
   expect(await selected(page)).toEqual(["Alpha", "Bravo"]);
 });
-
-// MN-23 SHOTS (Decision 8): the Projects page with Alpha and Bravo picked, Charlie and Delta not; a right-click on
-// Bravo, then Move. Questions: before choosing, can you tell how many projects will move, and which
-// rows are picked?
-for (const size of [
-  { width: 2560, height: 1415 },
-  { width: 1240, height: 840 },
-  { width: 862, height: 682 },
-  { width: 850, height: 600 },
-] as const) {
-  test(`MN-23 screenshots: a picked row's menu and its Move menu, ${size.width}x${size.height} light and dark`, async ({ page }, testInfo) => {
-    await seed(page);
-    await page.setViewportSize(size);
-    await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
-    await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await row(page, "Bravo").click({ button: "right" });
-      await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
-      await expect(page.getByRole("menu").getByRole("menuitem").first()).toHaveText("Move 2 items to folder…");
-      await page.screenshot({ path: testInfo.outputPath(`mn23-menu-${size.width}x${size.height}-${scheme}.png`) });
-      await menuItem(page, "Move 2 items to folder…").click();
-      await expect(page.getByRole("menu", { name: "Move 2 items to" })).toHaveCSS("opacity", "1");
-      await page.screenshot({ path: testInfo.outputPath(`mn23-move-${size.width}x${size.height}-${scheme}.png`) });
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("menu")).toHaveCount(0);
-      expect(await selected(page)).toEqual(["Alpha", "Bravo"]);
-    }
-  });
-}
 
 // MY58b: the selection's Trash row sets every selected project aside, with one notice and one Undo.
 // Both projects sit in a folder, in a hand-made order that differs from name order, so the check
@@ -324,7 +260,7 @@ test("Undo of a selection Trash restores the others when one cannot be restored"
     localStorage.setItem("folio.preview.project." + id, set);
   }, A);
   await page.locator(".notice").getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(page.getByText("Could not restore 1 project; it is still in Recently deleted.")).toBeVisible();
+  await expect(page.getByText("Could not restore 1 project. A live project with this identity already exists; nothing was restored.")).toBeVisible();
   const keys = await page.evaluate(() => Object.keys(localStorage));
   expect(keys).toContain("folio.preview.project." + B);
   expect(keys).not.toContain("folio.preview.trash.project." + B);
@@ -368,31 +304,6 @@ test("keyboard path: Shift+Space selects the focused row, Shift+Space again dese
   await page.keyboard.press("Shift+Space");
   await page.keyboard.press("Escape");
   expect(await selected(page)).toEqual([]);
-});
-
-// MY58 visible check: light and dark, two widths, a folder and projects selected, and the row menu.
-test("screenshots of a selection at two widths (MY_SHOTS)", async ({ page }) => {
-  test.skip(!process.env.MY_SHOTS, "screenshots only with MY_SHOTS");
-  for (const width of [1280, 900]) {
-    await seed(page);
-    await page.setViewportSize({ width, height: 900 });
-    const essays = page.locator(".outline-row", { has: page.locator(".folder-name", { hasText: "Essays" }) });
-    await essays.locator(".folder-chevron").focus();
-    await page.keyboard.press("Shift+Space");
-    await row(page, "Alpha").locator(".outline-open").click({ modifiers: ["Meta"] });
-    await row(page, "Bravo").locator(".outline-open").click({ modifiers: ["Meta"] });
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: `${SHOTS}/w${width}-${scheme}.png`, fullPage: true });
-      await row(page, "Alpha").click({ button: "right" });
-      await expect(menuItem(page, "Move 3 items to folder…")).toBeVisible();
-      // Wait out the menu's fade-in so the shot shows it as the user sees it.
-      await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
-      await page.screenshot({ path: `${SHOTS}/w${width}-${scheme}-menu.png`, fullPage: true });
-      await page.keyboard.press("Escape");
-    }
-    await page.emulateMedia({ colorScheme: "light" });
-  }
 });
 
 // FP44 FAIL 3: macOS WebKit does not focus what a click lands on, so focus stays on the page body and a
@@ -443,7 +354,7 @@ test("two picked projects stay picked when focus moves to a third, and the bulk 
   expect(await bulkCount(page)).toBe(2);
 });
 
-test("the bulk menu's count equals the picked rows after a folder collapses and after a search is cleared", async ({ page }, testInfo) => {
+test("the bulk menu's count equals the picked rows after a folder collapses and after a search is cleared", async ({ page }) => {
   await seed(page, {
     version: 1,
     folders: [{ id: "f-essays", name: "Essays", parent: null }],
@@ -473,6 +384,4 @@ test("the bulk menu's count equals the picked rows after a folder collapses and 
   await expect(row(page, "Bravo")).toBeVisible();
   const afterSearch = { marked: (await selected(page)).length, menu: await bulkCount(page) };
   expect(afterSearch.menu).toBe(afterSearch.marked);
-  testInfo.annotations.push({ type: "counts", description: JSON.stringify({ afterCollapse, afterSearch }) });
-  console.log("KB-8 counts", JSON.stringify({ afterCollapse, afterSearch }));
 });

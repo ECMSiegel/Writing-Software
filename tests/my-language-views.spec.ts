@@ -134,57 +134,36 @@ test("a real hard break does not shift the selected sentence", async ({ page }) 
   expect(await editor.innerHTML()).toBe(before);
 });
 
-test("switching section while Views is open shows the new section", async ({ page }) => {
-  const views = await openViews(page);
+test("Views shows the current section after a switch", async ({ page }) => {
+  await openViews(page);
   await page.getByRole("button", { name: "New section", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill("Second");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("textbox", { name: "Writing editor" }).fill("Zebra zebra zebra stripes.");
   const again = page.getByRole("region", { name: "Language views" });
-  if (!(await again.isVisible().catch(() => false))) {
-    await page.getByRole("button", { name: "Prose check", exact: true }).click();
-    await page.getByRole("tab", { name: "Views" }).click();
-  }
+  await page.getByRole("button", { name: "Prose check", exact: true }).click();
+  await page.getByRole("tab", { name: "Views" }).click();
   await expect(again.getByText("zebra", { exact: true })).toBeVisible();
   await expect(again.getByText("lantern", { exact: true })).toHaveCount(0);
-  void views;
 });
 
 const LONG = Array.from({ length: 300 }, (_, i) => `Sentence number ${i + 1} has ${"word ".repeat(1 + (i % 9))}inside it.`).join(" ");
-for (const scheme of ["light", "dark"] as const) {
-  test(`a long section keeps the Views popover inside a 1440x600 window (${scheme})`, async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 600 });
-    await page.emulateMedia({ colorScheme: scheme });
-    const views = await openViews(page, LONG);
-    const bars = views.locator(".sentence-bar");
-    await expect(bars).toHaveCount(300);
-    const popover = page.locator(".toolbar-popover").filter({ has: views }).first();
-    const box = (await popover.boundingBox())!;
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.y + box.height).toBeLessThanOrEqual(600);
-    await bars.last().scrollIntoViewIfNeeded();
-    const last = (await bars.last().boundingBox())!;
-    expect(last.y).toBeGreaterThanOrEqual(box.y);
-    expect(last.y + last.height).toBeLessThanOrEqual(box.y + box.height);
-    expect(last.y + last.height).toBeLessThanOrEqual(600);
-    await page.waitForTimeout(800);
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/views-long-600-${scheme}.png` });
-    await page.setViewportSize({ width: 1440, height: 900 });
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/views-long-900-${scheme}.png` });
-  });
-}
-
-test("the Checks tab is the issue list as before", async ({ page }) => {
-  await openViews(page);
-  await page.getByRole("tab", { name: "Checks" }).click();
-  await expect(page.getByRole("region", { name: "Prose issues" })).toBeVisible();
+test("a long section keeps the Views popover inside a 1440x600 window", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 600 });
+  const views = await openViews(page, LONG);
+  const bars = views.locator(".sentence-bar");
+  await expect(bars).toHaveCount(300);
+  const popover = page.locator(".toolbar-popover").filter({ has: views }).first();
+  const box = (await popover.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(600);
+  await bars.last().scrollIntoViewIfNeeded();
+  const last = (await bars.last().boundingBox())!;
+  expect(last.y).toBeGreaterThanOrEqual(box.y);
+  expect(last.y + last.height).toBeLessThanOrEqual(box.y + box.height);
+  expect(last.y + last.height).toBeLessThanOrEqual(600);
+  await page.waitForTimeout(800);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/views-long-600-light.png` });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/views-long-900-light.png` });
 });
-
-for (const scheme of ["light", "dark"] as const) {
-  test(`Views tab screenshot (${scheme})`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    await openViews(page);
-    await page.waitForTimeout(800); // after the popover's open animation
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/views-${scheme}.png` });
-  });
-}

@@ -61,12 +61,15 @@ function cellWidthStyle(node: JSONContent): { width: string } | undefined {
   return { width: `${widths.reduce((total, width) => total + width, 0)}px` };
 }
 
+const span = (n: unknown) => (typeof n === "number" && n > 1 ? n : undefined);
+
 export function ReadDocument({
   content,
   numbers,
   resolveAsset,
   inline,
   headingLevels,
+  noteFrom,
 }: {
   content: JSONContent;
   numbers: Record<string, number>;
@@ -75,6 +78,8 @@ export function ReadDocument({
   resolveAsset?: (id: string) => Promise<string | null>;
   /** A level N heading is an `hN`, as on the page. Without it, level 1 is `h2` and the rest `h3`. */
   headingLevels?: "exact";
+  /** What a mark copied from here says of its note (`noteFrom` in research/pastedNotes.ts). */
+  noteFrom?: (id: string) => string;
 }) {
   function render(node: JSONContent, key: string): ReactNode {
     if (node.type === "text") {
@@ -89,7 +94,7 @@ export function ReadDocument({
         if (mark.type === "strike") value = <s>{value}</s>;
         if (mark.type === "superscript") value = <sup className="script">{value}</sup>;
         if (mark.type === "subscript") value = <sub className="script">{value}</sub>;
-        if (mark.type === "link" && /^https?:\/\//.test(mark.attrs?.href ?? ""))
+        if (mark.type === "link" && /^(https?:|mailto:)/i.test(mark.attrs?.href ?? ""))
           value = (
             <a href={mark.attrs!.href} target="_blank" rel="noreferrer">
               {value}
@@ -141,7 +146,7 @@ export function ReadDocument({
             </span>
           );
         }
-        return <sup key={key} data-footnote-id={node.attrs?.id} tabIndex={0} role="doc-noteref">{numbers[node.attrs?.id] ?? "?"}</sup>;
+        return <sup key={key} data-footnote-id={node.attrs?.id} data-footnote-from={noteFrom?.(node.attrs?.id)} tabIndex={0} role="doc-noteref">{numbers[node.attrs?.id] ?? "?"}</sup>;
       }
       case "pageBreak":
         return null;
@@ -156,43 +161,14 @@ export function ReadDocument({
       case "tableRow":
         return <tr key={key}>{children}</tr>;
       case "tableHeader":
+      case "tableCell": {
+        const Cell = node.type === "tableHeader" ? "th" : "td";
         return (
-          <th
-            key={key}
-            style={cellWidthStyle(node)}
-            colSpan={
-              typeof node.attrs?.colspan === "number" && node.attrs.colspan > 1
-                ? node.attrs.colspan
-                : undefined
-            }
-            rowSpan={
-              typeof node.attrs?.rowspan === "number" && node.attrs.rowspan > 1
-                ? node.attrs.rowspan
-                : undefined
-            }
-          >
+          <Cell key={key} style={cellWidthStyle(node)} colSpan={span(node.attrs?.colspan)} rowSpan={span(node.attrs?.rowspan)}>
             {children}
-          </th>
+          </Cell>
         );
-      case "tableCell":
-        return (
-          <td
-            key={key}
-            style={cellWidthStyle(node)}
-            colSpan={
-              typeof node.attrs?.colspan === "number" && node.attrs.colspan > 1
-                ? node.attrs.colspan
-                : undefined
-            }
-            rowSpan={
-              typeof node.attrs?.rowspan === "number" && node.attrs.rowspan > 1
-                ? node.attrs.rowspan
-                : undefined
-            }
-          >
-            {children}
-          </td>
-        );
+      }
       default:
         return <span key={key}>{children}</span>;
     }

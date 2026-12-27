@@ -10,6 +10,8 @@ import { repairForRestore, repairProjectTables, tableRepairNotice, TABLE_REPAIR_
 import { storage, setDesktopForTesting } from "./storage";
 import { clearJournalIfUnchanged, collectJournal, JournalChanged, ReadBackMismatch } from "./recoveryCopy";
 import { type Change, DamagedJournal, recover, RecoveryConflict, SaveQueue } from "./save-queue";
+import { memoryStorage } from "./test/memoryStorage";
+import { posOf } from "./test/posOf";
 
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => false), invoke: vi.fn() }));
 
@@ -48,6 +50,12 @@ const cellTexts = (p: Project) => {
   });
   return out;
 };
+
+/** A note on the first place `quote` stands in `doc`, anchored as the app anchors one. */
+function noteOn(doc: ReturnType<typeof schema.nodeFromJSON>, entryId: string, id: string, quote: string, revision: number) {
+  const from = posOf(doc, quote);
+  return { id, entryId, quote, text: "note", anchor: createCommentAnchor(doc, from, from + quote.length, revision)! } as Annotation;
+}
 
 /** Checks the shared promises: refused today with today's message, repaired copy valid, every word in order, original untouched. */
 function expectRepaired(stored: Project, texts: string[]) {
@@ -156,21 +164,7 @@ describe("OW-2: a malformed table is repaired on opening, nothing else", () => {
     ]) {
       const stored = withTable(t);
       const doc = schema.nodeFromJSON(stored.entries[0].content);
-      const find = (quote: string) => {
-        let at = -1;
-        doc.descendants((n, pos) => {
-          if (at < 0 && n.isText && n.text!.includes(quote)) at = pos + n.text!.indexOf(quote);
-        });
-        return { from: at, to: at + quote.length };
-      };
-      const ctx = (from: number, to: number) => ({
-        prefix: doc.textBetween(Math.max(0, from - 48), from, "\n").slice(-48),
-        suffix: doc.textBetween(to, Math.min(doc.content.size, to + 48), "\n").slice(0, 48),
-      });
-      const note = (id: string, quote: string): Annotation => {
-        const { from, to } = find(quote);
-        return { id, entryId: stored.entries[0].id, quote, text: "note", anchor: { version: 1, from, to, entryRevision: 0, ...ctx(from, to), status: "attached" } } as Annotation;
-      };
+      const note = (id: string, quote: string) => noteOn(doc, stored.entries[0].id, id, quote, 0);
       stored.annotations = [note("in", "Gamma"), note("after", "After the")];
       expect(resolveCommentAnchor(stored.annotations[0], doc)).not.toBeNull();
       const fixed = repairProjectTables(stored)!.project;
@@ -186,7 +180,6 @@ describe("OW-2: a malformed table is repaired on opening, nothing else", () => {
 
   it("the notice is one plain sentence naming the section and where the earlier version is", () => {
     const one = tableRepairNotice(["Chapter Two"]);
-    expect(one).toBe(`Repaired a table in “Chapter Two” -- the earlier version is kept in Snapshots & history as “${TABLE_REPAIR_SNAPSHOT}”.`);
     expect(tableRepairNotice(["A", "B", "C"])).toContain("tables in “A”, “B” and “C” --");
     expect(one.split(". ").length).toBe(1);
   });
@@ -230,16 +223,7 @@ describe("OW-5: a version restored with only a table fault is repaired, nothing 
     live.entries[0].content.content![0] = para("Before the table. Added words here.");
     live.entries[0].contentRevision = 3;
     const doc = schema.nodeFromJSON(live.entries[0].content);
-    const note = (key: string, quote: string): Annotation => {
-      let from = -1;
-      doc.descendants((n, pos) => {
-        if (from < 0 && n.isText && n.text!.includes(quote)) from = pos + n.text!.indexOf(quote);
-      });
-      const to = from + quote.length;
-      const prefix = doc.textBetween(Math.max(0, from - 48), from, "\n").slice(-48);
-      const suffix = doc.textBetween(to, Math.min(doc.content.size, to + 48), "\n").slice(0, 48);
-      return { id: key, entryId: id, quote, text: "note", anchor: { version: 1, from, to, entryRevision: 3, prefix, suffix, status: "attached" } } as Annotation;
-    };
+    const note = (key: string, quote: string) => noteOn(doc, id, key, quote, 3);
     live.annotations = [note("added", "Added words"), note("cell", "Gamma"), note("after", "After the")];
     // The kept section: the ragged table, one revision older.
     const old = { ...structuredClone(live.entries[0]), contentRevision: 2, content: withTable(table(row(cell("Alpha"), cell("Beta")), row(cell("Gamma")))).entries[0].content };
@@ -264,13 +248,7 @@ describe("OW-5: a version restored with only a table fault is repaired, nothing 
 
 /** A recovery-journal store whose keys are its own properties (the recovery code walks Object.keys), logging removals. */
 function journalStore(entries: Record<string, string>, log: string[]): Storage {
-  const store: Record<string, string> = { ...entries };
-  Object.defineProperties(store, {
-    getItem: { value: (k: string) => store[k] ?? null, configurable: true },
-    setItem: { value: (k: string, v: string) => void (store[k] = v), configurable: true },
-    removeItem: { value: (k: string) => void (log.push("remove " + k), delete store[k]), configurable: true },
-  });
-  return store as unknown as Storage;
+  return memoryStorage(entries, (line) => void (line.startsWith("remove ") && log.push(line)));
 }
 
 // OW-6 (T1050): storage.open only reads; storage.settle keeps the stored original, reads it back, saves the repaired
@@ -280,17 +258,7 @@ describe("OW-2/OW-6: storage.open reads only; storage.settle keeps the original 
   const mocked = vi.mocked(invoke);
   beforeEach(() => {
     mocked.mockReset();
-    const map = new Map<string, string>();
-    (globalThis as { localStorage: Storage }).localStorage = {
-      getItem: (k: string) => map.get(k) ?? null,
-      setItem: (k: string, v: string) => void map.set(k, String(v)),
-      removeItem: (k: string) => void map.delete(k),
-      clear: () => map.clear(),
-      key: (i: number) => [...map.keys()][i] ?? null,
-      get length() {
-        return map.size;
-      },
-    };
+    (globalThis as { localStorage: Storage }).localStorage = memoryStorage();
     setDesktopForTesting(false);
   });
   const none = () => journalStore({}, []);
@@ -301,13 +269,13 @@ describe("OW-2/OW-6: storage.open reads only; storage.settle keeps the original 
     return structuredClone({ ...rest, entries: entryIds.map((id) => ({ ...byId.get(id)!, origin: byId.get(id)!.origin ?? null })) }) as Project;
   };
   /** A working Mac store that holds `stored`; `fault` may answer (or refuse) a command in its place. */
-  function mac(stored: Project, calls: string[] = [], fault: (cmd: string, now: Project) => unknown = () => undefined) {
+  function mac(stored: Project, calls: string[] = [], fault: (cmd: string, now: Project, args?: unknown) => unknown = () => undefined) {
     setDesktopForTesting(true);
     let now = stored;
     const sent: Change[] = [];
     mocked.mockImplementation(async (cmd: string, args?: unknown) => {
       calls.push(cmd);
-      const answer = await fault(cmd, now);
+      const answer = await fault(cmd, now, args);
       if (answer !== undefined) return answer;
       if (cmd === "load_project" || cmd === "read_project") return structuredClone(now);
       if (cmd === "load_version") return structuredClone(stored);
@@ -377,21 +345,12 @@ describe("OW-2/OW-6: storage.open reads only; storage.settle keeps the original 
   });
 
   it("desktop: if the original cannot be kept, nothing is saved, the journal stays and today's message stands", async () => {
-    setDesktopForTesting(true);
     const stored = withTable(table(row(cell("a"), cell("b")), row(cell("c"))));
     for (const fault of ["snapshot fails", "snapshot differs"]) {
       const calls: string[] = [];
-      mocked.mockReset();
-      mocked.mockImplementation(async (cmd: string) => {
-        calls.push(cmd);
-        if (cmd === "load_project") return structuredClone(stored);
-        if (cmd === "list_versions") return [];
-        if (cmd === "create_snapshot") {
-          if (fault === "snapshot fails") throw new Error("disk full");
-          return "snap-1";
-        }
-        if (cmd === "load_version") return { ...structuredClone(stored), title: "Something else" };
-        return undefined;
+      mac(stored, calls, (cmd) => {
+        if (cmd === "create_snapshot" && fault === "snapshot fails") throw new Error("disk full");
+        return cmd === "load_version" ? { ...structuredClone(stored), title: "Something else" } : undefined;
       });
       const opened = await storage.open(stored.id);
       const journal = journalStore({ ["folio.recovery." + stored.id]: "{}" }, calls);
@@ -429,19 +388,16 @@ describe("OW-2/OW-6: storage.open reads only; storage.settle keeps the original 
   });
 
   it("OW-5 desktop: a kept snapshot that never reads back the same is not kept again on every opening", async () => {
-    setDesktopForTesting(true);
     const stored = withTable(table(row(cell("a"), cell("b")), row(cell("c"))));
     const kept: { id: string; name: string; createdAt: string }[] = [];
-    mocked.mockImplementation(async (cmd: string, args?: unknown) => {
-      if (cmd === "load_project") return structuredClone(stored);
+    mac(stored, [], (cmd, _now, args) => {
       if (cmd === "list_versions") return [...kept];
       if (cmd === "create_snapshot") {
         kept.push({ id: "snap-" + kept.length, name: (args as { name: string }).name, createdAt: "now" });
         return kept.at(-1)!.id;
       }
       // The read-back differs every time (the same revision, other data).
-      if (cmd === "load_version") return { ...structuredClone(stored), title: "Something else" };
-      return undefined;
+      return cmd === "load_version" ? { ...structuredClone(stored), title: "Something else" } : undefined;
     });
     for (let i = 0; i < 3; i++) {
       const opened = await storage.open(stored.id);

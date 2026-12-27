@@ -3,22 +3,18 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { EditorState, type Transaction } from "@tiptap/pm/state";
 import { fixTables } from "@tiptap/pm/tables";
 import { documentExtensions } from "./editor/extensions";
-import { repairTables, tableIsValid } from "./editor/tables";
+import { repairTables, spanOk, tableIsValid, widthsOk } from "./editor/tables";
 import { migrateLegacyCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "./editor/commentAnchors";
 import { TableShapeError, textOf, validateProject, type Project } from "./model";
 
 // OW-2 (owner, 2026-12-16): a stored project refused only because a table's grid does not fit opens with that grid
-// completed, after the untouched original is kept as a snapshot (storage.open). Nothing here writes anything.
+// completed, after the untouched original is kept as a snapshot (storage.settle). Nothing here writes anything.
 
 /** The snapshot that keeps a project as it was before its tables were repaired on opening. */
 export const TABLE_REPAIR_SNAPSHOT = "Before repairing a table";
 
 const schema = getSchema(documentExtensions());
 const isCell = (n: PMNode) => n.type.spec.tableRole === "cell" || n.type.spec.tableRole === "header_cell";
-/** Spans and widths the table library can lay out safely (the native save's own ranges). */
-const spanInRange = (v: unknown) => v == null || (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 50);
-const widthsInRange = (w: unknown) =>
-  w == null || (Array.isArray(w) && w.length <= 50 && w.every((n) => typeof n === "number" && n >= 0 && n <= 100_000));
 
 function tables(doc: PMNode): PMNode[] {
   const found: PMNode[] = [];
@@ -51,7 +47,7 @@ function repairDoc(doc: PMNode): { tr: Transaction; count: number } | null {
   const inRange = bad.every((t) => {
     let ok = true;
     t.descendants((n) => {
-      if (isCell(n) && !(spanInRange(n.attrs.colspan) && spanInRange(n.attrs.rowspan) && widthsInRange(n.attrs.colwidth))) ok = false;
+      if (isCell(n) && !(spanOk(n.attrs.colspan) && spanOk(n.attrs.rowspan) && widthsOk(n.attrs.colwidth))) ok = false;
       return ok && !n.isTextblock;
     });
     return ok;
@@ -157,15 +153,4 @@ export function tableRepairNotice(sections: string[], tables = sections.length, 
 export function repairForRestore(target: Project, kept: string): { project: Project; notice: string } | null {
   const repair = repairProjectTables(target);
   return repair && { project: { ...repair.project, revision: target.revision }, notice: tableRepairNotice(repair.sections, repair.tables, kept) };
-}
-
-/** True when two copies of a project hold the same data, whatever the order of their keys. */
-export function sameProject(a: unknown, b: unknown): boolean {
-  const canonical = (v: unknown): unknown =>
-    Array.isArray(v)
-      ? v.map(canonical)
-      : v && typeof v === "object"
-        ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical((v as Record<string, unknown>)[k])]))
-        : v;
-  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 }

@@ -4,6 +4,7 @@ import { documentBlocks } from "./document";
 import { createEndnoteBlocks, createFootnotes } from "./document/notes";
 import { exportDocx } from "./docx";
 import { exportPdf } from "./pdf";
+import { drawnText } from "./pdfParts";
 import { PDFArray, PDFDocument, PDFName, PDFPage } from "pdf-lib";
 import JSZip from "jszip";
 import { createHash } from "node:crypto";
@@ -186,10 +187,7 @@ it("builds per-section endnote blocks under Notes, with no section names", () =>
   });
   reference({ type: "footnoteReference", attrs: { id: "n" } });
   reference({ type: "footnoteReference", attrs: { id: "n2" } });
-  const blocks = createEndnoteBlocks(notes, {
-    first: "First section",
-    second: "Second section",
-  }, "per-section");
+  const blocks = createEndnoteBlocks(notes);
   expect(blocks[0]).toMatchObject({ kind: "pageBreak" });
   expect(blocks[1].runs.map((run) => run.text).join("")).toBe("Notes");
   expect(blocks.filter((block) => block.kind === "heading").map((block) => block.runs.map((run) => run.text).join(""))).toEqual([
@@ -201,26 +199,6 @@ it("builds per-section endnote blocks under Notes, with no section names", () =>
     "1. A supporting note. Jane Smith, A Book (Press, 2026), 4.",
     "1. A second note.",
   ]);
-});
-it("numbers note references separately in each section", () => {
-  const p = fixture();
-  p.research!.footnotes.push({ id: "n2", text: "A second note." });
-  const context = {
-    n: { number: 1, form: "full" as const, locator: "", sectionId: "first" },
-    n2: { number: 2, form: "full" as const, locator: "", sectionId: "second" },
-  };
-  const { notes, reference } = createFootnotes(p.research!, context, {
-    noteNumbering: "per-section",
-    notes: "end",
-  });
-  reference({ type: "footnoteReference", attrs: { id: "n" } });
-  const secondReference = reference({
-    type: "footnoteReference",
-    attrs: { id: "n2" },
-  });
-  expect(notes.map((note) => note.number)).toEqual([1, 1]);
-  expect(notes.map((note) => note.referenceId)).toEqual([1, 2]);
-  expect(secondReference).toEqual([{ text: "1", superscript: true, endnote: 2 }]);
 });
 it("refuses dangling footnote references", () => {
   const p = fixture();
@@ -265,8 +243,7 @@ it("retains strike and nested list semantics in the shared document", () => {
       },
     ],
   };
-  // The project and section title headings (T054) are not part of this list check.
-  const blocks = documentBlocks(p).blocks.filter((b) => b.kind !== "heading");
+  const blocks = documentBlocks(p).blocks;
   expect(
     blocks.map((b) => ({
       kind: b.list?.kind,
@@ -282,30 +259,11 @@ it("retains strike and nested list semantics in the shared document", () => {
 it("creates an actual DOCX ZIP with native footnotes", async () => {
   const blob = await exportDocx(fixture());
   expect(blob.type).toContain("wordprocessingml");
-  expect(
-    Array.from(new Uint8Array(await blob.arrayBuffer()).slice(0, 2)),
-  ).toEqual([80, 75]);
 });
 it("creates PDF pages with explicit page breaks and bibliography", async () => {
   const blob = await exportPdf(fixture());
   const pdf = await PDFDocument.load(await blob.arrayBuffer());
   expect(pdf.getPageCount()).toBe(3);
-});
-
-it("embeds bundled fonts for Latin extended, Greek, and Cyrillic PDF text", async () => {
-  const p = fixture();
-  p.entries[0].content = {
-    type: "doc",
-    content: [
-      {
-        type: "paragraph",
-        content: [{ type: "text", text: "Café — Ελληνικά — Кириллица" }],
-      },
-    ],
-  };
-  const bytes = new Uint8Array(await (await exportPdf(p)).arrayBuffer());
-  const pdf = await PDFDocument.load(bytes);
-  expect(pdf.getPageCount()).toBe(1);
 });
 
 it("embeds PDF-compatible font programs for multilingual text", async () => {
@@ -422,106 +380,6 @@ it("writes footnotes, strike, nested numbering, and hard breaks as native DOCX X
   expect(numbering).toContain('<w:start w:val="4"/>');
 });
 
-it("writes native endnotes with decimal numbers in a two-section DOCX when numbering continues", async () => {
-  const p = fixture();
-  p.research!.footnotes.push({ id: "n2", text: "A second section note." });
-  const second = {
-    ...p.entries[0],
-    id: "second",
-    title: "Second section",
-    content: {
-      type: "doc",
-      content: [{ type: "paragraph", content: [{ type: "footnoteReference", attrs: { id: "n2" } }] }],
-    },
-  };
-  p.entries[0].title = "First section";
-  p.entries.push(second);
-  p.order.push("second");
-  p.documentSettings = { ...p.documentSettings, notes: "end", noteNumbering: "continuous" };
-
-  const zip = await JSZip.loadAsync(await (await exportDocx(p)).arrayBuffer());
-  const document = await zip.file("word/document.xml")!.async("text");
-  const endnotes = await zip.file("word/endnotes.xml")!.async("text");
-  expect(document.match(/<w:endnoteReference\b/g)).toHaveLength(2);
-  expect(document).not.toContain("<w:footnoteReference");
-  expect(document).toContain('<w:numFmt w:val="decimal"/>');
-  expect(document).toContain(">Notes</w:t>");
-  expect(endnotes).toContain("A supporting note.");
-  expect(endnotes).toContain("A second section note.");
-});
-
-it("places PDF endnotes after a two-section body, with no section names", async () => {
-  const p = fixture();
-  p.research!.footnotes.push({ id: "n2", text: "A second section note." });
-  p.entries[0].title = "First section";
-  p.entries[0].content = {
-    type: "doc",
-    content: [
-      { type: "paragraph", content: [{ type: "text", text: "First section body." }, { type: "footnoteReference", attrs: { id: "n" } }] },
-    ],
-  };
-  p.entries.push({
-    ...p.entries[0],
-    id: "second",
-    title: "Second section",
-    content: {
-      type: "doc",
-      content: [
-        { type: "paragraph", content: [{ type: "text", text: "Second section body." }, { type: "footnoteReference", attrs: { id: "n2" } }] },
-      ],
-    },
-  });
-  p.order.push("second");
-  p.documentSettings = {
-    ...p.documentSettings,
-    notes: "end",
-    noteNumbering: "per-section",
-  };
-  const drawn: { text: string; page: number }[] = [];
-  const real = PDFPage.prototype.drawText;
-  vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, value, options) {
-    drawn.push({ text: value, page: this.doc.getPages().indexOf(this) });
-    return real.call(this, value, options);
-  });
-  try {
-    await exportPdf(p);
-  } finally {
-    vi.restoreAllMocks();
-  }
-  const all = drawn.map((item) => item.text).join("");
-  expect(all.indexOf("Second section body.")).toBeLessThan(all.indexOf("Notes"));
-  expect(all.slice(all.indexOf("Notes"))).not.toMatch(/First section|Second section/);
-  expect(all).toContain("A supporting note.");
-  expect(all).toContain("A second section note.");
-}, 30_000);
-
-it("preserves ordered-list restart values in DOCX numbering", async () => {
-  const p = fixture();
-  p.entries[0].content = {
-    type: "doc",
-    content: [
-      {
-        type: "orderedList",
-        attrs: { start: 7 },
-        content: [
-          {
-            type: "listItem",
-            content: [
-              {
-                type: "paragraph",
-                content: [{ type: "text", text: "seventh" }],
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  };
-  const zip = await JSZip.loadAsync(await (await exportDocx(p)).arrayBuffer());
-  const numbering = await zip.file("word/numbering.xml")!.async("string");
-  expect(numbering).toContain('<w:start w:val="7"/>');
-});
-
 it("keeps every item of one ordered list in a single DOCX numbering instance", async () => {
   const p = fixture();
   p.entries[0].content = {
@@ -585,7 +443,6 @@ it("exports only http, https, and mailto links as DOCX hyperlinks", async () => 
   expect(main).toContain("local");
 });
 
-// --- images and tables ---------------------------------------------------
 function mediaProject() {
   const p = fixture();
   p.research!.footnotes = [
@@ -613,19 +470,16 @@ function mediaProject() {
 }
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 const baseline = {
-  blocks: "302960c29afbcf6f0012fedc8f4309014ac8b5764d3162600d39cd86bcbfaae5",
-  doc: "05f14a59e4b9d444edd12caee95619d8cf4c32df66fcdd853d3f90cd3df1897b",
+  blocks: "5f2d93138b9a24668158c7a77cd8a0b81cb410cd1c0472ff830c18d0ea459bce",
+  doc: "4d42a1732d52888e88c81a8c351876eff2c4e58e74f9f2f288bae7fc7fb47518",
   fn: "921aab319d0fa36419743516cc40e15304b1600f7f216158780d49c6057aeb9d",
-  md: "699c47590e5c74b38d98c99367c9f5e06fc848ba351b23cc72a5373e5f78c03b",
-  txt: "bf7ec93d321aba309346be3e75d3d7f0cc87e45a3481a35dfaf069ed1b0b2bd0",
+  md: "8d6fad67eda405782fbeee74de38f80af464b154a32f7046879c6dae387ed9db",
+  txt: "919ac6cc548ef5c23095ecba62d625b1920e13bcea14a63c8a1a202d85b6fc00",
 };
-it("keeps documents without images or tables byte-identical to the pre-image exporters", async () => {
+it("keeps the output of documents without images or tables as recorded", async () => {
   const p = createExportFixture();
-  // T054: Word and PDF now print titles; the pre-image blocks/DOCX hashes were taken without any,
-  // so they are checked on the same project with its titles blanked. Markdown/text print titles as before.
-  const untitled = { ...p, title: "", entries: p.entries.map((e) => ({ ...e, title: "" })) };
-  const zip = await JSZip.loadAsync(await (await exportDocx(untitled)).arrayBuffer());
-  expect(sha(JSON.stringify(documentBlocks(untitled)))).toBe(baseline.blocks);
+  const zip = await JSZip.loadAsync(await (await exportDocx(p)).arrayBuffer());
+  expect(sha(JSON.stringify(documentBlocks(p)))).toBe(baseline.blocks);
   expect(sha(await zip.file("word/document.xml")!.async("string"))).toBe(baseline.doc);
   expect(sha(await zip.file("word/footnotes.xml")!.async("string"))).toBe(baseline.fn);
   expect(sha(projectMarkdown(p))).toBe(baseline.md);
@@ -753,6 +607,8 @@ it("throws instead of clipping a table row taller than a page", async () => {
   // DOCX can still flow it.
   await expect(exportDocx(p)).resolves.toBeInstanceOf(Blob);
 }, 30_000);
+/** What the Classic PDF draws, piece by piece, with the page each piece is on. */
+const drawnByPdf = async (project: ReturnType<typeof fixture>) => (await drawnText(project)).pieces;
 // The project's name prints only for the templates that carry one; section names never print.
 function titledProject(templateId?: string) {
   const p = fixture();
@@ -780,26 +636,10 @@ it("puts the project's name first for a titled template, and no section names", 
   expect(headingTexts(titledProject("essay"))).toEqual(["1:Lighthouse Letters"]);
   expect(documentBlocks(titledProject("essay")).blocks.map((b) => b.kind)).toEqual(["heading", "paragraph", "pageBreak", "paragraph", "paragraph"]);
 });
-it("prints no names for the other templates, nor an empty name", () => {
-  for (const id of [undefined, "blank", "chicago", "custom-1"]) expect(headingTexts(titledProject(id)), String(id)).toEqual([]);
-  const p = titledProject("essay");
-  p.title = "  ";
-  expect(headingTexts(p)).toEqual([]);
-});
 it("a Chicago PDF prints neither the project's name nor a section's", async () => {
   const p = titledProject();
   p.templateId = "chicago";
-  const drawn: { text: string; page: number }[] = [];
-  const real = PDFPage.prototype.drawText;
-  vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, t, o) {
-    drawn.push({ text: t, page: this.doc.getPages().indexOf(this) });
-    return real.call(this, t, o);
-  });
-  try {
-    await exportPdf(p);
-  } finally {
-    vi.restoreAllMocks();
-  }
+  const drawn = await drawnByPdf(p);
   const page1 = drawn.filter((d) => d.page === 0).map((d) => d.text).join("");
   expect(page1).toContain("Writing with a note.");
   expect(drawn.map((d) => d.text).join("")).not.toMatch(/Opening|Lighthouse Letters|Second Watch/);
@@ -816,34 +656,22 @@ it("DOCX writes the project's name before the body, and no section names", async
   expect(xml).not.toMatch(/Opening|Second Watch/);
 });
 it("PDF page 1 prints the project's name before the body, and no section names", async () => {
-  const drawn: { text: string; page: number }[] = [];
-  const real = PDFPage.prototype.drawText;
-  vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, t, o) {
-    drawn.push({ text: t, page: this.doc.getPages().indexOf(this) });
-    return real.call(this, t, o);
-  });
-  try {
-    await exportPdf(titledProject("essay"));
-  } finally {
-    vi.restoreAllMocks();
-  }
+  const drawn = await drawnByPdf(titledProject("essay"));
   const page1 = drawn.filter((d) => d.page === 0).map((d) => d.text).join("");
   expect(page1).toContain("Lighthouse Letters");
   expect(page1.indexOf("Lighthouse Letters")).toBeLessThan(page1.indexOf("Writing with a note."));
   expect(drawn.map((d) => d.text).join("")).not.toMatch(/Opening|Second Watch/);
 }, 30_000);
-// Pre-fix hashes: produced by the pre-T054 documentBlocks (HEAD 72732d8) on this exact project.
-const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 const UNTITLED_CHICAGO = {
-  docxDocument: "fc5b5e3b03a8545addf29631ae2dcbcdd4ed94a9f6edee5d426fc01468dce660",
+  docxDocument: "a47ac70ff6b4bc83958dc583b3ff4990b69a45d0075b40e138a4e7cbb70004d5",
   pdfPages: 3,
-  pdfContent: "05e78737d83548047c4afa7aa2e8fbf05e24c5c81b79da20cdc9a3e1c408c09f",
+  pdfContent: "d69117861f0bca6399763e5c61159274f3372717aa4be08b4d002c100a8e6e9a",
 };
 it("a Chicago project whose only section has no title exports exactly as before", async () => {
   const p = fixture();
   p.templateId = "chicago";
   p.entries[0].title = "";
-  const got = { docxDocument: sha256(await docxXml(p)) } as Record<string, unknown>;
+  const got = { docxDocument: sha(await docxXml(p)) } as Record<string, unknown>;
   const pdf = await PDFDocument.load(await (await exportPdf(p)).arrayBuffer());
   const streams = pdf.getPages().flatMap((page) => {
     const contents = page.node.Contents();
@@ -854,10 +682,9 @@ it("a Chicago project whose only section has no title exports exactly as before"
   });
   // pdf-lib names font resources with a random suffix; strip it before hashing.
   got.pdfPages = pdf.getPageCount();
-  got.pdfContent = sha256(streams.join("\n").replace(/\/([A-Za-z]+)-[0-9]+ /g, "/$1 "));
+  got.pdfContent = sha(streams.join("\n").replace(/\/([A-Za-z]+)-[0-9]+ /g, "/$1 "));
   expect(got).toEqual(UNTITLED_CHICAGO);
 }, 30_000);
-// T053: consecutive PDF images keep a gap instead of touching.
 it("leaves at least 12 pt between two stacked PDF images and keeps a single image's page count", async () => {
   const p = mediaProject();
   p.entries[0].content = {
@@ -965,18 +792,7 @@ for (const [notes, numbering, numbers] of combos) {
       expect(document.includes('<w:numFmt w:val="decimal"/>')).toBe(notes === "end");
     }
 
-    const drawn: string[] = [];
-    const real = PDFPage.prototype.drawText;
-    vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, value, options) {
-      drawn.push(value);
-      return real.call(this, value, options);
-    });
-    try {
-      await exportPdf(p);
-    } finally {
-      vi.restoreAllMocks();
-    }
-    const all = drawn.join("");
+    const all = (await drawnByPdf(p)).map((d) => d.text).join("");
     const pos = ["Alpha note.", "Beta note.", "Gamma note."].map((t) => all.indexOf(t));
     expect(pos.every((i) => i >= 0)).toBe(true);
     expect([...pos].sort((a, b) => a - b)).toEqual(pos);

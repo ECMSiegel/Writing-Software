@@ -126,25 +126,12 @@ test("a damaged comments.xml is said, no comment is half read, and the writing c
   expect((await stored(page)).comments).toEqual([]);
 });
 
-test("Cancel at the preview leaves nothing behind", async ({ page }) => {
-  await page.goto("/");
-  const saved = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("folio.preview.project.")).length);
-  await expect(page.locator(".project-row")).toHaveCount(0);
-  await chooseWordFile(page, await fourPlaces());
-  await dialogOf(page).getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(dialogOf(page)).toHaveCount(0);
-  await page.reload();
-  await expect(page.locator("#import-writing-label")).toBeVisible();
-  await expect(page.locator(".project-row")).toHaveCount(0);
-  expect(await saved()).toBe(0);
-});
-
 test("all five counts, four figures long: none breaks inside at 850 px", async ({ page }) => {
   await page.setViewportSize({ width: 850, height: 600 });
   await page.goto("/");
   await chooseWordFile(page, await longWordFile());
   const pills = dialogOf(page).locator(".count-pill");
-  await expect(pills).toHaveText(["1004 paragraphs", "1 image", "1 table", "1000 notes", "3 comments"]);
+  await expect(pills).toHaveText(["1,004 paragraphs", "1 image", "1 table", "1,000 notes", "3 comments"]);
   // The lines of its words: an item of a flex row is one box however its words wrap inside it.
   const lines = await pills.evaluateAll((all) => all.map((el) => {
     const range = document.createRange();

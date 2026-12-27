@@ -1,13 +1,7 @@
 import { Palette } from "lucide-react";
 import { getAction, runAction } from "../../actions/registry";
-import { COLOUR_NAMES, COLOURS, highlightCss, textColourCss } from "../../editor/colours";
+import { COLOUR_NAMES, COLOURS, pair } from "../../editor/colours";
 import { defineToolbarGroup } from "../core";
-
-// "background-color: light-dark(a, b)" as a style object, so a swatch is drawn in the page's own colour.
-const asStyle = (css: string) => {
-  const i = css.indexOf(":");
-  return { [css.slice(0, i).replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())]: css.slice(i + 1).trim() };
-};
 
 defineToolbarGroup({
   id: "colour",
@@ -29,7 +23,7 @@ defineToolbarGroup({
               type="button"
               aria-pressed={marked.color === name}
               aria-label={getAction(`format.colour.${name}`)?.label}
-              style={asStyle(textColourCss(name))}
+              style={{ color: pair(COLOURS[name].text) }}
               onClick={() => runAction(`format.colour.${name}`, ctx)}
             >
               {COLOURS[name].label}
@@ -44,7 +38,7 @@ defineToolbarGroup({
               type="button"
               aria-pressed={marked.highlight === name}
               aria-label={getAction(`format.highlight.${name}`)?.label}
-              style={asStyle(highlightCss(name))}
+              style={{ backgroundColor: pair(COLOURS[name].highlight) }}
               onClick={() => runAction(`format.highlight.${name}`, ctx)}
             >
               {COLOURS[name].label}

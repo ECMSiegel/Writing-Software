@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { Editor } from "@tiptap/react";
 import { NodeSelection } from "@tiptap/pm/state";
+import { drawnSpan } from "../caretScroll";
+import { reportsUnzoomedRects, totalZoom } from "../components/floating";
 import type { ScrollAnchor } from "../editor/scrollAnchor";
 import type { Entry, Project } from "../model";
 import type { Split } from "../split";
@@ -9,12 +11,12 @@ import { createReveal, type RevealCaret } from "../editor/reveal";
 import { caretIntoView, crossInto } from "../editor/sectionCrossing";
 import { caretLine, drawnIn, focusMounted, followCaret, placeCaret, recordPlace, visibleLine } from "../editor/restorePlace";
 import { applyArrival } from "../editor/arrival";
-import { capturePlace, placeMemory, type Place } from "../editor/placeMemory";
+import { placeMemory, type Place } from "../editor/placeMemory";
 import { scrollSections, scrollState, scrollWanted, type ScrollState } from "./sectionScroll";
 import { keyboardMoved } from "./useDocumentSetup";
 import { bindSection, createMounts, type MountToken } from "./mountRegistry";
 import type { WriterBridge } from "./writerBridge";
-import { createSectionHistoryKeeper, evictionsFor, showsContent, type SectionHistoryKeeper, type SectionHistoryPort, type SectionKey } from "../editor/sectionHistory";
+import { evictionsFor, SectionHistoryKeeper, showsContent, type SectionHistoryPort, type SectionKey } from "../editor/sectionHistory";
 
 type PageStatus = { current: number; total: number };
 
@@ -33,7 +35,6 @@ export type SectionScrollInput = {
   /** App's registered editor of each shown section (T1078: the one a switch of the setting reads and hands on). */
   editors: MutableRefObject<Record<string, Editor | null>>;
   setActive: (id: string) => void;
-  setPageStatus: Dispatch<SetStateAction<Record<string, PageStatus>>>;
   /** SC-9: App's hold on the open project's keeper, set here; App's `mutate` and `remountEditors` call it. */
   kept: MutableRefObject<KeptHistory | null>;
 };
@@ -59,14 +60,7 @@ export type KeptHistory = {
  * section is one of the scrolled sections (a section left out of the project's order has no slot, so the ordinary
  * writer shows it).
  */
-export function paneScrollState(input: {
-  project: Project | null;
-  item: Entry | undefined;
-  writing: boolean;
-  preview: boolean;
-  split: Split | null;
-  splitOn: boolean;
-}, sections: Entry[]): ScrollState {
+function paneScrollState(input: SectionScrollInput, sections: Entry[]): ScrollState {
   const { project, item, split, splitOn } = input;
   const writingPanes = splitOn && split ? split.panes.filter((pane) => pane.kind === "entry").length : item ? 1 : 0;
   const state = scrollState({
@@ -82,7 +76,7 @@ export function paneScrollState(input: {
 /** Runs a jump's action (it selects a passage) and keeps that passage visible in the same turn as its section reveal.
  *  The editor's own scroll to it is taken back and made by the window's own `scrollBy` (SC-12), so the window's
  *  anchor, and SC-23b's hold while the view is still moving, keep the passage where it lands. */
-function showJumpSelection(editor: Editor, run: () => void, scrollBy: ((delta: number) => void) | undefined): void {
+export function showJumpSelection(editor: Editor, run: () => void, scrollBy: ((delta: number) => void) | undefined): void {
   const { view } = editor;
   const scroller = view.dom.closest<HTMLElement>(".writer-scroll");
   const before = scroller?.scrollTop ?? 0;
@@ -92,10 +86,12 @@ function showJumpSelection(editor: Editor, run: () => void, scrollBy: ((delta: n
   const selection = view.state.selection;
   const node = selection instanceof NodeSelection ? view.nodeDOM(selection.from) : null;
   const rect = node instanceof Element ? node.getBoundingClientRect() : view.coordsAtPos(selection.from);
+  // In drawn pixels, as the scroller's rectangle is: an older WebKit reports a zoomed page's unzoomed.
+  const line = drawnSpan({ start: rect.top, end: rect.bottom }, totalZoom(view.dom), reportsUnzoomedRects());
   const bounds = scroller.getBoundingClientRect();
-  if (rect.top < bounds.top) scrollBy(rect.top - bounds.top - 5);
+  if (line.start < bounds.top) scrollBy(line.start - bounds.top - 5);
   // Leave room for the Find bar to appear above the scroller in the next commit.
-  else if (rect.bottom > bounds.bottom - bounds.height * 0.1) scrollBy(rect.bottom - (bounds.top + bounds.height / 2));
+  else if (line.end > bounds.bottom - bounds.height * 0.1) scrollBy(line.end - (bounds.top + bounds.height / 2));
 }
 
 /** SC-13: what a deletion does to the caret's section and the viewed one; null outside the mode. */
@@ -128,10 +124,10 @@ export function showPassage(editor: Editor, range: { from: number; to: number })
 /**
  * "Scroll through sections" in the one writing pane (SC-7): the state, and when it is "on" the shell's `scroll`
  * props, whose `bindSection` opens one mount per attachment of a section body and binds that section's writes,
- * editor registration, page status and focus to it. One set of mounts per open project, all revoked when it closes.
+ * editor registration and focus to it. One set of mounts per open project, all revoked when it closes.
  */
 export function useSectionScroll(input: SectionScrollInput) {
-  const { project, item, editorEpoch, bridge, registerEditor, setPageStatus, kept } = input;
+  const { project, item, editorEpoch, bridge, registerEditor, kept } = input;
   // SC-15: App's caret setter (beside a PDF it also moves the split's pane) is new each render; the hook's stays the same,
   // since the reveal and the entering effect below depend on it.
   const setActiveNow = useRef(input.setActive);
@@ -160,7 +156,7 @@ export function useSectionScroll(input: SectionScrollInput) {
     const open = bridge.current;
     const saved = (k: SectionKey) =>
       (open.current?.id === k.projectId ? open.current.entries.find((e) => e.id === k.entryId)?.content : undefined) ?? null;
-    const keeper = () => (box.closed ? null : (box.keeper ??= createSectionHistoryKeeper(() => bridge.editorEpochRef.current, saved)));
+    const keeper = () => (box.closed ? null : (box.keeper ??= new SectionHistoryKeeper(() => bridge.editorEpochRef.current, saved)));
     return {
       resume: (entryId, content) => box.keeper?.resume(key(entryId), content) ?? null,
       lend: (entryId, editor) => keeper()?.lend(key(entryId), editor),
@@ -185,12 +181,10 @@ export function useSectionScroll(input: SectionScrollInput) {
     remounted: (epoch) => box.keeper?.rekey(box.projectId, epoch, savedDoc),
     restored: () => box.keeper?.forgetAll(),
   };
-  // The latest binding of each section, so the pane's page status reaches the caret section's live mount.
-  const bindings = useRef(new Map<string, SectionBinding>());
   // SC-11: the viewed section and its page (they change per section or page). The progress through it is never App
   // state: useWriteProgress paints it on the sidebar line (T1059 ruling 1).
   const [view, setView] = useState<{ projectId: string; id: string; page: PageStatus } | null>(null);
-  const onViewSection = useCallback((id: string, _progress: number, page: PageStatus) => {
+  const onViewSection = useCallback((id: string, page: PageStatus) => {
     setView((prev) => prev?.projectId === projectId && prev.id === id &&
       prev.page.current === page.current && prev.page.total === page.total
       ? prev : { projectId, id, page });
@@ -252,6 +246,11 @@ export function useSectionScroll(input: SectionScrollInput) {
     if (shown.length) setKeep((prev) => new Set([...prev, ...shown]));
   }, []);
   const ready = useRef(new Map<string, { editor: Editor; binding: SectionBinding }>());
+  /** A section's editor while its mount is live and the editor is drawn. */
+  const drawnEditor = (id: string) => {
+    const r = ready.current.get(id);
+    return r && r.binding.isLive() && !r.editor.isDestroyed && drawnIn(r.editor) ? r.editor : null;
+  };
   const pin = useRef(true); // SC-12: whether the pending reveal pins its section (an arrow's does not)
   const quiet = useRef(false); // T1078: the pending reveal leaves the focus where it is (the setting switched from Settings)
   // T1078: a carried caret waiting for its section's editor. It takes the selection and focus the moment that editor is
@@ -277,17 +276,13 @@ export function useSectionScroll(input: SectionScrollInput) {
   const bringBack = useCallback((id: string, viewId: string, caretId: string) => {
     coming.current?.end();
     dropAnchor();
-    const editorOf = (entryId: string) => {
-      const r = ready.current.get(entryId);
-      return r && r.binding.isLive() && !r.editor.isDestroyed && drawnIn(r.editor) ? r.editor : null;
-    };
     // As it is now: the section's tracker may note the view as it stands while this waits.
-    const kept = capturePlace(id, viewId);
+    const kept = placeMemory.get(id, viewId);
     let lined = false, placed = false, frame = 0, frames = 0;
     const line = () => {
       const api = scroller.current;
       api?.mount(viewId);
-      const editor = editorOf(viewId);
+      const editor = drawnEditor(viewId);
       if (!api || !editor) return false;
       api.scrollToTop(viewId); // where it stays if it has no place, or its text has changed
       // "At the top" from a pane beside is that pane's top, not the manuscript's.
@@ -302,7 +297,7 @@ export function useSectionScroll(input: SectionScrollInput) {
       if (coming.current !== mine) return;
       if (now.current.state !== "on" || now.current.projectId !== id) return mine.end();
       lined ||= line();
-      const editor = placed ? null : editorOf(caretId);
+      const editor = placed ? null : drawnEditor(caretId);
       if (editor) {
         placed = true;
         applyArrival(editor, { projectId: id, entryId: caretId, from: "open", focus: true }, { only: "caret" });
@@ -339,8 +334,7 @@ export function useSectionScroll(input: SectionScrollInput) {
     release: (id) => setKeep((prev) => (prev.has(id) ? new Set([...prev].filter((k) => k !== id)) : prev)),
     editor: (id) => {
       if (afterReveal.current?.id === id && !afterReveal.current.layoutReady) return null;
-      const r = ready.current.get(id);
-      return r && r.binding.isLive() && !r.editor.isDestroyed && drawnIn(r.editor) ? r.editor : null;
+      return drawnEditor(id);
     },
     scroller: () => scroller.current && { scrollToTop: (id) => scroller.current?.scrollToTop(id, pin.current) },
     place: (editor, caret) => {
@@ -398,9 +392,7 @@ export function useSectionScroll(input: SectionScrollInput) {
     const measure = () => {
       if (afterReveal.current !== action) return;
       if (!reveal.pending()) { afterReveal.current = null; return; }
-      const r = ready.current.get(id);
-      const slot = r && r.binding.isLive() && !r.editor.isDestroyed && drawnIn(r.editor)
-        ? r.editor.view.dom.closest(".section-slot") : null;
+      const slot = drawnEditor(id)?.view.dom.closest(".section-slot");
       if (slot) {
         const height = slot.getBoundingClientRect().height;
         stable = Math.abs(height - previous) < 0.5 ? stable + 1 : 0;
@@ -419,9 +411,9 @@ export function useSectionScroll(input: SectionScrollInput) {
    *  any other is exactly `revealSection`. */
   const openSection = useCallback((id: string, caret: RevealCaret) => {
     const { projectId, sections, state } = now.current;
-    if (caret !== "start" || state !== "on" || !capturePlace(projectId, id) || !sections.some((e) => e.id === id))
+    if (caret !== "start" || state !== "on" || !placeMemory.get(projectId, id) || !sections.some((e) => e.id === id))
       return revealSection(id, caret);
-    reveal.cancel("superseded");
+    reveal.cancel();
     afterReveal.current = null;
     setActive(id);
     bringBack(projectId, id, id);
@@ -441,10 +433,9 @@ export function useSectionScroll(input: SectionScrollInput) {
     // (SC-10), which would otherwise put the view back over the crossing.
     api?.mount(target.id);
     dropAnchor();
-    const r = ready.current.get(target.id);
-    if (r && api && r.binding.isLive() && !r.editor.isDestroyed && drawnIn(r.editor) &&
-      crossInto(r.editor, caret, api.scrollBy, ready.current.get(id)?.editor ?? null)) {
-      reveal.cancel("superseded");
+    const next = drawnEditor(target.id);
+    if (next && api && crossInto(next, caret, api.scrollBy, ready.current.get(id)?.editor ?? null)) {
+      reveal.cancel();
       setActive(target.id);
     } else revealSection(target.id, caret, false);
   }, [reveal, revealSection, setActive, dropAnchor]);
@@ -458,7 +449,7 @@ export function useSectionScroll(input: SectionScrollInput) {
     else revealSection(structureRequest.id, structureRequest.place);
   }, [structureRequest, state, projectId, sections, editorEpoch, revealSection, dropAnchor]);
   // Cancelled (its pin released) on a project switch, a remount of every editor, leaving the mode, or its deletion.
-  useEffect(() => () => { reveal.cancel("project"); }, [reveal, projectId]);
+  useEffect(() => () => { reveal.cancel(); }, [reveal, projectId]);
   // SC-16 ruling 4: a jump still waiting when every editor remounts is asked again of the new editors, with its action.
   const carried = useRef<{ id: string; caret: RevealCaret; after: (editor: Editor) => void } | null>(null);
   useEffect(() => {
@@ -469,24 +460,20 @@ export function useSectionScroll(input: SectionScrollInput) {
       const pending = reveal.pending();
       const action = afterReveal.current;
       carried.current = pending && action?.id === pending.id ? { id: pending.id, caret: pending.caret, after: action.run } : null;
-      reveal.cancel("epoch");
+      reveal.cancel();
     };
   }, [reveal, editorEpoch, revealSection]);
   useEffect(() => {
     if (state !== "on") {
-      reveal.cancel("mode");
+      reveal.cancel();
       dropAnchor();
       pendingCarry.current = null;
     }
   }, [reveal, state, dropAnchor]);
   useEffect(() => {
     const pending = reveal.pending();
-    if (pending && !sections.some((e) => e.id === pending.id)) reveal.cancel("deleted");
+    if (pending && !sections.some((e) => e.id === pending.id)) reveal.cancel();
   }, [reveal, sections]);
-  // SC-15: entering the mode (a pause ending, a project opening, returning from Comments/fragment/version)
-  // puts back the line and the caret it was left with (A5); a project not yet left, or the setting turning on, brings
-  // the caret's section to the top of the view (T1078 carries the line there) and keeps its selection (SD10).
-  const wasOn = useRef<{ projectId: string; on: boolean }>({ projectId: "", on: false });
   // T1078: the setting switched the mode on or off (Settings, the View menu, the palette, a key). In this render the old
   // editor of the caret's section is still drawn: its selection, and whether it had the focus, go to the new one.
   const carry = useRef<Carry | null>(null);
@@ -539,7 +526,7 @@ export function useSectionScroll(input: SectionScrollInput) {
     const meet = () => {
       const back = left.current.get(projectId);
       if (back) back.met ??= new Map([back.viewId, back.caretId].flatMap((id) => {
-        const place = capturePlace(projectId, id);
+        const place = placeMemory.get(projectId, id);
         return place ? [[id, { sel: place.sel, line: place.line, atTop: place.atTop }] as const] : [];
       }));
     };
@@ -590,10 +577,11 @@ export function useSectionScroll(input: SectionScrollInput) {
     handOn();
     return () => { early.abort(); stop?.(); cancelAnimationFrame(frame); };
   }, [state, projectId, editors]);
+  // SC-15: entering the mode (a pause ending, a project opening, returning from Comments/fragment/version)
+  // puts back the line and the caret it was left with (A5); a project not yet left, or the setting turning on, brings
+  // the caret's section to the top of the view (T1078 carries the line there) and keeps its selection (SD10).
   useEffect(() => {
-    const on = state === "on";
-    const entered = on && (!wasOn.current.on || wasOn.current.projectId !== projectId);
-    wasOn.current = { projectId, on };
+    const entered = state === "on";
     const sw = entered && carry.current?.projectId === projectId && carry.current.id === caret.current ? carry.current : null;
     if (entered) carry.current = null;
     // A jump already waiting (a row, a link) brings its own section in; it is never overridden here (ruling 1).
@@ -606,14 +594,14 @@ export function useSectionScroll(input: SectionScrollInput) {
         revealSection(caret.current, "keep", true, (editor) => takeCarry(sw.id, editor), sw.focus);
       } else if (back) {
         const moved = (id: string) => {
-          const [a, b] = [back.met?.get(id), capturePlace(projectId, id)];
+          const [a, b] = [back.met?.get(id), placeMemory.get(projectId, id)];
           return !!a && !!b && (a.sel.from !== b.sel.from || a.sel.to !== b.sel.to ||
             (!(a.atTop && b.atTop) && (a.line.pos !== b.line.pos || Math.abs(a.line.y - b.line.y) > 0.02)));
         };
         // The two places as they were left, unless the reader moved or the text changed there since: a pane beside notes
         // its own, which near a section's edge sits elsewhere on the screen.
         for (const [id, was] of back.places) {
-          const since = capturePlace(projectId, id);
+          const since = placeMemory.get(projectId, id);
           if (moved(id)) continue;
           if (!since || (since.sel.from === was.sel.from && since.sel.to === was.sel.to && JSON.stringify(since.content) === JSON.stringify(was.content)))
             placeMemory.set(projectId, id, was);
@@ -623,9 +611,6 @@ export function useSectionScroll(input: SectionScrollInput) {
         bringBack(projectId, view, caret.current);
       } else revealSection(caret.current, "keep");
     }
-    return () => {
-      wasOn.current = { projectId: "", on: false };
-    };
   }, [state, projectId, reveal, revealSection, takeCarry, bringBack]);
   const scrollProps: ScrollProps | undefined = state !== "on" ? undefined : {
     entries: sections,
@@ -645,11 +630,8 @@ export function useSectionScroll(input: SectionScrollInput) {
         projectId,
         mountEpoch: editorEpoch,
         registerEditor,
-        setPageStatus: (id, s) =>
-          setPageStatus((prev) => (prev[id]?.current === s.current && prev[id]?.total === s.total ? prev : { ...prev, [id]: s })),
         onCaret: (id) => setActive(id),
       }, entry);
-      bindings.current.set(entry.id, binding);
       return {
         ...binding,
         onEditorReady: (editor) => {
@@ -665,8 +647,6 @@ export function useSectionScroll(input: SectionScrollInput) {
       };
     },
   };
-  /** The pane's page status (the shell measures the caret's body): written through that section's live mount only. */
-  const paneStatus = (s: PageStatus) => bindings.current.get(caret.current)?.onPageStatus(s);
   /** SC-13: before a deletion, the caret's section and the viewed one (the top bar's), each with the section to go to:
    *  the next in sidebar order that survives, skipping the whole selection, else the previous. */
   const planRemoval = (removed: ReadonlySet<string>): RemovalPlan => {
@@ -695,16 +675,14 @@ export function useSectionScroll(input: SectionScrollInput) {
     }
     return false;
   };
-  /** Whether an undo of `p` undoes that deletion (nothing changed since): no editor then holds text to reload. */
-  const undoesRemoval = (p: Project) => removal.current?.projectId === p.id && removal.current.revision === p.revision;
   const afterUndo = (restored: Project | null) => {
     const r = removal.current;
     if (!r || restored?.id !== r.projectId || restored.revision !== r.revision + 1 || !restored.entries.some((e) => e.id === r.id)) return;
     removal.current = null;
     afterStructure(r.id, r.place);
   };
-  return { state, viewId, viewPage, scrollProps, pausedHistory: state === "paused" || retained.current ? history : undefined, paneStatus, liveIds, revealSection, openSection, preserveAnchor, afterStructure, planRemoval,
-    finishRemoval, undoesRemoval, afterUndo, holdView };
+  return { state, viewId, viewPage, scrollProps, pausedHistory: state === "paused" || retained.current ? history : undefined, liveIds, revealSection, openSection, preserveAnchor, afterStructure, planRemoval,
+    finishRemoval, afterUndo, holdView };
 }
 
 /**

@@ -1,17 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { clearRecent, forgetRecent, noteOpened, pruneRecent, recentProjects } from "./recent";
-
-function fakeStorage(): Storage {
-  const map = new Map<string, string>();
-  return {
-    getItem: (k) => map.get(k) ?? null,
-    setItem: (k, v) => void map.set(k, String(v)),
-    removeItem: (k) => void map.delete(k),
-    clear: () => map.clear(),
-    key: (i) => [...map.keys()][i] ?? null,
-    get length() { return map.size; },
-  };
-}
+import { fakeStorage } from "../test/fakeStorage";
 
 describe("recent projects", () => {
   let s: Storage;

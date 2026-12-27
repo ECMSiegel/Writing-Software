@@ -4,9 +4,9 @@ import { matchTier } from "./match";
 import { EVERYDAY_WORDS, wordsFor } from "./words";
 
 describe("EVERYDAY_WORDS", () => {
-  it("holds only actions that exist, and setting keys", () => {
+  it("holds only actions that exist", () => {
     for (const key of Object.keys(EVERYDAY_WORDS))
-      if (!key.startsWith("setting:")) expect(getAction(key), key).toBeDefined();
+      expect(getAction(key), key).toBeDefined();
   });
   it("leads what a writer types to the right command, and to no other", () => {
     const found = (query: string) => allActions()

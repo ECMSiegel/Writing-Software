@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
-import type { Project } from "../model";
+import { now, type Project } from "../model";
 
 /** Drops every footnote marker with this id from a document. Returns the same object when there is none. */
 export function removeFootnoteMarkers(node: JSONContent, id: string): JSONContent {
@@ -30,7 +30,6 @@ export function removeTextOnlyFootnote(
   project: Project,
   id: string,
   skipEntryIds: ReadonlySet<string> = new Set(),
-  stamp: string = new Date().toISOString(),
 ): Project | null {
   const record = project.research?.footnotes.find((n) => n.id === id);
   if (!project.research || !record || record.sourceId) return null;
@@ -39,7 +38,7 @@ export function removeTextOnlyFootnote(
     entries: project.entries.map((entry) => {
       if (skipEntryIds.has(entry.id)) return entry;
       const content = removeFootnoteMarkers(entry.content, id);
-      return content === entry.content ? entry : { ...entry, content, updatedAt: stamp };
+      return content === entry.content ? entry : { ...entry, content, updatedAt: now() };
     }),
     research: { ...project.research, footnotes: project.research.footnotes.filter((n) => n.id !== id) },
   };

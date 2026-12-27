@@ -4,7 +4,7 @@ import { ReplaceAroundStep, ReplaceStep, type Mapping, type StepMap, type Transf
 export type Span = { from: number; to: number };
 
 /** The step maps of a mapping, in order; a single step map is a mapping of one. */
-function stepMaps(mapping: Mapping | StepMap): readonly StepMap[] {
+export function stepMaps(mapping: Mapping | StepMap): readonly StepMap[] {
   if (!("maps" in mapping)) return [mapping];
   const { maps, from, to } = mapping;
   return from === 0 && to === maps.length ? maps : maps.slice(from, to);

@@ -1,5 +1,4 @@
-// The one place that puts a footnote into the writing (CONTRACTS K6.9): the Research panel's two buttons, and the
-// command of card K9.
+// A footnote with no source, for the Research panel's two buttons and the footnote command.
 import type { Editor } from "@tiptap/react";
 import { insertFootnoteMarker } from "../app/citationInsert";
 import { editsHeld, noteRefusedEdit } from "../app/saveGate";

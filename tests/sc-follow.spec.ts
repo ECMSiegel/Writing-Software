@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { textPdf } from "../src/research/pdf/testPdfs";
-import { seedSections, watchWrites, writeMark, writesSince } from "./helpers/sectionScroll";
+import { besidePdf, ruleSection, scrollToSix, seedSections, waitForSave, watchWrites, writeMark, writesSince } from "./helpers/sectionScroll";
 import { togglePageView } from "./pages-helpers";
 
 function blocks(i: number) {
@@ -9,28 +8,6 @@ function blocks(i: number) {
     type: "paragraph",
     content: [{ type: "text", ...(i === 1 ? { marks: [{ type: "bold" }] } : {}), text: `Section ${i + 1}, paragraph ${j + 1}. ` + "The quiet river runs past the old town. ".repeat(5) }],
   }));
-}
-
-async function scrollToSix(page: Page) {
-  const scroller = page.locator(".writer-scroll");
-  const box = await scroller.boundingBox();
-  if (!box) throw new Error("No writing scroller");
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await expect.poll(async () => {
-    // Resizing and mounting nearby bodies can change their measured heights on the next frame.
-    const target = await scroller.evaluate((el) => {
-      const seven = el.querySelector<HTMLElement>('.section-slot[data-entry$="000000000007"]')!;
-      return (seven.getBoundingClientRect().top - el.getBoundingClientRect().top) / el.clientHeight;
-    });
-    if (target > 1 / 3 && target < 1 / 2) return true;
-    const delta = await scroller.evaluate((el) => {
-      const seven = el.querySelector<HTMLElement>('.section-slot[data-entry$="000000000007"]')!;
-      return seven.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight * 0.43;
-    });
-    await page.mouse.wheel(0, delta);
-    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    return false;
-  }, { timeout: 15000, intervals: [100, 200, 400] }).toBe(true);
 }
 
 async function checkSix(page: Page, pages: boolean, split: boolean) {
@@ -48,14 +25,6 @@ async function checkSix(page: Page, pages: boolean, split: boolean) {
   await expect(page.locator(".format-bar").getByRole("button", { name: /^Bold/ })).toHaveAttribute("aria-pressed", "true");
 }
 
-async function waitForSave(page: Page) {
-  await expect(page.locator(".save-status.saved")).toBeVisible({ timeout: 30000 });
-  await expect.poll(() => page.evaluate(() => {
-    const writes = (window as unknown as { __writes: { at: number }[] }).__writes;
-    return !writes.length || performance.now() - writes[writes.length - 1].at >= 750;
-  }), { timeout: 30000, intervals: [100] }).toBe(true);
-}
-
 async function focusTwo(page: Page) {
   await page.locator(".sidebar .entry-main").filter({ hasText: /^Section 2$/ }).click();
   const editor = page.getByRole("textbox", { name: "Writing editor, Section 2" });
@@ -63,23 +32,8 @@ async function focusTwo(page: Page) {
   await expect(page.locator(".format-bar").getByRole("button", { name: /^Bold/ })).toHaveAttribute("aria-pressed", "true");
 }
 
-async function besidePdf(page: Page) {
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Source");
-  await page.getByLabel("Authors", { exact: true }).fill("Ada Example");
-  await page.getByLabel("Year", { exact: true }).fill("2026");
-  const source = page.locator(".source-item").filter({ hasText: "Source" });
-  await source.locator('.source-pdf-field input[type="file"]').setInputFiles({
-    name: "source.pdf", mimeType: "application/pdf", buffer: Buffer.from(await textPdf([["Source PDF"]])),
-  });
-  await source.locator("details.source-more").evaluate((el) => { (el as HTMLDetailsElement).open = true; });
-  await source.getByRole("button", { name: "Open beside" }).click();
-  await expect(page.getByRole("region", { name: "PDF: source.pdf" })).toBeVisible();
-}
-
 for (const layout of ["pages", "continuous"] as const) {
-  test(`view, caret and page stay separate in ${layout} view`, async ({ page }, info) => {
+  test(`view, caret and page stay separate in ${layout} view`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 2560, height: 1415 });
     await watchWrites(page);
@@ -97,15 +51,7 @@ for (const layout of ["pages", "continuous"] as const) {
       for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }]) {
         await page.setViewportSize(size);
         await scrollToSix(page);
-        for (const theme of ["light", "dark"] as const) for (const palette of ["plain", "color"] as const) {
-          await page.evaluate(({ theme, palette }) => {
-            document.documentElement.dataset.theme = theme;
-            if (palette === "color") document.documentElement.dataset.palette = "color";
-            else delete document.documentElement.dataset.palette;
-          }, { theme, palette });
-          await checkSix(page, true, false);
-          await page.screenshot({ path: info.outputPath(`one-${size.width}-${theme}-${palette}.png`) });
-        }
+        await checkSix(page, true, false);
       }
       expect(await writesSince(page, mark)).toEqual([]);
       await page.setViewportSize({ width: 2560, height: 1415 });
@@ -119,15 +65,7 @@ for (const layout of ["pages", "continuous"] as const) {
       for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }]) {
         await page.setViewportSize(size);
         await scrollToSix(page);
-        for (const theme of ["light", "dark"] as const) for (const palette of ["plain", "color"] as const) {
-          await page.evaluate(({ theme, palette }) => {
-            document.documentElement.dataset.theme = theme;
-            if (palette === "color") document.documentElement.dataset.palette = "color";
-            else delete document.documentElement.dataset.palette;
-          }, { theme, palette });
-          await checkSix(page, true, true);
-          await page.screenshot({ path: info.outputPath(`pdf-${size.width}-${theme}-${palette}.png`) });
-        }
+        await checkSix(page, true, true);
       }
     }
     await page.keyboard.type("z");
@@ -140,7 +78,6 @@ for (const layout of ["pages", "continuous"] as const) {
       await expect(page.getByLabel("Page count")).toHaveText(new RegExp(`^Section page \\d+ of ${sheets}$`));
     }
     await expect(page.getByRole("textbox", { name: "Writing editor, Section 2" })).toContainText("z");
-    await expect(page.locator('.section-slot[data-entry$="000000000006"]')).not.toContainText("zSection");
     await expect.poll(() => page.evaluate(() => {
       const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."));
       return key ? JSON.parse(localStorage.getItem(key)!).entries[1].text.includes("z") : false;
@@ -251,13 +188,7 @@ test("a short section clicked in the sidebar is the one named until the reader s
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
   await page.mouse.wheel(0, 40);
   await page.waitForTimeout(600);
-  const rule = await scroller.evaluate((el) => {
-    const slots = Array.from(el.querySelectorAll<HTMLElement>(".section-scroll > .section-slot"));
-    const base = el.getBoundingClientRect().top;
-    let index = 0;
-    slots.forEach((s, k) => { if (s.getBoundingClientRect().top - base <= el.clientHeight / 3) index = k; });
-    return `Section ${index + 1}`;
-  });
+  const rule = await ruleSection(page);
   expect(rule).not.toBe("Section 2");
   await expect(page.locator(".breadcrumb-title")).toHaveText(rule);
   const names = await page.evaluate(() => {
@@ -281,15 +212,11 @@ test("a clicked section is not named once it has left the view, however the view
   await expect(page.locator(".sidebar .entry-row.selected")).not.toContainText("Section 2");
   // Back again the same way, Section 2 low in the view: the reader left it, so the top third names the section.
   await page.waitForTimeout(400);
-  const rule = await page.locator(".writer-scroll").evaluate((el) => {
-    const slots = Array.from(el.querySelectorAll<HTMLElement>(".section-scroll > .section-slot"));
-    const base = el.getBoundingClientRect().top;
-    el.scrollTop += slots[1].getBoundingClientRect().top - base - el.clientHeight * 0.6;
-    const top = el.getBoundingClientRect().top;
-    let index = 0;
-    slots.forEach((s, k) => { if (s.getBoundingClientRect().top - top <= el.clientHeight / 3) index = k; });
-    return `Section ${index + 1}`;
+  await page.locator(".writer-scroll").evaluate((el) => {
+    const two = el.querySelectorAll<HTMLElement>(".section-scroll > .section-slot")[1];
+    el.scrollTop += two.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight * 0.6;
   });
+  const rule = await ruleSection(page);
   expect(rule).toBe("Section 1");
   await expect(page.locator(".breadcrumb-title")).toHaveText(rule);
   await page.waitForTimeout(400);

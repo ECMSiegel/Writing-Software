@@ -7,6 +7,7 @@ import { vi } from "vitest";
 import { getAction } from "../actions/registry";
 import { createCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "../editor/commentAnchors";
 import { documentExtensions } from "../editor/extensions";
+import { posOf } from "../test/posOf";
 import { mergeEntries, splitEntry } from "./splitMerge";
 
 const schema = getSchema(documentExtensions());
@@ -17,7 +18,7 @@ const paragraph = (text: string): JSONContent => ({
 });
 const image = (id: string): JSONContent => ({
   type: "image",
-  attrs: { assetId: id.includes("left") || id === "1" ? "a".repeat(64) : "b".repeat(64), alt: `Image ${id}`, title: null, width: null, height: null },
+  attrs: { assetId: "a".repeat(64), alt: `Image ${id}`, title: null, width: null, height: null },
 });
 const table = (text: string): JSONContent => ({
   type: "table",
@@ -36,14 +37,8 @@ const table = (text: string): JSONContent => ({
 
 function rangeOf(docJson: JSONContent, value: string) {
   const doc = schema.nodeFromJSON(docJson);
-  let found: { from: number; to: number } | undefined;
-  doc.descendants((node, pos) => {
-    if (!node.isText || !node.text) return;
-    const offset = node.text.indexOf(value);
-    if (offset >= 0) found = { from: pos + offset, to: pos + offset + value.length };
-  });
-  if (!found) throw new Error(`Could not find ${value}`);
-  return { doc, ...found };
+  const from = posOf(doc, value);
+  return { doc, from, to: from + value.length };
 }
 
 function comment(docJson: JSONContent, id: string, entryId: string, quote: string, revision = 4): Annotation {
@@ -94,7 +89,7 @@ function splitFixture(): Project {
   return p;
 }
 
-// C3: a split after the last word leaves the first section's text as it was, so its revision must stay too.
+// A split after the last word leaves the first section's text as it was, so its revision must stay too.
 describe("a split at the very end of a section", () => {
   it("stamps the first section's comments so the next letter keeps them", () => {
     const project = splitFixture();
@@ -150,7 +145,7 @@ describe("split and merge manuscript sections", () => {
     expect(rightComment.entryId).toBe(second.id);
     expect(resolveCommentAnchor(leftComment, left)).toBeTruthy();
     expect(resolveCommentAnchor(rightComment, right)).toBeTruthy();
-    // Ruling: a comment crossing the cut is kept (never dropped), stays with the first half, and is detached.
+    // A comment crossing the cut is kept (never dropped), stays with the first half, and is detached.
     expect(crossing.entryId).toBe(original.id);
     expect(crossing.quote).toBe("alpha omega");
     expect(crossing.anchor?.status).toBe("detached");
@@ -337,7 +332,7 @@ describe("split and merge actions refuse when the active section changed during 
   }
 
   function fakeContext(p: ReturnType<typeof fixture>["p"], onSnapshot: () => void) {
-    const state = { project: p, mutate: vi.fn(), notify: vi.fn(), select: vi.fn() };
+    const state = { mutate: vi.fn(), notify: vi.fn(), select: vi.fn() };
     let active = p.entries[0].id;
     const ctx = {
       get project() { return p; },
@@ -354,9 +349,7 @@ describe("split and merge actions refuse when the active section changed during 
 
   it("section.split does nothing and says so when another section became active", async () => {
     const { p, first, second } = fixture();
-    let ctxRef!: ReturnType<typeof fakeContext>["ctx"];
-    const { ctx, state } = fakeContext(p, () => ctxRef.setActive(second.id));
-    ctxRef = ctx;
+    const { ctx, state } = fakeContext(p, () => ctx.setActive(second.id));
     await getAction("section.split")!.run(ctx as never, { id: first.id });
     expect(state.mutate).not.toHaveBeenCalled();
     expect(state.notify).toHaveBeenCalledWith(expect.stringMatching(/section/i));
@@ -364,9 +357,7 @@ describe("split and merge actions refuse when the active section changed during 
 
   it("section.mergeNext does nothing and says so when another section became active", async () => {
     const { p, first, second } = fixture();
-    let ctxRef!: ReturnType<typeof fakeContext>["ctx"];
-    const { ctx, state } = fakeContext(p, () => ctxRef.setActive(second.id));
-    ctxRef = ctx;
+    const { ctx, state } = fakeContext(p, () => ctx.setActive(second.id));
     await getAction("section.mergeNext")!.run(ctx as never, { id: first.id });
     expect(state.mutate).not.toHaveBeenCalled();
     expect(state.notify).toHaveBeenCalledWith(expect.stringMatching(/section/i));

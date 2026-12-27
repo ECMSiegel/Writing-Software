@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
   useId,
@@ -8,7 +7,6 @@ import {
   type ComponentProps,
   type CSSProperties,
   type KeyboardEvent,
-  type ReactNode,
 } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { OverflowTip } from "./OverflowTip";
@@ -18,8 +16,6 @@ import "./dropdown.css";
 export type DropdownOption<T extends string> = {
   value: T;
   label: string;
-  /** Optional rendering inside the open menu, e.g. a font preview. */
-  render?: ReactNode;
   style?: CSSProperties;
   disabled?: boolean;
   /** Keyboard shortcut hint, shown right-aligned and muted. */
@@ -42,10 +38,7 @@ export function Dropdown<T extends string>({
   className,
   width,
   disabled,
-  title,
   tip,
-  cover,
-  plain,
   triggerText,
 }: {
   value: T;
@@ -57,14 +50,8 @@ export function Dropdown<T extends string>({
   className?: string;
   width?: number | string;
   disabled?: boolean;
-  title?: string;
-  /** In place of `title`: the words for the trigger's shared tip, or false for neither. */
+  /** The words for the trigger's shared tip, or false for no tip at all; left out, its title is `label`. */
   tip?: string | false;
-  /** The menu sits on the trigger (same top-left corner) and is as wide as the wider of the
-   * two; the trigger's own label is what you read at rest. */
-  cover?: boolean;
-  /** No tick column: the current row is shown by weight alone. */
-  plain?: boolean;
   /** Shown on the closed trigger instead of the current option's label; the menu, the value and the accessible
    * name are unchanged (the zoom's "Fit n%", WS-3). */
   triggerText?: string;
@@ -108,31 +95,6 @@ export function Dropdown<T extends string>({
     const raf = requestAnimationFrame(reveal);
     return () => cancelAnimationFrame(raf);
   }, [open, highlight]);
-
-  // Cover: place the menu like a macOS pop-up button, so the current row's text sits on the
-  // trigger's own text. Near a window edge the menu is kept inside it (8 px) instead.
-  const coverOffset = useCallback((popup: HTMLElement, trigger: HTMLElement) => {
-    const textBox = (el: Element | null) => {
-      if (!el) return null;
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      return range.getBoundingClientRect();
-    };
-    const from = textBox(trigger.querySelector(".dropdown-value"));
-    const to = textBox(popup.querySelector(".dropdown-option.is-current .row-label"));
-    if (!from || !to) return { x: 0, y: 0 };
-    let x = from.left - to.left;
-    let y = (from.top + from.bottom) / 2 - (to.top + to.bottom) / 2;
-    const box = popup.getBoundingClientRect(); // measured with the menu's top-left on the trigger's
-    const room = 8;
-    const bottom = box.bottom + y;
-    if (bottom > window.innerHeight - room) y -= bottom - (window.innerHeight - room);
-    if (box.top + y < room) y += room - (box.top + y);
-    const left = box.left + x;
-    if (left < room) x += room - left;
-    else if (box.right + x > window.innerWidth - room) x -= box.right + x - (window.innerWidth - room);
-    return { x, y };
-  }, []);
 
   const openMenu = () => {
     if (disabled) return;
@@ -221,7 +183,7 @@ export function Dropdown<T extends string>({
         type="button"
         className="dropdown-button"
         aria-label={label}
-        title={tip === undefined ? title ?? label : undefined}
+        title={tip === undefined ? label : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -238,8 +200,7 @@ export function Dropdown<T extends string>({
         open={open}
         anchor={button}
         onDismiss={() => setOpen(false)}
-        morph={cover ? "anchor" : "edge"}
-        anchorOffset={cover ? coverOffset : undefined}
+        morph="edge"
         role="listbox"
         id={id}
         label={label}
@@ -248,7 +209,7 @@ export function Dropdown<T extends string>({
         highlight={itemRank}
         onKeyDown={onMenuKeyDown}
         ref={menu}
-        className={"dropdown-menu dropdown-capped menu" + (cover ? " dropdown-menu-cover" : "")}
+        className="dropdown-menu dropdown-capped menu"
       >
         {options.map((option, index) =>
           option.kind === "separator" ? (
@@ -274,11 +235,7 @@ export function Dropdown<T extends string>({
             role="option"
             aria-selected={option.value === value}
             aria-disabled={option.disabled || undefined}
-            className={
-              "dropdown-option row" +
-              (index === highlight ? " is-highlighted" : "") +
-              (option.value === value ? " is-current" : "")
-            }
+            className={"dropdown-option row" + (index === highlight ? " is-highlighted" : "")}
             style={option.style}
             onPointerEnter={() => !option.disabled && setHighlight(index)}
             onPointerDown={(event) => event.preventDefault()}
@@ -289,12 +246,10 @@ export function Dropdown<T extends string>({
               choose(index);
             }}
           >
-            {!plain && (
-              <span className="dropdown-check" aria-hidden="true">
-                {option.value === value && <Check size={16} />}
-              </span>
-            )}
-            <span className="row-label">{option.render ?? option.label}</span>
+            <span className="dropdown-check" aria-hidden="true">
+              {option.value === value && <Check size={16} />}
+            </span>
+            <span className="row-label">{option.label}</span>
             {option.shortcut && (
               <span className="popover-shortcut row-trail" aria-hidden="true">
                 {option.shortcut}

@@ -6,4 +6,7 @@ cd "$(dirname "$0")/.."
 echo "== Frontend: keystroke (mutate + journal + sidebar) and save (diff + IPC JSON)"
 npx vitest bench --run src/save.bench.ts
 echo "== Rust: per-save SQLite commit, background mirror pass, full read (release build)"
-cargo test --release --manifest-path src-tauri/Cargo.toml bench_save -- --ignored --nocapture 2>&1 | grep BENCH
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+cargo test --release --manifest-path src-tauri/Cargo.toml bench_save -- --ignored --nocapture >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep BENCH "$log"

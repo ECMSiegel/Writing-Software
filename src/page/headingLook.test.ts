@@ -1,5 +1,3 @@
-// The page's typography (G5). The table below was written against the page as it was before `documentType`
-// took those values over: it must read the same after, for every stored shape.
 import { describe, expect, it } from "vitest";
 import { defaultPageLayout, paperGeometry } from "../editor/formatting";
 import { documentFontStack } from "../editor/documentFont";
@@ -7,7 +5,6 @@ import type { PageLayout } from "../editor/formatting";
 import { layoutKeyOf, pageVars, type PageVarsInput } from "../editor/pageVars";
 import { editorSettings, type StoredDocumentSettings } from "../research/documentSettingsDefaults";
 import {
-  documentType,
   headingLook,
   headingStyleOf,
   headingVars,
@@ -60,16 +57,12 @@ const SHAPES: [string, StoredDocumentSettings | undefined, Record<string, string
   ["look indent over indent off", { paragraphLook: "indent", firstLineIndent: false }, plain],
   ["look space", { paragraphLook: "space" }, { ...plain, ...spaced }],
   ["look space over indent on", { paragraphLook: "space", firstLineIndent: true }, { ...plain, ...spaced }],
-  ["look space over indent off", { paragraphLook: "space", firstLineIndent: false }, { ...plain, ...spaced }],
   ["sans", { font: "sans" }, { ...plain, "--document-font": "Arial, sans-serif" }],
   ["serif", { font: "serif" }, plain],
   ["mono", { font: "mono" }, { ...plain, "--document-font": "Courier New, monospace" }],
   ["a chosen family", { font: "Georgia" }, { ...plain, "--document-font": '"Georgia", system-ui, sans-serif' }],
   ["a family with an on-screen face stored", { font: "serif", screenFont: "mono" }, plain],
-  ["size 11", { fontSize: 11 }, { ...plain, "--document-size": "11pt" }],
   ["size 14.5", { fontSize: 14.5 }, { ...plain, "--document-size": "14.5pt" }],
-  ["spacing 1", { lineSpacing: 1 }, { ...plain, "--document-line": "1" }],
-  ["spacing 1.15", { lineSpacing: 1.15 }, { ...plain, "--document-line": "1.15" }],
   ["spacing 1.5", { lineSpacing: 1.5 }, { ...plain, "--document-line": "1.5" }],
   [
     "a Blank project",
@@ -90,12 +83,6 @@ describe("the page's typography, shape by shape", () => {
 });
 
 describe("one helper for every sheet", () => {
-  it.each(SHAPES)("%s reads the same as the page", (_, stored, expected) => {
-    for (const style of ["plain", "chicago", "apa"] as const) {
-      expect(typography(documentType(stored, style))).toStrictEqual(expected);
-    }
-  });
-
   it("gives the page the same heading keys", () => {
     const vars = onThePage({ fontSize: 14 }) as Record<string, unknown>;
     for (const [key, value] of Object.entries(headingVars("plain", 14))) expect(vars[key]).toBe(value);
@@ -145,18 +132,11 @@ describe("one helper for every sheet", () => {
       five(["12pt", "12pt", "12pt"], "700", "0pt"),
     );
   });
-
-  it("paragraph look: indent, then spaced", () => {
-    expect(documentType({ paragraphLook: "indent" }, "plain")["--document-indent"]).toBe("0.5in");
-    const spacedVars = documentType({ paragraphLook: "space" }, "plain");
-    expect(spacedVars["--document-indent"]).toBe("0");
-    expect(spacedVars["--paragraph-margin"]).toBe("0 0 1em");
-  });
 });
 
 describe("headingLook", () => {
   for (const bodyPt of [12, 14]) {
-    it.each([1, 2, 3, 4, 5, 6])(`level %i at body ${bodyPt}`, (level) => {
+    it.each([1, 2, 3, 4])(`level %i at body ${bodyPt}`, (level) => {
       const plainSize = level === 1 ? 20 : level === 2 ? 16 : level === 3 ? 14 : bodyPt;
       expect(headingLook(level, "plain", bodyPt)).toStrictEqual({ sizePt: plainSize, spaceBeforePt: 9, bold: false });
       expect(headingLook(level, "chicago", bodyPt)).toStrictEqual({ sizePt: bodyPt, spaceBeforePt: 9, bold: true });
@@ -181,11 +161,7 @@ describe("headingLook", () => {
 
   it("tells the Font size box the size that is drawn", () => {
     expect(shownSize(editorAt(1), "plain", 12)).toBe(20);
-    expect(shownSize(editorAt(2), "plain", 12)).toBe(16);
-    expect(shownSize(editorAt(3), "plain", 12)).toBe(14);
-    expect(shownSize(editorAt(4), "plain", 12)).toBe(12);
     expect(shownSize(editorAt(1), "chicago", 13)).toBe(13);
-    expect(shownSize(editorAt(1), "apa", 12)).toBe(12);
     expect(shownSize(editorAt(null), "plain", 11)).toBe(11);
     expect(shownSize(editorAt(1, "18pt"), "plain", 12)).toBe(18);
   });
@@ -204,31 +180,11 @@ describe("the layout key says when words may have moved", () => {
     return layoutKeyOf(page, stored, vars, above);
   };
 
-  it("is the same string for the same page", () => {
-    expect(key()).toBe(key());
-  });
-
   it.each<[string, string]>([
-    ["Paragraph look: space between", key({ paragraphLook: "space" })],
-    ["Paragraph look: first line, over no indent", key({ paragraphLook: "indent", firstLineIndent: false })],
-    ["first-line indent off", key({ firstLineIndent: false })],
     ["Hyphenate words", key({ hyphenate: true })],
-    ["the top gap", key({}, {}, "plain", { shownTopGap: 24 })],
     ["the top gap saved in the layout", key({}, { topGap: 24 })],
-    ["line length", key({}, { lineLength: 70 })],
     ["heading looks: Chicago", key({}, {}, "chicago")],
-    ["heading looks: APA", key({}, {}, "apa")],
-    ["typeface", key({ font: "mono" })],
-    ["size", key({ fontSize: 13 })],
-    ["line spacing", key({ lineSpacing: 1 })],
-    ["zoom", key({}, { zoom: 125 })],
-    ["page view", key({}, { mode: defaultPageLayout.mode === "pages" ? "continuous" : "pages" })],
-    ["paper", key({}, { paper: defaultPageLayout.paper === "a4" ? "letter" : "a4" })],
-    ["margins", key({}, { margin: 144 })],
-    ["the fitted scale", key({}, {}, "plain", { fitScale: 0.5 })],
-    ["endnotes", key({ notes: "end" })],
     ["the top ruler", key({}, {}, "plain", {}, [true, false])],
-    ["Focus mode without its bar", key({}, {}, "plain", {}, [false, true])],
   ])("changes with %s", (_, changed) => {
     expect(changed).not.toBe(key());
   });

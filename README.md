@@ -15,12 +15,14 @@ Built with AI, not for AI.
 ### Write long pieces in sections
 ![The sidebar with coloured headers and the draft open on a page](docs/evidence/readme/writing-light.png)
 - **Sections, not one long file.** The manuscript is a list of sections in the sidebar; open one, drag to reorder.
-- **Headers.** Manuscript, Fragments and Research come built in, and you can add your own beside Manuscript (say, "Part two"). Read and every export follow the sidebar order.
-- **Fragments.** A passage you cut goes to Fragments instead of disappearing.
-- **Scroll through sections (optional, off by default).** Turn it on in Settings > Writing > Page, from the View menu or the command palette to see every section one after another in one scroll; each section is still edited on its own, and it steps aside while two writing panes are open.
-- **Up to three panes.** Open two or three sections side by side, a fragment next to the section it came from, or a source's PDF beside the draft. Each pane keeps its own footer, undo and scroll.
+- **Headers.** Manuscript, Fragments and Research come built in, and you can add your own beside Manuscript (say, "Part two"). The Contents page and every export follow the sidebar order.
+- **Fragments.** **Move to Fragments** sets a passage aside instead of deleting it.
+- **Scroll through sections.** See every section one after another in one scroll (on in new Blank and imported projects; switch it in Document setup > Writing view, the View menu or the command palette); each section is still edited on its own, and it steps aside while two or more writing panes are open.
+- **Up to three panes.** Open two or three sections side by side, a fragment next to the section it came from, or a source's PDF beside the draft. Each pane keeps its own footer and scroll. Undo follows the order of your edits across the open panes.
 - **Room to write.** On a narrow window the sidebar tucks away and the Research panel narrows so the page stays readable; on a wide one the bars sit in one column over the page. Lists in the sidebar and the Projects page are one Tab stop, moved with the arrow keys.
 - **Pages when you want them.** Page view lays a section out as pages, with rulers, paper size, margins and footnotes. Page breaks in the editor and in exports come from different layout engines, so they can differ.
+- **Comments beside the text.** Comment on selected words and show or hide the cards with one switch.
+- **A Contents page** lists your headings with their page numbers, and exports can include one.
 
 ### Research beside the writing
 ![A source open in the research panel beside the draft](docs/evidence/readme/research-light.png)
@@ -34,7 +36,7 @@ Built with AI, not for AI.
 ![Settings, a popover with six tabs, open on Appearance](docs/evidence/readme/customise-light.png)
 - **Settings in one popover**, with six tabs: General, Appearance, Writing, Shortcuts, Goals and Storage.
 - **Look.** System, Light or Dark (Cmd+Shift+L switches), a Plain or Color palette, and any installed font, or a `.ttf` or `.otf` you add, for the whole interface. Looks can be saved and shared as files.
-- **The page.** Typeface, size, line spacing, paper, margins and page numbers; Read manuscript has its own display settings, separate from export formatting.
+- **The page.** **Document setup** holds the typeface, size, line spacing, paper, margins, headers and page numbers for the whole manuscript.
 - **Habits.** Word, daily and deadline goals; an on-device prose check with a switch for each rule; focus mode; rebindable shortcuts and a command palette (Cmd+Shift+P).
 - **Templates.** Blank, Chicago, APA 7 student paper and Screenplay set the starting layout.
 
@@ -45,7 +47,7 @@ Built with AI, not for AI.
 - **Snapshots and history.** Take a snapshot before a big revision, compare it side by side, and restore one section or a single paragraph. A past version opens as pages in the main area.
 - **Recently deleted.** Deleting shows **Undo** instead of a confirm dialog. Deleted projects wait in "Recently deleted" and go to the Mac's Trash after 30 days by default (changeable, or "Never").
 - **Local only.** No account, no subscription, no cloud. It reaches the internet only when you ask: a citation lookup, or **Check for updates**. The optional Zotero refresh talks only to Zotero on your Mac.
-- **Easy to get out.** Word (with real footnotes), PDF (Classic, or the Typst engine in the Mac app), Markdown and plain text, plus a full-project backup file. **Restore from a backup** builds a new project from a dated backup folder.
+- **Easy to get out.** Word (with real footnotes), PDF (Classic, or the Typst engine in the Mac app), Markdown and plain text, plus **Complete project**, one file that carries versions, pictures and PDFs. **Restore from a backup** builds a new project from a dated backup folder.
 
 ### All your projects on one page
 ![The Projects page listing three projects](docs/evidence/readme/projects-light.png)
@@ -90,8 +92,8 @@ The [user guide](docs/user-guide.md) walks through a whole paper: projects, sect
 
 ## Good to know
 
-- **It's beta.** I use it for real writing, but keep your own backups: the download icon at the top right saves a complete copy of a project. Known gaps are in [Limitations](docs/limitations.md).
-- **Mac only.** Windows, Linux, iPad and phones are not supported.
+- **It's beta.** I use it for real writing, but keep your own backups: **Export > Complete project (.pwproject)** saves a whole project as one file. Known gaps are in [Limitations](docs/limitations.md).
+- **A Mac app.** A version that runs in a web browser can be built from the source; it is not published and has no accounts or sign-in (see [the guide](docs/user-guide.md#the-browser-version)). There is no Windows or Linux app, and iPad and phones are not supported.
 - **Where your writing lives:** each project is a folder in the Mac's app-data area (under `com.folio.writing`). **Settings > Storage > Show path** shows the exact folder. To back up by hand, quit the app and copy the folder.
 - **Coming from Personal Word?** It is the same app under a new name. Your projects and settings come with it; keep only one of the two apps in Applications.
 - **What it isn't:** a full replacement for Microsoft Word. There are no tracked changes or live collaboration.

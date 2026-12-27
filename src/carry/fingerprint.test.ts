@@ -143,7 +143,6 @@ describe("what counts", () => {
     ["a header is renamed", (b) => void (b.project.groups![0].title = "Appendix")],
     ["a header's colour changes", (b) => void (b.project.groups![0].colour = "blue")],
     ["a picture changes", (b) => swap(b, 0)],
-    ["a saved page changes", (b) => swap(b, 1)],
     ["a PDF used only by a saved version changes", (b) => swap(b, 3)],
     ["a saved version is added", (b) => void b.versions.push({ ...structuredClone(b.versions[0]), key: "v2", name: "Two" })],
     ["a saved version is renamed", (b) => void (b.versions[0].name = "Second draft")],

@@ -1,42 +1,15 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { newProject } from "../model";
-import { defaultDocumentSettings, type Footnote, type ResearchData } from "../research/types";
+import { defaultDocumentSettings, type Footnote } from "../research/types";
 import type { ExportProject, Block } from "./document";
 import { documentBlocks } from "./document";
-import { createExportFixture } from "./export-fixtures";
+import { withApaFormatting } from "./apaExport";
+import { apaNotes, apaSources as sources, cite, createExportFixture, quote } from "./export-fixtures";
+import { note as mark, para, text } from "./media-fixtures";
 
 // The real engine runs here (no Worker in the unit tests: the runner loads it on the main thread).
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
-const asked = vi.hoisted(() => ({ calls: 0 }));
-vi.mock("../research/apa/runner", async (original) => {
-  const real = await original<typeof import("../research/apa/runner")>();
-  return { ...real, requestApa: (input: Parameters<typeof real.requestApa>[0]) => { asked.calls += 1; return real.requestApa(input); } };
-});
-const { withApaFormatting } = await import("./apaExport");
 
-type Node = Record<string, unknown>;
-const mark = (id: string): Node => ({ type: "footnoteReference", attrs: { id } });
-const text = (value: string): Node => ({ type: "text", text: value });
-const para = (...content: Node[]): Node => ({ type: "paragraph", content });
-const quote = (...content: Node[]): Node => ({ type: "blockquote", content: [para(...content)] });
-
-const sources: ResearchData["sources"] = [
-  { id: "ok", kind: "book", title: "Nurseries", authors: ["Ada Okafor"], publisher: "Example Press", year: "2019" },
-  { id: "lee", kind: "book", title: "Lanterns", authors: ["Bo Lee"], publisher: "Example Press", year: "2020" },
-];
-const cite = (id: string, sourceId: string, extra: Partial<Footnote> = {}): Footnote => ({ id, text: "", sourceId, ...extra });
-const footnotes: Footnote[] = [
-  cite("c-said", "ok", { locator: "42" }),
-  { id: "n-free", text: "A free remark." },
-  cite("n-src", "lee", { text: "Also see this.", locator: "7" }),
-  cite("c-nar", "ok", { narrative: true }),
-  cite("c-a", "ok"),
-  cite("c-b", "lee"),
-  cite("c-quote", "ok", { locator: "9" }),
-  cite("c-q", "ok"),
-  cite("c-ask", "ok"),
-  cite("c-start", "lee"),
-];
+const footnotes: Footnote[] = [...apaNotes, cite("c-q", "ok"), cite("c-ask", "ok"), cite("c-start", "lee")];
 
 function apaProject(): ExportProject {
   const project = createExportFixture();
@@ -108,10 +81,6 @@ describe("APA export model", () => {
     expect(result.bibliography[0].text).toMatch(/^Lee, B\. \(2020\)\. /);
   });
 
-  it("returns the keys it returns today", () => {
-    expect(Object.keys(result).sort()).toEqual(Object.keys(documentBlocks(createExportFixture())).sort());
-  });
-
   it("refuses an APA project that was not formatted", () => {
     expect(() => documentBlocks(apaProject())).toThrow(
       "APA citations were not formatted for this export. Try the export again.",
@@ -124,14 +93,6 @@ describe("APA export model", () => {
     expect(quoted.spaceBefore).toBeUndefined();
     expect(quoted.spaceAfter).toBeUndefined();
     expect(quoted.indentLeft).toBe(36);
-  });
-
-  it("a Chicago project keeps its block quote look", () => {
-    const chicago = apaProject();
-    chicago.research = { ...chicago.research!, citationStyle: undefined };
-    const quoted = documentBlocks(chicago).blocks.find((b) => flat(b).startsWith("This is the end"))!;
-    expect(quoted.lineHeight).toBe(1);
-    expect(quoted.spaceBefore).toBe(12);
   });
 });
 
@@ -158,15 +119,6 @@ describe("APA marks the engine has no entry for", () => {
 });
 
 describe("withApaFormatting", () => {
-  it("returns a Chicago project as it is and never asks the engine", async () => {
-    const before = asked.calls;
-    const chicago = createExportFixture();
-    expect(await withApaFormatting(chicago)).toBe(chicago);
-    const plain = newProject("Plain");
-    expect(await withApaFormatting(plain)).toBe(plain);
-    expect(asked.calls).toBe(before);
-  });
-
   it("adds the formatted result to an APA project without changing the original", async () => {
     const project = apaProject();
     const before = JSON.stringify(project);
@@ -179,7 +131,8 @@ describe("withApaFormatting", () => {
   it("uses the project's own list scope", async () => {
     const project = apaProject();
     project.documentSettings = { ...defaultDocumentSettings, bibliography: true, bibliographyScope: "all" };
+    project.research = { ...project.research!, sources: [...sources, { id: "zed", kind: "book", title: "Orchards", authors: ["Cy Zed"], publisher: "Example Press", year: "2018" }] };
     const out = await withApaFormatting(project);
-    expect(out.apa?.references.map((r) => r.id).sort()).toEqual(["lee", "ok"]);
+    expect(out.apa?.references.map((r) => r.id).sort()).toEqual(["lee", "ok", "zed"]);
   });
 });

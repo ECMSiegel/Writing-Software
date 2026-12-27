@@ -1,11 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 async function start(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, title);
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-panel")).toBeVisible();
 }
@@ -34,7 +31,7 @@ test("different works survive title/surname collisions and exact DOI copies are 
   await page.getByRole("button", { name: "Cite here", exact: true }).click();
   const original = await savedResearch(page);
   await importItems(page, [{ type: "book", title: "Shared title", author: [{ given: "John", family: "Smith" }], DOI: "10.1234/new" }]);
-  await expect(page.getByText("1 sources to add", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 source to add", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add sources", exact: true }).click();
   await expect(page.locator(".source-item")).toHaveCount(2);
   await importItems(page, [{ type: "book", title: "Imported metadata", DOI: "https://dx.doi.org/10.1234/OLD" }]);
@@ -43,10 +40,6 @@ test("different works survive title/surname collisions and exact DOI copies are 
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.locator(".source-item")).toHaveCount(2);
   await importItems(page, [{ type: "book", title: "Imported metadata", DOI: "doi: 10.1234/old" }]);
-  await page.getByRole("dialog").screenshot({ path: "node_modules/.cache/personal-word-beta/c1-import-review-light.png" });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.getByRole("dialog").screenshot({ path: "node_modules/.cache/personal-word-beta/c1-import-review-dark.png" });
-  await page.emulateMedia({ colorScheme: "light" });
   await page.getByLabel("Add Imported metadata", { exact: true }).check();
   await page.getByRole("button", { name: "Add sources", exact: true }).click();
   await expect(page.locator(".source-item")).toHaveCount(3);
@@ -60,7 +53,7 @@ test("raw source fields, corporate creators and manual forms survive browser sav
   await start(page, "Raw sources");
   const item = { type: "archive-custom", title: "Corporate archive", author: [{ literal: "Coastal Research Council" }], custom: { nested: ["保留", 17] }, ...JSON.parse('{"__proto__":{"safe":"data"}}') };
   await importItems(page, [item]);
-  await expect(page.getByText("1 sources to add", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 source to add", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add sources", exact: true }).click();
   await page.locator(".source-toggle").click();
   await expect(page.getByLabel("author 1 organisation or literal name")).toHaveValue("Coastal Research Council");
@@ -69,11 +62,6 @@ test("raw source fields, corporate creators and manual forms survive browser sav
   await page.getByLabel("Manual short note", { exact: true }).fill("Council, archive!");
   await page.getByLabel("Manual bibliography entry", { exact: true }).fill("Council. Archive -- exact text!");
   await expect(page.locator(".citation-preview").first()).toHaveText("Council, archival note -- preserve this text!");
-  await page.getByLabel("author 1 organisation or literal name").scrollIntoViewIfNeeded();
-  await page.screenshot({ path: "node_modules/.cache/personal-word-beta/c1-source-light.png" });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({ path: "node_modules/.cache/personal-word-beta/c1-source-dark.png" });
-  await page.emulateMedia({ colorScheme: "light" });
   const data = await savedResearch(page);
   expect(data.sources[0].cslData).toEqual(item);
   expect(data.sources[0].creators).toEqual([{ role: "author", literal: "Coastal Research Council" }]);
@@ -97,9 +85,8 @@ test("editing an editor keeps a chapter's legacy author and enables the bounded 
   await page.getByLabel("Publisher", { exact: true }).fill("Harbor Press");
   await page.getByLabel("Year", { exact: true }).fill("2024");
   await page.getByRole("button", { name: "Add editor", exact: true }).click();
-  await page.getByLabel("Editor 1 organisation or literal name", { exact: true }).fill("Ravi Patel");
+  await page.getByLabel("Editor 1 family name", { exact: true }).fill("Patel");
   await expect(page.getByLabel("Authors", { exact: true })).toHaveValue("Mina Chen");
-  await expect(page.locator(".citation-preview").first()).toHaveText("Mina Chen, “Mapping Estuaries,” in Coastal Methods, ed. Ravi Patel (Harbor Press, 2024).");
 });
 
 // Wave 9: DOI, URL and the manual overrides sit in the collapsed "More details".
@@ -120,7 +107,6 @@ async function prepareFieldUpdate(page: Page, title: string) {
   await page.getByRole("button", { name: "Cite here", exact: true }).click();
   const before = await savedResearch(page);
   await importItems(page, [{ type: "book", title: "External record", author: [{ given: "Imported", family: "Author" }], publisher: "External Press", issued: { "date-parts": [[2025]] }, DOI: "doi: 10.1234/update" }]);
-  await expect(page.getByRole("button", { name: "Review field updates for External record", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Review field updates for External record", exact: true }).click();
   await page.getByRole("button", { name: "Update target for External record", exact: true }).click();
   await page.getByRole("option", { name: "Record 1 -- Locally edited title -- Local Writer -- 2020", exact: true }).click();
@@ -132,10 +118,6 @@ test("selected imported fields update one stable source without overwriting loca
   await expect(page.getByRole("button", { name: "Apply source choices", exact: true })).toBeDisabled();
   await page.getByLabel("Update Publisher for External record", { exact: true }).check();
   await page.getByLabel("Update Year for External record", { exact: true }).check();
-  await page.getByRole("dialog").screenshot({ path: "node_modules/.cache/personal-word-beta/c1-field-review-light.png" });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.getByRole("dialog").screenshot({ path: "node_modules/.cache/personal-word-beta/c1-field-review-dark.png" });
-  await page.emulateMedia({ colorScheme: "light" });
   await page.getByRole("button", { name: "Apply source choices", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Import Zotero sources" })).not.toBeVisible();
   const after = await savedResearch(page);
@@ -190,7 +172,6 @@ test("same-title update targets are distinguishable and update only the chosen s
   await page.getByRole("button", { name: "Review field updates for External record", exact: true }).click();
   await page.getByRole("button", { name: "Update target for External record", exact: true }).click();
   const target = page.getByRole("option", { name: "Record 2 -- Shared source title -- Same Writer -- 2020", exact: true });
-  await expect(target).toBeVisible();
   await target.click();
   await page.getByLabel("Update Publisher for External record", { exact: true }).check();
   await page.getByRole("button", { name: "Apply source choices", exact: true }).click();

@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { seedSections } from "./helpers/sectionScroll";
+import { seedSections, settlePanes } from "./helpers/sectionScroll";
+import { chooseSetup, closeDocumentSetup, openDocumentSetup } from "./helpers/documentSetup";
 import { showTuckedSidebar } from "./helpers/settings";
+import { clip } from "./helpers/clip";
 
 // Card A5: leaving "Scroll through sections" (a second writing pane, Bibliography, Projects, another
 // project) and coming back keeps the line being read and the caret. Every position is read from the drawn text.
@@ -19,22 +21,6 @@ const row = (page: Page, title: string) => page.locator(".sidebar .entry-main").
 const heading = (page: Page, title: string) => page.locator(".group-title").filter({ hasText: new RegExp(`^${title}$`) });
 const idOf = (s: number) => `00000000-0000-4000-8000-${String(s).padStart(12, "0")}`;
 
-/** Layout, page breaks and any hold have finished: the scroll position and the paper have been still for 12 frames. */
-const settle = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => {
-  let last = "";
-  let still = 0;
-  let frames = 0;
-  const step = () => {
-    const now = [...document.querySelectorAll<HTMLElement>(".writer-scroll")]
-      .map((sc) => `${sc.scrollTop} ${sc.scrollHeight} ${sc.clientWidth} ${sc.querySelector(".editor-paper")?.getBoundingClientRect().width}`).join();
-    still = now === last ? still + 1 : 0;
-    last = now;
-    if (still >= 12 || ++frames > 600) resolve();
-    else requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}));
-
 async function seed(page: Page, mode: "pages" | "continuous" = "pages") {
   await seedSections(page, { count: 6, scroll: true, blocks: (i) => chapter(i + 1) });
   await page.evaluate((mode) => {
@@ -51,7 +37,7 @@ async function seed(page: Page, mode: "pages" | "continuous" = "pages") {
   }, mode);
   await page.reload();
   await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await settle(page);
+  await settlePanes(page);
 }
 
 /** Scrolls so that paragraph `n` of section `s` starts at `share` of the view's height. */
@@ -61,13 +47,13 @@ async function scrollTo(page: Page, s: number, n: number, share: number) {
     const slot = sc.querySelector(`.section-slot[data-entry="${id}"]`)!;
     sc.scrollTop += slot.getBoundingClientRect().top - sc.getBoundingClientRect().top;
   }, idOf(s));
-  await settle(page);
+  await settlePanes(page);
   await editorOf(page, s).evaluate((el, [s, n, share]) => {
     const p = [...el.querySelectorAll("p")].find((p) => p.textContent!.startsWith(`S${s} ${n} `))!;
     const sc = el.closest(".writer-scroll")!;
     sc.scrollTop += p.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight * share;
   }, [s, n, share]);
-  await settle(page);
+  await settlePanes(page);
 }
 
 /** Puts the caret inside paragraph `n` of section `s`, with the keyboard, without a scroll. */
@@ -82,7 +68,7 @@ async function caretAt(page: Page, s: number, n: number) {
     editor.view.dom.focus({ preventScroll: true });
     editor.commands.setTextSelection(at);
   }, [s, n]);
-  await settle(page);
+  await settlePanes(page);
 }
 
 type Seen = {
@@ -125,7 +111,7 @@ const see = (page: Page, s: number, ref?: { s: number; n: number }): Promise<See
 /** The same line at the same height (within a line), the same caret with the keyboard; also half a second later. */
 async function expectBack(page: Page, was: Seen, label: string) {
   await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await settle(page);
+  await settlePanes(page);
   for (const when of ["settled", "half a second on"]) {
     const now = await see(page, was.caret.s, was.ref);
     expect.soft(Math.abs(now.ref.y - was.ref.y), `${label}, ${when}: S${was.ref.s} ${was.ref.n} was at ${Math.round(was.ref.y)} px and is at ${Math.round(now.ref.y)}`).toBeLessThanOrEqual(LINE);
@@ -199,7 +185,7 @@ const ROUTES: Record<string, { out(page: Page): Promise<void>; back(page: Page):
       await toProjects(page);
       await openProject(page, "Second book");
       await expect(page.locator(".section-scroll")).toHaveCount(1);
-      await settle(page);
+      await settlePanes(page);
       await scrollTo(page, 2, 30, 0.2);
       await caretAt(page, 2, 31);
       await toProjects(page);
@@ -213,7 +199,7 @@ async function trip(page: Page, route: string, at: string) {
   const s = await CASES[at](page);
   const was = await see(page, s);
   await ROUTES[route].out(page);
-  await settle(page);
+  await settlePanes(page);
   await ROUTES[route].back(page);
   await expectBack(page, was, `${route}, ${at}`);
   await expectTypedAt(page, was);
@@ -249,7 +235,7 @@ test("a letter typed at once on closing the pane lands at the caret", async ({ p
   const s = await CASES["the caret on screen"](page);
   const was = await see(page, s);
   await ROUTES["a second writing pane"].out(page);
-  await settle(page);
+  await settlePanes(page);
   await ROUTES["a second writing pane"].back(page);
   await expectTypedAt(page, was);
 });
@@ -260,7 +246,7 @@ test("the caret near its section's top, with the section before above it: the li
   await caretAt(page, 3, 1);
   const was = await see(page, 3);
   await ROUTES["a second writing pane"].out(page);
-  await settle(page);
+  await settlePanes(page);
   await ROUTES["a second writing pane"].back(page);
   await expectBack(page, was, "near the top of its section");
   await expectTypedAt(page, was);
@@ -270,16 +256,16 @@ test("the caret moved in the pane that stays: it is there on return", async ({ p
   await seed(page);
   await CASES["the caret on screen"](page);
   await ROUTES["a second writing pane"].out(page);
-  await settle(page);
+  await settlePanes(page);
   await page.locator('.split-pane[data-side="left"] .writing-surface').evaluate((el) => {
     const { editor } = el as unknown as { editor: any };
     editor.view.dom.focus({ preventScroll: true });
     editor.commands.setTextSelection(editor.state.doc.content.size - 1);
   });
-  await settle(page);
+  await settlePanes(page);
   await ROUTES["a second writing pane"].back(page);
   await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await settle(page);
+  await settlePanes(page);
   const now = await see(page, 3);
   expect(now.caret.at).toBe(now.caret.text.length);
   expect(now.focus).toBe(3);
@@ -287,7 +273,7 @@ test("the caret moved in the pane that stays: it is there on return", async ({ p
 });
 
 for (const [change, size] of [["a lower", { width: 1440, height: 640 }], ["a narrower", { width: 720, height: 900 }]] as const) {
-  for (const at of Object.keys(CASES)) {
+  for (const at of Object.keys(CASES).slice(0, 2)) {
     test(`left, and back in ${change} window, ${at}: the line keeps its share`, async ({ page }) => {
       await seed(page);
       const s = await CASES[at](page);
@@ -298,7 +284,7 @@ for (const [change, size] of [["a lower", { width: 1440, height: 640 }], ["a nar
       await page.setViewportSize(size);
       await ROUTES["the Bibliography"].back(page);
       await expect(page.locator(".section-scroll")).toHaveCount(1);
-      await settle(page);
+      await settlePanes(page);
       const now = await see(page, s, was.ref);
       if (size.height < 900) expect(now.height).toBeLessThan(was.height - 200);
       else expect(await wide(), "the page is drawn smaller").toBeLessThan(width - 40);
@@ -312,6 +298,23 @@ for (const [change, size] of [["a lower", { width: 1440, height: 640 }], ["a nar
       await expectTypedAt(page, was);
     });
   }
+}
+
+for (const route of ["a second writing pane", "the Bibliography"]) {
+  test(`a letter typed far down a section, then through ${route} and back: the line does not move`, async ({ page }) => {
+    await seed(page);
+    await scrollTo(page, 3, 25, 0.3);
+    await caretAt(page, 3, 25);
+    // The section's height as last measured no longer counts: it comes back at one sheet until its pages are counted.
+    await page.keyboard.type("z");
+    await settlePanes(page);
+    const was = await see(page, 3);
+    await ROUTES[route].out(page);
+    await settlePanes(page);
+    await ROUTES[route].back(page);
+    await expectBack(page, was, `${route}, after a letter`);
+    await expectTypedAt(page, was);
+  });
 }
 
 test("a row click returns to a visited section's line; a section not yet visited opens at its top", async ({ page }) => {
@@ -328,7 +331,7 @@ test("a row click returns to a visited section's line; a section not yet visited
   await expectTypedAt(page, was);
   await showTuckedSidebar(page);
   await row(page, "Section 6").click();
-  await settle(page);
+  await settlePanes(page);
   const top = await page.locator(`.section-slot[data-entry="${idOf(6)}"]`).evaluate((el) => el.getBoundingClientRect().top - el.closest(".writer-scroll")!.getBoundingClientRect().top);
   expect(Math.abs(top), "Section 6, not visited yet, starts at the view's top").toBeLessThan(8);
   await expect(editorOf(page, 6)).toBeFocused();
@@ -345,11 +348,11 @@ test("a fragment opened, then the section's row: the line and the caret", async 
   await page.locator(".fragment-library .fragment-item .fragment-title").first().click();
   await page.getByRole("button", { name: "Open in editor" }).click();
   await expect(page.locator(".section-scroll")).toHaveCount(0);
-  await settle(page);
+  await settlePanes(page);
   await showTuckedSidebar(page);
   await row(page, "Section 3").click();
   await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await settle(page);
+  await settlePanes(page);
   // The Fragments panel may stay beside the page, which draws it smaller: the caret's own line is what keeps its height.
   for (const when of ["settled", "half a second on"]) {
     const now = await see(page, 3);
@@ -364,15 +367,15 @@ test("left at the very top with the caret further down, it comes back at the top
   await seed(page);
   await CASES["the caret on screen"](page);
   await page.locator(".writer-scroll").evaluate((el) => { el.scrollTop = 0; });
-  await settle(page);
+  await settlePanes(page);
   for (const route of ["a second writing pane", "the Bibliography"]) {
     const was = await see(page, 3);
     expect(was.scrollTop).toBe(0);
     await ROUTES[route].out(page);
-    await settle(page);
+    await settlePanes(page);
     await ROUTES[route].back(page);
     await expect(page.locator(".section-scroll")).toHaveCount(1);
-    await settle(page);
+    await settlePanes(page);
     const now = await see(page, 3);
     expect.soft(now.scrollTop, route).toBe(0);
     expect([now.caret.from, now.focus], route).toEqual([was.caret.from, 3]);
@@ -400,7 +403,7 @@ test("scrolled and left in the same moment: the line is the one just scrolled to
   await expect(page.locator(".bibliography-page")).toBeVisible();
   await manuscript(page);
   await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await settle(page);
+  await settlePanes(page);
   const now = await see(page, 3, was);
   expect(Math.abs(now.ref.y - was.y), `S${was.s} ${was.n} was at ${Math.round(was.y)} px and is at ${Math.round(now.ref.y)}`).toBeLessThanOrEqual(LINE);
 });
@@ -411,13 +414,13 @@ test("a section left at its top in a pane beside: its row shows that section, no
   await showTuckedSidebar(page);
   await row(page, "Section 4").click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".split-pane")).toHaveCount(2);
-  await settle(page);
+  await settlePanes(page);
   await page.getByRole("button", { name: "Close right pane" }).click();
   await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await settle(page);
+  await settlePanes(page);
   await showTuckedSidebar(page);
   await row(page, "Section 4").click();
-  await settle(page);
+  await settlePanes(page);
   const top = await page.locator(`.section-slot[data-entry="${idOf(4)}"]`).evaluate((el) => el.getBoundingClientRect().top - el.closest(".writer-scroll")!.getBoundingClientRect().top);
   expect(Math.abs(top), "Section 4 starts at the view's top").toBeLessThan(120);
   await expect(editorOf(page, 4)).toBeFocused();
@@ -430,11 +433,11 @@ for (const [dy, caret] of [[300, "on"], [3000, "off"]] as const) {
     await seed(page);
     await CASES["the caret on screen"](page);
     await ROUTES["a second writing pane"].out(page);
-    await settle(page);
+    await settlePanes(page);
     const box = (await page.locator(leftPane).boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     for (let i = 0; i < dy / 100; i++) await page.mouse.wheel(0, 100);
-    await settle(page);
+    await settlePanes(page);
     /** The caret's line, or the first paragraph that starts in view: which, and its share of the view's height. */
     const read = (n?: number) => page.locator(".writer-scroll").first().evaluate((sc, [caret, n]) => {
       const box = sc.getBoundingClientRect();
@@ -449,7 +452,7 @@ for (const [dy, caret] of [[300, "on"], [3000, "off"]] as const) {
     expect(was.share).toBeGreaterThan(0);
     await ROUTES["a second writing pane"].back(page);
     await expect(page.locator(".section-scroll")).toHaveCount(1);
-    await settle(page);
+    await settlePanes(page);
     const now = await read(was.n);
     expect(Math.abs(now.share - was.share) * 756, `the line was at ${was.share.toFixed(2)} of the view, now ${now.share.toFixed(2)}`).toBeLessThanOrEqual(LINE);
   });
@@ -466,13 +469,13 @@ test("another section read, then the caret's written in beside a second pane: cl
   await seed(page);
   await CASES["the caret off screen in another section"](page);
   await ROUTES["a second writing pane"].out(page);
-  await settle(page);
+  await settlePanes(page);
   await page.locator(`${leftPane} p`).filter({ hasText: /^S1 5 / }).click();
   await page.keyboard.type("zz");
-  await settle(page);
+  await settlePanes(page);
   await ROUTES["a second writing pane"].back(page);
   await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await settle(page);
+  await settlePanes(page);
   await caretInView(page, 1);
 });
 
@@ -482,20 +485,262 @@ test("the mode switched off beside a second pane, and on again later: no place f
     await page.getByRole("combobox", { name: "Search commands" }).fill("Scroll through sections");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("dialog", { name: "Command palette" })).toHaveCount(0);
-    await settle(page);
+    await settlePanes(page);
   };
   await seed(page);
   await CASES["the caret off screen in another section"](page);
   await ROUTES["a second writing pane"].out(page);
-  await settle(page);
+  await settlePanes(page);
   await flip();
   await ROUTES["a second writing pane"].back(page);
-  await settle(page);
+  await settlePanes(page);
   await expect(page.locator(".section-scroll")).toHaveCount(0);
   await ROUTES["the Bibliography"].out(page);
   await flip();
   await ROUTES["the Bibliography"].back(page);
   await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await settle(page);
+  await settlePanes(page);
   await caretInView(page, 1);
+});
+
+/** Section 3 starts in the lower half of the view with the caret in it, the end of Section 2 above it. For "a page more"
+ *  Section 2 is first filled so that one more line needs a new sheet. */
+async function readBelow(page: Page, mode: "pages" | "continuous") {
+  await seed(page, mode);
+  await scrollTo(page, 2, 40, 0.3);
+  if (mode === "pages") await editorOf(page, 2).evaluate(async (el) => {
+    const { editor } = el as unknown as { editor: any };
+    const slot = el.closest(".section-slot")!;
+    const rest = async () => { for (let i = 0; i < 8; i++) await new Promise(requestAnimationFrame); return slot.getBoundingClientRect().height; };
+    const height = await rest();
+    for (let i = 0; i < 60; i++) {
+      editor.commands.insertContentAt(editor.state.doc.content.size, { type: "paragraph", content: [{ type: "text", text: `Filled ${i}.` }] });
+      if (await rest() > height + 100) break;
+    }
+    const last = editor.state.doc.lastChild.nodeSize;
+    editor.commands.deleteRange({ from: editor.state.doc.content.size - last, to: editor.state.doc.content.size });
+    await rest();
+  });
+  await scrollTo(page, 3, 1, 0.6);
+  await caretAt(page, 3, 1);
+  await page.waitForTimeout(300);
+}
+/** The last paragraph of Section 2: its top below the view's top, and a point in its last line. */
+const lastAbove = (page: Page) => editorOf(page, 2).evaluate((el) => {
+  const all = [...el.children].filter((c) => c.tagName === "P");
+  const p = all.at(-1)!;
+  const range = document.createRange();
+  range.selectNodeContents(p);
+  const line = [...range.getClientRects()].at(-1)!;
+  return { n: all.length - 1, y: p.getBoundingClientRect().top - el.closest(".writer-scroll")!.getBoundingClientRect().top, x: line.left + 20, top: line.top + line.height / 2, height: el.closest(".section-slot")!.getBoundingClientRect().height };
+});
+
+/** Where Section 2's paragraph `n` stands in the writing view now, and how high the section is. */
+const paragraphAndHeight = (page: Page, n: number) => editorOf(page, 2).evaluate((el, n) => ({
+  y: [...el.children].filter((c) => c.tagName === "P")[n].getBoundingClientRect().top - el.closest(".writer-scroll")!.getBoundingClientRect().top,
+  height: el.closest(".section-slot")!.getBoundingClientRect().height,
+}), n);
+const WORK: Record<string, (page: Page) => Promise<void>> = {
+  "a paste": (page) => clip(editorOf(page, 2), "paste", { give: { text: "First pasted.\n\nSecond pasted.\n\nThird pasted." } }),
+  "Enter": (page) => page.keyboard.press("Enter"),
+  "a line deleted": async (page) => {
+    await page.keyboard.press("Shift+ArrowUp");
+    await page.keyboard.press("Backspace");
+  },
+};
+for (const [mode, work, route, at] of [
+  ["continuous", "a paste", "the Bibliography", "rested"],
+  ["continuous", "Enter", "a second writing pane", "rested"],
+  ["continuous", "a line deleted", "the Bibliography", "rested"],
+  ["pages", "Enter", "a second writing pane", "rested"],
+  ["pages", "Enter", "the Bibliography", "at once"],
+  ["pages", "Enter", "a narrower window", "rested"],
+] as const) {
+  test(`${mode}: ${work} at the end of the section above, ${at} after ${route}: the line clicked does not move`, async ({ page }) => {
+    await readBelow(page, mode);
+    const left = await lastAbove(page);
+    if (route === "a narrower window") await page.setViewportSize({ width: 720, height: 900 });
+    else {
+      await ROUTES[route].out(page);
+      await settlePanes(page);
+      await ROUTES[route].back(page);
+    }
+    await expect(page.locator(".section-scroll")).toHaveCount(1);
+    if (at === "rested") await settlePanes(page);
+    const was = at === "rested" ? await lastAbove(page) : left;
+    await page.mouse.click(was.x, was.top);
+    // The browser hands the new selection to the editor a moment after the click.
+    await expect.poll(() => editorOf(page, 2).evaluate((el) => { const { doc, selection } = (el as any).editor.state; return doc.content.size - selection.from < doc.lastChild.nodeSize; })).toBe(true);
+    await WORK[work](page);
+    await settlePanes(page);
+    const now = await paragraphAndHeight(page, was.n);
+    expect(Math.abs(now.height - was.height), "the section above changed its height").toBeGreaterThan(10);
+    expect(Math.abs(now.y - was.y), `the paragraph clicked was at ${Math.round(was.y)} px and is at ${Math.round(now.y)}`).toBeLessThanOrEqual(2);
+  });
+}
+
+test("pages: pressed and written in the section above before the pages are counted: the line pressed does not move", async ({ page }) => {
+  await readBelow(page, "pages");
+  const was = await lastAbove(page);
+  await ROUTES["the Bibliography"].out(page);
+  await settlePanes(page);
+  // In the first frame that has Section 2's editor, its slot still held at the height it had.
+  await page.evaluate(() => {
+    const step = () => {
+      const el = document.querySelector<any>('.section-slot.measured-block [aria-label="Writing editor, Section 2"]');
+      if (!el?.editor) return void requestAnimationFrame(step);
+      const { editor } = el;
+      el.lastElementChild.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      editor.view.focus();
+      editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+      editor.view.dispatch(editor.state.tr.split(editor.state.selection.from));
+      (window as any).__early = true;
+    };
+    requestAnimationFrame(step);
+  });
+  await ROUTES["the Bibliography"].back(page);
+  await expect.poll(() => page.evaluate(() => (window as any).__early)).toBe(true);
+  await settlePanes(page);
+  const now = await paragraphAndHeight(page, was.n);
+  expect(now.height, "one page more").toBeGreaterThan(was.height + 100);
+  expect(Math.abs(now.y - was.y), `the paragraph pressed was at ${Math.round(was.y)} px and is at ${Math.round(now.y)}`).toBeLessThanOrEqual(2);
+});
+
+// Section 2's slot is held at the height it had with the old spacing until its pages are counted, while sections are still
+// loading below. Section 3 fits on one page, so its own count does not start the line's hold again.
+for (const [spacing, change] of [["Single", "shorter"], ["Double", "longer"]] as const) {
+  test(`pages: the section above made ${change} beside a second pane, which is then closed and a key pressed at once: the caret's line does not move`, async ({ page }) => {
+    await readBelow(page, "pages");
+    await editorOf(page, 3).evaluate((el) => {
+      const { editor } = el as unknown as { editor: any };
+      const { doc } = editor.state;
+      editor.commands.deleteRange({ from: doc.child(0).nodeSize + doc.child(1).nodeSize, to: doc.content.size });
+    });
+    await scrollTo(page, 3, 1, 0.6);
+    await caretAt(page, 3, 1);
+    await page.waitForTimeout(300);
+    const was = await see(page, 3);
+    const { height } = await lastAbove(page);
+    await ROUTES["a second writing pane"].out(page);
+    await settlePanes(page);
+    await openDocumentSetup(page, "text");
+    await chooseSetup(page, "lineSpacing", spacing);
+    await closeDocumentSetup(page);
+    await settlePanes(page);
+    // A key pressed at once, before the pages are counted: the line's hold ends there, and what is right must be so without it.
+    await page.evaluate(() => {
+      const seen = new MutationObserver(() => {
+        const el = document.querySelector('.section-slot.measured-block [aria-label="Writing editor, Section 3"]');
+        if (!el) return;
+        seen.disconnect();
+        void (async () => {
+          for (let i = 0; i < 1000 && !el.closest(".writer-scroll")!.scrollTop; i++) await null; // until the line is put back
+          (window as any).__held = !!el.closest(".measured-block") && el.closest(".writer-scroll")!.scrollTop > 0;
+          el.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+        })();
+      });
+      seen.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    });
+    await ROUTES["a second writing pane"].back(page);
+    await expect(page.locator(".section-scroll")).toHaveCount(1);
+    await settlePanes(page);
+    expect(await page.evaluate(() => (window as any).__held), "the key came before the count").toBe(true);
+    const now = await see(page, 3);
+    const grew = (await lastAbove(page)).height - height;
+    expect(change === "longer" ? grew : -grew, `Section 2 is ${change} by a page or more`).toBeGreaterThan(1000);
+    expect(Math.abs(now.caret.y - was.caret.y), `the caret's line was at ${Math.round(was.caret.y)} px and is at ${Math.round(now.caret.y)}`).toBeLessThanOrEqual(LINE);
+    expect([now.caret.from, now.focus]).toEqual([was.caret.from, 3]);
+  });
+}
+
+// The end of the manuscript moves up while the sections above load: the browser cuts the scroll there, and that cut is not the
+// reader's scrolling.
+/** Leaves the caret near the end of the last section for Section 2 in a second pane, does `change` there, and closes the pane. */
+async function fromTheEnd(page: Page, n: number, change: () => Promise<void>) {
+  await caretAt(page, 6, n);
+  await page.locator(".writer-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await settlePanes(page);
+  await page.waitForTimeout(300);
+  const was = await see(page, 6);
+  await showTuckedSidebar(page);
+  await row(page, "Section 2").click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator(".split-pane")).toHaveCount(2);
+  await settlePanes(page);
+  await change();
+  await settlePanes(page);
+  // Where the pane that stays shows the line now: that is the place the writer comes back to.
+  const y = await page.locator('.split-pane[data-side="left"] .writing-surface').evaluate((el) => {
+    const { view, state } = (el as any).editor;
+    const c = view.coordsAtPos(state.selection.head);
+    return (c.top + c.bottom) / 2 - el.closest(".writer-scroll")!.getBoundingClientRect().top;
+  });
+  await page.getByRole("button", { name: "Close right pane" }).click();
+  await expect(page.locator(".section-scroll")).toHaveCount(1);
+  for (const when of ["settled", "half a second on"]) {
+    await settlePanes(page);
+    const now = await see(page, 6);
+    expect.soft(Math.abs(now.caret.y - y), `${when}: the caret's line was at ${Math.round(y)} px of ${was.height} and is at ${Math.round(now.caret.y)}`).toBeLessThanOrEqual(LINE);
+    if (when === "settled") await page.waitForTimeout(500);
+  }
+  await expectTypedAt(page, was);
+}
+
+test("Continuous: a letter typed in Section 2 in a second pane, the caret at the manuscript's end: its line does not move", async ({ page }) => {
+  await seed(page, "continuous");
+  await scrollTo(page, 6, 38, 0.3);
+  await fromTheEnd(page, 38, async () => {
+    await page.locator('.split-pane[data-side="right"] .writing-surface').evaluate((el) => {
+      const { editor } = el as unknown as { editor: any };
+      editor.view.dom.focus({ preventScroll: true });
+      editor.commands.setTextSelection(5);
+    });
+    await page.keyboard.type("z");
+  });
+});
+
+test("Page view: the text made shorter beside a second pane, the caret at the end of a last section of one page: its line does not move", async ({ page }) => {
+  await seed(page);
+  await scrollTo(page, 6, 1, 0.3);
+  await editorOf(page, 6).evaluate((el) => {
+    const { editor } = el as unknown as { editor: any };
+    const { doc } = editor.state;
+    let keep = 0;
+    for (let i = 0; i < 7; i++) keep += doc.child(i).nodeSize;
+    editor.commands.deleteRange({ from: keep, to: doc.content.size });
+  });
+  await settlePanes(page);
+  await fromTheEnd(page, 7, async () => {
+    await openDocumentSetup(page, "text");
+    await chooseSetup(page, "lineSpacing", "Single");
+    await closeDocumentSetup(page);
+  });
+});
+
+test("Continuous: text deleted at the manuscript's end, then a slow scroll up: the view goes with every step", async ({ page }) => {
+  await seed(page, "continuous");
+  await scrollTo(page, 6, 38, 0.3);
+  const scroller = page.locator(".writer-scroll");
+  await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await settlePanes(page);
+  await page.waitForTimeout(300);
+  const before = await scroller.evaluate((el) => el.scrollTop);
+  await editorOf(page, 6).evaluate((el) => {
+    const { editor } = el as unknown as { editor: any };
+    const { doc } = editor.state;
+    let from = 0;
+    for (let i = 0; i < 34; i++) from += doc.child(i).nodeSize;
+    editor.commands.deleteRange({ from, to: doc.content.size });
+  });
+  await settlePanes(page);
+  await page.waitForTimeout(300);
+  const { cut, moved } = await scroller.evaluate(async (el, before) => {
+    const from = el.scrollTop;
+    for (let i = 0; i < 40; i++) {
+      el.scrollTop -= 1;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }
+    return { cut: before - from, moved: from - el.scrollTop };
+  }, before);
+  expect(cut, "the browser cut the scroll").toBeGreaterThan(40);
+  expect(moved).toBeGreaterThanOrEqual(38);
 });

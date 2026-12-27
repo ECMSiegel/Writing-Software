@@ -1,9 +1,9 @@
 // Projects-page display preferences. Stored under a historical key; keep it compatible.
 export const LIBRARY_KEY = "folio.workspace.library";
-export const LIBRARY_SORTS = ["name", "added", "edited", "words", "sections", "custom"] as const;
+const LIBRARY_SORTS = ["name", "added", "edited", "words", "sections", "custom"] as const;
 export type PropertyKey = `prop:${string}`;
 export type LibrarySort = (typeof LIBRARY_SORTS)[number] | PropertyKey;
-const isPropertyKey = (value: unknown): value is PropertyKey =>
+export const isPropertyKey = (value: unknown): value is PropertyKey =>
   typeof value === "string" && value.startsWith("prop:") && value.length > 5;
 /** The sorts Custom falls back to until the owner sets a hand-made order. */
 export const LIBRARY_FALLBACK_SORTS = ["name", "added", "edited", "words", "sections"] as const;
@@ -42,7 +42,7 @@ export function readLibraryPreferences(
 ): LibraryPreferences {
   try {
     const raw: unknown = JSON.parse(store.getItem(LIBRARY_KEY) ?? "{}");
-    const saved = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const saved = plain(raw);
     const { sort, fallbackSort, reverse, foldersFirst, columns } = defaultLibraryPreferences;
     return {
       sort: LIBRARY_SORTS.find((s) => s === saved.sort) ?? (isPropertyKey(saved.sort) ? saved.sort : sort),

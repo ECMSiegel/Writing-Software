@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decodeManuscript, parseManuscript, previewManuscript } from "./manuscript";
+import { parseManuscript, previewManuscript } from "./manuscript";
+import { previewWriting } from "./docxImport";
 import { newProject } from "../model";
 import { projectMarkdown } from "../export/textExport";
 
@@ -10,13 +11,21 @@ describe("plain manuscript import", () => {
     expect(p.entries[0].text).toBe("First — café\ncontinued.\nSecond.");
     expect(p.entries[0].content.content).toHaveLength(2);
   });
+  it("the preview counts the paragraphs inside lists and quotations (NOTE10)", async () => {
+    const bytes = new TextEncoder().encode("- one\n- two\n   - inner\n\n> quoted\n\nplain").buffer;
+    expect((await previewWriting(bytes, "lists.md")).counts.paragraphs).toBe(5);
+  });
   it("accepts BOM and empty UTF-8 files", () => {
-    const empty = decodeManuscript(new TextEncoder().encode("\uFEFF").buffer, "Empty.txt");
+    const empty = previewManuscript(new TextEncoder().encode("\uFEFF").buffer, "Empty.txt").project;
     expect(empty.entries[0].text).toBe("");
   });
+  it("reads a paragraph of a great many pieces", () => {
+    const p = parseManuscript("a *b* ".repeat(150_000), "long.md");
+    expect(p.entries[0].text.length).toBe(150_000 * 4 - 1);
+  });
   it("rejects invalid UTF-8 and overlarge files", () => {
-    expect(() => decodeManuscript(new Uint8Array([0xff]).buffer, "bad.txt")).toThrow("UTF-8");
-    expect(() => decodeManuscript(new ArrayBuffer(5 * 1024 * 1024 + 1), "big.txt")).toThrow("5 MB");
+    expect(() => previewManuscript(new Uint8Array([0xff]).buffer, "bad.txt")).toThrow("UTF-8");
+    expect(() => previewManuscript(new ArrayBuffer(5 * 1024 * 1024 + 1), "big.txt")).toThrow("5 MB");
   });
   it("imports Markdown headings, marks, lists and quoted code as schema-valid writing", () => {
     const p = parseManuscript("# Heading\n\n**Bold** and *italic* and ~~old~~.\n\n4. One\n   - Child\n\n> Quote\n\n```js\nconst n = 1;\n```", "draft.md");
@@ -59,18 +68,6 @@ describe("plain manuscript import", () => {
     expect(contentStr).toContain(`"attrs":{"id":"${note2Id}"}`);
   });
 
-  it("imports multi-paragraph footnote definitions into research footnotes", () => {
-    const md = "Statement[^1].\n\n[^1]: First paragraph.\n\n    Second paragraph.\n    Continuation line.\n\n    Third paragraph.";
-    const project = parseManuscript(md, "multi.md");
-    expect(project.research?.footnotes).toHaveLength(1);
-    expect(project.research?.footnotes[0].text).toBe(
-      "First paragraph.\n\nSecond paragraph. Continuation line.\n\nThird paragraph."
-    );
-    expect(project.entries[0].text).not.toContain("Second paragraph");
-    expect(project.entries[0].text).not.toContain("Third paragraph");
-    expect(project.entries[0].text).toContain("Statement");
-  });
-
   it("propagates markdown footnote warnings during manuscript import", () => {
     const md = "Body with [^unresolved] note.\n\n[^unused]: Never cited.";
     const preview = previewManuscript(new TextEncoder().encode(md).buffer, "warnings.md");
@@ -85,40 +82,6 @@ describe("plain manuscript import", () => {
     expect(JSON.stringify(project.entries[0].content)).not.toContain('"footnoteReference"');
     expect(project.entries[0].text).toContain("Claim[^1].");
     expect(project.entries[0].text).toContain("[^1]: Plain text note.");
-  });
-
-  it("round-trips multi-paragraph notes through export and manuscript import", () => {
-    const p = newProject("Round Trip Multi");
-    p.entries[0].title = "Opening Section";
-    p.entries[0].content = {
-      type: "doc",
-      content: [
-        {
-          type: "paragraph",
-          content: [
-            { type: "text", text: "Point A" },
-            { type: "footnoteReference", attrs: { id: "fn1" } },
-            { type: "text", text: " and Point B" },
-            { type: "footnoteReference", attrs: { id: "fn2" } },
-          ],
-        },
-      ],
-    };
-    p.research = {
-      sources: [],
-      notes: [],
-      footnotes: [
-        { id: "fn1", text: "First footnote." },
-        { id: "fn2", text: "Second footnote para 1.\n\nSecond footnote para 2." },
-      ],
-    };
-
-    const exported = projectMarkdown(p);
-    const imported = parseManuscript(exported, "roundtrip.md");
-    expect(imported.research?.footnotes).toHaveLength(2);
-    expect(imported.research?.footnotes[0].text).toBe("First footnote.");
-    expect(imported.research?.footnotes[1].text).toBe("Second footnote para 1.\n\nSecond footnote para 2.");
-    expect(imported.entries[0].text).not.toContain("Second footnote para 2");
   });
 
   it("keeps every note reference at its exact inline position after export and re-import", () => {

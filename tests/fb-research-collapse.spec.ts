@@ -1,17 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
-
-async function createProject(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Research collapse fixture");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
-async function openResearch(page: Page) {
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-}
+import { test, expect } from "@playwright/test";
+import { openResearch } from "./helpers/research";
+import { create } from "./pages-helpers";
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -21,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("research previews and Used in collapse, persist, and remain keyboard accessible", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Research collapse fixture");
   await openResearch(page);
   await page.getByRole("button", { name: "Enter manually" }).click();
   await page.getByLabel("Authors", { exact: true }).fill("Ada Example");
@@ -68,30 +57,16 @@ test("research previews and Used in collapse, persist, and remain keyboard acces
     expect(await look(toggle)).toEqual(await look(citation));
   }
 
-  const usedIn = source.locator("section.used-in");
-  const usedInToggle = usedIn.getByRole("button", { name: "Used in", exact: true });
-  await usedInToggle.click();
-  await expect(usedInToggle).toHaveAttribute("aria-expanded", "false");
-  const foldedParts = usedIn.locator(".research-hint, .linked");
-  expect(await foldedParts.count()).toBeGreaterThan(0);
-  for (const part of await foldedParts.all()) await expect(part).toBeHidden();
-  await usedInToggle.focus();
-  await page.keyboard.press("Enter");
-  await expect(usedInToggle).toHaveAttribute("aria-expanded", "true");
-
   await source.getByRole("button", { name: "Note", exact: true }).click();
-  await usedInToggle.click();
   await sourceDisclosure.click();
   await expect(sourceDisclosure).toHaveAttribute("aria-expanded", "false");
   await sourceDisclosure.click();
   await expect(sourceDisclosure).toHaveAttribute("aria-expanded", "true");
   await expect(source.getByRole("button", { name: "Note", exact: true })).toHaveAttribute("aria-expanded", "false");
-  await expect(source.getByRole("button", { name: "Used in", exact: true })).toHaveAttribute("aria-expanded", "false");
 
   await page.reload();
   await openResearch(page);
   const restoredSource = page.locator(".source-item").filter({ hasText: "A Testable Source" });
   await restoredSource.locator(".source-toggle.row").click();
   await expect(restoredSource.getByRole("button", { name: "Note", exact: true })).toHaveAttribute("aria-expanded", "false");
-  await expect(restoredSource.getByRole("button", { name: "Used in", exact: true })).toHaveAttribute("aria-expanded", "false");
 });

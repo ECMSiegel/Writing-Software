@@ -19,7 +19,6 @@
 @media (prefers-reduced-motion: reduce) {
   .writer .format-bar .toolbar-icon:not([data-popover-item]) > svg {
     transform: translate(var(--optical-x, 0), var(--optical-y, 0)) scale(0.6666667);
-    transition: none;
   }
 }
 
@@ -49,18 +48,12 @@
 .writer > .format-bar[data-focus-hidden][data-reveal="key"] {
   transition: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  .writer > .format-bar[data-focus-hidden] {
-    transition: none;
-  }
-}
 
 /* X1b: while the bar is an overlay it takes no layout space, so the scroll area reserves
    the same height at the top. Turning focus mode on/off or revealing the bar then never
    moves the text, and a revealed bar never covers the first line. */
 .writer[data-focus-toolbar] > .writer-scroll {
   padding-top: calc(var(--control-height) + 2 * var(--space-1));
-  box-sizing: border-box;
   /* The band stands for the bar, so nothing moved. WebKit's scroll anchoring saw text pushed down inside the scroller
      and scrolled it back up, under the revealed bar. */
   overflow-anchor: none;

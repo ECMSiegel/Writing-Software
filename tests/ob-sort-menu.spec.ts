@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 // OB4 (docs/agent-work/2026-11-22-projects-outline/PLAN.md): the toolbar's one sort menu
-// (Sort by / Direction / Folders, each with one check) and the header row's column chooser.
+// (Sort by, Direction and Folders, one tick in each) and the header row's column chooser.
 // Browser preview storage only (`folio.preview.*`), seeded per test.
 
 type Seed = { id: string; title: string; words: number; createdAt: string; updatedAt: string };
@@ -60,19 +60,15 @@ const menu = (page: Page) => page.getByRole("menu", { name: "Sort projects" });
 async function openSort(page: Page) {
   await trigger(page).click();
   await expect(menu(page)).toBeVisible();
-  await page.waitForTimeout(400); // reveal animation
 }
 const pick = (page: Page, name: string) => menu(page).getByRole("menuitemradio", { name, exact: true }).click();
 const checkedIn = (page: Page, group: string) =>
   menu(page).getByRole("group", { name: group }).locator('[aria-checked="true"]').allInnerTexts();
 const arrow = (page: Page) => page.locator(".outline-sort[data-active] .outline-sort-arrow").innerText();
 
-const SHOTS = "ob4-shots";
-
-test("the old arrow button is gone; the menu has three groups with one check each", async ({ page }) => {
+test("the menu has three groups with one tick each", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 });
   await seed(page);
-  await expect(page.getByRole("button", { name: "Reverse project sort order" })).toHaveCount(0);
   await expect(trigger(page)).toContainText("Edited");
   await openSort(page);
   for (const group of ["Sort by", "Direction", "Folders"]) {
@@ -163,25 +159,6 @@ test("the header's right-click chooser hides Added everywhere and survives a rel
   await page.keyboard.press("Escape");
 });
 
-for (const scheme of ["light", "dark"] as const) {
-  test(`screenshots of the open sort menu and the column chooser (${scheme})`, async ({ page }, testInfo) => {
-    test.skip(!process.env.OB4_SHOTS, "set OB4_SHOTS=1 to rewrite the reviewed screenshots");
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.setViewportSize({ width: 1100, height: 800 });
-    await seed(page);
-    await openSort(page);
-    await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/sort-menu-${scheme}.png`) });
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Words", exact: true }).click({ button: "right" });
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/columns-${scheme}.png`) });
-    await page.keyboard.press("Escape");
-    await openSort(page);
-    await pick(page, "Custom");
-    await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/sort-menu-custom-${scheme}.png`) });
-  });
-}
-
 test("S3: a right-click anywhere on the header row opens the chooser; a click anywhere in a header cell sorts", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 });
   await seed(page);
@@ -194,8 +171,6 @@ test("S3: a right-click anywhere on the header row opens the chooser; a click an
     const t = r.getBoundingClientRect();
     return { left: t.left, right: t.right };
   }));
-  // Blank space in the header row (left of the Name label's column? no: between the icon slot and
-  // the first label, and above the label text inside the cell).
   await page.mouse.click(cell.x + 2, header.y + 3, { button: "right" });
   await expect(page.getByRole("menu", { name: "Columns" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -245,7 +220,7 @@ test("L-new-2: Home and End in a cut-off sort menu bring the first and last grou
   await trigger(page).focus();
   await page.keyboard.press("ArrowDown");
   await expect(menu(page)).toBeVisible();
-  await page.waitForTimeout(400);
+  await expect(menu(page)).toBeFocused();
   await page.keyboard.press("End");
   const end = await menu(page).evaluate((m) => ({ top: m.scrollTop, max: m.scrollHeight - m.clientHeight }));
   expect(end.max, "the menu is cut off").toBeGreaterThan(0);
@@ -253,18 +228,3 @@ test("L-new-2: Home and End in a cut-off sort menu bring the first and last grou
   await page.keyboard.press("Home");
   await expect.poll(() => menu(page).evaluate((m) => m.scrollTop)).toBe(0);
 });
-
-// OB10b review shots (OB10B_SHOTS=1): the header focus ring on Name and Edited, light and dark.
-for (const scheme of ["light", "dark"] as const) {
-  test(`OB10b header focus ring screenshots (${scheme})`, async ({ page }, testInfo) => {
-    test.skip(!process.env.OB10B_SHOTS, "set OB10B_SHOTS=1 to write the review screenshots");
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.setViewportSize({ width: 1100, height: 600 });
-    await seed(page);
-    for (const name of ["Name", "Edited"]) {
-      await page.keyboard.press("Tab");
-      await page.locator(`.outline-heading.col-${name.toLowerCase()}`).getByRole("button", { name, exact: true }).focus();
-      await page.locator(".outline-header").screenshot({ path: testInfo.outputPath(`ob10b-shots/focus-${name.toLowerCase()}-${scheme}.png`) });
-    }
-  });
-}

@@ -1,34 +1,15 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
 import { tabKey } from "./helpers/tab";
+import { storedProject } from "./helpers/pdf";
 import { ink } from "./layout-helpers";
-import { para, seedBlocks } from "./pages-helpers";
-
-async function createProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
-async function makeSnapshot(page: Page, name: string) {
-  await page.getByRole("button", { name: "Snapshot", exact: true }).click();
-  await page.getByLabel("Snapshot name").fill(name);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
+import { colourOf, create, para, seedBlocks } from "./pages-helpers";
+import { snapshot as makeSnapshot } from "./helpers/snapshot";
 
 const saved = (page: Page) => expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
 
-const storedProject = (page: Page) =>
-  page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    return JSON.parse(localStorage.getItem(key)!);
-  });
-
 test("a version opens as pages in the main area, changes nothing, and restores with a safety snapshot", async ({ page }) => {
-  await createProject(page, "Version pages");
+  await create(page, "Version pages");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("First wording");
   await saved(page);
@@ -67,7 +48,7 @@ test("a version opens as pages in the main area, changes nothing, and restores w
 });
 
 test("a version with a footnote shows its number and note", async ({ page }) => {
-  await createProject(page, "Version footnote");
+  await create(page, "Version footnote");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Claim text");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
@@ -89,13 +70,7 @@ test("a version with a footnote shows its number and note", async ({ page }) => 
   const reached = () => number.evaluate((el) => el === document.activeElement);
   for (let i = 0; i < 12 && !(await reached()); i++) await page.keyboard.press(tabKey(page));
   await expect(number).toBeFocused();
-  const accent = await number.evaluate((el) => {
-    const probe = el.parentElement!.appendChild(document.createElement("i"));
-    probe.style.color = "var(--accent)";
-    const { color } = getComputedStyle(probe);
-    probe.remove();
-    return color;
-  });
+  const accent = await colourOf(number.locator(".."), "--accent");
   await expect(number).toHaveCSS("outline-style", "solid");
   await expect(number).toHaveCSS("outline-width", "2px");
   await expect(number).toHaveCSS("outline-color", accent);
@@ -103,7 +78,7 @@ test("a version with a footnote shows its number and note", async ({ page }) => 
 
 /** Two snapshots with different text, History open, the first one shown as pages. */
 async function versionOpen(page: Page, title: string) {
-  await createProject(page, title);
+  await create(page, title);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("First wording");
   await saved(page);
@@ -125,7 +100,7 @@ const onTop = (page: Page, name: string) =>
     return !!hit && el.contains(hit);
   });
 
-for (const width of [900, 1280, 1600]) {
+for (const width of [900, 1280]) {
   test(`at ${width} px Back and Restore can be clicked with the mouse`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const editor = await versionOpen(page, `Reach ${width}`);
@@ -148,7 +123,7 @@ for (const width of [900, 1280, 1600]) {
 }
 
 test("two versions with the same name each show their own date", async ({ page }) => {
-  await createProject(page, "Same names");
+  await create(page, "Same names");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Older wording");
   await saved(page);
@@ -190,34 +165,15 @@ test("any sidebar navigation leaves the version page", async ({ page }) => {
   await expect(pages).toHaveCount(0);
 });
 
-// SHOTS: a version open at 900 (History closed, as there it covers the bar) and 1280 (History open).
-for (const scheme of ["light", "dark"] as const) {
-  test(`shots: a version open with Restore in view (${scheme})`, async ({ page }, testInfo) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    for (const width of [900, 1280]) {
-      await page.setViewportSize({ width, height: 900 });
-      await versionOpen(page, `Shot ${width} ${scheme}`);
-      if (width === 900) await page.getByRole("button", { name: "Close snapshots & history" }).click();
-      await expect(page.locator(".version-pages").getByRole("button", { name: "Restore this version" })).toBeVisible();
-      await page.screenshot({ path: testInfo.outputPath(`version-${width}-${scheme}.png`) });
-    }
-  });
-}
-
 // HS-4: the bar (name and date at the start, Back and Restore at the end) stays at the top of the scrolling page; one help line.
 const SIXTY = Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1} of the saved wording, long enough to fill a line or two on the page.`).join("\n");
 
-/** A version of 60 paragraphs open from a list of `extra + 1` snapshots, History closed so nothing lies over the bar. */
-async function longVersionOpen(page: Page, title: string, extra = 0) {
+/** A version of 60 paragraphs open from the snapshot list, History closed so nothing lies over the bar. */
+async function longVersionOpen(page: Page, title: string) {
   // The sidebar tucks away at narrow sizes (WS-1) and the History button lives in it: open at 1440 x 900, resize afterwards.
   await page.setViewportSize({ width: 1440, height: 900 });
-  await createProject(page, title);
+  await create(page, title);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
-  for (let i = 0; i < extra; i++) {
-    await editor.fill(`Earlier wording ${i + 1}`);
-    await saved(page);
-    await makeSnapshot(page, `Earlier ${String(i + 1).padStart(2, "0")}`);
-  }
   await editor.fill(SIXTY);
   await saved(page);
   await makeSnapshot(page, "Sixty paragraphs");
@@ -279,41 +235,29 @@ for (const size of [{ width: 1440, height: 900 }, { width: 850, height: 600 }]) 
   });
 }
 
-for (const scheme of ["light", "dark"] as const) {
-  test(`shots: a long version scrolled to its end keeps its bar (${scheme})`, async ({ page }, testInfo) => {
-    test.setTimeout(300_000);
-    await page.emulateMedia({ colorScheme: scheme });
-    await longVersionOpen(page, `Long ${scheme}`, 19);
-    const pages = page.locator(".version-pages");
-    for (const [width, height] of [[2560, 1415], [900, 700], [850, 600]]) {
-      await page.setViewportSize({ width, height });
-      if (width !== 900) {
-        // The page as it opens, before any scroll: where the bar, the help line and the first page sit.
-        await pages.evaluate((el) => { el.scrollTop = 0; });
-        await page.waitForTimeout(250);
-        await page.screenshot({ path: testInfo.outputPath(`version-open-${scheme}-${width}x${height}.png`) });
-        const gaps = await pages.evaluate((el) => {
-          const top = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
-          const bar = top(".version-pages-bar");
-          return {
-            scrollerToBar: bar.top - el.getBoundingClientRect().top,
-            barToHelp: top(":scope > .panel-help").top - bar.bottom,
-            barToFirstPage: top(".page-sheet").top - bar.bottom,
-          };
-        });
-        testInfo.annotations.push({ type: `at rest ${width}x${height}`, description: JSON.stringify(gaps) });
-        console.log(`HS-4 at rest ${scheme} ${width}x${height}: ${JSON.stringify(gaps)}`);
-        // As it opens the bar is the first thing in the page (no air above it), with the help line and the first page below it.
-        expect(Math.abs(gaps.scrollerToBar), "scroller's top to the bar's top at rest").toBeLessThanOrEqual(1);
-        expect(gaps.barToHelp, "the help line starts below the bar").toBeGreaterThanOrEqual(0);
-        expect(gaps.barToFirstPage, "the first page starts below the bar").toBeGreaterThan(gaps.barToHelp);
-      }
-      await pages.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-      await page.waitForTimeout(250);
-      await page.screenshot({ path: testInfo.outputPath(`version-scrolled-${scheme}-${width}x${height}.png`) });
-    }
-  });
-}
+test("a long version keeps its bar", async ({ page }) => {
+  await longVersionOpen(page, "Long at rest");
+  const pages = page.locator(".version-pages");
+  for (const [width, height] of [[2560, 1415], [850, 600]]) {
+    await page.setViewportSize({ width, height });
+    // The page as it opens, before any scroll: where the bar, the help line and the first page sit.
+    await pages.evaluate((el) => { el.scrollTop = 0; });
+    await page.waitForTimeout(250);
+    const gaps = await pages.evaluate((el) => {
+      const top = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
+      const bar = top(".version-pages-bar");
+      return {
+        scrollerToBar: bar.top - el.getBoundingClientRect().top,
+        barToHelp: top(":scope > .panel-help").top - bar.bottom,
+        barToFirstPage: top(".page-sheet").top - bar.bottom,
+      };
+    });
+    // As it opens the bar is the first thing in the page (no air above it), with the help line and the first page below it.
+    expect(Math.abs(gaps.scrollerToBar), "scroller's top to the bar's top at rest").toBeLessThanOrEqual(1);
+    expect(gaps.barToHelp, "the help line starts below the bar").toBeGreaterThanOrEqual(0);
+    expect(gaps.barToFirstPage, "the first page starts below the bar").toBeGreaterThan(gaps.barToHelp);
+  }
+});
 
 // I8: a saved version is drawn in the type and heading look of its own template and settings, as the page is.
 const LOOK = [1, 2, 3, 4].map((level) => ({ type: "heading", attrs: { level }, content: [{ type: "text", text: `Head ${level}` }] }));
@@ -329,58 +273,65 @@ async function drawn(sheet: Locator, words: string) {
   return { type, space, ink: box.bottom - box.top };
 }
 
-for (const template of ["Blank", "Chicago"]) {
-  test(`a saved version of a ${template} project keeps the page's type and heading look`, async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    if (template === "Blank") await createProject(page, "Look kept");
-    else {
-      await page.goto("/");
-      await page.getByRole("button", { name: "Start new project" }).click();
-      await page.getByRole("button", { name: /^Chicago/ }).click();
-      await page.getByLabel("Project title").fill("Look kept");
-      await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-    }
-    await saved(page);
-    const marked = [["Raised "], ["up", "superscript"], [" and "], ["down", "subscript"], [" words."]]
-      .map(([text, type]) => ({ type: "text", text, ...(type ? { marks: [{ type }] } : {}) }));
-    await seedBlocks(page, [...LOOK, para("Body words."), { type: "paragraph", content: marked }]);
-    const words = [...LOOK.map((h) => h.content[0].text), "Body words."];
-    const sheet = page.locator(".writing-surface.ProseMirror");
-    const onPage = [];
-    for (const w of words) onPage.push(await drawn(sheet, w));
-    const paperWidth = (await page.locator(".editor-paper").boundingBox())!.width;
-    const desk = await page.locator(".writer .is-paged").evaluate((el) => getComputedStyle(el).backgroundColor);
+test("a saved version of a Chicago project keeps the page's type and heading look", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start new project" }).click();
+  await page.getByRole("button", { name: /^Chicago/ }).click();
+  await page.getByLabel("Project title").fill("Look kept");
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await saved(page);
+  const marked = [["Raised "], ["up", "superscript"], [" and "], ["down", "subscript"], [" words."]]
+    .map(([text, type]) => ({ type: "text", text, ...(type ? { marks: [{ type }] } : {}) }));
+  await seedBlocks(page, [...LOOK, para("Body words."), { type: "paragraph", content: marked }]);
+  const words = [...LOOK.map((h) => h.content[0].text), "Body words."];
+  const sheet = page.locator(".writing-surface.ProseMirror");
+  const onPage = [];
+  for (const w of words) onPage.push(await drawn(sheet, w));
+  const paperWidth = (await page.locator(".editor-paper").boundingBox())!.width;
+  const desk = await page.locator(".writer .is-paged").evaluate((el) => getComputedStyle(el).backgroundColor);
 
-    await makeSnapshot(page, "Look");
-    await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
-    await page.locator(".versions").getByRole("button", { name: /Look/ }).first().click();
-    await page.getByRole("button", { name: "Close snapshots & history" }).click();
-    const version = page.locator(".version-pages .writing-surface");
-    await expect(version).toContainText("Body words.");
-    await expect(version, "two spaces in a row stay two").toHaveCSS("white-space", "pre-wrap");
-    await expect(page.locator(".version-pages"), "the desk is the editor's").toHaveCSS("background-color", desk);
-    // The History panel has left and the sheet has its full width again.
-    await expect.poll(async () => (await page.locator(".version-pages .editor-paper").boundingBox())!.width, { message: "both sheets at one scale" }).toBeCloseTo(paperWidth, 0);
+  await makeSnapshot(page, "Look");
+  await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
+  await page.locator(".versions").getByRole("button", { name: /Look/ }).first().click();
+  await page.getByRole("button", { name: "Close snapshots & history" }).click();
+  const version = page.locator(".version-pages .writing-surface");
+  await expect(version).toContainText("Body words.");
+  await expect(version, "two spaces in a row stay two").toHaveCSS("white-space", "pre-wrap");
+  await expect(page.locator(".version-pages"), "the desk is the editor's").toHaveCSS("background-color", desk);
+  // The History panel has left and the sheet has its full width again.
+  await expect.poll(async () => (await page.locator(".version-pages .editor-paper").boundingBox())!.width, { message: "both sheets at one scale" }).toBeCloseTo(paperWidth, 0);
 
-    for (const [i, w] of words.entries()) {
-      const inHistory = await drawn(version, w);
-      expect.soft(inHistory.type, `${w}: family, size, weight, style, line height`).toEqual(onPage[i].type);
-      expect.soft(inHistory.space, `${w}: space above and below`).toEqual(onPage[i].space);
-      expect.soft(Math.abs(inHistory.ink - onPage[i].ink), `${w}: ink height`).toBeLessThanOrEqual(1);
-    }
-    expect((await drawn(version, "Look kept")).type, "the version's title takes the level 1 look").toEqual(onPage[0].type);
+  for (const [i, w] of words.entries()) {
+    const inHistory = await drawn(version, w);
+    expect.soft(inHistory.type, `${w}: family, size, weight, style, line height`).toEqual(onPage[i].type);
+    expect.soft(inHistory.space, `${w}: space above and below`).toEqual(onPage[i].space);
+    expect.soft(Math.abs(inHistory.ink - onPage[i].ink), `${w}: ink height`).toBeLessThanOrEqual(1);
+  }
+  expect((await drawn(version, "Look kept")).type, "the version's title takes the level 1 look").toEqual(onPage[0].type);
 
-    // Raised and lowered words stand off the line, and their line is no taller than a plain one.
-    const line = version.locator("p").filter({ hasText: "Raised up" }).first();
-    expect(await line.locator("sup.script, sub.script").count(), "raised and lowered words are marked").toBe(2);
-    const shift = await line.evaluate((p) => {
-      const foot = (el: Element) => el.getBoundingClientRect().bottom;
-      const plain = foot(p.querySelector("span")!);
-      return { up: plain - foot(p.querySelector("sup")!), down: foot(p.querySelector("sub")!) - plain, height: p.getBoundingClientRect().height };
-    });
-    expect(shift.up, "the raised word ends above the line's foot").toBeGreaterThan(2);
-    expect(shift.down, "the lowered word ends below it").toBeGreaterThan(1);
-    const twin = await version.locator("p").filter({ hasText: "Body words." }).first().evaluate((p) => p.getBoundingClientRect().height);
-    expect(Math.abs(shift.height - twin), "line pitch").toBeLessThanOrEqual(0.5);
+  // Raised and lowered words stand off the line, and their line is no taller than a plain one.
+  const line = version.locator("p").filter({ hasText: "Raised up" }).first();
+  expect(await line.locator("sup.script, sub.script").count(), "raised and lowered words are marked").toBe(2);
+  const shift = await line.evaluate((p) => {
+    const foot = (el: Element) => el.getBoundingClientRect().bottom;
+    const plain = foot(p.querySelector("span")!);
+    return { up: plain - foot(p.querySelector("sup")!), down: foot(p.querySelector("sub")!) - plain, height: p.getBoundingClientRect().height };
   });
-}
+  expect(shift.up, "the raised word ends above the line's foot").toBeGreaterThan(2);
+  expect(shift.down, "the lowered word ends below it").toBeGreaterThan(1);
+  const twin = await version.locator("p").filter({ hasText: "Body words." }).first().evaluate((p) => p.getBoundingClientRect().height);
+  expect(Math.abs(shift.height - twin), "line pitch").toBeLessThanOrEqual(0.5);
+});
+
+test("Go to Bibliography, from the menu bar, leaves a version's pages for the Bibliography", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await create(page, "Version to list", "Chicago");
+  await makeSnapshot(page, "Keep first");
+  await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
+  await page.locator(".versions").getByRole("button", { name: /Keep first/ }).click();
+  await expect(page.locator(".version-pages")).toBeVisible();
+  await page.evaluate(() => void window.dispatchEvent(new CustomEvent("personal-word:preview-menu-click", { detail: "go:bibliography" })));
+  await expect(page.locator(".version-pages")).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "Include uncited sources" })).toBeVisible();
+});

@@ -210,7 +210,6 @@ export const pasteSamples: readonly PasteSample[] = [
   },
 ];
 
-/** Returns a paste sample by id or throws if unknown. */
 export function sampleById(id: string): PasteSample {
   const found = pasteSamples.find((sample) => sample.id === id);
   if (!found) {

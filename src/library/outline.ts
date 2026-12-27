@@ -3,6 +3,8 @@ import { formatDate as formatDay } from "../dates";
 import {
   ROOT,
   containerOf,
+  folderChain,
+  folderPath,
   itemKey,
   parseKey,
   savedItems,
@@ -37,11 +39,12 @@ export const formatDate = (value?: string, style: "exact" | "relative" = "exact"
   if (!value) return "";
   const parsed = new Date(value);
   if (style === "relative" && !Number.isNaN(parsed.getTime())) {
-    const days = Math.round((parsed.getTime() - new Date().setHours(0, 0, 0, 0)) / 86_400_000);
+    // Calendar days, each from its own midnight; rounded, as a day when the clocks change is 23 or 25 hours.
+    const days = Math.round((new Date(parsed).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000);
     const amount = Math.abs(days) < 30 ? [days, "day"] as const
       : Math.abs(days) < 365 ? [Math.round(days / 30), "month"] as const
       : [Math.round(days / 365), "year"] as const;
-    return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(amount[0], amount[1] as Intl.RelativeTimeFormatUnit);
+    return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(amount[0], amount[1]);
   }
   return Number.isNaN(parsed.getTime()) ? value : formatDay(parsed);
 };
@@ -90,30 +93,26 @@ export function buildOutline(input: {
     const at = containerOf(lib, p.id);
     projectsIn.set(at, [...(projectsIn.get(at) ?? []), p]);
   }
-  const matchingDescendant = (folderId: string, seen = new Set<string>()): boolean => {
-    if (seen.has(folderId)) return false;
-    seen.add(folderId);
+  const matchingDescendant = (folderId: string): boolean => {
     if ((projectsIn.get(folderId)?.length ?? 0) > 0) return true;
-    return lib.folders.some((folder) => folder.parent === folderId && matchingDescendant(folder.id, seen));
+    return lib.folders.some((folder) => folder.parent === folderId && matchingDescendant(folder.id));
   };
   const foldersIn = (container: string) => lib.folders.filter((f) =>
     f.parent === parentOf(container) && (!activeFilter || matchingDescendant(f.id)),
   );
 
   const totals = new Map<string, { words: number; projects: number; edited?: string }>();
-  const totalsOf = (id: string, seen = new Set<string>()): { words: number; projects: number; edited?: string } => {
+  const totalsOf = (id: string): { words: number; projects: number; edited?: string } => {
     const known = totals.get(id);
     if (known) return known;
     const sum: { words: number; projects: number; edited?: string } = { words: 0, projects: 0, edited: undefined };
-    if (seen.has(id)) return sum;
-    seen.add(id);
     for (const p of projectsIn.get(id) ?? []) {
       sum.words += p.wordCount ?? 0;
       sum.projects += 1;
       if (sum.edited === undefined || p.updatedAt > sum.edited) sum.edited = p.updatedAt;
     }
     for (const f of foldersIn(id)) {
-      const sub = totalsOf(f.id, seen);
+      const sub = totalsOf(f.id);
       sum.words += sub.words;
       sum.projects += sub.projects;
       if (sub.edited !== undefined && (sum.edited === undefined || sub.edited > sum.edited)) sum.edited = sub.edited;
@@ -180,18 +179,6 @@ export function buildOutline(input: {
     return [...result.filter((k) => k.startsWith("f:")), ...result.filter((k) => k.startsWith("p:"))];
   };
 
-  const folderPath = (id: string): string => {
-    const names: string[] = [];
-    const seen = new Set<string>();
-    let at = folderById.get(id);
-    while (at && !seen.has(at.id)) {
-      seen.add(at.id);
-      names.unshift(at.name);
-      at = at.parent === null ? undefined : folderById.get(at.parent);
-    }
-    return names.join(" / ");
-  };
-
   const pins = new Set(lib.pins ?? []);
   const rowFor = (key: ItemKey, depth: number, container: string): OutlineRow => {
     const { kind, id } = parseKey(key);
@@ -213,16 +200,7 @@ export function buildOutline(input: {
   walk(ROOT, 0, rows, true);
 
   // A pin inside a pinned folder stays in that folder and is not lifted again.
-  const insidePinnedFolder = (container: string): boolean => {
-    const seen = new Set<string>();
-    let at = container === ROOT ? undefined : folderById.get(container);
-    while (at && !seen.has(at.id)) {
-      if (pins.has(itemKey("folder", at.id))) return true;
-      seen.add(at.id);
-      at = at.parent === null ? undefined : folderById.get(at.parent);
-    }
-    return false;
-  };
+  const insidePinnedFolder = (container: string) => folderChain(lib, parentOf(container)).some((f) => pins.has(itemKey("folder", f.id)));
   const pinned: OutlineRow[] = [];
   for (const key of lib.pins ?? []) {
     const { kind, id } = parseKey(key);
@@ -230,7 +208,7 @@ export function buildOutline(input: {
     if (kind === "folder" ? (!folderById.has(id) || (activeFilter && !matchingDescendant(id))) : !projectById.has(id)) continue;
     if (insidePinnedFolder(container)) continue;
     const row = rowFor(key, 0, container);
-    if (container !== ROOT) row.path = folderPath(container);
+    if (container !== ROOT) row.path = folderPath(lib, container);
     pinned.push(row);
     if (kind === "folder" && !folderById.get(id)?.collapsed) walk(id, 1, pinned, false);
   }

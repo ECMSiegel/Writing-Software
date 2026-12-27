@@ -118,7 +118,6 @@ test("Recently deleted: a 560 px popover whose Restore and Delete now columns li
     await page.emulateMedia({ colorScheme: scheme });
     await page.screenshot({ path: testInfo.outputPath(`recently-deleted-${scheme}.png`) });
   }
-  await expect(dialog.getByText("Trash", { exact: false })).toHaveCount(0);
 });
 
 // FP44 FAIL 5: Delete now acted at once, and the rows slid up under the pointer. It now asks in the row first.

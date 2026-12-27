@@ -11,5 +11,5 @@ defineAction({
   fixedChord: true,
   defaultChord: { key: "z", meta: true },
   enabled: (ctx) => undoAvailable(ctx.project?.id),
-  run: (ctx) => void ctx.performUndo("palette"),
+  run: (ctx) => void ctx.performUndo(),
 });

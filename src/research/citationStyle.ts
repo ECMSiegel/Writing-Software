@@ -1,5 +1,4 @@
-// The one place that asks "which citation style is this project in?". Today every project is Chicago;
-// cards AP-1 to AP-7 add the APA answers. Callers ask here instead of reaching into the Chicago builders.
+// The one place that asks "which citation style is this project in?".
 import type { Footnote, ResearchData, ResolvedNoteForm } from "./types";
 import { footnoteParts, type CitationPart } from "./citations";
 import { bibliographyItems, type BibliographyItem } from "./bibliography";
@@ -26,7 +25,7 @@ export function listTitle(data?: ResearchData): string {
   return citationStyleOf(data) === "apa" ? "References" : "Bibliography";
 }
 
-const PENDING: CitationPart[] = [{ text: "(…)" }];
+export const PENDING: CitationPart[] = [{ text: "(…)" }];
 
 /** The text of one note: Chicago's note form, or under APA the writer's text with the parenthetical after it. */
 export function noteParts(

@@ -1,22 +1,23 @@
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
-import { readFileSync } from "node:fs";
 import { openProjectWithEntry } from "./layout-helpers";
-import { SURFACES, settle, richProject } from "./helpers/galleryStates";
+import { atPictureDay, chordOf, COLOR_PALETTE, importSources, lookSettings, putSidebarAway, ready } from "./helpers/pictures";
+import { SURFACES } from "./helpers/galleryStates";
 import { setPageView, create } from "./pages-helpers";
 import { openSettings, showTuckedSidebar } from "./helpers/settings";
+import { seedComments } from "./helpers/commentFixtures";
+import { showComments } from "./helpers/commentView";
 import { seedSections } from "./helpers/sectionScroll";
 
 // Writing Software 0.7.0, picture library part B: items 24 to 46 of docs/agent-work/2026-12-19-picture-library/GAPS.md
 // (the Projects page with folders and pins, its menus and dialogs, the damaged-journal and recovery notices, Comments,
-// Fragments, Snapshots and history, Continuous and Focus views, three Research dialogs, thirteen old-gallery screens,
-// and the looks / Color palette on six new scenes): 88 pictures, each light and dark.
+// Fragments, Snapshots and history, Continuous and Focus views, three Research dialogs, twelve old-gallery screens,
+// and the looks / Color palette on six new scenes): 82 pictures, each light and dark.
 // Only runs with W07_BASELINE=1 (the other runs skip the case):
 //   W07_BASELINE=1 PLAYWRIGHT_PREVIEW=1 npm run test:e2e -- tests/w07-library-b.spec.ts --trace off --output <folder>
 // Writes into this test's own output folder: <scene>-<w>x<h>-<scheme>.png and manifest.json (id-free, no times).
 // Every picture gets its own browser context, so no setting is inherited. Isolated browser storage only.
 // Set-up is copied from the specs named beside each scene; the wide size is 2560 x 1415 as in the old library.
 //
-// LEFT OUT (nothing needed a product change): none. Every item of 24 to 46 is reached in the browser preview.
 // Not pictured on purpose: the PDF preview dialog of the Export popover (GAPS.md section 7, unsure), the folder-row menu
 // of item 26 (GAPS.md counts only the project row's menu: 2 pictures).
 
@@ -29,18 +30,14 @@ const editorBox = (page: Page) => page.getByRole("textbox", { name: "Writing edi
 
 // ---------- borrowed helpers ----------
 
-/** Seeds a storage value before the first page load, only where the app has stored nothing yet (a later change survives a reload). */
+/** Seeds a storage value: written on the tab's first load, and later only where nothing is stored. */
 function seed(page: Page, entries: Record<string, string>) {
   return page.addInitScript((all) => {
-    for (const [k, v] of Object.entries(all)) if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
+    // The old Blank is in the storage already, so the first load of the tab writes over it; a reload does not.
+    for (const [k, v] of Object.entries(all)) if (localStorage.getItem(k) === null || !sessionStorage.getItem(`seeded ${k}`)) localStorage.setItem(k, v);
+    for (const k of Object.keys(all)) sessionStorage.setItem(`seeded ${k}`, "1");
   }, entries);
 }
-// tests/my-looks.spec.ts chooseLook; tests/appearance.spec.ts (the Color palette), as tests/w07-scenes.spec.ts.
-const LOOK = (id: string) => ({ "folio.workspace.settings": JSON.stringify({ "look.id": id }) });
-const COLOR_PALETTE = {
-  "folio.workspace.appearance": JSON.stringify({ theme: "system", palette: "color", sections: { manuscript: "blue", fragments: "green", research: "orange" } }),
-};
-
 /** tests/pj-pinned-band.spec.ts: a tree of folders, a subfolder and pins, written into browser preview storage; every project has one section of text. */
 const ID = (n: number) => `dddd${String(n).padStart(4, "0")}-0000-4000-8000-00000000000${n}`;
 const PROJECTS = [
@@ -65,7 +62,7 @@ const LIB = {
   order: {},
   pins: [`p:${ID(1)}`, "f:f-fiction", `p:${ID(5)}`],
 };
-async function seedLibrary(page: Page, pins = true, flat = false) {
+async function seedLibrary(page: Page, flat = false) {
   await page.goto("/");
   await page.evaluate(
     ({ projects, lib, ids }) => {
@@ -91,7 +88,7 @@ async function seedLibrary(page: Page, pins = true, flat = false) {
     },
     {
       projects: flat ? PROJECTS.filter((p) => p.n <= 4) : PROJECTS,
-      lib: flat ? { version: 1, folders: [], placement: {}, order: {} } : pins ? LIB : { ...LIB, pins: undefined },
+      lib: flat ? { version: 1, folders: [], placement: {}, order: {} } : LIB,
       ids: Object.fromEntries(PROJECTS.map((p) => [p.n, ID(p.n)])),
     },
   );
@@ -102,39 +99,7 @@ async function seedLibrary(page: Page, pins = true, flat = false) {
 async function fromSidebar(page: Page, click: () => Promise<void>) {
   await showTuckedSidebar(page);
   await click();
-  const overlay = page.locator(".sidebar-shell.is-overlay.is-revealed");
-  if ((await overlay.count()) === 0) return;
-  const size = page.viewportSize()!;
-  await page.mouse.move(size.width - 8, size.height / 2);
-  await expect
-    .poll(async () => {
-      if ((await overlay.count()) > 0) await page.keyboard.press("Escape");
-      return overlay.count();
-    })
-    .toBe(0);
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-}
-
-/** tests/fp-research-rail.spec.ts importSources. */
-async function importSources(page: Page, count: number) {
-  const items = Array.from({ length: count }, (_, i) => ({
-    id: `s${i}`,
-    type: "book",
-    title: `Source number ${i + 1}`,
-    author: [{ family: `Author${i + 1}`, given: "A." }],
-    publisher: "Press",
-    "publisher-place": "Place",
-    issued: { "date-parts": [[2000 + (i % 20)]] },
-  }));
-  await page.getByRole("button", { name: "Import file", exact: true }).click();
-  await page.locator('input[aria-label^="Zotero"]').setInputFiles({
-    name: "many.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(items)),
-  });
-  await page.getByRole("button", { name: "Add sources" }).click();
-  await expect(page.locator("[data-research-row]")).toHaveCount(count);
-  await expect(page.getByText("Selected sources added.")).toHaveCount(0, { timeout: 20_000 });
+  if (await putSidebarAway(page)) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
 /** A few short paragraphs typed into the open section (tests/ws-focus-split.spec.ts start). */
@@ -191,55 +156,11 @@ async function seedJournal(page: Page, p: any, revision: number, table: unknown)
   );
 }
 
-// tests/p07-hs-comments.spec.ts
-const PASSAGE = "The ferry was late again, and the lamps along the quay were lit long before it came in.";
-async function commentOnAll(page: Page, note: string) {
-  const size = page.viewportSize()!;
-  await page.setViewportSize({ width: 1600, height: 900 });
-  const editor = editorBox(page);
-  await editor.focus();
-  await page.keyboard.press("ControlOrMeta+a");
-  await expect.poll(() => editor.evaluate(() => (window.getSelection()?.toString() ?? "").length)).toBeGreaterThan(0);
-  await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Note", { exact: true }).fill(note);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.setViewportSize(size);
-}
-async function openComments(page: Page) {
-  await showTuckedSidebar(page);
-  await groupTitle(page, "Comments").click();
-  await expect(page.locator(".feature-panel")).toBeVisible();
-  const size = page.viewportSize()!;
-  await page.mouse.move(size.width - 10, size.height / 2);
-  if ((await page.locator(".sidebar-shell.is-overlay.is-revealed").count()) > 0) await page.keyboard.press("Escape");
-  await expect(page.locator(".sidebar-shell.is-overlay.is-revealed")).toHaveCount(0);
-}
-async function addTask(page: Page, note: string) {
-  await page.locator(".feature-panel").getByRole("button", { name: "Add task" }).click();
-  await page.getByLabel("Note", { exact: true }).fill(note);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
-async function commentsPage(page: Page, withItems: boolean) {
-  await create(page, "Gallery project");
-  await editorBox(page).fill(PASSAGE);
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
-  if (withItems) {
-    await commentOnAll(page, "Check the dates against the letter.");
-    await openComments(page);
-    await addTask(page, "Ask about the ferry timetable");
-  } else await openComments(page);
-  return { comments: withItems ? 2 : 0 };
-}
-
-/** tests/ws-focus-split.spec.ts chordOf: an action's default chord, read from its definition. */
-function chordOf(id: string): string {
-  const defs = readFileSync("src/actions/defs/view.ts", "utf8");
-  const m = new RegExp(`id: "${id}",[\\s\\S]*?defaultChord: \\{ ([^}]*)\\}`).exec(defs)!;
-  const key = /key: "([^"]+)"/.exec(m[1])![1];
-  const mods = [/meta: true/.test(m[1]) && "ControlOrMeta", /alt: true/.test(m[1]) && "Alt", /shift: true/.test(m[1]) && "Shift"].filter(Boolean);
-  return [...mods, key.length === 1 ? key.toUpperCase() : key].join("+");
+/** Comment view with comments of every kind, the first one chosen (tests/helpers/commentFixtures.ts). */
+async function commentsPage(page: Page) {
+  await seedComments(page);
+  await showComments(page);
+  await page.locator(".comment-rail button").first().click();
 }
 
 /** tests/my-columns-shots.spec.ts pick. */
@@ -263,16 +184,12 @@ type Scene = {
   sizes: [number, number][];
   /** Looks and palette this scene is photographed in (by name, for the manifest). */
   look?: string;
-  run: (page: Page, w: number, h: number) => Promise<Extra | void>;
+  run: (page: Page) => Promise<Extra | void>;
 };
 
 const WIDE: [number, number] = [2560, 1415];
 const M: [number, number] = [1240, 840];
 const N: [number, number] = [850, 600];
-
-async function waitMenuStill(page: Page) {
-  await page.waitForTimeout(500);
-}
 
 const SCENES: Scene[] = [
   // 24: folders, a subfolder, three pinned things and the pinned band.
@@ -286,7 +203,6 @@ const SCENES: Scene[] = [
       await seedLibrary(p);
       await p.getByRole("button", { name: "Sort projects" }).click();
       await expect(p.getByRole("menu", { name: "Sort projects" })).toBeVisible();
-      await waitMenuStill(p);
     },
   },
   // 26: right-click menu on a project row.
@@ -298,7 +214,6 @@ const SCENES: Scene[] = [
       await seedLibrary(p);
       await p.locator(".project-row").filter({ hasText: "Bravo" }).first().click({ button: "right" });
       await expect(p.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible();
-      await waitMenuStill(p);
     },
   },
   // 27: the Start-new-project panel in the Default look (the "new-project-menu" surface).
@@ -335,7 +250,7 @@ const SCENES: Scene[] = [
     item: "30",
     sizes: [M],
     run: async (p) => {
-      await seedLibrary(p, false, true);
+      await seedLibrary(p, true);
       await p.evaluate(() => localStorage.setItem("folio.recovery.corrupt-key", "{not json"));
       await p.reload();
       await expect(p.getByRole("region", { name: "Needs attention" })).toContainText("Damaged recovery journal");
@@ -386,28 +301,8 @@ const SCENES: Scene[] = [
       await expect(p.locator(".notice")).toContainText("Repaired a table in");
     },
   },
-  // 34 to 36: Comments.
-  { name: "comments-with-items", item: "34", sizes: [M], run: (p) => commentsPage(p, true) },
-  { name: "comments-empty", item: "35", sizes: [M], run: (p) => commentsPage(p, false) },
-  {
-    name: "comments-note-dialog",
-    item: "36",
-    sizes: [M],
-    run: async (p) => {
-      await create(p, "Gallery project");
-      await editorBox(p).fill(PASSAGE);
-      await expect(p.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
-      const size = p.viewportSize()!;
-      await p.setViewportSize({ width: 1600, height: 900 });
-      await editorBox(p).focus();
-      await p.keyboard.press("ControlOrMeta+a");
-      await p.getByRole("button", { name: "Comment on selection" }).click();
-      await expect(p.getByLabel("Note", { exact: true })).toBeVisible();
-      await p.getByLabel("Note", { exact: true }).fill("Check the dates against the letter.");
-      await p.setViewportSize(size);
-      await expect(p.getByRole("dialog")).toBeVisible();
-    },
-  },
+  // 34: Comments beside the page (35 and 36, the empty Comments page and the Note dialog, are gone).
+  { name: "comments-with-items", item: "34", sizes: [M], run: (p) => commentsPage(p) },
   // 37, 38: Fragments panel with two fragments (the "fragments-panel" surface, then one more).
   { name: "fragments-two", item: "37", sizes: [M], run: (p) => fragmentsTwo(p) },
   { name: "fragments-narrow", item: "38", sizes: [N], run: (p) => fragmentsTwo(p) },
@@ -430,11 +325,12 @@ const SCENES: Scene[] = [
       }
       await fromSidebar(p, () => p.getByRole("button", { name: "Snapshots & history", exact: true }).click());
       await expect(p.locator(".versions")).toContainText("Before repairing a table");
+      // Notices wait in line: close each one until none is left.
       const notice = p.locator(".notice");
-      if (await notice.count()) {
-        await notice.getByRole("button").last().click();
-        await expect(notice).toHaveCount(0);
-      }
+      await expect(async () => {
+        if (await notice.count()) await notice.getByRole("button", { name: "Dismiss notification" }).click({ timeout: 1000 });
+        await expect(notice).toHaveCount(0, { timeout: 300 });
+      }).toPass();
     },
   },
   {
@@ -542,7 +438,7 @@ const SCENES: Scene[] = [
       await expect(p.getByRole("dialog", { name: "Check citations before export" })).toBeVisible();
     },
   },
-  // 45: thirteen screens of the old layout gallery (tests/helpers/galleryStates.ts SURFACES), run as they are.
+  // 45: twelve screens of the old layout gallery (tests/helpers/galleryStates.ts SURFACES), run as they are.
   ...[
     "heading-context-menu",
     "entry-context-menu",
@@ -550,7 +446,6 @@ const SCENES: Scene[] = [
     "popover-paragraph-style",
     "popover-font",
     "popover-line-spacing",
-    "popover-page-setup",
     "popover-prose-check",
     "popover-table-controls",
     "more-formatting-narrow",
@@ -561,7 +456,7 @@ const SCENES: Scene[] = [
     (name): Scene => ({
       name: `gallery-${name}`,
       item: "45",
-      // The old gallery ran at 1440 x 900: at 1240 the formatting bar tucks Line spacing, Page setup and Prose check into "More",
+      // The old gallery ran at 1440 x 900: at 1240 the formatting bar tucks Line spacing and Prose check into "More",
       // and the floating sidebar needs margins. So the popovers, the table controls and the floating sidebar are taken at 1440 x 900.
       sizes: [name === "more-formatting-narrow" ? [1000, 900] : /^(popover-|floating)/.test(name) ? [1440, 900] : M],
       run: async (p) => {
@@ -576,7 +471,7 @@ const SCENES: Scene[] = [
     look: "night",
     sizes: [M],
     run: async (p) => {
-      await seed(p, LOOK("night"));
+      await seed(p, lookSettings("night"));
       await seedSections(p, { count: 6, scroll: true, customHeader: true });
       await expect(p.locator(".section-scroll")).toBeVisible();
       // Go to the middle of the list so the boundary between two sections is in the picture (one section is a whole page tall).
@@ -590,7 +485,7 @@ const SCENES: Scene[] = [
     look: "high-contrast",
     sizes: [M],
     run: async (p) => {
-      await seed(p, LOOK("high-contrast"));
+      await seed(p, lookSettings("high-contrast"));
       await seedLibrary(p);
     },
   },
@@ -600,13 +495,9 @@ const SCENES: Scene[] = [
     look: "high-contrast",
     sizes: [M],
     run: async (p) => {
-      await seed(p, LOOK("high-contrast"));
+      await seed(p, lookSettings("high-contrast"));
       await seedSections(p, { count: 3 });
-      const dialog = await openSettings(p, "Writing");
-      const panel = dialog.getByRole("tabpanel");
-      const heading = panel.locator("h2", { hasText: /^Page$/ });
-      await heading.scrollIntoViewIfNeeded();
-      await expect(panel.locator('[data-setting="writing.scrollThroughSections"]')).toBeVisible();
+      await openSettings(p, "Writing");
       await p.mouse.move(0, 0);
     },
   },
@@ -616,7 +507,7 @@ const SCENES: Scene[] = [
     look: "sepia",
     sizes: [M],
     run: async (p) => {
-      await seed(p, LOOK("sepia"));
+      await seed(p, lookSettings("sepia"));
       await openProjectWithEntry(p, "Gallery project");
       await showTuckedSidebar(p);
       await groupTitle(p, "Research").click();
@@ -630,8 +521,8 @@ const SCENES: Scene[] = [
     look: "paper",
     sizes: [M],
     run: async (p) => {
-      await seed(p, LOOK("paper"));
-      await commentsPage(p, true);
+      await seed(p, lookSettings("paper"));
+      await commentsPage(p);
     },
   },
   {
@@ -666,32 +557,9 @@ async function fragmentsTwo(page: Page): Promise<Extra> {
   return { fragments: 2 };
 }
 
-// ---------- readiness (copied from tests/w07-scenes.spec.ts) ----------
+// ---------- readiness ----------
 
 const SURFACE_BOXES = ".topbar, .sidebar-shell, .writer, .editor-paper, .research-aside, .split-pane, .format-bar, .project-settings, .manuscript-read, .library, .citation-card, .popover, [role=region][aria-label='Search results'], [role=dialog], [role=menu], .feature-panel, .outline, .section-scroll";
-
-/** Fonts, images and the layout have all stopped changing. */
-async function ready(page: Page) {
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForFunction(() => Array.from(document.images).every((img) => img.complete));
-  await settle(page);
-  await page.waitForFunction(
-    (boxes) =>
-      new Promise<boolean>((resolve) => {
-        const key = () =>
-          Array.from(document.querySelectorAll(boxes))
-            .map((el) => {
-              const r = el.getBoundingClientRect();
-              return [r.x, r.y, r.width, r.height].map(Math.round).join(",");
-            })
-            .join("|");
-        const a = key();
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve(a === key())));
-      }),
-    SURFACE_BOXES,
-    { timeout: 10_000 },
-  );
-}
 
 // ---------- the test ----------
 
@@ -711,24 +579,27 @@ test.describe("Picture library B (items 24 to 46)", () => {
   test.skip(!process.env.W07_BASELINE, "picture library: run with W07_BASELINE=1");
   test.use({ reducedMotion: "reduce" });
 
-  test("the 88 pictures of items 24 to 46 and their manifest", async ({ browser }, testInfo: TestInfo) => {
+  test("the 82 pictures of items 24 to 46 and their manifest", async ({ browser }, testInfo: TestInfo) => {
     test.setTimeout(90 * 60_000);
     const baseURL = testInfo.project.use.baseURL!;
     const manifest: Record<string, Record_> = {};
     const failures: string[] = [];
 
+    const only = process.env.W07_ONLY ? new RegExp(process.env.W07_ONLY) : null;
     for (const scene of SCENES) {
       for (const scheme of SCHEMES) {
         for (const [w, h] of scene.sizes) {
           const key = `${scene.name}-${w}x${h}-${scheme}`;
+          if (only && !only.test(key)) continue;
           const file = `${key}.png`;
           const context = await browser.newContext({ baseURL, viewport: { width: w, height: h }, colorScheme: scheme, reducedMotion: "reduce" });
+          await atPictureDay(context);
           const page = await context.newPage();
           // Every wait is bounded, so one stuck scene fails by name instead of holding the run.
           page.setDefaultTimeout(20_000);
           try {
-            const extra = (await scene.run(page, w, h)) ?? {};
-            await ready(page);
+            const extra = (await scene.run(page)) ?? {};
+            await ready(page, SURFACE_BOXES);
             await page.screenshot({ path: testInfo.outputPath(file) });
             manifest[key] = {
               scene: scene.name,
@@ -754,7 +625,7 @@ test.describe("Picture library B (items 24 to 46)", () => {
 
     const { writeFileSync } = await import("node:fs");
     writeFileSync(testInfo.outputPath("manifest.json"), JSON.stringify(manifest, null, 2));
-    expect(Object.keys(manifest)).toHaveLength(88);
+    if (!only) expect(Object.keys(manifest)).toHaveLength(82);
     expect(failures).toEqual([]);
   });
 });

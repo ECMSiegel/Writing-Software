@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 // 60 distinct non-stopword words arranged into three sentences of differing lengths.
 const WORDS = [
@@ -11,12 +12,8 @@ const WORDS = [
 ];
 const SAMPLE = `${WORDS.slice(0, 12).join(" ")}. ${WORDS.slice(12, 42).join(" ")}. ${WORDS.slice(42, 60).join(" ")}.`;
 
-async function create(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+async function createWithSample(page: Page, title: string) {
+  await create(page, title);
   await page.getByRole("textbox", { name: "Writing editor", exact: true }).fill(SAMPLE);
 }
 
@@ -61,7 +58,6 @@ async function panelFooterGap(page: Page) {
     const controlHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-height")) || 32;
     return {
       inMore: !!more,
-      panelBottom: panelBox.bottom,
       drawnBottom,
       footerTop: footer.top,
       gap: footer.top - drawnBottom,
@@ -74,7 +70,7 @@ test("TB-8 step 1: at 1280 x 800 on the bar, Sentence lengths is first and panel
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await create(page, "TB8 1280");
+  await createWithSample(page, "TB8 1280");
   await openProseViews(page, true);
 
   const headings = await headingOrder(page);
@@ -91,7 +87,7 @@ test("TB-8 step 1a: at 850 x 600, Sentence lengths and bars are visible without 
   page,
 }) => {
   await page.setViewportSize({ width: 850, height: 600 });
-  await create(page, "TB8 850");
+  await createWithSample(page, "TB8 850");
   const views = await openProseViews(page, false);
 
   const snapshot = async () =>
@@ -101,24 +97,11 @@ test("TB-8 step 1a: at 850 x 600, Sentence lengths and bars are visible without 
       );
       const heading = region.querySelector<HTMLElement>("div.toolbar-field-title")!.getBoundingClientRect();
       const strip = region.querySelector<HTMLElement>(".sentence-strip")!.getBoundingClientRect();
-      const regionBox = region.getBoundingClientRect();
-      const panelBox = region.closest<HTMLElement>(".prose-check-panel")!.getBoundingClientRect();
-      const more = region.closest<HTMLElement>(".toolbar-popover.is-more");
-      const moreBox = more?.getBoundingClientRect();
-      const clipTop = more && moreBox ? Math.max(regionBox.top, moreBox.top) : regionBox.top;
-      const clipBottom = more && moreBox
-        ? Math.min(regionBox.bottom, moreBox.top + more.clientTop + more.clientHeight)
-        : regionBox.bottom;
       return {
         titles: titles.slice(0, 3),
         scrollTop: region.scrollTop,
         headingTop: heading.top,
-        headingBottom: heading.bottom,
-        stripTop: strip.top,
         stripBottom: strip.bottom,
-        clipTop,
-        clipBottom,
-        panelBottom: panelBox.bottom,
       };
     });
 
@@ -136,12 +119,8 @@ test("TB-8 step 1a: at 850 x 600, Sentence lengths and bars are visible without 
   expect(panelBounds.stripBottom).toBeLessThanOrEqual(panelBounds.regionBottom + 0.5);
 
   // Inside More (TB-2), More itself runs down to window.innerHeight - 8 (over the pane footer, same as TB-7).
-  // Record the exact footer gap and assert TB-2's bound inside More (on the bar, step 1 asserts full controlHeight).
+  // Assert TB-2's bound inside More (on the bar, step 1 asserts full controlHeight).
   const gap = await panelFooterGap(page);
-  test.info().annotations.push({
-    type: "850x600 footer gap",
-    description: `inMore=${gap.inMore} gap=${gap.gap.toFixed(1)}px controlHeight=${gap.controlHeight}px`,
-  });
   if (gap.inMore) {
     expect(gap.drawnBottom, "panel ends inside More, above the window bottom less 8 px").toBeLessThanOrEqual(600 - 8 + 0.5);
   } else {
@@ -162,9 +141,9 @@ test("TB-8 step 1a: at 850 x 600, Sentence lengths and bars are visible without 
   expect(Math.abs(after.stripBottom - before.stripBottom)).toBeLessThanOrEqual(1);
 });
 
-test("TB-8 step 4: pointer click on Views tab shows no focus ring (TB-g+)", async ({ page }, testInfo) => {
+test("TB-8 step 4: pointer click on Views tab shows no focus ring (TB-g+)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await create(page, "TB8 ring");
+  await createWithSample(page, "TB8 ring");
   await openProseViews(page, true);
 
   const viewsTab = page.getByRole("tablist", { name: "Prose check" }).getByRole("tab", { name: "Views", exact: true });
@@ -173,44 +152,8 @@ test("TB-8 step 4: pointer click on Views tab shows no focus ring (TB-g+)", asyn
     return {
       focusVisible: el.matches(":focus-visible"),
       outlineStyle: cs.outlineStyle,
-      outlineWidth: cs.outlineWidth,
     };
-  });
-  await page.screenshot({
-    path: testInfo.outputPath("tb8-pointer-tab-ring.png"),
-    animations: "disabled",
   });
   expect(pointerState.focusVisible).toBe(false);
   expect(pointerState.outlineStyle).toBe("none");
-});
-
-const SHOT_SIZES = [
-  { width: 2560, height: 1415, preferBar: true },
-  { width: 1240, height: 840, preferBar: false },
-  { width: 862, height: 682, preferBar: false },
-  { width: 850, height: 600, preferBar: false },
-] as const;
-
-test("TB-8 shots: 2560 x 1415, 1240 x 840, 862 x 682, 850 x 600, light and dark", async ({ page }, testInfo) => {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    for (const size of SHOT_SIZES) {
-      await page.setViewportSize({ width: size.width, height: size.height });
-      await create(page, `TB8 ${size.width} ${scheme}`);
-      const views = await openProseViews(page, size.preferBar);
-      // Inside More, bring the Sentence lengths strip into More's viewport (without scrolling Views itself).
-      await views.locator(".sentence-strip").scrollIntoViewIfNeeded();
-      const gap = await panelFooterGap(page);
-      testInfo.annotations.push({
-        type: `shot ${size.width}x${size.height} ${scheme}`,
-        description: `inMore=${gap.inMore} panelBottom=${gap.drawnBottom.toFixed(1)} footerTop=${gap.footerTop.toFixed(1)} gap=${gap.gap.toFixed(1)}px`,
-      });
-      console.log(`TB8_SHOT ${size.width}x${size.height} ${scheme}: inMore=${gap.inMore} panelBottom=${gap.drawnBottom.toFixed(1)} footerTop=${gap.footerTop.toFixed(1)} gap=${gap.gap.toFixed(1)}px`);
-      await page.mouse.move(0, 0);
-      await page.screenshot({
-        path: testInfo.outputPath(`tb8-${size.width}x${size.height}-${scheme}.png`),
-        animations: "disabled",
-      });
-    }
-  }
 });

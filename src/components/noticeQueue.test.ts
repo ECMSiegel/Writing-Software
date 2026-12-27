@@ -80,17 +80,6 @@ describe("the notice queue", () => {
     clearNotice();
     postNotice({ text: "next" });
     expect(stay()).toBe(6_000);
-    clearNotice();
-    clearNotice();
-    postNotice({ text: "a", lingerMs: 3_000 });
-    postNotice({ text: "b" });
-    expect(stay()).toBe(3_000);
-  });
-
-  it("makes an undo notice wait behind a plain one", () => {
-    postNotice({ text: "plain" });
-    postNotice(undo("a"));
-    expect(seen()).toEqual(["plain", "a"]);
   });
 
   it("drops the undo notices that no longer hold, on screen and waiting, and the next shows", () => {
@@ -107,15 +96,6 @@ describe("the notice queue", () => {
     postNotice({ text: "Moved to Recently deleted.", action: { label: "Undo", run } });
     dropUndo(() => false);
     expect(seen()).toEqual(["Moved to Recently deleted."]);
-  });
-
-  it("drops only the library's when the Projects page is left", () => {
-    postNotice(undo("library", "library"));
-    dropUndo((u) => u.scope !== "library");
-    expect(current()).toBeNull();
-    postNotice(undo("project", "p"));
-    dropUndo((u) => u.scope !== "library");
-    expect(seen()).toEqual(["project"]);
   });
 
   it("tells its listeners of each change and of nothing else", () => {

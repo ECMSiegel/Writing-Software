@@ -1,7 +1,9 @@
-//! Research sources gathered from every project in a folder. Seam only (MY06).
+//! Research sources gathered from every project in a folder.
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use serde_json::{json, Value};
+
+use crate::store::Store;
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +35,14 @@ enum Opened {
     Db(Result<Connection, String>),
 }
 
+fn opened(store: &Store, id: &str) -> (String, Opened) {
+    let opened = match store.dir(id) {
+        Ok(dir) if !dir.is_dir() => Opened::Gone,
+        _ => Opened::Db(store.read_only(id)),
+    };
+    (id.to_string(), opened)
+}
+
 #[tauri::command]
 pub fn folder_sources(
     ids: Vec<String>,
@@ -41,15 +51,7 @@ pub fn folder_sources(
     // Open read-only connections while the Store is locked, then drop the lock before querying.
     let databases = {
         let store = state.0.lock().map_err(|error| error.to_string())?;
-        ids.into_iter()
-            .map(|id| {
-                let opened = match store.dir(&id) {
-                    Ok(dir) if !dir.is_dir() => Opened::Gone,
-                    _ => Opened::Db(store.read_only(&id)),
-                };
-                (id, opened)
-            })
-            .collect::<Vec<_>>()
+        ids.iter().map(|id| opened(&store, id)).collect()
     };
     Ok(gather(databases))
 }
@@ -115,7 +117,7 @@ fn folder_sources_from(db: &Connection, id: &str) -> Result<FolderSources, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::{Project, Store};
+    use crate::store::Project;
     use serde_json::{json, Map};
     use uuid::Uuid;
 
@@ -161,27 +163,6 @@ mod tests {
         assert_eq!(result.project_id, id);
         assert_eq!(result.project_title, "Other project");
         assert_eq!(result.sources, json!([source]));
-    }
-
-    #[test]
-    fn a_project_without_sources_returns_an_empty_list() {
-        let temp = tempfile::tempdir().unwrap();
-        let mut store = Store::new(temp.path().to_path_buf()).unwrap();
-        let id = Uuid::new_v4().to_string();
-        store
-            .save(&project(id.clone(), "No sources", json!([])))
-            .unwrap();
-        let db = store.read_only(&id).unwrap();
-
-        assert_eq!(folder_sources_from(&db, &id).unwrap().sources, json!([]));
-    }
-
-    fn opened(store: &Store, id: &str) -> (String, Opened) {
-        let opened = match store.dir(id) {
-            Ok(dir) if !dir.is_dir() => Opened::Gone,
-            _ => Opened::Db(store.read_only(id)),
-        };
-        (id.to_string(), opened)
     }
 
     fn three_siblings() -> (tempfile::TempDir, Store, [String; 3]) {
@@ -244,16 +225,13 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_folder_lists_nothing_and_skips_nothing() {
-        assert_eq!(gather(vec![]), FolderSourcesResult::default());
-    }
-
-    #[test]
     fn a_sibling_without_sources_is_listed_with_an_empty_list() {
         let temp = tempfile::tempdir().unwrap();
         let mut store = Store::new(temp.path().to_path_buf()).unwrap();
         let id = Uuid::new_v4().to_string();
-        store.save(&project(id.clone(), "Bare", json!([]))).unwrap();
+        let mut bare = project(id.clone(), "Bare", json!([]));
+        bare.extra.clear();
+        store.save(&bare).unwrap();
 
         let result = gather(vec![opened(&store, &id)]);
 

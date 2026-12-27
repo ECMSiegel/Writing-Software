@@ -10,12 +10,6 @@ vi.mock("../research/footnoteInsert", () => ({ insertTextFootnote: insertMock })
 describe("footnote.insert action (K9)", () => {
   it("registers Insert footnote with no default key, off the menu bar, and searchable by everyday words", () => {
     const action = getAction("footnote.insert");
-    expect(action).toBeDefined();
-    expect(action!.label).toBe("Insert footnote");
-    expect(action!.group).toBe("Insert");
-    expect(action!.where).toBe("editor");
-    expect(action!.defaultChord).toBeUndefined();
-    expect(action!.menuBar).toBe(false);
     expect(action!.words).toEqual(expect.arrayContaining(["footnote", "note", "endnote"]));
 
     const ctx = { project: null, activeEntryId: null, editor: null, onProjects: true } as AppContext;

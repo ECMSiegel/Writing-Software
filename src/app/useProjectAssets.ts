@@ -4,6 +4,7 @@ import { storage } from "../storage";
 import { setHeldPictures, setImageInserter, setImageSourceResolver } from "../editor/media";
 import { collectAssetIds, createPendingAsset } from "../assets/assets";
 import type { PendingAsset } from "../assets/types";
+import { noteFrom } from "../research/pastedNotes";
 import { working } from "./atWork";
 
 // The open project's pictures: the resolver that turns an asset id into a blob address, its three
@@ -78,9 +79,13 @@ export function useProjectAssets(
       for (const id of collectAssetIds(current.current)) known.add(id);
       // What is copied can also stand in an old version on show: no store lets go of a file that a version was saved with.
       const copied = event && getSelection();
-      if (copied)
+      if (copied) {
         for (const picture of document.querySelectorAll<HTMLElement>("[data-asset-id]"))
           if (copied.containsNode(picture, true)) known.add(picture.dataset.assetId!);
+        // Copied with the window round it (Select All outside the text) a mark is taken as it stands here, not as the editor writes it.
+        for (const mark of document.querySelectorAll<HTMLElement>(".ProseMirror sup[data-footnote-id]"))
+          if (copied.containsNode(mark, true)) mark.dataset.footnoteFrom = noteFrom(current.current, mark.dataset.footnoteId!);
+      }
       return known;
     };
     note();

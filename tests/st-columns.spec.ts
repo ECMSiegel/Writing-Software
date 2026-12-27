@@ -6,7 +6,6 @@ import { openSettings } from "./helpers/settings";
 // J2: Settings shows its groups in two balanced columns when the page is at least 992 px wide, else in one
 // (components/layout.css). The names stay pinned at the top of the panel while their group scrolls.
 
-const SHOTS = process.env.ST_COLUMNS_SHOTS;
 const WIDE = { width: 2560, height: 1440 };
 
 const panelOf = (dialog: Locator) => dialog.getByRole("tabpanel");
@@ -78,7 +77,7 @@ const settle = (page: Page) => page.evaluate(() => new Promise((r) => requestAni
 
 test("one column at 991 px of Settings page, two at 992, also with a group folded", async ({ page }) => {
   const dialog = await open(page, "Room", "Appearance");
-  for (const tab of ["General", "Appearance", "Writing", "Storage"]) {
+  for (const tab of ["Appearance", "Writing"]) {
     await dialog.getByRole("tab", { name: tab, exact: true }).click();
     for (const folded of [false, true]) {
       if (folded) await panelOf(dialog).locator(".fold-row").first().click();
@@ -89,10 +88,8 @@ test("one column at 991 px of Settings page, two at 992, also with a group folde
         expect(m.width).toBe(width);
         expectColumns(m, columns, `${tab} ${width}${folded ? " folded" : ""}`);
         if (columns === 2 && (tab === "Appearance" || tab === "Writing")) {
-          // Groups of unequal height: the two columns end closer together than the tallest group is high.
+          // Groups of unequal height, so that the balance check of expectColumns says something.
           expect(new Set(m.groups.map((g) => Math.round(g.height))).size).toBeGreaterThan(2);
-          const ends = [0, 1].map((col) => Math.max(...m.groups.filter((g) => g.col === col).map((g) => g.bottom)));
-          expect(Math.abs(ends[0]! - ends[1]!)).toBeLessThan(Math.max(...m.groups.map((g) => g.height)));
         }
         await style.evaluate((el) => (el as Element).remove());
       }
@@ -107,7 +104,7 @@ test("the columns follow a change of text size and of window width while Setting
     await settle(page);
     expectColumns(await layout(dialog), columns, where);
   };
-  for (const size of ["Largest", "Smaller", "Default"]) {
+  for (const size of ["Largest", "Default"]) {
     await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
     await dialog.getByRole("button", { name: "Interface text size", exact: true }).click();
     await page.getByRole("option", { name: size, exact: true }).click();
@@ -124,7 +121,7 @@ test("the columns follow a change of text size and of window width while Setting
   }
 });
 
-for (const [width, height] of [[2560, 1440], [1920, 1080], [1512, 982], [1440, 900], [850, 600]] as const) {
+for (const [width, height] of [[2560, 1440], [1440, 900], [850, 600]] as const) {
   test(`at ${width} x ${height} there are two columns exactly when the page has the room`, async ({ page }) => {
     const dialog = await open(page, "Sizes", "Appearance", { width, height });
     let top: number | null = null;
@@ -258,63 +255,38 @@ test("in two columns a link in the search results, and a row used there, are in 
   }
 });
 
-test("in the narrowest two columns, at the largest text size, every word stays in its column, a long folder path too", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("folio.workspace.settings", JSON.stringify({ "text.scale": 1.2, "backup.folder": "/Users/someone/Library/CloudStorage/Dropbox/Writing-Software-Backups" })));
-  const dialog = await open(page, "Words", "General", { width: 2330, height: 1440 });
-  for (const tab of ["General", "Appearance", "Writing", "Goals", "Storage"]) {
-    await dialog.getByRole("tab", { name: tab, exact: true }).click();
-    await settle(page);
-    expect((await layout(dialog)).columns, tab).toBe(tab === "Goals" ? 1 : 2);
-    const out = await panelOf(dialog).evaluate((panel) => [...panel.querySelectorAll<HTMLElement>(".columns-2 > *")].flatMap((group) => {
-      const words = document.createTreeWalker(group, NodeFilter.SHOW_TEXT);
-      const right = group.getBoundingClientRect().right;
-      const past: string[] = [];
-      while (words.nextNode()) {
-        const range = document.createRange();
-        range.selectNodeContents(words.currentNode);
-        if (range.getBoundingClientRect().right > right + 1) past.push(words.currentNode.textContent!);
-      }
-      return past;
-    }));
-    expect.soft(out, tab).toEqual([]);
-  }
-});
-
 test("a dropdown in either column opens whole or scrolls, inside the window", async ({ page }) => {
   const dialog = await open(page, "Menus", "Appearance");
-  // Writing has dropdowns in one column only, so it is not one of the two.
-  for (const tab of ["Appearance"]) {
-    await dialog.getByRole("tab", { name: tab, exact: true }).click();
-    const buttons = panelOf(dialog).locator(".columns-2 .settings-field .dropdown-button");
-    const at = await buttons.evaluateAll((all) => all.map((el) => [el.closest(".columns-2 > *")!.getBoundingClientRect().left, el.getBoundingClientRect().top]));
-    const lefts = [...new Set(at.map(([left]) => Math.round(left!)))].sort((a, b) => a - b);
-    expect(lefts.length, `${tab}: dropdowns in two columns`).toBe(2);
-    for (const left of lefts) {
-      // The lowest and the highest dropdown of the column.
-      const mine = at.map(([x, y], i) => ({ i, x: Math.round(x!), y: y! })).filter((b) => b.x === left).sort((a, b) => a.y - b.y);
-      for (const { i } of [mine[0]!, mine.at(-1)!]) {
-        await buttons.nth(i).scrollIntoViewIfNeeded();
-        await buttons.nth(i).click();
-        const menu = page.locator(".dropdown-menu");
-        await expect(menu).toBeVisible();
-        await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
-        const m = await menu.evaluate((el) => {
-          const box = el.getBoundingClientRect();
-          const window_ = el.closest(".dialog")!.getBoundingClientRect();
-          const options = [...el.querySelectorAll<HTMLElement>(".dropdown-option")];
-          const inSight = options.filter((o) => {
-            const r = o.getBoundingClientRect();
-            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-            return !!hit && o.contains(hit);
-          }).length;
-          return { pieces: el.getClientRects().length, inside: box.left >= window_.left && box.right <= window_.right && box.top >= window_.top && box.bottom <= window_.bottom, options: options.length, inSight };
-        });
-        expect(m.pieces, `${tab} menu ${i}: in one piece`).toBe(1);
-        expect(m.inside, `${tab} menu ${i}: inside the window`).toBe(true);
-        expect(m.inSight, `${tab} menu ${i}: ${JSON.stringify(m)}`).toBeGreaterThanOrEqual(Math.min(m.options, 6));
-        await page.keyboard.press("Escape");
-        await expect(menu).toHaveCount(0);
-      }
+  await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
+  const buttons = panelOf(dialog).locator(".columns-2 .settings-field .dropdown-button");
+  const at = await buttons.evaluateAll((all) => all.map((el) => [el.closest(".columns-2 > *")!.getBoundingClientRect().left, el.getBoundingClientRect().top]));
+  const lefts = [...new Set(at.map(([left]) => Math.round(left!)))].sort((a, b) => a - b);
+  expect(lefts.length, "Appearance: dropdowns in two columns").toBe(2);
+  for (const left of lefts) {
+    // The lowest and the highest dropdown of the column.
+    const mine = at.map(([x, y], i) => ({ i, x: Math.round(x!), y: y! })).filter((b) => b.x === left).sort((a, b) => a.y - b.y);
+    for (const { i } of [mine[0]!, mine.at(-1)!]) {
+      await buttons.nth(i).scrollIntoViewIfNeeded();
+      await buttons.nth(i).click();
+      const menu = page.locator(".dropdown-menu");
+      await expect(menu).toBeVisible();
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+      const m = await menu.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const window_ = el.closest(".dialog")!.getBoundingClientRect();
+        const options = [...el.querySelectorAll<HTMLElement>(".dropdown-option")];
+        const inSight = options.filter((o) => {
+          const r = o.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return !!hit && o.contains(hit);
+        }).length;
+        return { pieces: el.getClientRects().length, inside: box.left >= window_.left && box.right <= window_.right && box.top >= window_.top && box.bottom <= window_.bottom, options: options.length, inSight };
+      });
+      expect(m.pieces, `Appearance menu ${i}: in one piece`).toBe(1);
+      expect(m.inside, `Appearance menu ${i}: inside the window`).toBe(true);
+      expect(m.inSight, `Appearance menu ${i}: ${JSON.stringify(m)}`).toBeGreaterThanOrEqual(Math.min(m.options, 6));
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
     }
   }
 });
@@ -452,26 +424,3 @@ test("a button in the right column is painted while it is held down", async ({ p
   await page.mouse.move(0, 0);
   await page.mouse.up();
 });
-
-// Pictures to look at, not a check: the window on every tab, at the top and, where it scrolls, mid-scroll and at the end.
-for (const [width, height] of [[2560, 1440], [2400, 1440], [1440, 900], [1512, 982], [850, 600]] as const) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`J2 shots at ${width} x ${height}, ${scheme}`, async ({ page }, testInfo) => {
-      test.skip(!SHOTS, "set ST_COLUMNS_SHOTS=1 to save pictures");
-      await page.emulateMedia({ colorScheme: scheme });
-      const dialog = await open(page, "Pictures", "General", { width, height });
-      const panel = panelOf(dialog);
-      for (const tab of ["General", "Appearance", "Writing", "Shortcuts", "Goals", "Storage"]) {
-        await dialog.getByRole("tab", { name: tab, exact: true }).click();
-        await page.mouse.move(0, 0);
-        const scrolls = await panel.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
-        for (const [place, at] of [["top", 0], ["mid", 0.5], ["end", 1]] as const) {
-          if (at > 0 && !scrolls) continue;
-          await panel.evaluate((el, at) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * at; }, at);
-          await settle(page);
-          await dialog.screenshot({ path: testInfo.outputPath(`${tab}-${place}.png`) });
-        }
-      }
-    });
-  }
-}

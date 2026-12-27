@@ -7,11 +7,11 @@ import type { CitationPart } from "./citations";
 import { peekDelay, peekWidth } from "./notePeek.ts";
 import "./note-peek.css";
 
-type Peek = { id: string; top: number; left: number; width: number };
+type Peek = { id: string; number: string; top: number; left: number; width: number };
 export type PeekNote = (id: string) => { number: number; parts: CitationPart[] } | null;
 
-/** A footnote's note as plain text in the right page margin, its first line level with the marker. */
-export function NotePeek({ top, left, width, number, parts }: { top: number; left: number; width: number; number: number; parts: CitationPart[] }) {
+/** A footnote's note as plain text in the right page margin, its first line level with the marker, under the number the marker shows. */
+export function NotePeek({ top, left, width, number, parts }: { top: number; left: number; width: number; number: string; parts: CitationPart[] }) {
   const empty = parts.map((p) => p.text).join("").trim() === "";
   return createPortal(
     <p className="note-peek" role="note" style={{ top, left, width }}>
@@ -31,8 +31,8 @@ const markerOf = (target: EventTarget | null) => {
  * already fills it. Measured like the floating sidebar and card measure theirs (zoom included). */
 function place(marker: HTMLElement): Peek | null {
   if (document.querySelector(".citation-card-float")) return null;
-  const doc = marker.closest<HTMLElement>(".editor-paper") ?? marker.closest<HTMLElement>(".writing-surface") ?? marker.closest<HTMLElement>(".read-prose");
-  const pane = marker.closest<HTMLElement>(".manuscript-read") ?? marker.closest<HTMLElement>(".editor-viewport");
+  const doc = marker.closest<HTMLElement>(".editor-paper") ?? marker.closest<HTMLElement>(".writing-surface");
+  const pane = marker.closest<HTMLElement>(".editor-viewport");
   if (!doc || !pane) return null;
   const zoom = totalZoom(doc);
   const unzoomed = zoom !== 1 && reportsUnzoomedRects();
@@ -44,7 +44,7 @@ function place(marker: HTMLElement): Peek | null {
   const width = peekWidth(paneBox.left + pane.clientWidth - right - column);
   if (width === null) return null;
   const top = marker.getBoundingClientRect().top * (unzoomed ? totalZoom(marker) : 1);
-  return { id: marker.dataset.footnoteId!, top, left: right + column + FLOAT_GAP, width };
+  return { id: marker.dataset.footnoteId!, number: marker.textContent!, top, left: right + column + FLOAT_GAP, width };
 }
 
 /** True when the peek has room for this marker (the margin beside the page is wide enough and the citation card is not in it). */
@@ -52,7 +52,7 @@ export function peekRoom(marker: HTMLElement): boolean {
   return place(marker) !== null;
 }
 
-/** Sits inside the editor or reading area it serves: one delegated listener set on its parent. Resting
+/** Sits inside the editor it serves: one delegated listener set on its parent. Resting
  * on a footnote number for `peekDelay` ms shows the note; it goes on leaving the number, scrolling, a
  * key, a click or the number leaving the page. It never takes focus and never edits. `caretMarker`
  * (editor only) is the footnote id the caret touches, for the "Peek at note" action. */
@@ -84,6 +84,7 @@ export function NotePeekHost({ peekNote, caretMarker }: { peekNote: PeekNote; ca
       const spot = place(el);
       if (!spot || !latest.current.peekNote(spot.id)) return;
       marker = el;
+      restTop = el.getBoundingClientRect().top; // where a later scroll is measured from, however the peek was opened
       setShown(spot);
       window.clearInterval(watch);
       watch = window.setInterval(() => { if (marker && !marker.isConnected) hide(); }, 300);
@@ -114,14 +115,6 @@ export function NotePeekHost({ peekNote, caretMarker }: { peekNote: PeekNote; ca
     const onKey = (event: KeyboardEvent) => {
       if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) hide();
     };
-    // Keyboard focus on a number shows its note (a mouse click focuses too, but is not :focus-visible).
-    const onFocusIn = (event: FocusEvent) => {
-      const el = markerOf(event.target);
-      if (!el || !(event.target as HTMLElement).matches(":focus-visible")) return;
-      hide();
-      keyboard = true;
-      show(el);
-    };
     const onSelection = () => { if (keyboard) hide(); };
     const onAction = () => {
       if (!scope.contains(document.activeElement)) return;
@@ -135,7 +128,6 @@ export function NotePeekHost({ peekNote, caretMarker }: { peekNote: PeekNote; ca
     scope.addEventListener("pointermove", move);
     scope.addEventListener("pointerout", out);
     scope.addEventListener("pointerdown", hide);
-    scope.addEventListener("focusin", onFocusIn);
     scope.addEventListener("focusout", hide);
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", hide);
@@ -148,7 +140,6 @@ export function NotePeekHost({ peekNote, caretMarker }: { peekNote: PeekNote; ca
       scope.removeEventListener("pointermove", move);
       scope.removeEventListener("pointerout", out);
       scope.removeEventListener("pointerdown", hide);
-      scope.removeEventListener("focusin", onFocusIn);
       scope.removeEventListener("focusout", hide);
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", hide);
@@ -161,7 +152,7 @@ export function NotePeekHost({ peekNote, caretMarker }: { peekNote: PeekNote; ca
   return (
     <>
       <span ref={anchor} hidden />
-      {shown && note && <NotePeek top={shown.top} left={shown.left} width={shown.width} number={note.number} parts={note.parts} />}
+      {shown && note && <NotePeek top={shown.top} left={shown.left} width={shown.width} number={shown.number} parts={note.parts} />}
     </>
   );
 }

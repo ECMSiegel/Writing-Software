@@ -4,7 +4,8 @@ import { editorSettings, type StoredDocumentSettings } from "../research/documen
 import { defaultPageLayout, paperGeometry } from "./formatting";
 import { parseInches } from "./indent";
 import { pageVars } from "./pageVars";
-import { createSectionEditor, type SectionPorts } from "./useSectionEditor";
+import { createSectionEditor } from "./useSectionEditor";
+import { fakeSectionPorts } from "../test/fakeSectionPorts";
 
 // Tab in the real section editor, for what a project may have stored: it starts from the indent the page draws.
 
@@ -13,15 +14,8 @@ afterEach(() => editors.splice(0).forEach((editor) => editor.destroy()));
 
 function open(settings: StoredDocumentSettings | undefined) {
   const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "First words." }] }] };
-  const noop = () => {};
-  const ports = {
-    onEdit: noop,
-    focusModeRef: { current: false }, proseCheckRef: { current: false },
-    itemRef: { current: { id: "e", kind: "section", title: "One", content, text: "", updatedAt: "", origin: null } },
-    analysisRevisionRef: { current: { entryId: "e", revision: 0 } }, dismissedIssuesRef: { current: new Set<string>() },
-    settingsRef: { current: settings }, shortcutsRef: { current: {} }, actionCtxRef: { current: {} }, writerRootRef: { current: null },
-    setTableMenuAt: noop, setProseIssues: noop, setProsePage: noop, setProsePending: noop, setProseUnavailable: noop, setTick: noop,
-  } as unknown as SectionPorts;
+  const ports = fakeSectionPorts({ id: "e", kind: "section", title: "One", content, text: "", updatedAt: "", origin: null },
+    { settingsRef: { current: settings } });
   const editor = createSectionEditor(content, "Writing editor, One", () => ports);
   editors.push(editor);
   editor.commands.setTextSelection(1);
@@ -51,7 +45,6 @@ describe("Tab at the start of a paragraph", () => {
     [{ pageNumbers: false }, 0.5],
     [{ firstLineIndent: false }, 0],
     [{ paragraphLook: "space" }, 0],
-    [{ paragraphLook: "space", firstLineIndent: true }, 0],
     [{ paragraphLook: "indent", firstLineIndent: false }, 0.5],
   ] as [StoredDocumentSettings | undefined, number][])("%j: each Tab moves the words half an inch, each Shift+Tab back, down to none", (settings, start) => {
     const editor = open(settings);

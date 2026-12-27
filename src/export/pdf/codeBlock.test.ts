@@ -1,23 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
-import { PDFDocument, PDFPage } from "pdf-lib";
-import { exportPdf } from "./index";
+import { describe, expect, it } from "vitest";
+import { drawnText } from "../pdfParts";
 import { newProject } from "../../model";
 
 // Where each piece of text was drawn, in drawing order.
-async function drawn(code: string): Promise<{ text: string; x: number; y: number }[]> {
+async function drawn(code: string, type = "codeBlock"): Promise<{ text: string; x: number; y: number }[]> {
   const p = newProject("Code block");
   p.entries[0].content = {
     type: "doc",
-    content: [{ type: "codeBlock", content: [{ type: "text", text: code }] }],
+    content: [{ type, content: [{ type: "text", text: code }] }],
   };
-  const calls: { text: string; x: number; y: number }[] = [];
-  const real = PDFPage.prototype.drawText;
-  const spy = vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, value, options) {
-    calls.push({ text: value, x: options?.x ?? 0, y: options?.y ?? 0 });
-    return real.call(this, value, options);
-  });
-  try { await exportPdf(p); } finally { spy.mockRestore(); }
-  return calls;
+  return (await drawnText(p)).pieces;
 }
 const at = (calls: { text: string; x: number; y: number }[], word: string) => {
   const found = calls.find((c) => c.text.includes(word));
@@ -52,27 +44,8 @@ describe("PDF export of a tab character", () => {
     expect(at(calls, "bravo").x).toBeGreaterThan(at(calls, "alpha").x + 1);
   }, 30_000);
 
-  it("draws both words of a paragraph with a tab between them, on the same page", async () => {
-    const exportParagraph = async (text: string) => {
-      const p = newProject("Tab paragraph");
-      p.entries[0].content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] };
-      const calls: string[] = [];
-      const real = PDFPage.prototype.drawText;
-      const spy = vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, value, options) {
-        calls.push(value);
-        return real.call(this, value, options);
-      });
-      try {
-        const blob = await exportPdf(p);
-        const pages = (await PDFDocument.load(new Uint8Array(await blob.arrayBuffer()))).getPageCount();
-        return { drawn: calls.join(""), pages };
-      } finally { spy.mockRestore(); }
-    };
-    const spaced = await exportParagraph("first second");
-    const tabbed = await exportParagraph("first\tsecond");
-    expect(tabbed.drawn).toContain("first");
-    expect(tabbed.drawn).toContain("second");
-    expect(tabbed.pages).toBe(spaced.pages);
-    expect(tabbed.pages).toBe(1);
+  it("draws both words of a paragraph with a tab between them, on the same line", async () => {
+    const calls = await drawn("first\tsecond", "paragraph");
+    expect(at(calls, "second").y).toBe(at(calls, "first").y);
   }, 30_000);
 });

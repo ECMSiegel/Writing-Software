@@ -18,7 +18,7 @@ export default defineConfig({
       launchOptions: webkitLaunch(),
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15 Playwright",
     }),
-    trace: "retain-on-failure",
+    trace: "on-first-retry",
   },
   webServer: {
     command: "node web/build/serve.mjs",

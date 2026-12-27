@@ -17,7 +17,7 @@ export function dropRetrieved(html: string): string {
   return html.replace(/ Retrieved (?=https?:\/\/)/g, " ");
 }
 
-const DATE = String.raw`(?:\d{4}[a-z]?(?:\/\d{4}[a-z]?)?|n\.d\.(?:-[a-z])?|in press|personal communication)`;
+const DATE = String.raw`(?:\d{4}[a-z]?(?:[\/–]\d{4}[a-z]?)?|n\.d\.(?:-[a-z])?|in press|personal communication)`;
 const PARENTHETICAL = new RegExp(String.raw`^(.*?)(,\u201d|,) (${DATE}(?:, .*)?)$`);
 
 function slice(parts: CitationPart[], start: number, end: number): CitationPart[] {

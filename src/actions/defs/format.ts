@@ -3,7 +3,7 @@ import { defineAction } from "../core";
 import type { AppContext } from "../context";
 
 type Chain = ReturnType<NonNullable<AppContext["editor"]>["chain"]>;
-// Starts its own undo step, so one Undo does not also take back typing done a moment before (MY46b).
+// Starts its own undo step, so one Undo does not also take back typing done a moment before.
 const ownUndoStep = (c: Chain) => c.command(({ tr }) => { closeHistory(tr); return true; });
 const format = (id: string, label: string, order: number, run: (c: Chain) => void,
   extra: { defaultChord?: { key: string; meta?: boolean; shift?: boolean; alt?: boolean }; checked?: (ctx: AppContext) => boolean } = {}) =>

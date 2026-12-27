@@ -1,7 +1,10 @@
 name: Pre-publication CI
 
+# Branch pushes other than main are checked by their pull request. A tag points at a commit that main has already
+# checked (release.yml asks for that run), so a tag does not start the same 50 minutes again.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -12,11 +15,12 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# At most five Mac jobs run at once, so there are five: one for everything but the browser, and four browser parts.
 jobs:
-  unit:
-    name: Build and unit checks
+  checks:
+    name: Build, unit and Rust checks
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Check out source
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -36,18 +40,30 @@ jobs:
       - name: Run unit tests
         run: npm test
 
-  # The browser suite no longer fits one job (cancelled at 45 min on every push since
-  # 2026-12-05). Playwright splits it into five parts by test count, file by file; each part
-  # builds its own frontend and runs one worker, the setting the runner timings were taken with.
-  # Arithmetic and the slowest part: docs/agent-work/2026-12-09-0.6.0/notes/CI-1.md.
+      # The Typst tests read their PDFs back with poppler (pdftotext, pdffonts, pdfimages,
+      # pdftoppm).
+      - name: Install poppler
+        if: ${{ !cancelled() }}
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install poppler
+
+      # One at a time, as run locally.
+      - name: Run Rust tests
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+
+  # scripts/browser-parts.mjs shares the specs out by the seconds recorded in tests/spec-seconds.json.
   browser:
-    name: Browser checks (part ${{ matrix.shard }} of 5)
+    name: Browser checks (part ${{ matrix.part }} of 4)
     runs-on: macos-15
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4]
     steps:
       - name: Check out source
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -70,40 +86,17 @@ jobs:
       - name: Run browser tests
         env:
           PLAYWRIGHT_PREVIEW: "1"
-        run: npm run test:e2e -- --workers=1 --shard=${{ matrix.shard }}/5
+        run: |
+          specs=$(node scripts/browser-parts.mjs ${{ matrix.part }}/4)
+          npm run test:e2e -- --workers=2 $specs
 
       - name: Upload browser failure artifacts
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: browser-test-failures-part-${{ matrix.shard }}
+          name: browser-test-failures-part-${{ matrix.part }}
           path: |
             test-results/
             playwright-report/
           if-no-files-found: ignore
           retention-days: 7
-
-  rust:
-    name: Rust tests
-    runs-on: macos-15
-    # A cold debug build with the Typst crates, then the tests one at a time (as run locally).
-    timeout-minutes: 45
-    steps:
-      - name: Check out source
-        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-
-      # The Typst tests read their PDFs back with poppler (pdftotext, pdffonts, pdfimages,
-      # pdftoppm). tests_fonts.rs runs /usr/local/bin/pdffonts by that exact path, which is
-      # Intel Homebrew's; on Apple silicon Homebrew installs to /opt/homebrew, so link it there.
-      - name: Install poppler
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-        run: |
-          brew install poppler
-          sudo mkdir -p /usr/local/bin
-          sudo ln -sf "$(brew --prefix)/bin/pdffonts" /usr/local/bin/pdffonts
-          /usr/local/bin/pdffonts -v
-
-      - name: Run Rust tests
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml -- --test-threads=1

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 // MY21f: an edit that lands while the next project is being opened is saved to its own project.
 const editor = (page: Page) =>
@@ -6,13 +7,14 @@ const editor = (page: Page) =>
 const saved = (page: Page) =>
   expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
-async function newProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(editor(page)).toBeVisible();
+async function openAlpha(page: Page) {
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page
+    .locator(".project-row")
+    .filter({ has: page.getByRole("button", { name: "Alpha", exact: true }) })
+    .locator("button")
+    .first()
+    .click();
 }
 async function typeAtEnd(page: Page, text: string) {
   await editor(page).click();
@@ -31,19 +33,13 @@ const store = (page: Page) =>
   });
 
 test("an edit landing while the next project opens reaches its own project, with no journal recovery", async ({ page }) => {
-  await newProject(page, "Alpha");
+  await create(page, "Alpha");
   await typeAtEnd(page, "base");
   await saved(page);
-  await newProject(page, "Beta");
+  await create(page, "Beta");
   await typeAtEnd(page, "beta text");
   await saved(page);
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await page
-    .locator(".project-row")
-    .filter({ has: page.getByRole("button", { name: "Alpha", exact: true }) })
-    .locator("button")
-    .first()
-    .click();
+  await openAlpha(page);
   await expect(editor(page)).toBeVisible();
   // While Beta's copy is read (after the switch's flush), one more edit lands in Alpha.
   await page.evaluate(() => {
@@ -78,13 +74,7 @@ test("an edit landing while the next project opens reaches its own project, with
   const disk = await store(page);
   expect(disk["Alpha"]).toContain("LATE");
   expect(disk["Beta"]).toContain("beta textX");
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await page
-    .locator(".project-row")
-    .filter({ has: page.getByRole("button", { name: "Alpha", exact: true }) })
-    .locator("button")
-    .first()
-    .click();
+  await openAlpha(page);
   await expect(editor(page)).toContainText("LATE");
   await expect(page.getByText(/Recovered pending edits/)).toHaveCount(0);
 });

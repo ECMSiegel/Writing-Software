@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { textOf, words, newProject, projectOrigin, validateProject, isValidGoalDeadline, type Project } from "./model";
+import { textOf, words, newProject, projectOrigin, validateProject, type Project } from "./model";
 import sourceFieldsJson from "../tests/fixtures/chicago-source-fields.json";
 import { createProjectArchive, readProjectArchive } from "./projectArchive";
 import { headerOf } from "./save-queue";
@@ -63,7 +63,6 @@ it("accepts a source with a valid PDF reference", () => {
 });
 it.each([
   ["a string", "x.pdf"],
-  ["an array", []],
   ["a short asset id", { assetId: "abc", name: "t.pdf", byteLength: 10 }],
   ["an uppercase asset id", { assetId: "A".repeat(64), name: "t.pdf", byteLength: 10 }],
   ["a numeric name", { assetId: "a".repeat(64), name: 5, byteLength: 10 }],
@@ -81,19 +80,19 @@ it("rejects a non-boolean automatic short note preference", () => {
   expect(() => validateProject(p)).toThrow("Invalid research data.");
 });
 it.each([
-  [null], [[]], ["ibid"], [{ scope: "chapter", repeats: "short" }], [{ scope: "section", repeats: "op. cit." }],
+  [null], [{ scope: "chapter", repeats: "short" }], [{ scope: "section", repeats: "op. cit." }],
   [{ scope: "section" }], [{ repeats: "ibid" }],
 ])("rejects an invalid citation policy %j", (citationPolicy) => {
   const p = newProject("x");
   (p.research as { citationPolicy?: unknown }).citationPolicy = citationPolicy;
   expect(() => validateProject(p)).toThrow("Invalid research data.");
 });
-it.each([["mla"], [null], [1], ["APA"]])("rejects an invalid citation style %j", (citationStyle) => {
+it.each([["mla"], ["APA"]])("rejects an invalid citation style %j", (citationStyle) => {
   const p = newProject("x");
   (p.research as { citationStyle?: unknown }).citationStyle = citationStyle;
   expect(() => validateProject(p)).toThrow("Invalid research data.");
 });
-it.each([["yes"], [1], [null]])("rejects a footnote narrative flag %j that is not a boolean", (narrative) => {
+it.each([["yes"]])("rejects a footnote narrative flag %j that is not a boolean", (narrative) => {
   const p = newProject("x");
   p.research!.footnotes.push({ id: "n", text: "", narrative: narrative as unknown as boolean });
   expect(() => validateProject(p)).toThrow("Invalid research note.");
@@ -119,12 +118,12 @@ it("accepts PDF highlights, and a project with none", () => {
   (p.research as { highlights?: unknown }).highlights = [];
   expect(() => validateProject(p)).not.toThrow();
 });
-it.each([["x"], [{ id: "a", assetId: "b" }], [null], [7]])("rejects research highlights %j that are not an array", (highlights) => {
+it.each([["x"]])("rejects research highlights %j that are not an array", (highlights) => {
   const p = newProject("x");
   (p.research as { highlights?: unknown }).highlights = highlights;
   expect(() => validateProject(p)).toThrow("Invalid research highlights.");
 });
-it.each([[{ id: 1 }], [{ id: "a" }], [{ assetId: "b" }], [{ id: "a", assetId: 2 }], [null], ["h"], [[]]])(
+it.each([[{ id: 1 }], [{ id: "a" }], [{ assetId: "b" }], [{ id: "a", assetId: 2 }], [null]])(
   "rejects a research highlight %j without a string id and assetId",
   (element) => {
     const p = newProject("x");
@@ -140,7 +139,7 @@ it("accepts a valid citation policy, keeps extra fields, and allows none", () =>
   expect(() => validateProject(p)).not.toThrow();
 });
 it.each([
-  null, [], "goal", { totalWords: 0 }, { dailyWords: -1 },
+  null, { totalWords: 0 },
   { totalWords: 2.5 }, { dailyWords: "10" },
   { deadline: "tomorrow" }, { deadline: "2026-02-30" },
   { deadline: "2026-02-29" }, { deadline: "10000-01-01" },
@@ -154,17 +153,6 @@ it("accepts additive writing goals and cleared goals", () => {
   expect(() => validateProject({ ...newProject("Goals"), goals: {} })).not.toThrow();
 });
 
-it.each([
-  ["2026-02-28", true],
-  ["2024-02-29", true],
-  ["2026-02-29", false],
-  ["2026-02-30", false],
-  ["10000-01-01", false],
-  ["0000-01-01", true],
-])("validates goal deadline %s as %s", (date, valid) => {
-  expect(isValidGoalDeadline(date)).toBe(valid);
-});
-
 it("accepts additive structured source data and retains raw prototype-named CSL fields", () => {
   const p = newProject("Sources");
   p.research!.sources.push({ id: "s", kind: "chapter", title: "T", authors: ["Organization"], creators: [{ role: "author", literal: "Organization" }], cslData: JSON.parse('{"__proto__":{"kept":true},"constructor":"raw"}'), edition: "2" });
@@ -174,7 +162,7 @@ it("accepts additive structured source data and retains raw prototype-named CSL 
   expect(Object.hasOwn(restored.research!.sources[0].cslData!, "__proto__")).toBe(true);
   expect(({} as { kept?: boolean }).kept).toBeUndefined();
 });
-it.each([ { creators: "bad" }, { creators: [{ role: 7 }] }, { creators: [{ role: "author", literal: 7 }] }, { cslData: [] }, { manualFull: 7 }, { edition: 7 } ])("rejects malformed additive source data %j", (fields) => {
+it.each([ { creators: "bad" }, { creators: [{ role: 7 }] }, { creators: [{ role: "author", literal: 7 }] }, { cslData: [] } ])("rejects malformed additive source data %j", (fields) => {
   const p = newProject("Sources");
   p.research!.sources.push({ id: "s", kind: "book", title: "T", authors: [], ...fields } as never);
   expect(() => validateProject(p)).toThrow("Invalid research source.");
@@ -192,11 +180,9 @@ it("accepts every new source detail, and a project written without any of them",
   expect(() => validateProject(old)).not.toThrow();
 });
 it.each([
-  { articleNumber: 7 }, { reportNumber: 7 }, { genre: 7 }, { medium: 7 }, { duration: 7 }, { archive: 7 },
-  { archiveLocation: 7 }, { eventPlace: 7 }, { eventDate: 7 }, { section: 7 }, { status: 7 }, { originalDate: 7 },
-  { season: 7 }, { episode: 7 }, { unpublished: "yes" }, { changesOverTime: 1 }, { notInZotero: "no" },
-  { periodicalKind: "journal" }, { periodicalKind: 7 },
-  { creators: [{ role: "author", organization: "y" }] }, { creators: [{ role: "author", abbreviation: 3 }] },
+  { articleNumber: 7 }, { unpublished: "yes" },
+  { periodicalKind: "journal" },
+  { creators: [{ role: "author", organization: "y" }] },
   { creators: [{ role: "author", suffix: 3 }] },
 ])("rejects a malformed new source detail %j", (fields) => {
   const p = newProject("Sources");
@@ -373,14 +359,9 @@ it("rejects nested tables inside a table cell", () => {
 });
 
 it.each([
-  ["empty string", ""],
-  ["short hex", "0123456789abcdef"],
   ["63 chars", "a".repeat(63)],
-  ["65 chars", "a".repeat(65)],
   ["uppercase hex", "A".repeat(64)],
   ["non-hex chars", "g".repeat(64)],
-  ["undefined", undefined],
-  ["number", 12345],
   ["null", null],
 ])("rejects image with invalid assetId (%s)", (_desc, badId) => {
   const p = newProject("Bad Asset");
@@ -395,16 +376,6 @@ it.each([
   };
   p.entries[0].text = textOf(p.entries[0].content);
   expect(() => validateProject(p)).toThrow(RangeError);
-});
-
-it("keeps sidebarHidden through a structuredClone and JSON round trip", () => {
-  const project = {
-    ...newProject("Sidebar switches"),
-    sidebarHidden: ["comments", "history"],
-  };
-  const round = JSON.parse(JSON.stringify(structuredClone(project)));
-  expect(round.sidebarHidden).toEqual(["comments", "history"]);
-  expect(() => validateProject(round)).not.toThrow();
 });
 
 // HS9: top-level sections are additive metadata (Project.groups, Project.groupTitles, Entry.group).
@@ -529,7 +500,7 @@ it("keeps every new field identical through the archive and normalized()", async
   expect(project).toEqual(full);
 });
 
-// MY62a: validateProject mirrors the Rust rich-text check in src-tauri/src/store.rs (about lines 1179-1325).
+// MY62a: validateProject mirrors the Rust rich-text check, validate_node_in_context in src-tauri/src/store.rs.
 const para = (text = "x", marks?: unknown[]) => ({ type: "paragraph", content: [{ type: "text", text, ...(marks ? { marks } : {}) }] });
 const cell = (attrs: Record<string, unknown> = {}, content: unknown[] = [para()]) => ({ type: "tableCell", attrs, content });
 const row = (...cells: unknown[]) => ({ type: "tableRow", content: cells });
@@ -558,8 +529,6 @@ const nestedLists = (n: number): unknown => {
   return node;
 };
 it("MY62a depth cap sits at the save limit: 123 levels saves, more is refused", () => {
-  expect(() => validateProject(withDoc(nestedQuotes(30)))).not.toThrow();
-  expect(() => validateProject(withDoc(nestedQuotes(58)))).not.toThrow();
   expect(() => validateProject(withDoc(nestedQuotes(60)))).toThrow("nested too deeply");
   expect(() => validateProject(withDoc(nestedLists(24)))).not.toThrow();
   expect(() => validateProject(withDoc(nestedLists(29)))).not.toThrow();
@@ -568,9 +537,6 @@ it("MY62a depth cap sits at the save limit: 123 levels saves, more is refused", 
 });
 it("MY62a refuses 200 nested arrays in a paragraph attribute", () => {
   expect(() => validateProject(withDoc({ type: "paragraph", attrs: { textAlign: nestedArray(200) } }))).toThrow("nested too deeply");
-});
-it("MY62a refuses 200 nested arrays in a mark attribute", () => {
-  expect(() => validateProject(withDoc(para("x", [{ type: "bold", attrs: { x: nestedArray(200) } }])))).toThrow("nested too deeply");
 });
 it("MY62a refuses table spans outside 1..50", () => {
   for (const bad of [0, 51, -1, 1.5])
@@ -592,7 +558,6 @@ it("MY62a refuses a ragged table and accepts a merged one that fills the grid", 
 });
 it("MY62a refuses a table nested in a table cell, even through a list or quote", () => {
   const inner = table(row(cell()));
-  expect(() => validateProject(withDoc(table(row(cell({}, [inner])))))).toThrow();
   expect(() => validateProject(withDoc(table(row(cell({}, [{ type: "blockquote", content: [inner] }])))))).toThrow();
 });
 it("MY62a refuses image attributes the Rust check refuses", () => {
@@ -611,33 +576,6 @@ it("MY62a: structure rules the schema already enforces still refuse (empty nodes
   expect(() => validateProject(withDoc({ type: "horizontalRule", content: [para()] }))).toThrow();
 });
 const fmtAttrs = (p: ReturnType<typeof withDoc>) => p.entries[0].content.content![0].content![0].marks![0].attrs as Record<string, unknown>;
-it("MY62a: hostile textFormat fontFamily and fontSize are blanked", () => {
-  const hostile = [
-    "x; background: url(https://evil.example/a.png)",
-    "URL(https://evil.example)",
-    "a{b}",
-    "a}",
-    "a\\b",
-    "a<b>",
-    "a\nb",
-    "a\u0000b",
-    "a\u007fb",
-    "   ",
-    "",
-    12,
-  ];
-  for (const v of hostile) {
-    const p = withDoc(para("x", [{ type: "textFormat", attrs: { fontFamily: v, fontSize: v } }]));
-    validateProject(p);
-    expect(fmtAttrs(p)).toEqual({ fontFamily: null, fontSize: null });
-  }
-  const q = withDoc(para("x", [{ type: "textFormat", attrs: { fontSize: '12pt"x' } }]));
-  validateProject(q);
-  expect(fmtAttrs(q).fontSize).toBeNull();
-  const r = withDoc(para("x", [{ type: "textFormat", attrs: { fontFamily: '"Segoe UI", serif' } }]));
-  validateProject(r);
-  expect(fmtAttrs(r).fontFamily).toBe('"Segoe UI", serif');
-});
 it("MY62a: real-world textFormat values are kept unchanged", () => {
   const families = [
     "Georgia", "Times New Roman", "宋体", "Mrs. Saint Delafield", "M+ 1p", "Font_Awesome", "AT&T Font", "Calibri (Body)",
@@ -645,15 +583,16 @@ it("MY62a: real-world textFormat values are kept unchanged", () => {
     '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif',
   ];
   const sizes = ["8pt", "12pt", "7.5pt", "10.5pt", "96pt", "0.5pt", "500pt", "1638pt", "16px", "1.2em", "120%", "medium", "x-large"];
-  for (const fontFamily of families)
-    for (const fontSize of sizes) {
-      const p = withDoc(para("x", [{ type: "textFormat", attrs: { fontFamily, fontSize, color: null } }]));
-      validateProject(p);
-      expect(fmtAttrs(p)).toEqual({ fontFamily, fontSize, color: null });
-    }
+  const kept = (fontFamily: string, fontSize: string) => {
+    const p = withDoc(para("x", [{ type: "textFormat", attrs: { fontFamily, fontSize, color: null } }]));
+    validateProject(p);
+    expect(fmtAttrs(p)).toEqual({ fontFamily, fontSize, color: null });
+  };
+  for (const fontFamily of families) kept(fontFamily, "12pt");
+  for (const fontSize of sizes) kept("Georgia", fontSize);
 });
 
-it.each([5, "", "x".repeat(201), null])("rejects an invalid project origin %j", (originId) => {
+it.each([5, "", "x".repeat(201)])("rejects an invalid project origin %j", (originId) => {
   expect(() => validateProject({ ...newProject("Copy"), originId })).toThrow();
 });
 

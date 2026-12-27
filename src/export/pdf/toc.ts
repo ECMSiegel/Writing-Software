@@ -1,16 +1,7 @@
 import type { Inline } from "../document";
 import type { TocEntry } from "../document/toc";
 import type { Line } from "./geometry";
-
-type Wrap = (
-  runs: Inline[],
-  lineSize?: number,
-  lineSpacing?: number,
-  firstIndent?: number,
-  hanging?: boolean,
-  leftIndent?: number,
-  rightIndent?: number,
-) => (Line & { room?: number })[];
+import type { Wrap } from "./text";
 
 /**
  * Lines of the contents page: "Contents" centred, then one single-spaced entry per heading with dot leaders and its

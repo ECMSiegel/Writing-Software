@@ -3,17 +3,19 @@ import type { Project } from "../../model";
 import { useLookup } from "../useLookup";
 import { blankSource, citeRider, draftHasText, patchResearchNote, patchSource as patchSourceData, patchFootnote as patchFootnoteData, removeSource } from "../citationActions";
 import { useDragReorder } from "../../components/useDragReorder";
-import { bibliography } from "../citations";
+import { useAnnouncer } from "../../components/useAnnouncer";
 import type { BibliographyItem } from "../bibliography";
 import { citationStyleOf, markKind } from "../citationStyle";
 import { useApaFormatted } from "../apa/useApaFormatted";
 import { previewInput } from "../apa/previewInput";
+import { referencePreview } from "../apa/references";
 import { pollZoteroUpdates, refreshFromZotero, zoteroStatusText } from "../zotero";
 import { lookupIdentifier } from "../lookup";
 import { pdfDetails } from "../pdfDetails";
 import type { CitationContext } from "../noteForms";
 import type { CslImportResult } from "../cslImport";
 import {
+  emptyResearch,
   type Footnote,
   type ResearchData,
   type ResearchNote,
@@ -29,7 +31,7 @@ import { useResearchRail } from "../useResearchRail";
 import type { FootnoteLocation } from "../../derived/footnoteLocations";
 
 // The Research panel's state. ResearchPanel.tsx draws the shell; every part below reads this one value
-// through ResearchPanelContext, so no part takes props of its own.
+// through ResearchPanelContext.
 
 export type ResearchTab = "sources" | "notes" | "folder" | "pdfs";
 /** How a change reads in Undo. Changes with one `group` fold while they follow closely; `discrete` never folds. */
@@ -48,7 +50,9 @@ export function takeNoteFocus(): string | null {
   pendingNoteFocusId = null;
   return id;
 }
-const emptyResearchData: ResearchData = { sources: [], notes: [], footnotes: [] };
+const emptyResearchData: ResearchData = emptyResearch(); // one object, so the default does not change between renders
+/** A source's "quotes" count: a note of the writer's own that is attached to it is no quote. */
+export const quotesAmong = (notes: ResearchNote[]) => notes.filter((note) => note.kind !== "personal").length;
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -61,22 +65,26 @@ export type ResearchPanelProps = {
   /** Puts the mark in; `rider` writes its record in the same step. False: nothing was put in. */
   onInsertFootnote?: (id: string, rider: ProjectRider) => boolean;
   onInsertNote?: (note: ResearchNote) => void;
-  initialTab?: ResearchTab | "footnotes";
-  /** Opens Sources at the footnote's source and focuses its text. */
+  initialTab?: ResearchTab;
+  /** Opens Sources at the footnote's source (Notes for a note with no source) and focuses its text. */
   focusFootnoteId?: string;
   /** Opens Sources with this source expanded and scrolled into view. */
   focusSourceId?: string;
   citationContext?: CitationContext;
   onImportCsl?: (result: CslImportResult) => void;
-  onCaptureQuote?: (note: ResearchNote, insert: boolean) => void;
+  onCaptureQuote?: (note: ResearchNote) => void;
   bibliography?: BibliographyItem[];
+  /** What stands there while `bibliography` has no entry. */
+  bibliographyEmpty?: string;
   /** `fill` completes the source in the same write as the attachment. */
   onAttachPdf?: (sourceId: string, file: File, fill?: (source: Source) => Source) => Promise<void>;
   /** Stores a PDF in Research without a source. */
   onUploadPdf?: (file: File) => Promise<void>;
   onOpenPdf?: (sourceId: string) => void;
   footnoteLocations?: ReadonlyMap<string, FootnoteLocation>;
-  onGoToFootnote?: (footnoteId: string) => void;
+  onGoToFootnote?: (footnoteId: string, entryId?: string) => void;
+  /** Deletes a source that nothing is linked to, after a safety snapshot. */
+  onDeleteSource: (sourceId: string) => void;
   /** Waits until the project is saved (the save queue's flush); a website's page copy is only kept after that. */
   onFlush?: () => Promise<void>;
   /** Asks, then deletes a text-only footnote with its marker in the document. */
@@ -100,21 +108,20 @@ export function useResearchState({
   citationContext = {},
   onImportCsl,
   onCaptureQuote,
-  bibliography: bibliographyProp,
+  bibliography: entries = [],
   onAttachPdf,
   onUploadPdf,
   onOpenPdf,
   footnoteLocations,
   onGoToFootnote,
+  onDeleteSource,
   onFlush,
   onDeleteTextOnlyFootnote,
   onReorderSources,
   project,
   onIdentity,
 }: ResearchPanelProps) {
-  const [tab, setTab] = useState<ResearchTab>(
-    initialTab === "footnotes" ? "sources" : initialTab,
-  );
+  const [tab, setTab] = useState<ResearchTab>(initialTab);
   const hasPdfs = data.sources.some((source) => source.pdf) || (data.pdfs ?? []).length > 0;
   useEffect(() => {
     if (tab === "pdfs" && !hasPdfs) setTab("sources");
@@ -142,8 +149,8 @@ export function useResearchState({
   }, [isApa, openSource]);
   const apaAnswer = useApaFormatted(apaAsk);
   // The last answer stays up while the next runs, but never one about another source.
-  const apaPreview = apaAnswer && !apaAnswer.failed && openSource && "in-text" in apaAnswer.inText
-    && apaAnswer.references.some((entry) => entry.id === openSource.id) ? apaAnswer : undefined;
+  const apaPreview = apaAnswer && !apaAnswer.failed && "in-text" in apaAnswer.inText
+    && referencePreview(apaAnswer, openSource?.id) ? apaAnswer : undefined;
   const [savedCopySourceId, setSavedCopySourceId] = useState<string | null>(null);
   const [doiOffer, setDoiOffer] = useState<{ sourceId: string; doi: string; text: string } | null>(null);
   const [pendingFocus, setPendingFocus] = useState<string | null>(null);
@@ -160,7 +167,7 @@ export function useResearchState({
   const [zoteroLoading, setZoteroLoading] = useState(false);
   const [zoteroMessage, setZoteroMessage] = useState<string>("");
   const zoteroVersion = data.zoteroVersion;
-  const [sourceAnnouncement, setSourceAnnouncement] = useState("");
+  const [sourceAnnouncement, announceSourceMove] = useAnnouncer();
   const importFile = useRef<HTMLInputElement>(null);
   const pdfFile = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -171,7 +178,6 @@ export function useResearchState({
     onIdentity?.(identity);
     return () => onIdentity?.(null);
   }, [identity]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sourceAnnouncementFrame = useRef(0);
   const pendingSourceFocus = useRef<string | null>(null);
   // Only `.research-body` scrolls (the title, tabs and close button stay fixed above it), so the fade goes on that.
   useEffect(() => {
@@ -226,7 +232,8 @@ export function useResearchState({
   useEffect(() => {
     if (!focusFootnoteId) return;
     const note = latest.current.footnotes.find((f) => f.id === focusFootnoteId);
-    setTab("sources");
+    // A note of the writer's own words has no source: it is on the Notes tab.
+    setTab(note && !note.sourceId ? "notes" : "sources");
     setOpenId(note?.sourceId ?? null);
     setPendingFocus(focusFootnoteId);
   }, [focusFootnoteId]);
@@ -271,13 +278,11 @@ export function useResearchState({
       ?.focus();
   });
 
-  useEffect(() => () => cancelAnimationFrame(sourceAnnouncementFrame.current), []);
-
   const holdDraft = (next: Source | null) => {
     draftRef.current = next;
     setDraft(next);
   };
-  // The one place a draft becomes a source: one change, with what was just typed already in it.
+  // A draft becomes a source here (Cite here is the other way): one change, with what was just typed already in it.
   const commitDraft = (extra?: Partial<Source>): string => {
     const held = draftRef.current;
     if (!held) return "";
@@ -300,12 +305,6 @@ export function useResearchState({
       ? onChange(patchFootnoteData(data, id, patch), typing(id))
       : onChange(patchFootnoteData(data, id, patch), { label: "Edit citation", group: `citation:${id}` });
   const deleteNote = (id: string) => onChange({ ...data, notes: data.notes.filter((n) => n.id !== id) }, once("Delete note"));
-
-  const announceSourceMove = (text: string) => {
-    cancelAnimationFrame(sourceAnnouncementFrame.current);
-    setSourceAnnouncement("");
-    sourceAnnouncementFrame.current = requestAnimationFrame(() => setSourceAnnouncement(text));
-  };
 
   const moveSourceBy = (direction: -1 | 1, id: string, title: string) => {
     if (!onReorderSources) return;
@@ -371,7 +370,12 @@ export function useResearchState({
         for (const key of ["title", "publisher", "year", "journal", "volume", "issue", "pages", "url", "container", "publishedDate", "lookupNote"] as const) {
           if (!source[key]?.toString().trim() && found[key]) patch[key] = found[key];
         }
-        if (!source.authors.some((author) => author.trim()) && found.authors.length) patch.authors = found.authors;
+        if (!source.authors.some((author) => author.trim()) && found.authors.length) {
+          patch.authors = found.authors;
+          const byRole = (creators: Source["creators"], author: boolean) => (creators ?? []).filter((creator) => (creator.role === "author") === author);
+          const named = byRole(found.creators, true);
+          if (named.length) patch.creators = [...named, ...byRole(source.creators, false)];
+        }
         return patch;
       };
       if (!latest.current.sources.some((item) => item.id === offer.sourceId)) return;
@@ -396,12 +400,11 @@ export function useResearchState({
     setOpenId(held.id);
     notify("");
   };
-  // A draft lives only while its row is open on the Sources tab of its own project: leaving any of these drops it
+  // A draft lives only while its row is open on the Sources tab: leaving any of these drops it
   // (closing the panel drops it with the panel's state).
   useEffect(() => {
     if (draft && (tab !== "sources" || openId !== draft.id)) dropDraft();
   }, [draft, tab, openId]);
-  useEffect(() => dropDraft(), [project?.id]);
 
   const deleteSource = (source: Source) => {
     if (draftRef.current?.id === source.id) {
@@ -410,7 +413,7 @@ export function useResearchState({
     }
     const result = removeSource(data, source.id);
     if ("error" in result) { notify(result.error, true); return; }
-    onChange(result.data, once("Remove source")); setOpenId(null); notify("");
+    onDeleteSource(source.id); setOpenId(null); notify("");
   };
 
   const citeHere = (source: Source) => {
@@ -435,7 +438,7 @@ export function useResearchState({
     setPendingFocus(id);
   };
 
-  // A citation taken back (Undo) leaves its record without a mark; Redo brings the mark back with the same id, so the record is kept but not listed or counted.
+  // A deleted passage leaves the records of its marks: they are not counted, and an open source lists them apart, to be unlinked.
   const inText = (f: Footnote) => !footnoteLocations || footnoteLocations.has(f.id);
 
   // RS-4 (RS-D7): under APA an in-text citation counts as a citation and a note with words as a footnote (shown
@@ -448,34 +451,29 @@ export function useResearchState({
 
   const sourceNotes = (source: Source) => {
     const linked = data.footnotes.filter((f) => f.sourceId === source.id && inText(f));
-    return { footnotes: linked.length, citations: citationCount(linked), quotes: data.notes.filter((n) => n.sourceId === source.id).length };
+    return { footnotes: linked.length, citations: citationCount(linked), quotes: quotesAmong(data.notes.filter((n) => n.sourceId === source.id)) };
   };
   const textOnly = data.footnotes.filter((f) => !f.sourceId);
   const looseNotes = data.notes.filter((n) => !n.sourceId);
-  const cited = data.sources.filter((s) =>
-    data.footnotes.some((f) => f.sourceId === s.id),
-  );
-  const entries: BibliographyItem[] =
-    bibliographyProp ?? bibliography({ ...data, sources: cited });
 
   return {
     // What the panel was given
     data, onChange, project, isApa, citationContext, footnoteLocations, onInsertFootnote, onInsertNote,
     onCaptureQuote, onOpenPdf, onGoToFootnote, onDeleteTextOnlyFootnote, onReorderSources, onImportCsl,
-    onUploadPdf, onAttachPdf, latest, notify,
+    onUploadPdf, latest, notify,
     // Shell state
     panel, body, tab, setTab, hasPdfs, collapsed, toggleCollapsed, openId, setOpenId, noteSessions, noteSession,
-    rail, entries, textOnly, looseNotes, cited,
+    rail, entries, textOnly, looseNotes,
     // Sources
-    sourceIds, sourceDrag, sourceAnnouncement, moveSourceBy, sourceNotes, usedInCounts, citationCount, inText,
+    sourceDrag, sourceAnnouncement, moveSourceBy, sourceNotes, usedInCounts, citationCount, inText,
     savedCopySourceId, setSavedCopySourceId, apaPreview, captureSourceId, setCaptureSourceId, capturingQuote,
-    setCapturingQuote, attachPdfWithDetails, deleteSource, citeHere, draft, startDraft, commitDraft, dropDraft, importFile, pdfFile,
+    setCapturingQuote, attachPdfWithDetails, deleteSource, citeHere, draft, startDraft, commitDraft, importFile, pdfFile,
     // Add box and lookup
     input, setInput, busy, status, runLookup: lookupSource, lookupTipId,
     zoteroTipId, zoteroTipShown, setZoteroTipShown, zoteroConnected, setZoteroConnected, zoteroLoading,
     zoteroMessage, setZoteroMessage, refreshZotero, doiOffer, lookupDoiForSource,
     // Notes
-    patchSource, patchNote, patchFootnote, deleteNote, addNote, insertTextOnly, pendingFocus, setPendingFocus,
+    patchSource, patchNote, patchFootnote, deleteNote, addNote, insertTextOnly,
   };
 }
 

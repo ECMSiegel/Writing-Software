@@ -4,9 +4,6 @@ export type RevealCaret = "start" | "end" | "keep";
 /** One request, captured when it starts and checked again just before it acts. */
 export type RevealRequest = { request: number; id: string; caret: RevealCaret; projectId: string; epoch: number };
 
-/** Why a request ended without acting. */
-export type RevealCancel = "superseded" | "deleted" | "mode" | "project" | "epoch";
-
 export type RevealDeps<E> = {
   /** The open project's id and the live editor epoch, read at the moment of asking. */
   projectId: () => string;
@@ -38,7 +35,7 @@ export function createReveal<E>(deps: RevealDeps<E>) {
   let counter = 0;
   let current: RevealRequest | null = null;
 
-  const cancel = (_reason: RevealCancel): boolean => {
+  const cancel = (): boolean => {
     const req = current;
     if (!req) return false;
     current = null;
@@ -49,10 +46,8 @@ export function createReveal<E>(deps: RevealDeps<E>) {
   const tryFinish = (request: number): boolean => {
     const req = current;
     if (!req || req.request !== request) return false;
-    const stale: RevealCancel | null =
-      deps.projectId() !== req.projectId ? "project" : deps.epoch() !== req.epoch ? "epoch" : !deps.has(req.id) ? "deleted" : null;
-    if (stale) {
-      cancel(stale);
+    if (deps.projectId() !== req.projectId || deps.epoch() !== req.epoch || !deps.has(req.id)) {
+      cancel();
       return false;
     }
     const scroller = deps.scroller();
@@ -70,7 +65,7 @@ export function createReveal<E>(deps: RevealDeps<E>) {
   return {
     /** Starts a request for `id` in project `projectId` and tries it at once; returns its number. */
     start(id: string, caret: RevealCaret, projectId: string): number {
-      cancel("superseded");
+      cancel();
       const req: RevealRequest = { request: ++counter, id, caret, projectId, epoch: deps.epoch() };
       current = req;
       deps.makeLive(id);

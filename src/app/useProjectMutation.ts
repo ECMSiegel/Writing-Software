@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, t
 import type { Editor } from "@tiptap/react";
 import { isHistoryTransaction } from "@tiptap/pm/history";
 import type { Transaction } from "@tiptap/pm/state";
-import type { UndoSource } from "../actions/context";
 import { hintFor } from "../actions/registry";
 import type { NoticeAction } from "../components/Notice";
 import { dropUndo, postNotice } from "../components/noticeQueue";
@@ -14,10 +13,11 @@ import { normalized } from "../organization/groups";
 import type { SaveQueue } from "../save-queue";
 import { editsHeld, isComposing, noteRefusedEdit, STILL_TYPING } from "./saveGate";
 import type { Split } from "../split";
-import { applyPatch, canApply, LATER_TYPING, type Direction } from "../undo/patch";
-import { onUndone, pushUndo, tellUndone, type ChangeOptions } from "../undo/stack";
-import { clearRedo, dropItem, findStep, markPort, moveItem, newestEligible, onStepApplied, setKnownRevision, setUndoProject, type Passage, type Step } from "../undo/timeline";
+import { applyPatch, canApply, diffProject, LATER_TYPING, withPlaces, type Direction } from "../undo/patch";
+import type { ChangeOptions } from "../undo/stack";
+import { clearRedo, dropItem, findStep, markPort, marksToSteps, moveItem, newestEligible, onStepApplied, pushStep, setKnownRevision, setUndoProject, type Passage, type Step } from "../undo/timeline";
 import { countForTrial, type KeptHistory, type useSectionScroll } from "./useSectionScroll";
+import type { WriterBridge } from "./writerBridge";
 
 // Every change to the open project goes through here: `apply` puts a project on screen and in the save
 // queue, `mutate` makes the next revision (with its undo step), `performUndo` and `performRedo` take the newest step
@@ -39,12 +39,7 @@ type Deps = {
   structuralSelect: MutableRefObject<boolean>;
   paneEditors: MutableRefObject<Record<string, Editor | null>>;
   pendingJump: MutableRefObject<{ id: string; entryId: string } | null>;
-  pendingContentChange: MutableRefObject<{
-    projectId: string;
-    entryId: string;
-    amend: (project: Project) => Project;
-    undoLabel?: string;
-  } | null>;
+  pendingContentChange: WriterBridge["pendingContentChange"];
 };
 
 // Read off the hook, not written out: a declared `=> void` would accept a `mutate` that returns something.
@@ -99,7 +94,7 @@ export function useProjectMutation({
         const changed = normalized(change(p));
         const next = { ...(undo?.restore ? changed : withCommentRevisions(p, changed, edit)), revision: p.revision + 1, updatedAt: now() };
         if (undo?.undo)
-          step = pushUndo({
+          step = pushStep({
             label: undo.label ?? "Change",
             before: undo.from ?? p,
             afterProject: next,
@@ -138,7 +133,10 @@ export function useProjectMutation({
           });
           if (stale.length && undo?.keepEditors) stale = markPort()?.syncContent(stale, next) ?? stale;
           if (stale.length) {
-            if (undo?.restore) keepCaret(next);
+            if (undo?.restore) {
+              keepCaret(next);
+              marksToSteps(p.id, ({ editorId }) => !!markPort()?.onScreen(editorId));
+            }
             drawnAgain.current = true;
             remountEditors();
           }
@@ -209,14 +207,23 @@ export function useProjectMutation({
     // The editors' own share first; what they put back is then already there for the patch. An editor that is gone, or
     // has nothing left of it, has no share in the step from now on.
     const events = step.events?.filter(({ editorId }) => markPort()?.[dir](editorId, true));
-    mutate((p) => applyPatch(p, step.patch, dir), undefined, { restore: true, undo: false, keepEditors: true });
-    moveItem(before.id, { ...step, events: events?.length ? events : undefined }, dir);
+    mutate((p) => {
+      const next = applyPatch(p, step.patch, dir);
+      const [was, is] = [p, next].map(({ entries }) => new Map(entries.map((e) => [e.id, e.content])));
+      // An editor goes with its section; one kept off the page also when the step gives the section other words without it.
+      marksToSteps(p.id, ({ sectionId, editorId }) => !is.has(sectionId) || (is.get(sectionId) !== was.get(sectionId) &&
+        !markPort()?.onScreen(editorId) && !events?.some((e) => e.editorId === editorId)));
+      return next;
+    }, undefined, { restore: true, undo: false, keepEditors: true });
+    moveItem(before.id, { ...step, patch: withPlaces(step.patch, before, dir), events: events?.length ? events : undefined }, dir);
     const was = new Map(before.entries.map((e) => [e.id, e.content]));
     const changed = current.current!.entries.filter((e) => was.has(e.id) && was.get(e.id) !== e.content).map((e) => e.id);
     const [id, editor] = writtenIn();
     const atPassage = !!step.place && backTo(step.place, dir);
     if (!atPassage && id && editor && changed.length && !drawnAgain.current && (changed.includes(id) || !editor.view.hasFocus())) comeBack(id, editor, "undo");
-    tellUndone(changed);
+    sectionScrollRef.current?.afterUndo(current.current);
+    // An undo can remove the section that was open (undoing a split): move to one that still exists.
+    setActive((a) => current.current?.entries.some((e) => e.id === a) ? a : (current.current?.order[0] ?? ""));
   };
   /** One press: the newest change that can be taken, or the reason why the newest cannot. False: there is nothing. */
   const perform = (dir: Direction): boolean => {
@@ -232,11 +239,12 @@ export function useProjectMutation({
         else refuse(item, why, dir, more);
         return true;
       }
+      const before = current.current!;
       if (!markPort()![dir](item.editorId)) {
         dropItem(id, item); // the editor no longer has that change
         continue;
       }
-      moveItem(id, item, dir);
+      moveItem(id, { ...item, patch: dir === "undo" ? diffProject(current.current!, before) : item.patch }, dir);
       const editor = paneEditors.current[item.sectionId];
       // With the keyboard in it, the editor has scrolled to its caret itself.
       if (editor && !editor.isDestroyed && !editor.view.hasFocus()) comeBack(item.sectionId, editor, "jump");
@@ -244,8 +252,8 @@ export function useProjectMutation({
     }
     return false;
   };
-  const performUndo = (_source: UndoSource): boolean => perform("undo");
-  const performRedo = (_source: UndoSource): boolean => perform("redo");
+  const performUndo = (): boolean => perform("undo");
+  const performRedo = (): boolean => perform("redo");
   /** Takes back exactly this step, wherever it stands in the history of the open project. */
   const undoStep = (projectId: string, stepId: number): boolean => {
     const found = current.current?.id === projectId ? findStep(projectId, stepId) : null;
@@ -257,11 +265,6 @@ export function useProjectMutation({
     else refuse(found.step, why, "undo");
     return why === null;
   };
-  useEffect(() => onUndone(() => {
-    sectionScrollRef.current?.afterUndo(current.current);
-    // An undo can remove the section that was open (undoing a split): move to one that still exists.
-    setActive((a) => current.current?.entries.some((e) => e.id === a) ? a : (current.current?.order[0] ?? ""));
-  }), []);
   // The notice goes when its step is undone or a newer step is made. For a newer step it goes a moment later, so
   // that step's own notice (`notifyUndo`, next) takes its place and no waiting notice gets in between.
   useEffect(() => onStepApplied(({ kind, stepId }) => {

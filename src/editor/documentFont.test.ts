@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { documentFontStack, onScreenFace, exportKeywordOptions } from "./documentFont";
+import { customTypeface, documentFontStack, onScreenFace } from "./documentFont";
 import { primaryFamily } from "../fonts/names";
 
 describe("documentFontStack", () => {
@@ -18,24 +18,18 @@ describe("documentFontStack", () => {
     expect(primaryFamily(stack)).toBe("Source Sans 3");
     expect(stack).toBe('"Source Sans 3", system-ui, sans-serif');
   });
+  it("a family with an apostrophe or a comma keeps its name (NOTE06)", () => {
+    for (const name of ["O'Hara", "Foo, Bar"]) expect(primaryFamily(documentFontStack(name))).toBe(name);
+  });
 });
 
 describe("customTypeface", () => {
-  it("returns an installed or added family name as typed", async () => {
-    const { customTypeface } = await import("./documentFont");
-    expect(customTypeface("Georgia")).toBe("Georgia");
-    expect(customTypeface("Source Sans 3")).toBe("Source Sans 3");
-  });
-  it("is null for the three keywords and for blank values", async () => {
-    const { customTypeface } = await import("./documentFont");
-    expect(customTypeface("serif")).toBeNull();
-    expect(customTypeface("sans")).toBeNull();
+  it("is null for the three keywords and for blank values", () => {
     expect(customTypeface("mono")).toBeNull();
     expect(customTypeface(undefined)).toBeNull();
     expect(customTypeface("   ")).toBeNull();
   });
-  it("refuses a name that could break out of a style or file", async () => {
-    const { customTypeface } = await import("./documentFont");
+  it("refuses a name that could break out of a style or file", () => {
     expect(customTypeface("Evil; } body { x")).toBeNull();
     expect(customTypeface("Arial url(http://x)")).toBeNull();
     expect(customTypeface("Bad<script>")).toBeNull();
@@ -49,11 +43,5 @@ describe("onScreenFace", () => {
     // And no other project becomes one: Tab goes on indenting here.
     expect(onScreenFace({ font: "mono", screenFont: "serif" })).toBe("serif");
     expect(onScreenFace(undefined)).toBeUndefined();
-  });
-});
-
-describe("export typeface labels", () => {
-  it("name the face each keyword is", () => {
-    expect(exportKeywordOptions.map((o) => o.label)).toEqual(["Serif (Times New Roman)", "Sans (Arial)", "Mono (Courier New)"]);
   });
 });

@@ -8,7 +8,6 @@
   left: 50%;
   z-index: var(--layer-overlay);
   --edge: var(--space-3);
-  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   width: min(560px, calc(100vw - var(--space-5) * 2));
@@ -18,17 +17,11 @@
   translate: -50% 0;
   background: var(--elevation-raised);
   border: 1px solid var(--line);
-  border-radius: 0;
   box-shadow: var(--shadow-raised);
   color: var(--text);
   font-family: var(--ui-font);
   font-size: var(--type-body);
   line-height: 1.45;
-}
-.command-palette *,
-.command-palette *::before,
-.command-palette *::after {
-  box-sizing: border-box;
 }
 .command-palette-input {
   /* A flex item of the palette's column: without this it gives up height when a long list fills the palette. */
@@ -36,7 +29,6 @@
   width: 100%;
   border: 0;
   border-bottom: 1px solid var(--line);
-  border-radius: 0;
   background: transparent;
   color: var(--text);
   font: inherit;

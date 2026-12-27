@@ -5,7 +5,8 @@ import { createCommentAnchor, withCommentRevisions } from "../editor/commentAnch
 import { documentExtensions } from "../editor/extensions";
 import { entry, newProject, validateProject, type Annotation, type Entry, type Project } from "../model";
 import { applyPatch, canApply, diffProject, type Direction, type Patch } from "../undo/patch";
-import { addComment, deleteComment, editComment, reattachComment, setResolved } from "./commentOps";
+import { onWords } from "../comments/commentOrder";
+import { addComment, deleteComment, editComment, putBackComment, reattachComment, setResolved } from "./commentOps";
 
 const schema = getSchema(documentExtensions());
 // The second paragraph is longer than a comment's 48 letters of context: typing at its end is away from both places.
@@ -120,13 +121,45 @@ describe("each is a step of undo that holds only what a person changed", () => {
     expect(fields(patch)).toEqual(["annotations/c1/anchor"]);
   });
 
-  it("an attach that can no longer be undone leaves an older one to undo under it: the comment is not put on other words", () => {
+  it("an attach whose words were shortened since is undone, and the older one under it: each to the words it was on", () => {
     const first = made(book, (p) => reattachComment(p, "c1", section.id, "Echo", place(p, ...SECOND)));
     const second = made(first, (p) => reattachComment(p, "c1", section.id, "gap", place(p, 6, 9)));
     // The writer has since shortened the attached words.
     const shorter = setQuote(second, "ga", 6, 8);
-    expect(canApply(shorter, diffProject(first, second), "undo")).toEqual({ ok: false, why: "That item changed after this step." });
-    const undone = take(shorter, diffProject(book, first), "undo");
-    expect(find(undone, "c1")).toMatchObject({ quote: "ga", anchor: { from: FIRST[0], to: FIRST[0], status: "detached", lost: true } });
+    const once = take(shorter, diffProject(first, second), "undo");
+    expect(find(once, "c1")).toMatchObject({ quote: "Echo", anchor: { from: SECOND[0], to: SECOND[1], status: "attached" } });
+    const twice = take(once, diffProject(book, first), "undo");
+    expect(find(twice, "c1")).toMatchObject({ quote: "Echo", anchor: { from: FIRST[0], to: FIRST[1], status: "attached" } });
+  });
+});
+
+describe("a removed comment put back by Save (K8.2)", () => {
+  const taken = deleteComment(book, "c1");
+  const rewritten = (words: string) => made(taken, (p) => ({ ...p, entries: p.entries.map((e) => ({ ...e, content: { type: "doc", content: [para(words)] }, text: words })) }));
+  const back = (p: Project) => {
+    const next = made(p, (now) => putBackComment(now, { ...one, text: "Revised" }));
+    validateProject(structuredClone(next));
+    return find(next, "c1")!;
+  };
+
+  it("is attached where its words still stand, with the stamp of its section", () => {
+    const p = typed(taken);
+    expect(back(p)).toMatchObject({ text: "Revised", quote: "Echo", anchor: { from: 1, to: 5, status: "attached", entryRevision: p.entries[0].contentRevision } });
+  });
+
+  it.each(["one two three four", "a"])("is detached where they do not, and holds nothing of the new words: %s", (words) => {
+    const p = rewritten(words);
+    const comment = back(p);
+    expect(comment).toMatchObject({ text: "Revised", quote: "Echo", anchor: { status: "detached", entryRevision: p.entries[0].contentRevision } });
+    expect(onWords(p, comment)).toBe(false);
+    // The rewrite before it can still be undone: the comment has no words that would be lost with it.
+    const saved = made(p, (now) => putBackComment(now, one));
+    expect(canApply(saved, diffProject(taken, p), "undo")).toEqual({ ok: true });
+  });
+
+  it("is detached when its section has the same number of changes but other words, or is gone", () => {
+    const other = { ...taken, entries: taken.entries.map((e) => ({ ...e, content: { type: "doc", content: [para("Other words here")] } })) };
+    expect(back(other).anchor!.status).toBe("detached");
+    expect(back({ ...taken, ...((two) => ({ entries: [two], order: [two.id] }))(entry("section", "Two")) }).anchor!.status).toBe("detached");
   });
 });

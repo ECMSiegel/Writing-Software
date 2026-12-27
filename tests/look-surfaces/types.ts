@@ -195,20 +195,38 @@ export async function loadSurfaces(folder: string): Promise<LookSurface[]> {
   return uniqueNames(surfaces);
 }
 
+/** The checks scroll things into view; the dark run has to start from the screen as it was opened. */
+type Scrolled = { __lookScroll?: [Element, number, number][] };
+const rememberScroll = (page: Page) => page.evaluate(() => {
+  (window as Scrolled).__lookScroll = [...document.querySelectorAll("*")].filter((e) => e.scrollHeight > e.clientHeight || e.scrollWidth > e.clientWidth)
+    .map((e) => [e, e.scrollTop, e.scrollLeft]);
+});
+const scrollBack = (page: Page) => page.evaluate(() => {
+  for (const [e, top, left] of (window as Scrolled).__lookScroll ?? []) { e.scrollTop = top; e.scrollLeft = left; }
+});
+
 export function lookTests(surfaces: LookSurface[]) {
-  const look = async (page: Page, surface: LookSurface, width: number, height: number, scheme: "light" | "dark") => {
+  // Each test opens its own page, so the workers may share this file out.
+  test.describe.configure({ mode: "parallel" });
+  const look = async (page: Page, surface: LookSurface, width: number, height: number) => {
     await page.setViewportSize({ width, height });
-    await page.emulateMedia({ colorScheme: scheme });
+    await page.emulateMedia({ colorScheme: "light" });
     await surface.open(page);
+    await rememberScroll(page);
     expect(await checkSurface(page, surface)).toEqual([]);
   };
   for (const surface of surfaces) {
-    for (const [width, height] of SIZES)
-      for (const scheme of ["light", "dark"] as const)
-        test(`look: ${surface.name} ${width}x${height} ${scheme}`, ({ page }) => look(page, surface, width, height, scheme));
+    for (const [width, height] of SIZES) {
+      test(`look: ${surface.name} ${width}x${height}`, async ({ page }) => {
+        await look(page, surface, width, height);
+        await scrollBack(page);
+        await page.emulateMedia({ colorScheme: "dark" });
+        expect(await checkSurface(page, surface), "in dark").toEqual([]);
+      });
+    }
     test(`look: ${surface.name} 1440x900 Color`, async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem("folio.workspace.appearance", JSON.stringify({ palette: "color" })));
-      await look(page, surface, 1440, 900, "light");
+      await look(page, surface, 1440, 900);
       await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
     });
   }

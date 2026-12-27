@@ -1,15 +1,12 @@
 import type { JSONContent } from "@tiptap/react";
+import type { MarkdownIt, Token } from "markdown-it";
 import type { Footnote } from "../research/types";
 
 /**
  * Markdown footnote import.
  *
- * Usage from the Markdown importer:
- *   const notes = parseMarkdownNotes(text, (md) => markdownDocument(md, warnings));
- * `notes.document` has footnoteReference nodes, `notes.footnotes` are the matching records.
- *
  * Two steps are exposed so the importer controls its own Markdown conversion:
- * prepareMarkdownNotes() removes definitions and swaps each reference for an invisible
+ * prepareMarkdownNotes() removes definitions and swaps each reference for a
  * placeholder, then finish(document) turns placeholders into footnoteReference nodes.
  */
 export type MarkdownNotesResult = { document: JSONContent; footnotes: Footnote[]; warnings: string[] };
@@ -22,11 +19,13 @@ const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 const NOTES_HEADING = /^ {0,3}#{1,6}[ \t]+Notes[ \t]*#*[ \t]*$/i;
 const INDENT = /^(?: {4}|\t)/;
 const REFERENCE = /\[\^([A-Za-z0-9_-]+)\]/g;
+/** A line that starts with a note's name, in a quote or a list too: Markdown would take it for the address of a link. */
+const NAMED = /^[\s>*+\-\d.)]*\[\^[^\]]*\](?=:)/;
 
 type BodyLine = { text: string; code: boolean; removed: boolean };
-type Definition = { label: string; line: number; text: string; raw: string[]; referenced: boolean };
+type Definition = { label: string; line: number; text: string; referenced: boolean };
 
-const unescapeMarkdown = (value: string) => value.replace(/\\([!-/:-@[-`{-~])/g, "$1");
+export const unescapeMarkdown = (value: string) => value.replace(/\\([!-/:-@[-`{-~])/g, "$1");
 
 function oddBackslashesBefore(text: string, at: number) {
   let count = 0;
@@ -39,9 +38,10 @@ function inlineCodeSpans(text: string): [number, number][] {
   const spans: [number, number][] = [];
   const runs = [...text.matchAll(/`+/g)].map((m) => ({ at: m.index!, len: m[0].length }));
   for (let i = 0; i < runs.length; i++) {
-    const open = runs[i];
-    if (oddBackslashesBefore(text, open.at)) continue;
-    const closeAt = runs.findIndex((run, j) => j > i && run.len === open.len);
+    // Of a run after a backslash the first sign is a word; the others may still open a span.
+    const escaped = oddBackslashesBefore(text, runs[i].at) ? 1 : 0;
+    const open = { at: runs[i].at + escaped, len: runs[i].len - escaped };
+    const closeAt = open.len ? runs.findIndex((run, j) => j > i && run.len === open.len) : -1;
     if (closeAt < 0) continue;
     spans.push([open.at, runs[closeAt].at + runs[closeAt].len]);
     i = closeAt;
@@ -49,48 +49,28 @@ function inlineCodeSpans(text: string): [number, number][] {
   return spans;
 }
 
+/**
+ * The sign that stands for a note while Markdown is read: rare punctuation the text does not hold. It must count as
+ * punctuation, as the brackets it stands for do: beside a letter, "*I will not go.*" would not close.
+ */
 function pickSentinel(text: string) {
-  for (let code = 0xe000; code <= 0xf8ff; code++) {
+  for (let code = 0x2e00; code <= 0xffff; code++) {
     const char = String.fromCharCode(code);
-    if (!text.includes(char)) return char;
+    if (/\p{P}/u.test(char) && !text.includes(char)) return char;
   }
-  throw new Error("This Markdown uses every private character; footnotes cannot be imported.");
+  throw new Error("This Markdown uses every punctuation mark there is; footnotes cannot be imported.");
 }
 
-export function prepareMarkdownNotes(source: string): PreparedMarkdownNotes {
-  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+/** Pass 1: split into code lines, definitions (removed) and ordinary lines. */
+function splitNotes(lines: string[], isCode: boolean[]) {
   const warnings: string[] = [];
   const body: BodyLine[] = [];
   const definitions = new Map<string, Definition>();
   const duplicates: Definition[] = [];
-
-  // Pass 1: split into code lines, definitions (removed) and ordinary lines.
-  let fence: { char: string; length: number } | null = null;
-  let previous: "start" | "blank" | "text" | "indentedCode" = "start";
-  let listContext = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (fence) {
+    if (isCode[i]) {
       body.push({ text: line, code: true, removed: false });
-      const close = line.match(/^ {0,3}(`+|~+)[ \t]*$/);
-      if (close && close[1][0] === fence.char && close[1].length >= fence.length) fence = null;
-      continue;
-    }
-    const open = line.match(FENCE_OPEN);
-    if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
-      fence = { char: open[1][0], length: open[1].length };
-      body.push({ text: line, code: true, removed: false });
-      previous = "text";
-      continue;
-    }
-    if (!line.trim()) {
-      body.push({ text: line, code: false, removed: false });
-      if (previous !== "indentedCode") previous = "blank";
-      continue;
-    }
-    if (INDENT.test(line) && (previous === "blank" || previous === "start" || previous === "indentedCode") && !listContext) {
-      body.push({ text: line, code: true, removed: false });
-      previous = "indentedCode";
       continue;
     }
     const def = DEFINITION.exec(line);
@@ -116,23 +96,51 @@ export function prepareMarkdownNotes(source: string): PreparedMarkdownNotes {
         } else break;
       }
       if (paragraph.length) raw.push(paragraph.join(" "));
-      const entry: Definition = { label: def[1], line: i, raw, text: raw.map(unescapeMarkdown).join("\n\n"), referenced: false };
+      const entry: Definition = { label: def[1], line: i, text: raw.map(unescapeMarkdown).join("\n\n"), referenced: false };
       if (definitions.has(entry.label)) {
         duplicates.push(entry);
         warnings.push(`Note [^${entry.label}] is defined more than once; the first definition was used and the later one was kept as text.`);
       } else definitions.set(entry.label, entry);
       for (let r = i; r < j; r++) body.push({ text: "", code: false, removed: true });
       i = j - 1;
-      previous = "blank";
       continue;
     }
     body.push({ text: line, code: false, removed: false });
-    previous = "text";
-    if (!INDENT.test(line)) listContext = LIST_ITEM.test(line);
   }
+  return { warnings, body, definitions, duplicates };
+}
+
+/** `reader` is the one that will read the result: it says which lines are code. */
+export function prepareMarkdownNotes(source: string, reader: MarkdownIt): PreparedMarkdownNotes {
+  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+  const sentinel = pickSentinel(source);
+  // Two signs that finish() takes out again keep a line that starts with a note's name words.
+  const asWords = (line: string) => line.replace(NAMED, `$&${sentinel}${sentinel}`);
+  const codeAmong = (kept: number[]) => {
+    const code: boolean[] = Array(lines.length).fill(false);
+    const tokens: Token[] = [];
+    reader.block.parse(kept.map((i) => asWords(lines[i])).join("\n"), reader, {}, tokens);
+    for (const { type, map } of tokens) if (map && (type === "fence" || type === "code_block")) for (let i = map[0]; i < map[1]; i++) code[kept[i]] = true;
+    return code;
+  };
+
+  // The notes' own lines are taken out, and the lines around them may read differently then: from the first that does,
+  // the file is split again. A file that never settles only leaves notes as text.
+  let isCode = codeAmong(lines.map((_, i) => i));
+  let split = splitNotes(lines, isCode);
+  for (let turn = 0; turn < 20; turn++) {
+    const { body } = split;
+    const after = codeAmong(lines.flatMap((_, i) => (body[i].removed ? [] : [i])));
+    const differs = body.findIndex((line, i) => !line.removed && after[i] !== isCode[i]);
+    if (differs < 0) break;
+    // A line that was taken out is asked about in its place, with only the notes above that point gone.
+    const inPlace = codeAmong(lines.flatMap((_, i) => (i < differs && body[i].removed ? [] : [i])));
+    isCode = after.map((code, i) => (body[i].removed ? inPlace[i] : code));
+    split = splitNotes(lines, isCode);
+  }
+  const { warnings, body, definitions, duplicates } = split;
 
   // Pass 2: replace references in ordinary paragraphs, skipping inline code and escapes.
-  const sentinel = pickSentinel(source);
   const placeholder = new RegExp(`${sentinel}(\\d+)${sentinel}`, "g");
   const footnotes: Footnote[] = [];
   const noteLabels: string[] = [];
@@ -172,16 +180,18 @@ export function prepareMarkdownNotes(source: string): PreparedMarkdownNotes {
     if (removedAny) { line.removed = true; line.text = ""; }
   });
 
-  // Unused and repeated definitions are never dropped: they come back as visible text.
+  for (const line of body) if (!line.removed) line.text = asWords(line.text);
+
+  // Unused and repeated definitions are never dropped: finish() adds them as text, which Markdown does not read again.
   const leftovers = [...definitions.values()].filter((d) => !d.referenced);
   for (const d of leftovers) warnings.push(`Note [^${d.label}] is defined but never referenced; it was kept as text.`);
-  const literals = [...leftovers, ...duplicates].sort((a, b) => a.line - b.line);
+  const literals = [...leftovers, ...duplicates];
   const output = body.filter((l) => !l.removed).map((l) => l.text);
-  for (const d of literals) output.push("", `[^${d.label}]: ${d.raw[0] ?? ""}`, ...d.raw.slice(1).flatMap((p) => ["", p]));
 
   const finish = (document: JSONContent): MarkdownNotesResult => {
     const used = new Set<number>();
-    const restore = (node: JSONContent, inCode: boolean): JSONContent[] => {
+    const restore = (given: JSONContent, inCode: boolean): JSONContent[] => {
+      const node = given.text ? { ...given, text: given.text.replaceAll(`]${sentinel}${sentinel}:`, "]:") } : given;
       if (node.type === "text" && node.text) {
         const literal = inCode || Boolean(node.marks?.some((m) => m.type === "code"));
         const pieces: JSONContent[] = [];
@@ -202,15 +212,22 @@ export function prepareMarkdownNotes(source: string): PreparedMarkdownNotes {
       return [{ ...node, content: node.content.flatMap((child) => restore(child, code)) }];
     };
     const result = restore(document, false)[0];
+    // A note whose number stands in code, or in no words at all, keeps its own words as text too.
+    const unplaced = noteLabels.filter((_, i) => !used.has(i)).map((label) => definitions.get(label)!);
+    const asText = [...literals, ...unplaced].sort((a, b) => a.line - b.line);
+    if (asText.length) {
+      const lines = asText.flatMap((d) => `[^${d.label}]: ${d.text}`.trimEnd().split("\n\n"));
+      const read = output.some((line) => line.trim()) ? (result.content ?? []) : [];
+      result.content = [...read, ...lines.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] }))];
+    }
     const kept = footnotes.filter((_, i) => used.has(i));
-    const finalWarnings = [...warnings];
-    if (kept.length < footnotes.length) finalWarnings.push("A note reference could not be placed in the imported text and was dropped.");
-    return { document: result, footnotes: kept, warnings: finalWarnings };
+    const unplacedWarnings = unplaced.map((d) => `Note [^${d.label}] could not be placed in the imported text; it was kept as text.`);
+    return { document: result, footnotes: kept, warnings: [...warnings, ...unplacedWarnings] };
   };
   return { markdown: output.join("\n"), finish };
 }
 
-export function parseMarkdownNotes(markdown: string, toDocument: (markdown: string) => JSONContent): MarkdownNotesResult {
-  const prepared = prepareMarkdownNotes(markdown);
+export function parseMarkdownNotes(markdown: string, reader: MarkdownIt, toDocument: (markdown: string) => JSONContent): MarkdownNotesResult {
+  const prepared = prepareMarkdownNotes(markdown, reader);
   return prepared.finish(toDocument(prepared.markdown));
 }

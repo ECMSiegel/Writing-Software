@@ -1,8 +1,8 @@
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
-import { readFileSync } from "node:fs";
 import { openProjectWithEntry } from "./layout-helpers";
-import { settle } from "./helpers/galleryStates";
-import { setPageView, create } from "./pages-helpers";
+import { atPictureDay, chordOf, importSources, putSidebarAway, ready } from "./helpers/pictures";
+import { addSource, projectWithPdf, seedQuotations } from "./helpers/pdf";
+import { create } from "./pages-helpers";
 import { openSettings, showTuckedSidebar } from "./helpers/settings";
 import { seedSections } from "./helpers/sectionScroll";
 import { textPdf } from "../src/research/pdf/testPdfs";
@@ -11,19 +11,18 @@ import { textPdf } from "../src/research/pdf/testPdfs";
 // Only runs with W07_BASELINE=1 (the other runs skip the case):
 //   W07_BASELINE=1 PLAYWRIGHT_PREVIEW=1 npx playwright test tests/w07-library-a.spec.ts --trace off --output <folder>
 // W07_ONLY=<regex on the picture name> takes only the matching pictures (for trials; the count check then follows the filter).
-// Writes into this test's own output folder: <scene>-<w>x<h>-<scheme>.png (70) and an id-free manifest.json.
+// Writes into this test's own output folder: <scene>-<w>x<h>-<scheme>.png (64) and an id-free manifest.json.
 // Every picture gets its own browser context (colour scheme set at creation), so no setting is inherited. Isolated browser storage only.
 //
 // Item -> scene names (pictures):
 //  1 scroll-on-six (1240x840, 2560x1415, 850x600)          2 scroll-on-second-pane (1240x840)
-//  3 settings-scroll-row-off, settings-scroll-row-on       4 split-focus-mode        5 split-same-titles
+//  4 split-focus-mode        5 split-same-titles
 //  6 tucked-sidebar (850x600, 900x700), tucked-sidebar-research (1240x840)
 //  7 recently-deleted, recently-deleted-asking             8 settings-general, -appearance, -appearance-color, -shortcuts, -goals, -storage
 // 12 bibliography-page (1240x840, 2560x1415)  14 bibliography-empty
 // 15 research-top-sources  16 research-notes  17 research-folder  18 research-pdfs-check
 // 19 pdf-damaged  20 pdf-highlight  21 saved-popover (1240x840, 850x600)  22 export-popover (same)  23 whats-new (same)
 // Everything else is 1240x840. All pictures light and dark.
-// LEFT OUT (cannot be reached without a product change): nothing.
 
 const SCHEMES = ["light", "dark"] as const;
 type Scheme = (typeof SCHEMES)[number];
@@ -37,17 +36,7 @@ const sbRow = (page: Page, title: string) => page.locator(".sidebar .entry-main"
 
 /** The sidebar may be revealed over a narrow window; put it away again and drop focus from its edge button. */
 async function leaveSidebar(page: Page) {
-  const overlay = page.locator(".sidebar-shell.is-overlay.is-revealed");
-  if ((await overlay.count()) > 0) {
-    const size = page.viewportSize()!;
-    await page.mouse.move(size.width - 8, size.height / 2);
-    await expect
-      .poll(async () => {
-        if ((await overlay.count()) > 0) await page.keyboard.press("Escape");
-        return overlay.count();
-      })
-      .toBe(0);
-  }
+  await putSidebarAway(page);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   const size = page.viewportSize()!;
   await page.mouse.move(size.width - 8, size.height - 8);
@@ -57,28 +46,6 @@ async function openResearch(page: Page) {
   await showTuckedSidebar(page);
   await groupTitle(page, "Research").click();
   await expect(page.locator(".research-panel")).toBeVisible();
-}
-
-/** tests/fp-research-rail.spec.ts importSources: sources through the CSL JSON import. */
-async function importSources(page: Page, count: number) {
-  const items = Array.from({ length: count }, (_, i) => ({
-    id: `s${i}`,
-    type: "book",
-    title: `Source number ${i + 1}`,
-    author: [{ family: `Author${i + 1}`, given: "A." }],
-    publisher: "Press",
-    "publisher-place": "Place",
-    issued: { "date-parts": [[2000 + (i % 20)]] },
-  }));
-  await page.getByRole("button", { name: "Import file", exact: true }).click();
-  await page.locator('input[aria-label^="Zotero"]').setInputFiles({
-    name: "many.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(items)),
-  });
-  await page.getByRole("button", { name: "Add sources" }).click();
-  await expect(page.locator("[data-research-row]")).toHaveCount(count);
-  await expect(page.getByText("Selected sources added.")).toHaveCount(0, { timeout: 20_000 });
 }
 
 // ---------- Bibliography ----------
@@ -155,16 +122,6 @@ async function bibliographyScene(page: Page, opts: { sources: boolean }) {
 
 // ---------- scenes for the scrolling view and the split ----------
 
-const SCROLL_KEY = "writing.scrollThroughSections";
-
-/** tests/ws-focus-split.spec.ts chordOf: an action's default chord, read from its definition. */
-function chordOf(id: string): string {
-  const defs = readFileSync("src/actions/defs/view.ts", "utf8");
-  const m = new RegExp(`id: "${id}",[\\s\\S]*?defaultChord: \\{ ([^}]*)\\}`).exec(defs)!;
-  const key = /key: "([^"]+)"/.exec(m[1])![1];
-  const mods = [/meta: true/.test(m[1]) && "ControlOrMeta", /alt: true/.test(m[1]) && "Alt", /shift: true/.test(m[1]) && "Shift"].filter(Boolean);
-  return [...mods, key.length === 1 ? key.toUpperCase() : key].join("+");
-}
 
 async function addNamedSection(page: Page, title: string) {
   await showTuckedSidebar(page);
@@ -191,23 +148,6 @@ const START =
 
 // ---------- PDF scenes (tests/pd-damaged.spec.ts, pv-highlights.spec.ts) ----------
 
-async function projectWithPdf(page: Page, title: string, fileName: string, bytes: Uint8Array) {
-  await page.goto("/");
-  await create(page, title);
-  await openResearch(page);
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("A local source");
-  await page.getByLabel("Authors", { exact: true }).fill("Ada Example");
-  await page.getByLabel("Year", { exact: true }).fill("2026");
-  const source = page.locator(".source-item").filter({ hasText: "A local source" });
-  await source.locator('.source-pdf-field input[type="file"]').setInputFiles({ name: fileName, mimeType: "application/pdf", buffer: Buffer.from(bytes) });
-  await source.locator("details.source-more").evaluate((el) => {
-    (el as HTMLDetailsElement).open = true;
-  });
-  await expect(source.getByText(fileName, { exact: true })).toBeVisible();
-  return source.getByRole("button", { name: "Open beside" });
-}
-
 const DAMAGED = new Uint8Array(Buffer.from("%PDF-1.7\nthis is not a real pdf, only garbage bytes \u0000\u0001\u0002 xref trailer"));
 const LINE = "The interpretation of historical documents matters.";
 const HL_PAGES = [
@@ -228,50 +168,9 @@ const QUOTE_ITEMS = [
 ];
 
 async function quoteCheckScene(page: Page) {
-  await page.goto("/");
   await create(page, "Quote rows");
-  await openResearch(page);
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).last().fill("Smith book");
-  await page.getByLabel("Authors", { exact: true }).last().fill("Smith");
-  await page.getByLabel("Year", { exact: true }).last().fill("2026");
-  const source = page.locator(".source-item").filter({ hasText: "Smith book" });
-  await source.locator('.source-pdf-field input[type="file"]').setInputFiles({ name: "smith.pdf", mimeType: "application/pdf", buffer: Buffer.from(await textPdf(QUOTE_PAGES)) });
-  await expect(source.getByText("smith.pdf", { exact: true })).toBeAttached();
-  await expect
-    .poll(async () => {
-      const raw = await page.evaluate(() => {
-        const key = Object.keys(localStorage).find((name) => name.startsWith("folio.preview.project."));
-        return key ? localStorage.getItem(key) : null;
-      });
-      const sources: { pdf?: unknown }[] = JSON.parse(raw ?? "{}").research?.sources ?? [];
-      return sources.length === 1 && sources.every((s) => s.pdf);
-    })
-    .toBe(true);
-  await page.reload();
-  await expect(page.getByText("Quote rows").first()).toBeVisible();
-  await page.evaluate((items) => {
-    const key = Object.keys(localStorage).find((name) => name.startsWith("folio.preview.project."))!;
-    const project = JSON.parse(localStorage.getItem(key)!);
-    const sources = project.research.sources as { id: string }[];
-    const footnotes: unknown[] = [];
-    const paragraphs = items.map((item, i) => {
-      const id = `fn-${i + 1}`;
-      footnotes.push({ id, text: "", sourceId: sources[0].id, locator: item.locator, form: "auto" });
-      const text = item.quote !== undefined ? `He wrote “${item.quote}”` : item.plain!;
-      return { type: "paragraph", content: [{ type: "text", text }, { type: "footnoteReference", attrs: { id } }] };
-    });
-    const section = project.entries.find((e: { kind: string }) => e.kind === "section");
-    section.content = { type: "doc", content: paragraphs };
-    project.research.footnotes = footnotes;
-    localStorage.setItem(key, JSON.stringify(project));
-  }, QUOTE_ITEMS as { quote?: string; plain?: string; locator: string }[]);
-  await page.reload();
-  await page.getByText("Quote rows").first().click();
-  await expect(editorBox(page)).toBeVisible();
-  await showTuckedSidebar(page);
-  await groupTitle(page, "Research").click();
-  await expect(page.locator(".research-panel")).toBeVisible();
+  await addSource(page, "Smith book", "Smith", "smith.pdf", await textPdf(QUOTE_PAGES));
+  await seedQuotations(page, "Quote rows", QUOTE_ITEMS);
   await page.getByRole("navigation", { name: "Research sections" }).getByRole("button", { name: "PDFs", exact: true }).click();
   await page.getByRole("button", { name: "Check quotations", exact: true }).click();
   await expect(page.locator("[data-quote-row]")).toHaveCount(4);
@@ -285,11 +184,10 @@ type Scene = {
   item: number;
   sizes: [number, number][];
   what: string;
-  run: (page: Page, w: number, h: number) => Promise<void>;
+  run: (page: Page) => Promise<void>;
 };
 
 const SCENES: Scene[] = [
-  // 1
   {
     name: "scroll-on-six",
     item: 1,
@@ -309,7 +207,6 @@ const SCENES: Scene[] = [
       await expect(page.locator("header.topbar .breadcrumb")).toContainText("Section 3");
     },
   },
-  // 2
   {
     name: "scroll-on-second-pane",
     item: 2,
@@ -322,40 +219,6 @@ const SCENES: Scene[] = [
       await page.mouse.move(600, 400);
     },
   },
-  // 3
-  {
-    name: "settings-scroll-row-off",
-    item: 3,
-    sizes: [STD],
-    what: "Settings > Writing > Page, the Scroll through sections row unticked",
-    run: async (page) => {
-      await seedSections(page, { count: 3 });
-      const dialog = await openSettings(page, "Writing");
-      const row = dialog.getByRole("tabpanel").locator(`[data-setting="${SCROLL_KEY}"]`);
-      await row.scrollIntoViewIfNeeded();
-      await dialog.getByRole("tabpanel").locator("h2", { hasText: /^Page$/ }).scrollIntoViewIfNeeded();
-      await expect(row).toBeVisible();
-      await expect(row.getByRole("checkbox")).not.toBeChecked();
-      await page.mouse.move(0, 0);
-    },
-  },
-  {
-    name: "settings-scroll-row-on",
-    item: 3,
-    sizes: [STD],
-    what: "Settings > Writing > Page, the Scroll through sections row ticked",
-    run: async (page) => {
-      await seedSections(page, { count: 3 });
-      const dialog = await openSettings(page, "Writing");
-      const row = dialog.getByRole("tabpanel").locator(`[data-setting="${SCROLL_KEY}"]`);
-      await row.scrollIntoViewIfNeeded();
-      await dialog.getByRole("tabpanel").locator("h2", { hasText: /^Page$/ }).scrollIntoViewIfNeeded();
-      await row.getByRole("checkbox").check();
-      await expect(row.getByRole("checkbox")).toBeChecked();
-      await page.mouse.move(0, 0);
-    },
-  },
-  // 4
   {
     name: "split-focus-mode",
     item: 4,
@@ -378,7 +241,6 @@ const SCENES: Scene[] = [
       await page.mouse.move(900, 600);
     },
   },
-  // 5
   {
     name: "split-same-titles",
     item: 5,
@@ -394,7 +256,6 @@ const SCENES: Scene[] = [
       await page.mouse.move(600, 600);
     },
   },
-  // 6
   {
     name: "tucked-sidebar",
     item: 6,
@@ -423,7 +284,6 @@ const SCENES: Scene[] = [
       await expect(page.getByRole("button", { name: "Show sidebar" })).toBeVisible();
     },
   },
-  // 7
   ...(["recently-deleted", "recently-deleted-asking"] as const).map(
     (name): Scene => ({
       name,
@@ -461,7 +321,6 @@ const SCENES: Scene[] = [
       },
     }),
   ),
-  // 8
   ...(
     [
       ["settings-general", "General", false],
@@ -489,7 +348,6 @@ const SCENES: Scene[] = [
       },
     }),
   ),
-  // 12 to 14
   {
     name: "bibliography-page",
     item: 12,
@@ -504,7 +362,6 @@ const SCENES: Scene[] = [
     what: "Bibliography with sources in the project but none cited (scope: cited): the hint line",
     run: (page) => bibliographyScene(page, { sources: false }),
   },
-  // 15 to 18
   {
     name: "research-top-sources",
     item: 15,
@@ -577,7 +434,6 @@ const SCENES: Scene[] = [
     what: "Research PDFs tab after Check quotations: four rows (exact, close, wrong page, not found) and one skipped paraphrase",
     run: quoteCheckScene,
   },
-  // 19, 20
   {
     name: "pdf-damaged",
     item: 19,
@@ -608,7 +464,6 @@ const SCENES: Scene[] = [
       await leaveSidebar(page);
     },
   },
-  // 21 to 23
   {
     name: "saved-popover",
     item: 21,
@@ -647,33 +502,7 @@ const SCENES: Scene[] = [
 
 // ---------- readiness and observations (as tests/w07-baseline.spec.ts) ----------
 
-async function ready(page: Page) {
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForFunction(() => Array.from(document.images).every((img) => img.complete));
-  if (await page.locator(".pdf-page").count()) {
-    await page.waitForFunction(() => {
-      const draws = document.querySelectorAll(".pdf-page-draw canvas");
-      return draws.length > 0 && Array.from(draws).every((c) => (c as HTMLCanvasElement).width > 0);
-    });
-  }
-  await settle(page);
-  await page.waitForFunction(
-    () =>
-      new Promise<boolean>((resolve) => {
-        const key = () =>
-          Array.from(document.querySelectorAll(".topbar, .sidebar-shell, .writer, .editor-paper, .research-aside, .split-pane, .format-bar, .project-settings, .manuscript-read, [role=dialog]"))
-            .map((el) => {
-              const r = el.getBoundingClientRect();
-              return [r.x, r.y, r.width, r.height].map(Math.round).join(",");
-            })
-            .join("|");
-        const a = key();
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve(a === key())));
-      }),
-    undefined,
-    { timeout: 10_000 },
-  );
-}
+const BOXES = ".topbar, .sidebar-shell, .writer, .editor-paper, .research-aside, .split-pane, .format-bar, .project-settings, .manuscript-read, [role=dialog]";
 
 async function observationsOf(page: Page) {
   return page.evaluate(() => {
@@ -708,7 +537,7 @@ test.describe("Picture library A (items 1-23)", () => {
   test.skip(!process.env.W07_BASELINE, "picture library: run with W07_BASELINE=1");
   test.use({ reducedMotion: "reduce" });
 
-  test("the 70 library pictures of items 1 to 23 and their manifest", async ({ browser }, testInfo: TestInfo) => {
+  test("the 64 library pictures of items 1 to 23 and their manifest", async ({ browser }, testInfo: TestInfo) => {
     test.setTimeout(90 * 60_000);
     const baseURL = testInfo.project.use.baseURL!;
     const only = process.env.W07_ONLY ? new RegExp(process.env.W07_ONLY) : null;
@@ -724,11 +553,12 @@ test.describe("Picture library A (items 1-23)", () => {
       const key = `${scene.name}-${w}x${h}-${scheme}`;
       const file = `${key}.png`;
       const context = await browser.newContext({ baseURL, viewport: { width: w, height: h }, colorScheme: scheme, reducedMotion: "reduce" });
+      await atPictureDay(context);
       const page = await context.newPage();
       page.setDefaultTimeout(20_000);
       try {
-        await scene.run(page, w, h);
-        await ready(page);
+        await scene.run(page);
+        await ready(page, BOXES);
         await page.screenshot({ path: testInfo.outputPath(file) });
         manifest[key] = {
           scene: scene.name,
@@ -753,7 +583,7 @@ test.describe("Picture library A (items 1-23)", () => {
 
     const { writeFileSync } = await import("node:fs");
     writeFileSync(testInfo.outputPath("manifest.json"), JSON.stringify(manifest, null, 2));
-    expect(Object.keys(manifest)).toHaveLength(only ? jobs.length : 70);
+    expect(Object.keys(manifest)).toHaveLength(only ? jobs.length : 64);
     expect(failures).toEqual([]);
   });
 });

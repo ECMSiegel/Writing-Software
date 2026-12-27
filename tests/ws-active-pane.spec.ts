@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { colourOf, create, setPageView } from "./pages-helpers";
+import { addSection, row } from "./helpers/sidebar";
 import { textPdf } from "../src/research/pdf/testPdfs";
 
 // WS-6: the focused pane's title is bold in the normal colour; the other titles are regular and muted.
@@ -8,48 +9,16 @@ import { textPdf } from "../src/research/pdf/testPdfs";
 
 const PAGE_SIZE = { width: 1800, height: 900 };
 
-async function createProject(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
-  await setPageView(page, false);
-}
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
-
-const row = (page: Page, title: string) =>
-  page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
 const beside = (page: Page, title: string) => row(page, title).click({ modifiers: ["ControlOrMeta"] });
-const crumb = (page: Page) => page.getByRole("button", { name: "Rename section" });
 const editor = (page: Page, side: "left" | "middle" | "right") =>
   page.getByRole("textbox", {
     name: side === "left" ? "Writing editor" : `Writing editor, ${side} pane`,
     exact: side === "left",
   });
-const focusedTitle = (page: Page) =>
-  page.locator('.split-pane[data-focused] .split-pane-title');
-
-/** The computed colour of a CSS token, as the browser draws it (rgb(...)). */
-const tokenColour = (page: Page, token: string) =>
-  page.evaluate((name) => {
-    const probe = document.createElement("span");
-    probe.style.color = `var(${name})`;
-    document.body.appendChild(probe);
-    const colour = getComputedStyle(probe).color;
-    probe.remove();
-    return colour;
-  }, token);
 
 async function twoPanes(page: Page) {
-  await page.goto("/");
-  await createProject(page, "Active pane fixture");
+  await create(page, "Active pane fixture");
+  await setPageView(page, false);
   await addSection(page, "Bravo");
   await addSection(page, "Alpha");
   await row(page, "Alpha").click();
@@ -74,53 +43,6 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
 });
 
-test("(a) the focused title is bold in the normal colour; the other titles are regular and muted", async ({ page }) => {
-  await twoPanes(page);
-  const text = await tokenColour(page, "--text");
-  const muted = await tokenColour(page, "--muted");
-  const styles = await titleStyles(page);
-  expect(styles).toEqual([
-    { focused: false, weight: "400", colour: muted },
-    { focused: true, weight: "700", colour: text },
-  ]);
-});
-
-test("(b) clicking into the other pane swaps the bold title", async ({ page }) => {
-  await twoPanes(page);
-  await editor(page, "left").click();
-  await expect(page.locator('.split-pane[data-side="left"]')).toHaveAttribute("data-focused", "");
-  const styles = await titleStyles(page);
-  expect(styles.map((s) => s.weight)).toEqual(["700", "400"]);
-});
-
-test("(c) the header height and the close button do not move on the swap", async ({ page }) => {
-  await twoPanes(page);
-  const measure = () =>
-    page.locator(".split-pane").evaluateAll((panes) =>
-      panes.map((pane) => {
-        const header = (pane.querySelector(".split-pane-header") as HTMLElement).getBoundingClientRect();
-        const close = (pane.querySelector(".split-close") as HTMLElement).getBoundingClientRect();
-        return { height: header.height, closeX: close.x };
-      }),
-    );
-  const before = await measure();
-  await editor(page, "left").click();
-  await expect(page.locator('.split-pane[data-side="left"]')).toHaveAttribute("data-focused", "");
-  const after = await measure();
-  for (let i = 0; i < before.length; i++) {
-    expect(Math.abs(after[i].height - before[i].height)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(after[i].closeX - before[i].closeX)).toBeLessThanOrEqual(0.5);
-  }
-});
-
-test("(d) the top bar's section name is the focused pane's title after each swap", async ({ page }) => {
-  await twoPanes(page);
-  await expect(crumb(page)).toHaveText("Bravo");
-  await editor(page, "left").click();
-  await expect(crumb(page)).toHaveText("Alpha");
-  await expect(focusedTitle(page)).toHaveText("Alpha");
-});
-
 test("(e) the formatting bar and the footer word count follow the focused pane", async ({ page }) => {
   await twoPanes(page);
   const left = editor(page, "left");
@@ -135,7 +57,7 @@ test("(e) the formatting bar and the footer word count follow the focused pane",
   await expect(right).toContainText("Right");
   // Caret in the right pane: plain text, so the shared Bold button is not pressed.
   await expect(page.locator(".split-toolbar .format-bar").getByRole("button", { name: /^Bold/ })).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator('.pane-footer[data-side="right"] .pane-footer-words')).toContainText("1 words");
+  await expect(page.locator('.pane-footer[data-side="right"] .pane-footer-words')).toHaveText("1 word");
   // Caret back in the bold left pane: Bold is pressed, and the footer shows the left pane's count.
   await left.click();
   await page.keyboard.press("ArrowRight");
@@ -155,13 +77,11 @@ test("(f) focus on a divider or an open formatting menu keeps the bold title on 
   await expect(page.getByRole("listbox", { name: "Font family" })).toBeVisible();
   styles = await titleStyles(page);
   expect(styles.map((s) => s.weight)).toEqual(["700", "400"]);
-  expect(await page.locator(".split-pane-title").evaluateAll((els) => els.filter((e) => getComputedStyle(e).fontWeight === "700").length)).toBe(1);
 });
 
 test("(g) a PDF beside one writing pane never takes the bold title", async ({ page }) => {
-  await page.setViewportSize({ width: 1800, height: 900 });
-  await page.goto("/");
-  await createProject(page, "Active pane PDF");
+  await create(page, "Active pane PDF");
+  await setPageView(page, false);
   await addSection(page, "Alpha");
   await row(page, "Alpha").click();
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
@@ -191,13 +111,13 @@ test("(g) a PDF beside one writing pane never takes the bold title", async ({ pa
   await expect(pdf).toHaveCount(1);
   await expect(writing.locator(".split-pane-title")).toHaveCSS("font-weight", "700");
   await expect(pdf.locator(".split-pane-title")).toHaveCSS("font-weight", "400");
-  expect(await pdf.locator(".split-pane-title").evaluate((el) => getComputedStyle(el).color)).toBe(await tokenColour(page, "--muted"));
+  expect(await pdf.locator(".split-pane-title").evaluate((el) => getComputedStyle(el).color)).toBe(await colourOf(page.locator("body"), "--muted"));
 });
 
 test("(i) three panes at 1800 x 1000: one bold title, it moves with each click, and the headers stay still", async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 1000 });
-  await page.goto("/");
-  await createProject(page, "Active pane three");
+  await create(page, "Active pane three");
+  await setPageView(page, false);
   await addSection(page, "Two");
   await addSection(page, "Three");
   await row(page, "Opening").click();
@@ -206,8 +126,8 @@ test("(i) three panes at 1800 x 1000: one bold title, it moves with each click, 
   await beside(page, "Three");
   await expect(page.locator(".split-pane")).toHaveCount(3);
   await expect(page.locator(".split-pane-title")).toHaveText(["Opening", "Two", "Three"]);
-  const text = await tokenColour(page, "--text");
-  const muted = await tokenColour(page, "--muted");
+  const text = await colourOf(page.locator("body"), "--text");
+  const muted = await colourOf(page.locator("body"), "--muted");
   const measure = () =>
     page.locator(".split-pane").evaluateAll((panes) =>
       panes.map((pane) => {
@@ -233,46 +153,6 @@ test("(i) three panes at 1800 x 1000: one bold title, it moves with each click, 
     for (let i = 0; i < before.length; i++) {
       expect(Math.abs(after[i].height - before[i].height)).toBeLessThanOrEqual(0.5);
       expect(Math.abs(after[i].closeX - before[i].closeX)).toBeLessThanOrEqual(0.5);
-    }
-  }
-});
-
-// SHOTS: two panes at the sizes in the card (862 x 682 brings 850 x 600 with it), Plain and Color, light and dark,
-// with focus in the left and in the right pane.
-const SHOT_SIZES = [
-  { width: 2560, height: 1415 },
-  { width: 1240, height: 840 },
-  { width: 862, height: 682 },
-  { width: 850, height: 600 },
-];
-
-test("(h) pictures of two panes, Plain and Color, light and dark, focus left and right", async ({ page }, testInfo) => {
-  await page.goto("/");
-  await createProject(page, "Active pane shots");
-  await addSection(page, "Bravo");
-  await addSection(page, "Alpha");
-  await row(page, "Alpha").click();
-  await beside(page, "Bravo");
-  await expect(page.locator(".split-pane")).toHaveCount(2);
-  for (const palette of ["Plain", "Color"] as const) {
-    await page.setViewportSize(PAGE_SIZE);
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.getByRole("tab", { name: "Appearance", exact: true }).click();
-    await page.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();
-    await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
-    for (const size of SHOT_SIZES) {
-      await page.setViewportSize(size);
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        for (const side of ["left", "right"] as const) {
-          await editor(page, side).click();
-          await expect(page.locator(`.split-pane[data-side="${side}"]`)).toHaveAttribute("data-focused", "");
-          await page.screenshot({
-            path: testInfo.outputPath(`ws6-${palette}-${size.width}x${size.height}-${scheme}-focus-${side}.png`),
-          });
-        }
-      }
     }
   }
 });

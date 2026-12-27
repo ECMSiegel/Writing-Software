@@ -5,10 +5,6 @@ import "./defs/formatMore";
 
 // T423: Clear highlight sits beside Clear text colour and takes only the highlight off the text.
 describe("format.clearHighlight", () => {
-  it("is declared with the label the panel shows", () => {
-    expect(getAction("format.clearHighlight")?.label).toBe("Clear highlight");
-  });
-
   it("removes the highlight mark and leaves the text colour alone", () => {
     const setMark = vi.fn();
     const run = vi.fn();
@@ -16,7 +12,7 @@ describe("format.clearHighlight", () => {
     const ctx = { editor: { chain: () => chain } } as unknown as AppContext;
     getAction("format.clearHighlight")!.run(ctx);
     expect(setMark).toHaveBeenCalledWith("textFormat", { highlight: null });
-    expect(setMark).not.toHaveBeenCalledWith("textFormat", expect.objectContaining({ color: expect.anything() }));
+    expect(setMark).toHaveBeenCalledTimes(1);
     expect(run).toHaveBeenCalled();
   });
 

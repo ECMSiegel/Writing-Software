@@ -1,4 +1,5 @@
 import type { ProjectRider } from "../editor/projectRider";
+import { splitSuffix, surname } from "./chicago/names";
 import { emptyResearch, type Footnote, type ResearchData, type ResearchNote, type Source, type SourceCreator } from "./types";
 
 export type NewId = () => string;
@@ -16,7 +17,9 @@ export const firstWords = (text: string) => {
 const leadName = (source: Source) => {
   const first = source.authors.find((name) => name.trim())?.trim();
   if (!first) return "";
-  return first.includes(",") ? first.split(",")[0].trim() : (first.split(/\s+/).at(-1) ?? "");
+  // "John Smith III", "Martin Luther King, Jr.": a suffix is not the name.
+  const { base } = splitSuffix(first);
+  return base.includes(",") ? base.split(",")[0].trim() : surname(base);
 };
 export const sourceSummary = (source: Source) =>
   [leadName(source), source.title.trim() || "Untitled source"].filter(Boolean).join(" -- ") +
@@ -28,10 +31,6 @@ export function addLookedUpSource(data: ResearchData, source: Omit<Source, "id">
 }
 export function blankSource(newId: NewId = id): Source {
   return { id: newId(), kind: "book", title: "", authors: [] };
-}
-export function addManualSource(data: ResearchData, newId: NewId = id) {
-  const source = blankSource(newId);
-  return { data: { ...data, sources: [...data.sources, source] }, id: source.id };
 }
 
 // A choice from a list is not typing: the source type and its kin, and the ready-made types of work of a thesis.
@@ -68,7 +67,7 @@ export function patchFootnote(data: ResearchData, id: string, patch: Partial<Foo
 }
 export function removeSource(data: ResearchData, id: string): { data: ResearchData } | { error: string } {
   if (data.footnotes.some((f) => f.sourceId === id) || data.notes.some((n) => n.sourceId === id))
-    return { error: "Remove the quotes and footnotes linked to this source before deleting it. Footnotes can be unlinked." };
+    return { error: "Remove the quotes, notes and footnotes linked to this source before deleting it. Footnotes can be unlinked." };
   return { data: { ...data, sources: data.sources.filter((s) => s.id !== id) } };
 }
 export function patchResearchNote(data: ResearchData, id: string, patch: Partial<ResearchNote>): ResearchData {

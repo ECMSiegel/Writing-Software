@@ -4,9 +4,8 @@ import { setPageView } from "../pages-helpers";
 import { showTuckedSidebar } from "./settings";
 import { insertAction } from "./toolbarMenus";
 
-// The layout gallery's list of states (moved out of tests/layout-gallery.spec.ts; same states, same
-// order). Shared by the gallery and by tests/fp-parity.spec.ts. Isolated browser storage only:
-// every project is created through the app's UI.
+// The list of screen states (layout gallery, reference pictures and the specs that open one of them).
+// Isolated browser storage only: every project is created through the app's UI.
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor" });
 const sidebar = (page: Page) => page.locator(".sidebar");
@@ -21,16 +20,14 @@ export async function settle(page: Page) {
   await page.waitForTimeout(150);
 }
 
-/** Clicks an add button; fills the name dialog when one opens. */
+/** Clicks an add button and fills the name dialog it opens. */
 async function addNamed(page: Page, button: string, title: string) {
   await showTuckedSidebar(page);
   await page.getByRole("button", { name: button, exact: true }).first().click();
   const dialog = page.getByRole("dialog");
-  if (await dialog.waitFor({ timeout: 2000 }).then(() => true, () => false)) {
-    await page.getByLabel("Title", { exact: true }).fill(title);
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(dialog).toHaveCount(0);
-  }
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
 }
 
 /** A project with three Manuscript sections and one custom top-level section ("Part two"). */
@@ -145,10 +142,7 @@ export const SURFACES: Surface[] = [
       await openProjectWithEntry(page, "Gallery project");
       await page.getByRole("button", { name: "Settings", exact: true }).click();
       await page.getByRole("tab", { name: "Appearance", exact: true }).click();
-      // Color shows its Section colours row (test storage only).
-      await page.locator(".project-settings").getByRole("radio", { name: "Color", exact: true }).or(
-        page.locator(".project-settings").getByRole("button", { name: "Color", exact: true }),
-      ).first().click();
+      await page.locator(".project-settings").getByRole("button", { name: "Color", exact: true }).first().click();
       await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
     },
   },
@@ -199,13 +193,7 @@ export const SURFACES: Surface[] = [
     name: "floating-sidebar",
     run: async (page) => {
       await page.addInitScript(() => {
-        let saved: Record<string, unknown> = {};
-        try {
-          saved = JSON.parse(localStorage.getItem("folio.workspace.sidebar") ?? "{}") ?? {};
-        } catch {
-          saved = {};
-        }
-        localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ ...saved, floating: true }));
+        localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.sidebar") ?? "{}"), floating: true }));
       });
       await richProject(page);
       await setPageView(page, true);

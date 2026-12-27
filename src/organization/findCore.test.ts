@@ -13,6 +13,16 @@ describe("findTextRanges", () => {
   it("whole word skips a word inside another word", () => {
     expect(findTextRanges("concat cat", "cat", { caseSensitive: false, wholeWord: true })).toEqual([[7, 10]]);
   });
+  it("whole word: a vowel sign or an accent of its own belongs to the word, and so does a letter of two units", () => {
+    const whole = { caseSensitive: false, wholeWord: true };
+    expect(findTextRanges("कल कला", "कल", whole)).toEqual([[0, 2]]);
+    expect(findTextRanges("cafe cafe\u0301", "cafe", whole)).toEqual([[0, 4]]);
+    expect(findTextRanges("𐐀abc abc abc𐐀", "abc", whole)).toEqual([[6, 9]]);
+    expect(findTextRanges("(कला) 😀abc", "कला", whole)).toEqual([[1, 4]]);
+    expect(findTextRanges("😀abc", "abc", whole)).toEqual([[2, 5]]);
+    expect(findTextRanges("❤️love ☕️love", "love", whole)).toEqual([[2, 6], [9, 13]]); // the mark that colours an emoji is no letter
+    expect(findTextRanges("1️⃣ one", "1", whole)).toEqual([[0, 1]]);
+  });
   it("finds nothing for a query that holds the leaf marker, or an empty one", () => {
     expect(findTextRanges(`a${LEAF}b`, `a${LEAF}b`, off)).toEqual([]);
     expect(findTextRanges("abc", "", off)).toEqual([]);

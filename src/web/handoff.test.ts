@@ -185,6 +185,38 @@ describe("the tab that holds the lock", () => {
     expect((await h.give()).saved).toBe(true);
   });
 
+  it.each([["still being stored", false], ["stored already, while its words wait for a page that refuses them", true]])(
+    "stays when a picture was pasted in the rest before the hold: %s", async (_what, done) => {
+      const did: string[] = [];
+      let land = () => {};
+      const give = handOver(() => void did.push("left"), {
+        holdEdits: async () => {
+          const storing = working(() => new Promise<void>((resolve) => (land = resolve)));
+          if (done) land();
+          if (done) await storing;
+          return () => void did.push("released");
+        },
+        saveEverything: async () => SAVED,
+      });
+      expect(await give()).toEqual({ saved: false, message: BUSY });
+      expect(did).toEqual(["released"]);
+      land();
+      await tick();
+      expect((await holder().give()).saved).toBe(true);
+    });
+
+  it("stays when something was begun while it saved", async () => {
+    let land = () => {};
+    const h = holder({ save: async () => {
+      void working(() => new Promise<void>((resolve) => (land = resolve)));
+      return SAVED;
+    } });
+    expect(await h.give()).toEqual({ saved: false, message: BUSY });
+    expect(h.did).toEqual(["released"]);
+    land();
+    await tick();
+  });
+
   it("stays, and says where, while a comment card holds words that are not saved; not for a deleted project", async () => {
     const project = { ...newProject("Tides"), id: "p" };
     const list = vi.spyOn(storage, "list").mockResolvedValue({ projects: [project], damaged: [] });

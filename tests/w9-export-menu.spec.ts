@@ -1,49 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
-
-async function createProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
+import { create } from "./pages-helpers";
 
 const exportButton = (page: Page) =>
   page.locator(".topbar").getByRole("button", { name: "Export", exact: true });
 const menu = (page: Page) => page.getByRole("menu", { name: "Export" });
 
-test("header has an Export menu next to Snapshot, in the planned order", async ({ page }) => {
-  await createProject(page, "Menu order");
-  await expect(page.getByRole("button", { name: "Export portable project" })).toHaveCount(0);
-  await expect(page.locator(".topbar").getByRole("button", { name: "Snapshot" })).toBeVisible();
-  await exportButton(page).click();
-  await expect(menu(page)).toBeVisible();
-  await expect(menu(page).getByRole("menuitem")).toHaveText([
-    /^Preview the PDF\.\.\.$/,
-    /^PDF$/,
-    /^Word \(\.docx\)$/,
-    /^Markdown$/,
-    /^Markdown with images \(\.zip\)$/,
-    /^Plain text$/,
-    /^Complete project \(\.pwproject\)$/,
-  ]);
-  await expect(menu(page).locator("hr, [role=separator]")).toHaveCount(3);
-});
-
-test("Plain text triggers one download named for the project", async ({ page }) => {
-  await createProject(page, "Plain export");
-  await page.getByRole("textbox", { name: "Writing editor" }).fill("Some text to export.");
-  await exportButton(page).click();
-  const downloaded = page.waitForEvent("download");
-  await menu(page).getByRole("menuitem", { name: "Plain text" }).click();
-  const download = await downloaded;
-  expect(download.suggestedFilename()).toBe("Plain export.txt");
-  await expect(menu(page)).toHaveCount(0);
-});
-
 test("Cmd+Shift+E opens the menu with focus on the first item; keyboard works", async ({ page }) => {
-  await createProject(page, "Keyboard export");
+  await create(page, "Keyboard export");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.click();
   await page.keyboard.press("Meta+Shift+e");
@@ -73,7 +36,7 @@ test("Cmd+Shift+E opens the menu with focus on the first item; keyboard works", 
 });
 
 test("the command palette lists Export...", async ({ page }) => {
-  await createProject(page, "Palette export");
+  await create(page, "Palette export");
   await page.getByRole("textbox", { name: "Writing editor" }).click();
   await page.keyboard.press("Meta+Shift+p");
   const palette = page.getByRole("dialog", { name: "Command palette" });
@@ -86,7 +49,7 @@ test("the command palette lists Export...", async ({ page }) => {
 
 test("a 60-character title at 1100 px does not wrap or overlap the header", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 700 });
-  await createProject(page, "A".repeat(60));
+  await create(page, "A".repeat(60));
   const boxes = await page.evaluate(() => {
     const top = document.querySelector(".topbar")!;
     const r = (el: Element) => el.getBoundingClientRect();

@@ -1,14 +1,5 @@
 import { expect, test } from "@playwright/test";
-
-async function createProject(page: import("@playwright/test").Page, title: string) {
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
+import { create } from "./pages-helpers";
 
 async function addSearchableSections(page: import("@playwright/test").Page, query: string, count: number) {
   await page.evaluate(({ query: text, count: total }) => {
@@ -34,12 +25,10 @@ async function addSearchableSections(page: import("@playwright/test").Page, quer
   }, { query, count });
 }
 
-test("Projects page connects text search, find, peek and Trash", async ({ page }, testInfo) => {
-  const scheme = process.env.MY48_SCHEME === "dark" ? "dark" : "light";
-  await page.emulateMedia({ colorScheme: scheme });
+test("Projects page connects text search, find, peek and Trash", async ({ page }) => {
   const title = "Searchable project";
   const bodyOnly = "needle-only-in-body";
-  await createProject(page, title);
+  await create(page, title);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill(`Opening prose with ${bodyOnly}.`);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
@@ -50,10 +39,6 @@ test("Projects page connects text search, find, peek and Trash", async ({ page }
   await openRow.focus();
   await page.keyboard.press("Space");
   await expect(page.getByRole("dialog", { name: `Peek at ${title}` })).toContainText(bodyOnly);
-  if (process.env.MY_SHOTS)
-    await page.getByRole("dialog", { name: `Peek at ${title}` }).screenshot({
-      path: testInfo.outputPath(`my48-peek-v2-${scheme}.png`),
-    });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: `Peek at ${title}` })).toHaveCount(0);
 
@@ -66,8 +51,6 @@ test("Projects page connects text search, find, peek and Trash", async ({ page }
   await expect(result).toBeVisible();
   await expect(page.locator(".search-results .search-result")).toHaveCount(100);
   await expect(page.getByText("Showing the first 100 results.", { exact: true })).toBeVisible();
-  if (process.env.MY_SHOTS)
-    await page.screenshot({ path: testInfo.outputPath(`my48-search-${scheme}.png`), fullPage: true });
   // A letter typed and deleted inside the 150 ms debounce must bring the same results back.
   const searchbox = page.getByRole("searchbox", { name: "Filter projects by title" });
   await searchbox.press("s");
@@ -85,9 +68,6 @@ test("Projects page connects text search, find, peek and Trash", async ({ page }
   await page.getByRole("button", { name: /Recently deleted \(1\)/ }).click();
   const trash = page.getByRole("dialog", { name: "Recently deleted" });
   await expect(trash).toContainText(title);
-  if (process.env.MY_SHOTS)
-    await page.screenshot({ path: testInfo.outputPath(`my48-trash-${scheme}.png`), fullPage: true });
-  await expect(page.getByRole("dialog", { name: "Recently deleted" })).toHaveCount(1);
   await trash.getByRole("button", { name: "Restore" }).click();
   await expect(page.locator(".project-row").filter({ hasText: title })).toBeVisible();
   await expect(page.getByRole("button", { name: /Recently deleted \(1\)/ })).toHaveCount(0);

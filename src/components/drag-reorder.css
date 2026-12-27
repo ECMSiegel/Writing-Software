@@ -46,8 +46,3 @@
 [data-drag-axis="x"] [data-drag-edge="bottom"]::after {
   right: 0;
 }
-@media (prefers-reduced-motion: reduce) {
-  [data-drag-state] {
-    transition: none;
-  }
-}

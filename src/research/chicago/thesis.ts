@@ -2,11 +2,10 @@ import type { Source } from "../types";
 import type { CitationMode, CitationPart, KindModule } from "./types";
 import { authors } from "./names";
 import { archiveLocationOf, archiveOf, genreOf, isUnpublished, normalizeThesisGenre } from "./fields";
-import { endPeriod, link, quote, shortTitle } from "./text";
+import { endPeriod, link, quote, shortTitle, upperFirst, YEARS, yearOf } from "./text";
 // Only an ordinary capitalised first word is lowered; "PhD", "MA", "M.A.", "DPhil" keep their capitals.
 const lowerFirst = (genre: string) =>
   /^[A-Z][a-z'’]*(\s|$)/.test(genre) ? genre.charAt(0).toLowerCase() + genre.slice(1) : genre;
-const upperFirst = (genre: string) => genre.charAt(0).toUpperCase() + genre.slice(1);
 const thesisCitation = (
   s: Source,
   mode: CitationMode,
@@ -15,10 +14,9 @@ const thesisCitation = (
   const bib = mode === "bibliography";
   const title = s.title.trim();
   const institution = s.institution?.trim() ?? "";
-  // The plain year wins; publishedDate supplies the year only when it is empty.
-  const year = s.year?.trim() || /^\d{4}/.exec(s.publishedDate?.trim() ?? "")?.[0] || "";
+  const year = yearOf(s);
   const genre = normalizeThesisGenre(genreOf(s));
-  if (!title || !institution || !/^\d{4}$/.test(year) || !genre) return null;
+  if (!title || !institution || !YEARS.test(year) || !genre) return null;
   const name = authors(s, bib, mode === "short", "author", bib);
   if (!name) return null;
   if (mode === "short") {

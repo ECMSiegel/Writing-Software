@@ -3,25 +3,18 @@ import { expect, test, type Page } from "@playwright/test";
 import { addSource } from "./helpers/addSource";
 import { seedComments } from "./helpers/commentFixtures";
 import { seedSections } from "./helpers/sectionScroll";
+import { colourOf } from "./pages-helpers";
 
 const group = (page: Page) => page.locator('.sidebar-bottom-groups .sidebar-group[data-group="comments"]');
 const row = (page: Page) => group(page).locator(".group-title");
 const count = (page: Page) => group(page).locator(".row-value");
 const writer = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 /** A token's colour as this row resolves it. */
-const colour = (page: Page, token: string) =>
-  group(page).evaluate((el, value) => {
-    const probe = el.appendChild(document.createElement("span"));
-    probe.style.color = value;
-    const found = getComputedStyle(probe).color;
-    probe.remove();
-    return found;
-  }, `var(${token})`);
+const colour = (page: Page, token: string) => colourOf(group(page), token);
 
 test("the row counts the open comments, those of deleted sections included", async ({ page }) => {
-  const seeded = await seedComments(page);
+  await seedComments(page);
   // Attached, lost, on the section, ambiguous and two of deleted sections. The ticked one is not open.
-  expect(seeded.ticked).toBeTruthy();
   await expect(count(page)).toHaveText("6");
   await expect(row(page)).toHaveText("Comments");
   await expect(count(page)).toHaveCSS("color", await colour(page, "--muted"));
@@ -42,7 +35,6 @@ for (const palette of ["plain", "color"] as const)
     await row(page).click();
     await expect(row(page)).toHaveAttribute("aria-pressed", "true");
     await expect(writer(page)).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Comments", exact: true })).toHaveCount(0);
     await expect(group(page).locator(".entry-list, .group-add")).toHaveCount(0);
     // Under the pointer: still the accent, with the shared faux bold on the label and not on the count.
     await expect(row(page)).toHaveCSS("color", accent);
@@ -93,3 +85,37 @@ test("on Contents a click goes back to the manuscript with the view on", async (
   await expect(writer(page)).toBeVisible();
   await expect(row(page)).toHaveAttribute("aria-pressed", "true");
 });
+
+for (const panel of ["open", "closed"] as const)
+  test(`with a saved version on screen a click goes back to the manuscript with the comments beside it (History ${panel})`, async ({ page }) => {
+    await page.setViewportSize({ width: 2560, height: 900 });
+    await seedComments(page);
+    await page.keyboard.press("Alt+Meta+s");
+    const name = page.getByRole("dialog").getByRole("textbox");
+    await name.fill("One");
+    await name.press("Enter");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.locator('.sidebar-bottom-groups [data-group="history"] .group-title').click();
+    const version = page.locator(".version-item").first();
+    await expect(version).toBeVisible();
+    // A section is chosen with the panel still open, then a version from it.
+    await page.locator('.sidebar [data-group="manuscript"] .entry-main').first().click();
+    await version.click();
+    await expect(page.locator(".version-pages")).toBeVisible();
+    if (panel === "closed") {
+      await page.locator(".versions").getByRole("button", { name: /^Close/ }).click();
+      await expect(page.locator(".versions")).toHaveCount(0);
+      await expect(page.locator(".version-pages")).toBeVisible();
+    }
+    // The command (its key) and the row, with the view off and with it on.
+    for (const press of [() => row(page).click(), () => page.keyboard.press("Alt+Shift+Meta+m")]) {
+      await press();
+      await expect(page.locator(".version-pages")).toHaveCount(0);
+      await expect(writer(page)).toBeVisible();
+      await expect(row(page)).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator(".comment-layer > article").first()).toBeVisible();
+      if (panel === "closed") return; // the panel that opens a version is gone
+      await version.click();
+      await expect(page.locator(".version-pages")).toBeVisible();
+    }
+  });

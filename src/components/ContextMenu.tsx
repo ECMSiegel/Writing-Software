@@ -6,7 +6,9 @@ import { actionsFor, runAction, type ActionTarget } from "../actions/registry";
 import { useOptionalAppContext } from "../actions/context";
 import { focusByKey } from "./focusByKey";
 import { keepKeyFromText } from "./keepKeyFromText";
+import { onPressOutside } from "./pressOutside";
 import { OverflowTip } from "./OverflowTip";
+import { stripMove } from "./stripMove";
 import "./popover.css";
 import "./dropdown.css";
 import "./context-menu.css";
@@ -61,16 +63,6 @@ export type ContextMenuSwatches = {
   onCustom?: () => void;
   disabled?: undefined;
 };
-
-/** Left/Right (wrapping), Home and End inside a row of buttons; null for any other key. */
-export function stripMove(key: string, at: number, count: number): number | null {
-  if (!count) return null;
-  if (key === "ArrowRight") return (at + 1) % count;
-  if (key === "ArrowLeft") return (at - 1 + count) % count;
-  if (key === "Home") return 0;
-  if (key === "End") return count - 1;
-  return null;
-}
 
 /** One plain row. With `iconColumn` the places are icon, label, key or hint, tick, and the icon box and
  *  the tick are kept empty when unused (K16.16); without it the tick comes first and only a row with an
@@ -168,9 +160,9 @@ export function ContextMenuIcons({
 const MARGIN = 8;
 
 /**
- * Right-click / Shift+F10 menu for sidebar rows (UI wave 5, E4). Rendered in
- * place (no portal) as an absolutely positioned child of the sidebar; `x`/`y`
- * are viewport pixels and the menu converts them to the sidebar's box. Rows reuse
+ * The app's right-click / Shift+F10 menu. Rendered in
+ * place (no portal) as an absolutely positioned child of whatever draws it; `x`/`y`
+ * are viewport pixels and the menu converts them to that containing box. Rows reuse
  * dropdown.css; hover and the keyboard highlight come from the one shared
  * emphasis rule in styles.css ([role="menuitem"], [data-highlighted]).
  * A pointer open fades in and a pointer close fades out (usePresence); a menu opened by a key, an
@@ -238,10 +230,10 @@ export function ContextMenu({
   const swatchButtons = useRef<Record<string, HTMLButtonElement | null>>({});
   const customColourButtons = useRef<Record<number, HTMLButtonElement | null>>({});
   /** Moves the highlight; DOM focus follows into a swatch row and back to the menu. */
-  const highlightAt = (index: number, swatch = swatchAt[index]) => {
+  const highlightAt = (index: number) => {
     setHighlight(index);
-    if (items[index]?.kind === "swatches" && swatch === items[index].options.length) focusByKey(customColourButtons.current[index], { preventScroll: true });
-    else if (items[index]?.kind) focusByKey(swatchButtons.current[`${index}:${swatch ?? 0}`], { preventScroll: true });
+    if (items[index]?.kind === "swatches" && swatchAt[index] === items[index].options.length) focusByKey(customColourButtons.current[index], { preventScroll: true });
+    else if (items[index]?.kind) focusByKey(swatchButtons.current[`${index}:${swatchAt[index] ?? 0}`], { preventScroll: true });
     else if (menu.current && menu.current !== document.activeElement) menu.current.focus({ preventScroll: true });
     reveal(index);
   };
@@ -321,9 +313,7 @@ export function ContextMenu({
   // Dismiss on a press outside, a window resize or any scroll (not while it is leaving).
   useEffect(() => {
     if (!open) return;
-    const outside = (e: PointerEvent) => {
-      if (!(e.target instanceof Node) || !menu.current?.contains(e.target)) onClose(false);
-    };
+    const unpress = onPressOutside((target) => !menu.current?.contains(target), () => onClose(false), true);
     const away = () => onClose(false);
     // Only a scroll that moves the rows (the sidebar's list, or the page) closes
     // it; the editor scrolling its caret into view does not.
@@ -334,11 +324,10 @@ export function ContextMenu({
       if (t instanceof Node && menu.current?.contains(t)) return;
       if (!(t instanceof Node) || !host || t.contains(host) || host.contains(t)) away();
     };
-    document.addEventListener("pointerdown", outside, true);
     window.addEventListener("resize", away);
     window.addEventListener("scroll", scrolled, true);
     return () => {
-      document.removeEventListener("pointerdown", outside, true);
+      unpress();
       window.removeEventListener("resize", away);
       window.removeEventListener("scroll", scrolled, true);
     };
@@ -347,15 +336,10 @@ export function ContextMenu({
   const choose = (index: number, swatch = swatchAt[index]) => {
     const it = items[index];
     if (!it || it.disabled) return;
-    if (it.kind === "swatches") {
-      if (it.onCustom && (swatch >= it.options.length || document.activeElement === customColourButtons.current[index])) {
-        it.onCustom();
-        onClose(true);
-        return;
-      }
-      const option = it.options[swatch];
-      if (option) { onClose(true); it.onPick(option.id); }
-    } else if (it.kind === "icons") {
+    if (it.kind === "swatches" && it.onCustom && swatch >= it.options.length) {
+      it.onCustom();
+      onClose(true);
+    } else if (it.kind) {
       const option = it.options[swatch ?? 0];
       if (option) { onClose(true); it.onPick(option.id); }
     } else { onClose(true); it.run(); }
@@ -449,7 +433,11 @@ export function ContextMenu({
                       aria-label="Custom colour"
                       tabIndex={(swatchAt[index] ?? 0) === it.options.length ? 0 : -1}
                       className="context-menu-swatch slot icon-grow"
-                      onFocus={() => setHighlight(index)}
+                      // The keys pick where the focus is, however it got here. A click says which square it was.
+                      onFocus={() => {
+                        setHighlight(index);
+                        setSwatchAt((s) => ({ ...s, [index]: it.options.length }));
+                      }}
                       onClick={() => choose(index, it.options.length)}
                     >
                       <span

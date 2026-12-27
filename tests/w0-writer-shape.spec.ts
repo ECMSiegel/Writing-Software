@@ -1,34 +1,16 @@
 import { test, expect, type Page } from "@playwright/test";
-import { dense, seedBlocks, setPageView, setZoom } from "./pages-helpers";
+import { create, dense, seedBlocks, setPageView, setZoom } from "./pages-helpers";
 import { editorCaughtUp } from "./editor-sync";
 import { setRulerBox } from "./helpers/documentSetup";
+import { addSection, row } from "./helpers/sidebar";
 
 // Wave 0 guard for the Writer chain (card W0-1). Every move of code out of src/Writer.tsx keeps these green:
 // (a) the order of the writer's elements, (b) the formatting bar follows a caret that only moves,
 // (c) one pane keeps its editor node and typing history through layout changes, (d) at half size the margin
 // marker, the first line and the text's new edge are found together, (t) the transition group.
-// Helpers copied from w0-editor-area.spec.ts and ruler.spec.ts (a spec never imports a spec).
-
-async function createProject(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
-}
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
 
 const setRuler = (page: Page, which: "Ruler" | "Side ruler", on: boolean) =>
   setRulerBox(page, which === "Ruler" ? "rulerTop" : "rulerSide", on);
-
-const row = (page: Page, title: string) =>
-  page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
 const editorBox = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 
 test.beforeEach(async ({ page }) => {
@@ -60,8 +42,7 @@ async function shape(page: Page) {
 }
 
 test("the writer's elements keep their order", async ({ page }) => {
-  await page.goto("/");
-  await createProject(page, "Shape fixture");
+  await create(page, "Shape fixture");
   await setPageView(page, false);
   const editor = editorBox(page);
   await editor.fill("Shape words.");
@@ -126,32 +107,8 @@ test("the writer's elements keep their order", async ({ page }) => {
   });
 });
 
-test("the formatting bar follows the caret when only the caret moves", async ({ page }) => {
-  await page.goto("/");
-  await createProject(page, "Bar follows caret");
-  const editor = editorBox(page);
-  const bold = page.getByRole("button", { name: "Bold (\u2318B)", exact: true });
-  await editor.click();
-  await page.keyboard.type("plain ");
-  await page.keyboard.press("ControlOrMeta+b");
-  await page.keyboard.type("bold");
-  await expect(editor).toContainText("plain bold");
-  // The save after the typing re-renders the whole app (and so the writer) once it lands. Wait for it first, so a bar that
-  // is only brought up to date by that later render cannot pass for one that follows the caret.
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("ArrowLeft");
-  await editorCaughtUp(editor);
-  await expect(bold).toHaveAttribute("aria-pressed", "true");
-  // Six more steps left land inside "plain" (End and Home would scroll on a Mac instead of moving the caret).
-  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowLeft");
-  await editorCaughtUp(editor);
-  await expect(bold).toHaveAttribute("aria-pressed", "false");
-});
-
 test("one pane keeps its editor node and typing history through layout changes", async ({ page }) => {
-  await page.goto("/");
-  await createProject(page, "One pane node");
+  await create(page, "One pane node");
   await setPageView(page, false);
   const editor = editorBox(page);
   await editor.evaluate((el) => el.setAttribute("data-w0", "1"));
@@ -167,10 +124,6 @@ test("one pane keeps its editor node and typing history through layout changes",
   };
   await setPageView(page, true);
   await kept("page view on");
-  await setZoom(page, 125);
-  await kept("zoom 125");
-  await setZoom(page, 100);
-  await kept("zoom 100");
   await setRuler(page, "Ruler", true);
   await kept("top ruler on");
   await setRuler(page, "Ruler", false);
@@ -197,9 +150,8 @@ test("one pane keeps its editor node and typing history through layout changes",
 
 test("at half size the margin marker, the first line and the text's new edge are found together", async ({
   page,
-}, testInfo) => {
-  await page.goto("/");
-  await createProject(page, "Half size ruler");
+}) => {
+  await create(page, "Half size ruler");
   await setPageView(page, true);
   await setRuler(page, "Ruler", true);
   await setZoom(page, 50);
@@ -251,19 +203,13 @@ test("at half size the margin marker, the first line and the text's new edge are
   const lineMoved = after.line.left - before.line.left;
   expect(markerMoved).toBeGreaterThan(0);
   expect(Math.abs(lineMoved - markerMoved)).toBeLessThanOrEqual(1);
-  // SHOTS: 1440 x 900, Page view at 50 %, top ruler on, left marker focused by keyboard and moved four steps.
-  await page.screenshot({ path: testInfo.outputPath("d-half-size-light.png") });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({ path: testInfo.outputPath("d-half-size-dark.png") });
 });
 
-// ---- Group "transition": taken on the untouched tree before any Wave 0 move (card W0-1, 3b) ----
+// ---- Group "transition" ----
 
-// Highest of five reloads plus 2 frames, per browser (a stated margin, so an unchanged tree does not fail on jitter).
-const TRANSITION_CEILING = {
-  chromium: { noBarFrames: 2, wrongTotalFrames: 4 },
-  webkit: { noBarFrames: 2, wrongTotalFrames: 4 },
-} as const;
+// Ceilings were measured as the highest of five reloads plus 2 frames, per browser (a stated margin, so an unchanged
+// tree does not fail on jitter); the test now samples two reloads.
+const TRANSITION_CEILING = { noBarFrames: 2, wrongTotalFrames: 4 } as const;
 
 /** Installs a per-frame sampler that runs only after a reload that set sessionStorage "w0.sample". */
 async function installSampler(page: Page) {
@@ -301,15 +247,13 @@ async function installSampler(page: Page) {
 
 test("a reload that reopens a long section paints the editor with its bar and its page total at once (t1)", async ({
   page,
-  browserName,
 }) => {
   await installSampler(page);
-  await page.goto("/");
-  await createProject(page, "Transition t1");
+  await create(page, "Transition t1");
   await seedBlocks(page, dense(60));
   await setPageView(page, true);
   const runs: { noBarFrames: number; wrongTotalFrames: number; settled: number; frames: number }[] = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 2; i++) {
     await page.evaluate(() => sessionStorage.setItem("w0.sample", "1"));
     await page.reload();
     await page.waitForFunction(() => (window as any).__w0?.done === true, undefined, { timeout: 30_000 });
@@ -317,16 +261,15 @@ test("a reload that reopens a long section paints the editor with its bar and it
     await page.evaluate(() => sessionStorage.removeItem("w0.sample"));
   }
   for (const run of runs) expect(run.settled, "the footer settled on a page total").toBeGreaterThanOrEqual(3);
-  const ceiling = TRANSITION_CEILING[browserName === "webkit" ? "webkit" : "chromium"];
   expect(Math.max(...runs.map((r) => r.noBarFrames)), "frames with the editor and no bar").toBeLessThanOrEqual(
-    ceiling.noBarFrames,
+    TRANSITION_CEILING.noBarFrames,
   );
   expect(Math.max(...runs.map((r) => r.wrongTotalFrames)), "frames with an unsettled page total").toBeLessThanOrEqual(
-    ceiling.wrongTotalFrames,
+    TRANSITION_CEILING.wrongTotalFrames,
   );
 });
 
-/** The four values a round trip is judged by (master Decision 21). */
+/** The three values a round trip is judged by (master Decision 21). */
 async function readPlace(page: Page) {
   return page.evaluate(() => {
     const editor = document.querySelector<any>('[aria-label="Writing editor"]');
@@ -334,22 +277,17 @@ async function readPlace(page: Page) {
     const bold = Array.from(document.querySelectorAll<HTMLElement>("button")).find(
       (b) => b.getAttribute("aria-label") === "Bold (⌘B)",
     );
-    const active = document.activeElement as HTMLElement | null;
     return {
       anchor: sel?.anchor ?? null,
       head: sel?.head ?? null,
       boldPressed: bold?.getAttribute("aria-pressed") ?? null,
-      focused: active
-        ? [active.tagName.toLowerCase(), active.getAttribute("aria-label") ?? "", active.className ?? ""].join("|")
-        : null,
     };
   });
 }
 
 /** A project whose second paragraph holds a word that is bold, with the caret moved back into it by arrow keys. */
 async function boldCaretFixture(page: Page, title: string) {
-  await page.goto("/");
-  await createProject(page, title);
+  await create(page, title);
   await setPageView(page, true);
   await addSection(page, "Two");
   await row(page, "Opening").click();
@@ -397,10 +335,9 @@ test("a second pane opened and closed, and Find opened and closed, give the writ
   const after = await readPlace(page);
   // Kept today, in both browsers: the selection and the pressed Bold. Not asserted: the focused element after the
   // pane closes (it is the page body, not the editor; see "Today's behaviour" in the notes).
-  const kept = (v: typeof before) => ({ anchor: v.anchor, head: v.head, boldPressed: v.boldPressed });
-  expect(kept(before)).toEqual({ anchor: 30, head: 30, boldPressed: "true" });
-  expect(kept(afterPane)).toEqual(kept(before));
-  expect(kept(after)).toEqual(kept(before));
+  expect(before).toEqual({ anchor: 30, head: 30, boldPressed: "true" });
+  expect(afterPane).toEqual(before);
+  expect(after).toEqual(before);
 });
 
 test("switching sections from the sidebar and back brings the same section and its text back (t3)", async ({

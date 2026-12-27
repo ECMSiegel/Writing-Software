@@ -179,7 +179,8 @@ test("the zoom, paragraph and font dropdowns show the same tip", async ({ page }
   await start(page);
   await dropdownByKey(page, "Editor zoom", "Editor zoom");
   await dropdownByKey(page, "Paragraph style", "Paragraph style");
-  await dropdownByKey(page, "Font family", "Font family");
+  await keyTo(page, control(page, "Font family"));
+  await expect(tip(page)).toHaveText("Font family");
 });
 
 test("no button on the bar has a title: plain words, a link, a table; Remove link says its name", async ({ page }) => {
@@ -213,17 +214,13 @@ test("no button on the bar has a title: plain words, a link, a table; Remove lin
 
 test("a screenplay: no title, and the style box says how Tab works", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Screenplay", exact: true }).click();
-  await page.getByLabel("Project title").fill("Tips screenplay");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await create(page, "Tips screenplay", "Screenplay");
   await writing(page).click();
   const style = control(page, "Screenplay paragraph style");
   await expect(style).toBeVisible();
   expect(await titled(page)).toEqual([]);
-  await dropdownByKey(page, "Screenplay paragraph style", "Tab advances paragraph style; Shift Tab reverses");
+  await keyTo(page, style);
+  await expect(tip(page)).toHaveText("Tab advances paragraph style; Shift Tab reverses");
 });
 
 test("inside More: rows have no tip and no title", async ({ page }) => {
@@ -272,7 +269,6 @@ test("a dropdown in Settings keeps its title", async ({ page }) => {
   await expect(dialog.locator(".dropdown-button[title]").first()).toBeVisible();
 });
 
-// The two older faults of cards/W22.md, Known limits.
 test("Line spacing: Enter in the number field keeps the focus in the panel, so Backspace stays on the page", async ({ page }) => {
   await start(page);
   await control(page, "Line and paragraph spacing").click();

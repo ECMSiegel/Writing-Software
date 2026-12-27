@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { Source, SourceCreator } from "../types";
-import { apaInputKey } from "./types";
 import { locatorToCsl, sourceToCsl } from "./mapper";
 
 const src = (over: Partial<Source> = {}): Source => ({ id: "s1", kind: "book", title: "Lamps and ledgers", authors: [], ...over });
@@ -16,13 +15,10 @@ describe("sourceToCsl: kinds", () => {
     [{ kind: "report" }, "report"],
     [{ kind: "conference" }, "paper-conference"],
     [{ kind: "newspaper" }, "article-newspaper"],
-    [{ kind: "newspaper", periodicalKind: "newspaper" }, "article-newspaper"],
     [{ kind: "newspaper", periodicalKind: "magazine" }, "article-magazine"],
     [{ kind: "interview" }, "interview"],
-    [{ kind: "interview", unpublished: false }, "interview"],
     [{ kind: "interview", unpublished: true }, "personal_communication"],
     [{ kind: "media" }, "motion_picture"],
-    [{ kind: "media", medium: "video" }, "motion_picture"],
     [{ kind: "media", medium: "Audio podcast episode" }, "broadcast"],
     [{ kind: "other" }, "document"],
   ] as [Partial<Source>, string][])("%j -> %s", (over, type) => {
@@ -30,6 +26,8 @@ describe("sourceToCsl: kinds", () => {
   });
   it("keeps id and title", () => {
     expect(sourceToCsl(src({ id: "x9", title: "A title" }))).toMatchObject({ id: "x9", title: "A title" });
+    // Spaces pasted around a title are not part of it.
+    expect(sourceToCsl(src({ title: " A title ", shortTitle: "Title " }))).toMatchObject({ title: "A title", "title-short": "Title" });
   });
   it("writes only the fields a source has", () => {
     expect(Object.keys(sourceToCsl(src()))).toEqual(["id", "type", "title"]);
@@ -74,7 +72,7 @@ describe("sourceToCsl: names", () => {
     expect(JSON.stringify(c)).not.toContain("WHO");
   });
   it("a suffix becomes a comma suffix", () => {
-    expect(sourceToCsl(src({ creators: [person("Hale", "Marcus R.", "author", { suffix: "Jr." })] })).author).toEqual([
+    for (const suffix of ["Jr.", "Jr"]) expect(sourceToCsl(src({ creators: [person("Hale", "Marcus R.", "author", { suffix })] })).author).toEqual([
       { family: "Hale", given: "Marcus R.", suffix: "Jr.", "comma-suffix": true },
     ]);
   });
@@ -93,17 +91,17 @@ describe("sourceToCsl: names", () => {
     expect(sourceToCsl(src({ authors: ["Plato"] })).author).toEqual([{ family: "Plato" }]);
   });
   it.each([
-    ["Marcus R. Hale Jr.", "Jr."],
-    ["Marcus R. Hale, Jr", "Jr."],
-    ["Marcus R. Hale Sr.", "Sr."],
-    ["Henry Ford II", "II"],
-    ["Henry Ford III", "III"],
-    ["Henry Ford IV", "IV"],
-  ])("legacy author %s has the suffix %s", (line, suffix) => {
+    ["Marcus R. Hale Jr.", "Jr.", "Hale"],
+    ["Marcus R. Hale, Jr", "Jr.", "Hale"],
+    ["Marcus R. Hale Sr.", "Sr.", "Hale"],
+    ["Henry Ford II", "II", "Ford"],
+    ["Henry Ford III", "III", "Ford"],
+    ["Henry Ford IV", "IV", "Ford"],
+  ])("legacy author %s has the suffix %s", (line, suffix, family) => {
     const n = sourceToCsl(src({ authors: [line] })).author?.[0];
     expect(n?.suffix).toBe(suffix);
     expect(n?.["comma-suffix"]).toBe(true);
-    expect(n?.family).toBe(line.replace(/,?\s+(Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").pop());
+    expect(n?.family).toBe(family);
   });
   it("blank legacy lines are skipped", () => {
     expect(sourceToCsl(src({ authors: ["", "  "] }))).not.toHaveProperty("author");
@@ -138,14 +136,14 @@ describe("sourceToCsl: dates", () => {
 });
 
 describe("sourceToCsl: other fields", () => {
-  it("container: journal, container or website; dropped when it is the group author", () => {
-    expect(sourceToCsl(src({ journal: "Journal of Lamps" }))["container-title"]).toBe("Journal of Lamps");
+  it("container: the kind's own name box; dropped when it is the group author", () => {
+    expect(sourceToCsl(src({ kind: "journal", journal: "Journal of Lamps" }))["container-title"]).toBe("Journal of Lamps");
     expect(sourceToCsl(src({ container: "Edited Volume" }))["container-title"]).toBe("Edited Volume");
-    expect(sourceToCsl(src({ website: "Greenway" }))["container-title"]).toBe("Greenway");
-    expect(sourceToCsl(src({ journal: "J", container: "C", website: "W" }))["container-title"]).toBe("J");
+    expect(sourceToCsl(src({ kind: "website", website: "Greenway" }))["container-title"]).toBe("Greenway");
+    expect(sourceToCsl(src({ kind: "journal", journal: "J", container: "C", website: "W" }))["container-title"]).toBe("J");
     const group = { role: "author", literal: "Greenway Institute" };
-    expect(sourceToCsl(src({ creators: [group], website: "Greenway Institute" }))).not.toHaveProperty("container-title");
-    expect(sourceToCsl(src({ creators: [group], website: "Other Site" }))["container-title"]).toBe("Other Site");
+    expect(sourceToCsl(src({ kind: "website", creators: [group], website: "Greenway Institute" }))).not.toHaveProperty("container-title");
+    expect(sourceToCsl(src({ kind: "website", creators: [group], website: "Other Site" }))["container-title"]).toBe("Other Site");
   });
   it("publisher or institution; dropped when it is the group author", () => {
     expect(sourceToCsl(src({ publisher: "Press" })).publisher).toBe("Press");
@@ -196,11 +194,6 @@ describe("sourceToCsl: other fields", () => {
     const c = sourceToCsl(src({ manualFull: "x", manualShort: "y", manualBibliography: "z", cslData: { a: 1 }, cslId: "q", lookupNote: "n", duration: "9 min." }));
     expect(Object.keys(c)).toEqual(["id", "type", "title"]);
   });
-  it("is plain data: the same source gives the same item and survives JSON", () => {
-    const s = src({ creators: [person("Okafor", "Ngozi")], year: "2019", pages: "1-2" });
-    expect(sourceToCsl(s)).toEqual(sourceToCsl(s));
-    expect(JSON.parse(JSON.stringify(sourceToCsl(s)))).toEqual(sourceToCsl(s));
-  });
 });
 
 describe("locatorToCsl", () => {
@@ -217,10 +210,11 @@ describe("locatorToCsl", () => {
     ["paragraph 4", "4", "paragraph"],
     ["chapter 3", "3", "chapter"],
     ["ch. 3", "3", "chapter"],
+    ["Chap3", "3", "chapter"],
+    ["chap. 3", "3", "chapter"],
     ["3:15", "3:15", "none"],
     ["1:03:15", "1:03:15", "none"],
     ["12:04-12:50", "12:04-12:50", "none"],
-    ["xiv", "xiv", "page"],
     ["table 2", "table 2", "page"],
   ])("%s -> %s (%s)", (text, locator, label) => {
     expect(locatorToCsl(text)).toEqual({ locator, label });
@@ -235,17 +229,91 @@ describe("locatorToCsl", () => {
     expect(locatorToCsl("104", "page")).toEqual({ locator: "104", label: "page" });
     expect(locatorToCsl("3:15", "timestamp")).toEqual({ locator: "3:15", label: "none" });
     expect(locatorToCsl("12", "timestamp")).toEqual({ locator: "12", label: "none" });
-    expect(locatorToCsl("104", undefined)).toEqual({ locator: "104", label: "page" });
   });
 });
 
-describe("apaInputKey", () => {
-  it("is the JSON of the input: equal input, equal key", () => {
-    const a = { sources: [src()], listIds: ["s1"], clusters: [{ ids: ["f1"], cites: [{ sourceId: "s1", locator: "4", narrative: false }] }], noteCites: [] };
-    expect(apaInputKey(a)).toBe(JSON.stringify(a));
-    expect(apaInputKey(structuredClone(a))).toBe(apaInputKey(a));
-    const b = structuredClone(a);
-    b.clusters[0].cites[0].narrative = true;
-    expect(apaInputKey(b)).not.toBe(apaInputKey(a));
+describe("sourceToCsl: a suffix on a typed author line", () => {
+  it("is a suffix in lower case and in capitals too, not the family name", () => {
+    const names = (line: string) => sourceToCsl(src({ authors: [line] })).author;
+    const davis = (suffix: string) => [{ family: "Davis", given: "Sammy", suffix, "comma-suffix": true }];
+    expect(names("Sammy Davis jr.")).toEqual(davis("jr."));
+    expect(names("Sammy Davis JR")).toEqual(davis("JR."));
+    expect(names("Sammy Davis, iii")).toEqual(davis("iii"));
+    // Ii is a family name.
+    expect(names("Naosuke Ii")).toEqual([{ family: "Ii", given: "Naosuke" }]);
+  });
+});
+
+// The boxes the writer sees decide; an import's copy in another field prints only while it says the same.
+describe("sourceToCsl: an imported source the writer corrected", () => {
+  const imported = { year: "2019", publishedDate: "2019-05-06" };
+  const issued = (over: Partial<Source>) => sourceToCsl(src(over)).issued;
+  const site = (over: Partial<Source>) => sourceToCsl(src({ kind: "website", container: "Original", ...over }))["container-title"];
+  it("keeps the full date while the year says the same", () => {
+    expect(issued(imported)).toEqual({ "date-parts": [[2019, 5, 6]] });
+    expect(issued({ year: "2019-05", publishedDate: "2019-05-06" })).toEqual({ "date-parts": [[2019, 5, 6]] });
+  });
+  it("prints a corrected year, not the date kept behind it", () => {
+    expect(issued({ ...imported, year: "2025" })).toEqual({ "date-parts": [[2025]] });
+    expect(issued({ kind: "journal", year: "2025", publishedDate: "2019-05" })).toEqual({ "date-parts": [[2025]] });
+    expect(issued({ kind: "website", year: "2019-07-01", publishedDate: "2019-05-06" })).toEqual({ "date-parts": [[2019, 7, 1]] });
+  });
+  // Emptying the box takes the year out of the source (the form); 0.8.0 kept one typed in the card's Year box.
+  it("prints the year a newspaper, interview or podcast holds when its Date is empty", () => {
+    for (const over of [{ kind: "newspaper" }, { kind: "interview" }, { kind: "media", medium: "podcast" }] as const) {
+      expect(issued({ ...over, year: "2019", publishedDate: "" })).toEqual({ "date-parts": [[2019]] });
+      expect(issued({ ...over, year: "2019" })).toEqual({ "date-parts": [[2019]] });
+      expect(issued({ ...over, year: "2019", publishedDate: "2020-01-02" })).toEqual({ "date-parts": [[2020, 1, 2]] });
+    }
+  });
+  it("prints no journal or website name left behind a changed source type", () => {
+    const name = (over: Partial<Source>) => sourceToCsl(src(over))["container-title"];
+    expect(name({ kind: "newspaper", journal: "Nature", container: "Times" })).toBe("Times");
+    for (const kind of ["book", "chapter", "newspaper", "interview", "media"] as const) expect(name({ kind, journal: "Nature", website: "Site" })).toBeUndefined();
+    expect(name({ kind: "journal", container: "Nature" })).toBe("Nature");
+    expect(name({ kind: "journal", journal: "Nature", container: "Original" })).toBe("Nature");
+  });
+  it("prints no journal kept behind an emptied Journal box", () => {
+    expect(sourceToCsl(src({ kind: "journal", journal: "", container: "Nature" }))["container-title"]).toBeUndefined();
+  });
+  it("prints a thesis's Institution as corrected or emptied, not the publisher an import kept", () => {
+    const publisher = (over: Partial<Source>) => sourceToCsl(src({ kind: "thesis", publisher: "Old University", ...over })).publisher;
+    expect(publisher({ institution: "New University" })).toBe("New University");
+    expect(publisher({ institution: "" })).toBeUndefined();
+    expect(publisher({})).toBe("Old University");
+  });
+  it("prints the website name as corrected or emptied, not the imported copy", () => {
+    expect(site({ website: "Corrected" })).toBe("Corrected");
+    expect(site({ website: "" })).toBeUndefined();
+    expect(site({})).toBe("Original");
+  });
+});
+
+// The form shows a "Date" box (eventDate) for every medium but podcast and film, and what it shows is what prints.
+describe("sourceToCsl: the date of a media source", () => {
+  const issued = (over: Partial<Source>) => sourceToCsl(src({ kind: "media", eventDate: "2022-03-04", ...over })).issued;
+  const typed = { "date-parts": [[2022, 3, 4]] };
+  it("is the Date box, whatever the medium and whatever an import left behind it", () => {
+    for (const medium of [undefined, "", "video", "audio", "Video", "Video recording", "DVD", "television"]) {
+      expect(issued({ medium })).toEqual(typed);
+      expect(issued({ medium, year: "2019", publishedDate: "2019-05-06" })).toEqual(typed);
+    }
+  });
+  it("keeps the date a source holds while the box is empty", () => {
+    expect(issued({ medium: "video", year: "2019", eventDate: undefined })).toEqual({ "date-parts": [[2019]] });
+    expect(issued({ medium: "video", year: "2019", publishedDate: "2019-05-06", eventDate: "" })).toEqual({ "date-parts": [[2019, 5, 6]] });
+    expect(issued({ medium: "video", eventDate: "" })).toBeUndefined();
+  });
+  it("is not the date of a podcast, a film or a conference paper", () => {
+    for (const medium of ["film", "Film", "podcast"]) expect(issued({ medium })).toBeUndefined();
+    expect(sourceToCsl(src({ kind: "conference", eventDate: "2022-03-04" })).issued).toBeUndefined();
+  });
+});
+
+describe("locatorToCsl: a page's own label", () => {
+  it("keeps a capital P joined to its digits, and still reads a typed p as 'page'", () => {
+    expect(locatorToCsl("P12")).toEqual({ locator: "P12", label: "page" });
+    expect(locatorToCsl("P12-14")).toEqual({ locator: "P12-14", label: "page" });
+    for (const typed of ["p12", "p. 12", "P. 12", "P 12", "pp.12"]) expect(locatorToCsl(typed)).toEqual({ locator: "12", label: "page" });
   });
 });

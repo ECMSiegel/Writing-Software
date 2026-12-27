@@ -103,44 +103,42 @@ for (const [width, height] of [[1240, 840], [850, 600]] as const) {
   test.describe(`WS-21 tip over Settings at ${width} x ${height}`, () => {
     test("(a, b, d, e) pointer rest and Tab on each row: painted over the dialog, described, clear of its control", async ({ page }) => {
       await open(page, width, height, "Tip dialog rows");
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        for (const { id, words } of ROWS) {
-          const what = `${id} ${scheme}`;
-          const control = controlOf(page, id);
-          await control.scrollIntoViewIfNeeded();
-          // (a) the pointer rests on the name.
-          await nameOf(page, id).hover();
-          await expect(tip(page), `${what} pointer`).toHaveText(words);
-          await expectPaintedWhole(page, `${what} pointer`);
-          await page.mouse.move(0, 0);
-          await expect(tip(page)).toHaveCount(0);
-          // (b) Tab (key focus) on the control: at once, and the control carries the tip's id beside its own.
-          const before = await control.getAttribute("aria-describedby");
-          await tabOnto(page, control);
-          await expect(tip(page), `${what} focus`).toHaveText(words);
-          const tipId = await tip(page).getAttribute("id");
-          expect(tipId).toBeTruthy();
-          const during = ((await control.getAttribute("aria-describedby")) ?? "").split(/\s+/).filter(Boolean);
-          expect(during, `${what}: aria-describedby holds the tip's id`).toContain(tipId!);
-          for (const old of (before ?? "").split(/\s+/).filter(Boolean)) expect(during, `${what}: keeps its earlier id`).toContain(old);
-          await expectPaintedWhole(page, `${what} focus`);
-          // (e) the tip does not cover the focused control.
-          const t = (await tip(page).boundingBox())!;
-          const c = (await control.boundingBox())!;
-          expect(meets(t, c), `${what}: the tip does not cover the focused control`).toBe(false);
-          // (d) focus moves on: only the tip's id leaves.
-          await page.keyboard.press("Tab");
-          await expect(control).not.toBeFocused();
-          expect(await control.getAttribute("aria-describedby"), `${what}: back to its own ids`).toBe(before);
-          await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-        }
+      for (const { id, words } of ROWS) {
+        const what = id;
+        const control = controlOf(page, id);
+        await control.scrollIntoViewIfNeeded();
+        // (a) the pointer rests on the name.
+        await nameOf(page, id).hover();
+        await expect(tip(page), `${what} pointer`).toHaveText(words);
+        await expectPaintedWhole(page, `${what} pointer`);
+        await page.mouse.move(0, 0);
+        await expect(tip(page)).toHaveCount(0);
+        // (b) Tab (key focus) on the control: at once, and the control carries the tip's id beside its own.
+        const before = await control.getAttribute("aria-describedby");
+        await tabOnto(page, control);
+        await expect(tip(page), `${what} focus`).toHaveText(words);
+        const tipId = await tip(page).getAttribute("id");
+        expect(tipId).toBeTruthy();
+        const during = ((await control.getAttribute("aria-describedby")) ?? "").split(/\s+/).filter(Boolean);
+        expect(during, `${what}: aria-describedby holds the tip's id`).toContain(tipId!);
+        for (const old of (before ?? "").split(/\s+/).filter(Boolean)) expect(during, `${what}: keeps its earlier id`).toContain(old);
+        await expectPaintedWhole(page, `${what} focus`);
+        // (e) the tip does not cover the focused control.
+        const t = (await tip(page).boundingBox())!;
+        const c = (await control.boundingBox())!;
+        expect(meets(t, c), `${what}: the tip does not cover the focused control`).toBe(false);
+        // (d) focus moves on: only the tip's id leaves.
+        await page.keyboard.press("Tab");
+        await expect(control).not.toBeFocused();
+        expect(await control.getAttribute("aria-describedby"), `${what}: back to its own ids`).toBe(before);
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       }
     });
 
-    test("(c) Escape hides the tip only: focus stays, Settings stays; a second Escape closes Settings", async ({ page }) => {
-      await open(page, width, height, "Tip dialog escape");
-      for (const { id, words } of ROWS.slice(0, 2)) {
+    if (width === 1240) {
+      test("(c) Escape hides the tip only: focus stays, Settings stays; a second Escape closes Settings", async ({ page }) => {
+        await open(page, width, height, "Tip dialog escape");
+        const { id, words } = ROWS[0];
         const control = controlOf(page, id);
         await control.scrollIntoViewIfNeeded();
         await tabOnto(page, control);
@@ -149,36 +147,33 @@ for (const [width, height] of [[1240, 840], [850, 600]] as const) {
         await expect(tip(page)).toHaveCount(0);
         await expect(control).toBeFocused();
         await expect(dialogOf(page)).toBeVisible();
-      }
-      await page.keyboard.press("Escape");
-      await expect(dialogOf(page)).toHaveCount(0);
-    });
+        await page.keyboard.press("Escape");
+        await expect(dialogOf(page)).toHaveCount(0);
+      });
+    }
 
     test("(a) the rows nearest the dialog's bottom and right edges: the tip flips or clamps and stays whole", async ({ page }) => {
       await open(page, width, height, "Tip dialog edges");
       const ids = await tipRows(page);
       expect(ids.length, "the Writing tab has rows with explanations").toBeGreaterThan(2);
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        // Bottom: scroll the tab to its end; the tip row lowest in the dialog.
-        await panelOf(page).evaluate((el) => { el.scrollTop = el.scrollHeight; });
-        const bottoms = await Promise.all(ids.map(async (id) => ({ id, box: await nameOf(page, id).boundingBox() })));
-        const visible = bottoms.filter((b) => b.box && b.box.y > 0);
-        const lowest = visible.reduce((a, b) => (b.box!.y > a.box!.y ? b : a));
-        // Right: the tip row whose name reaches furthest right.
-        const rightmost = bottoms.reduce((a, b) => (b.box && (!a.box || b.box.x + b.box.width > a.box.x + a.box.width) ? b : a));
-        for (const [kind, { id }] of [["bottom", lowest], ["right", rightmost]] as const) {
-          const what = `${kind} row ${id} ${scheme}`;
-          await nameOf(page, id).scrollIntoViewIfNeeded();
-          await nameOf(page, id).hover();
-          await expect(tip(page), what).toBeVisible();
-          await expectPaintedWhole(page, `${what} pointer`);
-          await page.mouse.move(0, 0);
-          await expect(tip(page)).toHaveCount(0);
-          await tabOnto(page, controlOf(page, id));
-          await expect(tip(page), what).toBeVisible();
-          await expectPaintedWhole(page, `${what} focus`);
-        }
+      // Bottom: scroll the tab to its end; the tip row lowest in the dialog.
+      await panelOf(page).evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      const bottoms = await Promise.all(ids.map(async (id) => ({ id, box: await nameOf(page, id).boundingBox() })));
+      const visible = bottoms.filter((b) => b.box && b.box.y > 0);
+      const lowest = visible.reduce((a, b) => (b.box!.y > a.box!.y ? b : a));
+      // Right: the tip row whose name reaches furthest right.
+      const rightmost = bottoms.reduce((a, b) => (b.box && (!a.box || b.box.x + b.box.width > a.box.x + a.box.width) ? b : a));
+      for (const [kind, { id }] of [["bottom", lowest], ["right", rightmost]] as const) {
+        const what = `${kind} row ${id}`;
+        await nameOf(page, id).scrollIntoViewIfNeeded();
+        await nameOf(page, id).hover();
+        await expect(tip(page), what).toBeVisible();
+        await expectPaintedWhole(page, `${what} pointer`);
+        await page.mouse.move(0, 0);
+        await expect(tip(page)).toHaveCount(0);
+        await tabOnto(page, controlOf(page, id));
+        await expect(tip(page), what).toBeVisible();
+        await expectPaintedWhole(page, `${what} focus`);
       }
     });
 

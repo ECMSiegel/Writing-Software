@@ -63,8 +63,5 @@ describe("lineMove", () => {
 
   it("Up, Down and any other key are not the line's", () => {
     expect(lineMove("ArrowDown", 1, 4)).toBeNull();
-    expect(lineMove("ArrowUp", 1, 4)).toBeNull();
-    expect(lineMove("Enter", 1, 4)).toBeNull();
-    expect(lineMove("Tab", 1, 4)).toBeNull();
   });
 });

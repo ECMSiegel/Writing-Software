@@ -70,15 +70,7 @@ function WordListField({
   const joined = value.join(", ");
   const [draft, setDraft] = useState(joined);
   useEffect(() => setDraft(joined), [joined]);
-  const commit = () =>
-    set([
-      ...new Set(
-        draft
-          .split(",")
-          .map((word) => word.trim())
-          .filter(Boolean),
-      ),
-    ]);
+  const commit = () => set(parseWords(draft.split(","))!);
   return createElement("input", {
     type: "text",
     className: "settings-wide",
@@ -91,6 +83,9 @@ function WordListField({
     onKeyDown: (event: { key: string; preventDefault: () => void }) => {
       if (event.key === "Enter") {
         event.preventDefault();
+        commit();
+      } else if (event.key === "Escape" && draft !== joined) {
+        // Escape closes Settings around this box, and a box that is taken away is never left.
         commit();
       }
     },

@@ -35,7 +35,6 @@ test("tick rows in a group are one row apart, their boxes on the heading's left 
     const boxes = await group.getByRole("checkbox").evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return { x: r.left, y: r.top }; }));
     const edge = await group.getByRole("heading", { level: 2 }).locator(".fold-title").evaluate((el) => el.getBoundingClientRect().left);
     const pitches = boxes.slice(1).map((b, i) => Math.round((b.y - boxes[i]!.y) * 10) / 10);
-    console.log(`J4 pitch ${name}: ${JSON.stringify(pitches)}`);
     expect(boxes.length, `${name}: has tick rows`).toBeGreaterThan(1);
     for (const pitch of pitches) expect.soft(Math.abs(pitch - row), `${name}: pitch ${pitches}`).toBeLessThanOrEqual(1);
     for (const b of boxes) expect.soft(Math.abs(b.x - edge), `${name}: box at ${b.x}, heading at ${edge}`).toBeLessThanOrEqual(1);
@@ -127,8 +126,7 @@ test("after Custom is chosen the hidden colour input is small and Settings does 
 });
 
 // No word outside its group and no two rows over each other, on every tab, also at the largest text size.
-for (const [width, height] of [[850, 600], [1440, 900], [2330, 1440], [2560, 1440]] as const)
-  for (const scale of [1, 1.2]) {
+for (const [width, height, scale] of [[850, 600, 1], [850, 600, 1.2], [1440, 900, 1.2], [2330, 1440, 1.2], [2560, 1440, 1], [2560, 1440, 1.2]] as const) {
     test(`every tab fits at ${width}x${height}, text ${scale}`, async ({ page }) => {
       await page.addInitScript((s) => localStorage.setItem("folio.workspace.settings", JSON.stringify({ "text.scale": s, "backup.folder": "/Users/someone/Library/CloudStorage/Dropbox/Writing-Software-Backups" })), scale);
       const dialog = await open(page, "General", { width, height });

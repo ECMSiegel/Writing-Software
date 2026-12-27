@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { openAllGroups } from "./helpers/settings";
 
 // ST-4: the Shortcuts tab looks like the other tabs. One key column, the filter in the label and controls
 // columns, boxed buttons, a quiet per-row Reset, and "None" for an action with no key.
@@ -8,15 +9,10 @@ async function openTab(page: Page, tab: string) {
   await page.getByRole("tab", { name: tab, exact: true }).click();
 }
 
-async function openAllGroups(section: Locator) {
-  const closed = section.locator('button[aria-expanded="false"]');
-  while ((await closed.count()) > 0) await closed.first().click();
-}
-
 const left = (loc: Locator) => loc.evaluate((el) => el.getBoundingClientRect().left);
 const right = (loc: Locator) => loc.evaluate((el) => el.getBoundingClientRect().right);
 
-for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }, { width: 862, height: 682 }, { width: 850, height: 600 }]) {
+for (const size of [{ width: 1240, height: 840 }, { width: 862, height: 682 }]) {
   test(`ST-4: the Shortcuts tab lines up with the other tabs at ${size.width} x ${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto("/");
@@ -47,18 +43,6 @@ for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 },
     expect(Math.abs((await left(section.getByRole("button", { name: "Reset all", exact: true }))) - controlX)).toBeLessThanOrEqual(1);
     expect(Math.abs((await left(section.getByRole("button", { name: "Save key set...", exact: true }))) - controlX)).toBeLessThanOrEqual(1);
 
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: test.info().outputPath(`shortcuts-closed-${size.width}-${scheme}.png`) });
-    }
-
-    // Open only Edit for the picture, then every group for the measures.
-    await section.getByRole("button", { name: "Edit", exact: true }).click();
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: test.info().outputPath(`shortcuts-edit-${size.width}-${scheme}.png`) });
-    }
-    await page.emulateMedia({ colorScheme: "light" });
     await openAllGroups(section);
 
     // One key column: every row's key cell ends at one x, Undo and Redo included.

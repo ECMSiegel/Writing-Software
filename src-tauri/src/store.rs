@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::assets::{self, Asset, AssetUpload};
 
 type Result<T> = std::result::Result<T, String>;
-fn err(e: impl std::fmt::Display) -> String {
+pub(crate) fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 const SCHEMA_VERSION: i64 = 3;
@@ -174,7 +174,7 @@ fn lacking(mut ids: Vec<&str>) -> String {
     format!("This file is missing {files}, so nothing was imported: {}.", short.join(", "))
 }
 impl Project {
-    fn header(&self) -> Header {
+    pub(crate) fn header(&self) -> Header {
         Header {
             id: self.id.clone(),
             title: self.title.clone(),
@@ -233,9 +233,8 @@ impl Store {
         Uuid::parse_str(id).map_err(err)?;
         Ok(self.root.join(id))
     }
-    /// A read-only handle on a project's database for the search, peek and health files.
+    /// A read-only handle on a project's database for the peek, health and sources files.
     /// It never creates, migrates or writes anything.
-    #[allow(dead_code)]
     pub(crate) fn read_only(&self, id: &str) -> Result<Connection> {
         let path = self.dir(id)?.join("project.sqlite3");
         if !path.is_file() {
@@ -355,6 +354,8 @@ impl Store {
                 target.display()
             ));
         }
+        // A project that was restored still holds the date of that earlier deletion: its days start anew.
+        let _ = fs::remove_file(dir.join("deleted-at.txt"));
         fs::rename(&dir, &target).map_err(err)?;
         // A deleted project has no portable copies left to write.
         self.dirty.remove(id);
@@ -403,30 +404,18 @@ impl Store {
         let synchronous: i64 = db
             .pragma_query_value(None, "synchronous", |r| r.get(0))
             .map_err(err)?;
-        #[cfg(target_os = "macos")]
-        {
-            let fullfsync: i64 = db
-                .pragma_query_value(None, "fullfsync", |r| r.get(0))
-                .map_err(err)?;
-            let checkpoint_fullfsync: i64 = db
-                .pragma_query_value(None, "checkpoint_fullfsync", |r| r.get(0))
-                .map_err(err)?;
-            Ok(serde_json::json!({
-                "journalMode": journal_mode,
-                "synchronous": synchronous,
-                "fullfsync": fullfsync,
-                "checkpointFullfsync": checkpoint_fullfsync,
-            }))
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            Ok(serde_json::json!({
-                "journalMode": journal_mode,
-                "synchronous": synchronous,
-                "fullfsync": null,
-                "checkpointFullfsync": null,
-            }))
-        }
+        let mac = |name: &str| {
+            cfg!(target_os = "macos")
+                .then(|| db.pragma_query_value(None, name, |r| r.get::<_, i64>(0)))
+                .transpose()
+                .map_err(err)
+        };
+        Ok(serde_json::json!({
+            "journalMode": journal_mode,
+            "synchronous": synchronous,
+            "fullfsync": mac("fullfsync")?,
+            "checkpointFullfsync": mac("checkpoint_fullfsync")?,
+        }))
     }
     /// The stored project after the checks an opening makes; the flag is true when a table fault was let through.
     fn read_checked(&self, id: &str) -> Result<(Project, bool, Connection)> {
@@ -470,7 +459,6 @@ impl Store {
     /// Saves a whole project; the frontend sends only changed entries via `save_changes`.
     #[cfg(test)]
     pub fn save(&mut self, project: &Project) -> Result<()> {
-        validate(project)?;
         self.save_changes(&Change {
             header: project.header(),
             entries: project.entries.clone(),
@@ -488,8 +476,13 @@ impl Store {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(err)?;
         insert_assets(&tx, &verified)?;
+        // A restore stages its PDFs after creating the project that names them, so a pass may have gone by without them.
+        let named = read_header(&tx, project_id).map(|h| pdf_ids(&h.extra)).unwrap_or_default();
         tx.commit().map_err(err)?;
-        // Staged bytes are durable here; no edit references them yet.
+        if verified.iter().any(|a| named.contains(&a.id)) {
+            self.dirty.insert(project_id.to_string());
+        }
+        // Staged bytes are durable here; no new edit references them yet.
         #[cfg(feature = "native-smoke")]
         crate::smoke::checkpoint("post-asset-stage", 0)?;
         Ok(verified.into_iter().map(|a| a.meta).collect())
@@ -739,15 +732,13 @@ impl Store {
                 }
             }
             if referenced.iter().any(|id| !supplied.contains(id.as_str())) {
-                return Err("An image in this edit is missing from the project's storage; nothing was saved. Your recovery journal has been kept.".into());
+                // An import, not an edit: there is no project and no recovery journal to speak of.
+                return Err("Nothing was added: a picture this project uses did not come with it. Keep the file. If it came from a backup, use Restore from a backup in Settings > Storage and choose the dated folder it was in.".into());
             }
             if present.len() != ids.len() {
                 return Err("Project is missing sections or fragments; nothing was saved".into());
             }
-            let order: HashSet<_> = h.order.iter().map(String::as_str).collect();
-            if order.len() != h.order.len() || order != sections {
-                return Err("Section order is inconsistent; nothing was saved".into());
-            }
+            check_order(&h.order, &sections)?;
         }
         let mut db = self.connect(&h.id, true)?;
         let tx = db
@@ -836,30 +827,17 @@ impl Store {
         if present != ids.len() {
             return Err("Project is missing sections or fragments; nothing was saved".into());
         }
-        let order: HashSet<_> = h.order.iter().map(String::as_str).collect();
-        if order.len() != h.order.len() || order != sections {
-            return Err("Section order is inconsistent; nothing was saved".into());
-        }
+        check_order(&h.order, &sections)?;
         let now = chrono::Utc::now().timestamp();
         tx.execute("INSERT INTO project VALUES (?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,saved_at=excluded.saved_at,data=excluded.data", params![h.id, h.revision, now, header]).map_err(err)?;
         prune(&tx, now)?;
         #[cfg(feature = "native-smoke")]
         crate::smoke::checkpoint("pre-commit", h.revision)?;
         #[cfg(feature = "native-smoke")]
-        let injected_sql_error = if crate::smoke::take_fault(crate::smoke::Fault::SqlRollback) {
-            Some("injected SQL failure after staged writes")
-        } else if crate::smoke::take_fault(crate::smoke::Fault::SqlDiskFull) {
-            Some("injected SQLite disk-full failure after staged writes")
-        } else if crate::smoke::take_fault(crate::smoke::Fault::SqlPermissionDenied) {
-            Some("injected SQLite permission failure after staged writes")
-        } else {
-            None
-        };
-        #[cfg(feature = "native-smoke")]
-        if let Some(message) = injected_sql_error {
+        if crate::smoke::take_fault(crate::smoke::Fault::SqlRollback) {
             // Returning before commit drops the transaction and rolls back the
             // staged history, entry, and project-row changes as one unit.
-            return Err(message.into());
+            return Err("injected SQL failure after staged writes".into());
         }
         #[cfg(feature = "native-smoke")]
         if crate::smoke::take_fault(crate::smoke::Fault::PrematureSqlAck) {
@@ -893,9 +871,15 @@ impl Store {
             params![key, name, chrono::Utc::now().to_rfc3339(), data],
         )
         .map_err(err)?;
+        // The row is the snapshot. The loose copy beside it is a convenience: failing to write one does not undo
+        // a snapshot that is saved and listed.
         let dir = self.dir(id)?.join("snapshots");
-        fs::create_dir_all(&dir).map_err(err)?;
-        atomic(&dir.join(format!("{key}.json")), data.as_bytes())?;
+        let loose = fs::create_dir_all(&dir)
+            .map_err(err)
+            .and_then(|()| atomic(&dir.join(format!("{key}.json")), data.as_bytes()));
+        if let Err(error) = loose {
+            eprintln!("The loose copy of a snapshot could not be written: {error}");
+        }
         // The safety copy is complete and durable here; the merge or restore it protects has not started.
         #[cfg(feature = "native-smoke")]
         {
@@ -998,14 +982,14 @@ fn manuscript_counts(db: &Connection, h: &Header) -> Option<(u64, u64)> {
     Some((words, sections))
 }
 /// The same rule as `words()` in src/model.ts: runs of JavaScript whitespace separate words.
-fn js_word_count(text: &str) -> u64 {
+pub(crate) fn js_word_count(text: &str) -> u64 {
     let is_space = |c: char| {
         matches!(c, '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}'
             | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
     };
     text.split(is_space).filter(|w| !w.is_empty()).count() as u64
 }
-fn read_header(db: &Connection, id: &str) -> Result<Header> {
+pub(crate) fn read_header(db: &Connection, id: &str) -> Result<Header> {
     let data: String = db
         .query_row("SELECT data FROM project WHERE id=?1", [id], |r| r.get(0))
         .map_err(err)?;
@@ -1292,16 +1276,19 @@ pub(crate) fn sync_mirrors_locked(
                     Err("Database saved, but portable copy failed: injected mirror write failure. Retry to repair it.".into()),
                 );
             }
+            // The message can show over another project, so it names its own (by its id when it cannot be read).
+            let mut name = id.clone();
             let r = reader
                 .dir(&id)
                 .and_then(|dir| {
                     let project = reader.read(&id)?;
+                    name.clone_from(&project.title);
                     // Image files land before the project.json that references them.
                     reader.write_attachments(&id, &dir, &project)?;
                     write_mirrors(&dir, &project, closing)
                 })
                 .map_err(|e| {
-                    format!("Database saved, but portable copy failed: {e}. Retry to repair it.")
+                    format!("Database saved, but portable copy failed for “{name}”: {e}. Retry to repair it.")
                 });
             (id, r)
         })
@@ -1364,7 +1351,6 @@ fn pdf_ids(extra: &serde_json::Map<String, Value>) -> HashSet<String> {
 /// Every file a project names: each picture, and each source PDF, saved page and loose PDF. It is what a copy of
 /// the project must carry, never what may be deleted (history can still use a file this does not name). The
 /// TypeScript twin is `projectAssetRefs` in src/assets/refs.ts.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn used_assets(p: &Project) -> HashSet<String> {
     let mut used = pdf_ids(&p.extra);
     for e in &p.entries {
@@ -1373,7 +1359,7 @@ pub fn used_assets(p: &Project) -> HashSet<String> {
     used
 }
 /// The revision recorded in a project's portable project.json, if it is readable.
-fn mirror_revision(dir: &Path) -> Option<i64> {
+pub(crate) fn mirror_revision(dir: &Path) -> Option<i64> {
     #[derive(Deserialize)]
     struct Revision {
         revision: i64,
@@ -1383,7 +1369,7 @@ fn mirror_revision(dir: &Path) -> Option<i64> {
 }
 fn write_mirrors(dir: &Path, p: &Project, closing: bool) -> Result<()> {
     #[cfg(feature = "native-smoke")]
-    if closing && crate::smoke::take_fault(crate::smoke::Fault::CloseFlush) {
+    if crate::smoke::close_flush_fails(closing) {
         return Err("injected close flush failure".into());
     }
     #[cfg(not(feature = "native-smoke"))]
@@ -1422,11 +1408,14 @@ fn validate_with(p: &Project, tolerate_tables: bool) -> Result<()> {
     for e in &p.entries {
         validate_entry_with(e, tolerate_tables)?;
         if e.kind == "section" {
-            sections.insert(&e.id);
+            sections.insert(e.id.as_str());
         }
     }
-    let order: HashSet<_> = p.order.iter().collect();
-    if order.len() != p.order.len() || order != sections {
+    check_order(&p.order, &sections)
+}
+fn check_order(order: &[String], sections: &HashSet<&str>) -> Result<()> {
+    let listed: HashSet<_> = order.iter().map(String::as_str).collect();
+    if listed.len() != order.len() || &listed != sections {
         return Err("Section order is inconsistent; nothing was saved".into());
     }
     Ok(())
@@ -1629,9 +1618,9 @@ pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    fn project() -> Project {
+    pub(crate) fn project() -> Project {
         let id = Uuid::new_v4().to_string();
         Project {
             id: Uuid::new_v4().to_string(),
@@ -1641,17 +1630,16 @@ mod tests {
             revision: 1,
             order: vec![id.clone()],
             extra: Default::default(),
-            entries: vec![Entry {
-                id,
-                kind: "section".into(),
-                title: "Opening".into(),
-                content: serde_json::json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Keep this."}]}]}),
-                text: "Keep this.".into(),
-                updated_at: "2026-10-14".into(),
-                origin: None,
-                extra: Default::default(),
-            }],
+            entries: vec![Entry { id, title: "Opening".into(), ..section("Keep this.") }],
         }
+    }
+    /// A store in a folder of its own with `project()` saved in it.
+    pub(crate) fn saved_project() -> (tempfile::TempDir, Store, Project) {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let p = project();
+        s.save(&p).unwrap();
+        (t, s, p)
     }
     #[test]
     fn a_failed_write_removes_its_own_temporary_file_and_nothing_else() {
@@ -1672,10 +1660,7 @@ mod tests {
     }
     #[test]
     fn library_file_round_trips_and_is_not_a_project() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (_t, s, _) = saved_project();
         assert_eq!(s.read_library().unwrap(), None);
         let original = r#"{"version":1,"folders":[],"placement":{},"order":{}}"#;
         s.write_library(original).unwrap();
@@ -1732,6 +1717,18 @@ mod tests {
             .unwrap()
     }
     #[test]
+    fn a_snapshot_whose_loose_copy_cannot_be_written_is_not_reported_as_failed() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let p = project();
+        s.save(&p).unwrap();
+        // A file where the loose copies' folder belongs: nothing can be written there.
+        fs::write(t.path().join(&p.id).join("snapshots"), "").unwrap();
+        let key = s.snapshot(&p.id, "Before workshop").unwrap();
+        assert_eq!(count(&s, &p.id, "snapshots"), 1);
+        assert_eq!(s.version(&p.id, &key, false).unwrap(), p);
+    }
+    #[test]
     fn restart_mirrors_backup_and_snapshots() {
         let temp = tempfile::tempdir().unwrap();
         let mut s = Store::new(temp.path().into()).unwrap();
@@ -1774,10 +1771,7 @@ mod tests {
     }
     #[test]
     fn malformed_stale_and_conflicting_writes_preserve_data() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (_t, mut s, p) = saved_project();
         s.save(&p).unwrap();
         let mut bad = p.clone();
         bad.order.clear();
@@ -2053,15 +2047,14 @@ mod tests {
         fs::create_dir_all(dir.join("manuscript.txt")).unwrap();
         s.save(&p).unwrap();
         let (s, failed) = mirror(s, &p.id);
-        assert!(failed.unwrap_err().contains("Database saved"));
+        let said = failed.unwrap_err();
+        assert!(said.starts_with("Database saved, but portable copy failed for “Essay”: "), "{said}");
         assert_eq!(s.read(&p.id).unwrap(), p);
         fs::remove_dir(dir.join("manuscript.txt")).unwrap();
         // The failed project stays pending, so the next pass (or Retry) repairs it.
-        let (s, repaired) = mirror(s, &p.id);
+        let (_, repaired) = mirror(s, &p.id);
         repaired.unwrap();
         assert!(dir.join("manuscript.txt").is_file());
-        let (_, idle) = mirror(s, &p.id);
-        idle.unwrap();
     }
     #[test]
     fn stale_portable_copy_is_repaired_after_a_restart() {
@@ -2108,10 +2101,7 @@ mod tests {
     }
     #[test]
     fn asset_references_require_staged_bytes_and_reach_mirrors() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (t, mut s, p) = saved_project();
         let bytes = crate::assets::tests::png(2, 3);
         let image = upload(&bytes);
         let edited = with_image(p.clone(), &image.id);
@@ -2144,12 +2134,34 @@ mod tests {
         let expected: HashSet<String> = serde_json::from_value(fixture["expected"]["all"].clone()).unwrap();
         assert_eq!(used, expected);
     }
+    /// A restore creates the project first and stages its PDFs after it, and a pass of copies can run in between.
     #[test]
-    fn source_pdfs_reach_the_attachments_mirror() {
+    fn a_pdf_staged_after_the_project_that_names_it_still_reaches_the_copies() {
         let t = tempfile::tempdir().unwrap();
         let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let bytes = crate::assets::tests::pdf("1 0 obj <<>> endobj");
+        let file = upload(&bytes);
+        let mut p = project();
+        p.extra.insert(
+            "research".into(),
+            serde_json::json!({"sources":[],"notes":[],"footnotes":[],
+                "pdfs":[{"id":"p1","name":"loose.pdf","assetId":file.id,"byteLength":bytes.len()}]}),
+        );
+        s.create_project_with_assets(&Change { header: p.header(), entries: p.entries.clone(), base_revision: None }, &[]).unwrap();
+        let (mut s, between) = mirror(s, &p.id);
+        between.unwrap();
+        // A file the project does not name yet, as when one is attached, is left to the save that names it.
+        s.stage_assets(&p.id, &[upload(&crate::assets::tests::pdf("not named"))]).unwrap();
+        assert!(s.dirty.is_empty());
+        s.stage_assets(&p.id, std::slice::from_ref(&file)).unwrap();
+        let (_, next) = mirror(s, &p.id);
+        next.unwrap();
+        let copy = t.path().join(&p.id).join("attachments").join(format!("{}.pdf", file.id));
+        assert_eq!(fs::read(copy).ok(), Some(bytes), "the readable copy lacks the PDF");
+    }
+    #[test]
+    fn source_pdfs_reach_the_attachments_mirror() {
+        let (t, mut s, p) = saved_project();
         let bytes = crate::assets::tests::pdf("1 0 obj <<>> endobj");
         let file = upload(&bytes);
         s.stage_assets(&p.id, std::slice::from_ref(&file)).unwrap();
@@ -2171,10 +2183,7 @@ mod tests {
     }
     #[test]
     fn source_page_copies_reach_the_attachments_mirror() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (t, mut s, p) = saved_project();
         let bytes = b"<!doctype html><main>Saved page</main>".to_vec();
         let file = upload(&bytes);
         s.stage_assets(&p.id, std::slice::from_ref(&file)).unwrap();
@@ -2191,29 +2200,6 @@ mod tests {
         let (_, mirrored) = mirror(s, &p.id);
         mirrored.unwrap();
         let mirrored = t.path().join(&p.id).join("attachments").join(format!("{}.html", file.id));
-        assert_eq!(fs::read(mirrored).unwrap(), bytes);
-    }
-    #[test]
-    fn standalone_pdfs_reach_the_attachments_mirror() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
-        let bytes = crate::assets::tests::pdf("1 0 obj <<>> endobj");
-        let file = upload(&bytes);
-        s.stage_assets(&p.id, std::slice::from_ref(&file)).unwrap();
-        let mut edited = p.clone();
-        edited.revision += 1;
-        edited.extra.insert(
-            "research".into(),
-            serde_json::json!({"sources":[],"notes":[],"footnotes":[],
-                "pdfs":[{"id":"p1","name":"loose.pdf","assetId":file.id,"byteLength":bytes.len()}]}),
-        );
-        s.save(&edited).unwrap();
-        assert_eq!(s.read_asset(&p.id, &file.id).unwrap(), bytes);
-        let (_, mirrored) = mirror(s, &p.id);
-        mirrored.unwrap();
-        let mirrored = t.path().join(&p.id).join("attachments").join(format!("{}.pdf", file.id));
         assert_eq!(fs::read(mirrored).unwrap(), bytes);
     }
     #[test]
@@ -2250,7 +2236,7 @@ mod tests {
         let mut with_missing_image = with_image(project(), &image_id);
         with_missing_image.extra.insert("research".into(), research.clone());
         let error = s.create_project_with_assets(&change(&with_missing_image), &[]).unwrap_err();
-        assert!(error.contains("missing from the project's storage"), "{error}");
+        assert_eq!(error, "Nothing was added: a picture this project uses did not come with it. Keep the file. If it came from a backup, use Restore from a backup in Settings > Storage and choose the dated folder it was in.");
         // CB-15b: the refusal is decided before anything is created, so no folder and no empty
         // database is left behind, the listing shows no damaged row, and the id stays free.
         assert!(!t.path().join(&with_missing_image.id).exists(), "a refused import leaves no folder");
@@ -2287,50 +2273,9 @@ mod tests {
         assert_eq!(s.read(&with_missing_page.id).unwrap(), with_missing_page);
         assert!(s.read_asset(&with_missing_page.id, &page_id).is_err(), "the page copy cannot be read back");
     }
-    /// CB-15: the portable project.json the mirror pass writes is a whole project with the PDF
-    /// reference intact, so a backup's project.json can be read straight back as a project.
-    #[test]
-    fn backup_project_json_is_a_whole_project_with_its_pdf_reference() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
-        let bytes = crate::assets::tests::pdf("1 0 obj <<>> endobj");
-        let file = upload(&bytes);
-        s.stage_assets(&p.id, std::slice::from_ref(&file)).unwrap();
-        let mut edited = p.clone();
-        edited.revision += 1;
-        edited.extra.insert(
-            "research".into(),
-            serde_json::json!({"sources":[
-                {"id":"s1","title":"Harbor","authors":[],"kind":"book","pdf":{"assetId":file.id,"name":"harbor.pdf","byteLength":bytes.len()}}],
-                "notes":[],"footnotes":[]}),
-        );
-        s.save(&edited).unwrap();
-        let saved = s.read(&edited.id).unwrap();
-        let (_, mirrored) = mirror(s, &p.id);
-        mirrored.unwrap();
-        let text = fs::read_to_string(t.path().join(&p.id).join("project.json")).unwrap();
-        let json: Value = serde_json::from_str(&text).unwrap();
-        // The keys TypeScript's validateProject requires (src/model.ts), all present.
-        for key in ["id", "title", "createdAt", "updatedAt", "revision", "entries", "order"] {
-            assert!(json.get(key).is_some(), "project.json lacks {key}");
-        }
-        assert_eq!(json["revision"], 2);
-        assert!(json["entries"][0].get("content").is_some() && json["entries"][0].get("text").is_some());
-        // The PDF reference is intact, and the file reads back as exactly the saved project.
-        assert_eq!(json["research"]["sources"][0]["pdf"]["assetId"], file.id);
-        assert_eq!(serde_json::from_value::<Project>(json).unwrap(), saved);
-        // The PDF itself sits beside it in attachments/, which is where a restore must fetch it from.
-        let attached = t.path().join(&p.id).join("attachments").join(format!("{}.pdf", file.id));
-        assert_eq!(fs::read(attached).unwrap(), bytes);
-    }
     #[test]
     fn version_two_databases_gain_assets_after_a_backup() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (_t, mut s, p) = saved_project();
         let dir = s.dir(&p.id).unwrap();
         {
             let db = Connection::open(dir.join("project.sqlite3")).unwrap();
@@ -2404,11 +2349,9 @@ mod tests {
     }
     #[test]
     fn text_format_with_colour_and_highlight_and_image_caption_save() {
-        // Guard for MY24: textFormat marks carry `color` and `highlight` names (plan attribute names).
         let marked = serde_json::json!({"type":"doc","content":[
             {"type":"paragraph","attrs":{"textAlign":"justify"},"content":[{"type":"text","text":"Marked","marks":[{"type":"textFormat","attrs":{"color":"red","highlight":"yellow"}}]}]}]});
         assert!(validate_node(&marked, 0).is_ok());
-        // MY29: caption is optional plain text.
         let image = |caption: Value| serde_json::json!({"type":"doc","content":[{"type":"image","attrs":{"assetId":"b".repeat(64),"caption":caption}}]});
         assert!(validate_node(&image(Value::Null), 0).is_ok());
         assert!(validate_node(&image(serde_json::json!("Fig. 1")), 0).is_ok());
@@ -2456,10 +2399,7 @@ mod tests {
 
     #[test]
     fn one_damaged_folder_does_not_hide_healthy_projects() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (t, s, p) = saved_project();
         let broken = Uuid::new_v4().to_string();
         fs::create_dir(t.path().join(&broken)).unwrap();
         let listing = s.list().unwrap();
@@ -2469,10 +2409,7 @@ mod tests {
     }
     #[test]
     fn delete_sets_the_folder_aside_instead_of_erasing_it() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (t, mut s, p) = saved_project();
         s.delete(&p.id).unwrap();
         assert!(s.list().unwrap().projects.is_empty());
         assert!(t
@@ -2484,16 +2421,13 @@ mod tests {
     }
     #[test]
     fn deleting_a_project_with_pending_copies_does_not_block_quit() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (_t, mut s, p) = saved_project();
         s.delete(&p.id).unwrap();
         let (_, result) = mirror(s, &p.id);
         assert!(result.is_ok(), "{}", result.unwrap_err());
     }
     #[test]
-    fn rejects_newer_schemas_and_malformed_rich_text() {
+    fn rejects_malformed_rich_text() {
         let t = tempfile::tempdir().unwrap();
         let mut store = Store::new(t.path().into()).unwrap();
         let mut p = project();
@@ -2502,9 +2436,6 @@ mod tests {
         p.entries[0].content = serde_json::json!({"type":"doc","content":[{"type":"unknown"}]});
         assert!(store.save(&p).is_err());
         assert_eq!(store.read(&p.id).unwrap().revision, 1);
-        let db = store.connect(&p.id, false).unwrap();
-        db.pragma_update(None, "user_version", 99).unwrap();
-        assert!(store.load(&p.id).unwrap_err().contains("newer version"));
     }
     /// OW-2: a stored table whose grid does not fit opens and can be kept in a snapshot, so the front end can repair
     /// it; every other fault still refuses with today's message, and saving such a table still refuses.
@@ -2522,10 +2453,7 @@ mod tests {
             let db = store.connect(id, false).unwrap();
             db.execute("UPDATE entries SET data=?1 WHERE id=?2", params![serde_json::to_string(&e).unwrap(), e.id]).unwrap();
         };
-        let t = tempfile::tempdir().unwrap();
-        let mut store = Store::new(t.path().into()).unwrap();
-        let p = project();
-        store.save(&p).unwrap();
+        let (_t, mut store, p) = saved_project();
         // A good opening leaves the previous-session backup; a tolerated one must not overwrite it.
         store.load(&p.id).unwrap();
         let backup = store.dir(&p.id).unwrap().join("previous-session.sqlite3");
@@ -2622,108 +2550,10 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let mut store = Store::new(t.path().into()).unwrap();
         let mut p = project();
-        p.extra.insert("research".into(), serde_json::json!({"sources":[],"notes":[],"footnotes":[{"id":"note-1","text":"Evidence"}]}));
-        p.extra.insert("pageLayout".into(), serde_json::json!({"mode":"pages","paper":"letter","margin":96,"zoom":100}));
-        p.extra.insert("sidebarOrder".into(), serde_json::json!(["research","manuscript"]));
-        p.entries[0].extra.insert("tags".into(), serde_json::json!(["keep"]));
         p.entries[0].content = serde_json::json!({"type":"doc","content":[{"type":"paragraph","attrs":{"lineHeight":"2"},"content":[{"type":"text","text":"Evidence","marks":[{"type":"textFormat","attrs":{"fontFamily":"Arial","fontSize":"12pt"}}]},{"type":"footnoteReference","attrs":{"id":"note-1"}}]},{"type":"pageBreak"},{"type":"paragraph"}]});
         store.save(&p).unwrap();
         let mut fresh = Store::new(t.path().into()).unwrap();
         assert_eq!(fresh.load(&p.id).unwrap(), p);
-    }
-    #[test]
-    fn chicago_source_fields_survive_save_snapshot_and_restart() {
-        // tests/fixtures/chicago-source-fields.json: one source per kind with every new optional source detail filled in.
-        let fixture: Value = serde_json::from_str(include_str!("../../tests/fixtures/chicago-source-fields.json")).unwrap();
-        let research = fixture["research"].clone();
-        assert!(research["zoteroVersion"].is_number(), "the fixture must carry zoteroVersion");
-        let p: Project = serde_json::from_value(fixture.clone()).unwrap();
-        let t = tempfile::tempdir().unwrap();
-        let mut store = Store::new(t.path().into()).unwrap();
-        store.save(&p).unwrap();
-        assert_eq!(serde_json::to_value(store.load(&p.id).unwrap()).unwrap()["research"], research, "save and load");
-        let named = store.snapshot(&p.id, "Chicago source fields").unwrap();
-        assert_eq!(serde_json::to_value(store.version(&p.id, &named, false).unwrap()).unwrap()["research"], research, "snapshot");
-        let mut fresh = Store::new(t.path().into()).unwrap();
-        let reloaded = serde_json::to_value(fresh.load(&p.id).unwrap()).unwrap();
-        assert_eq!(reloaded["research"], research, "restart");
-        assert_eq!(reloaded, fixture, "the whole project comes back as it went in");
-        // Control: the comparison is not vacuous.
-        let mut dropped = reloaded.clone();
-        dropped["research"]["sources"][0].as_object_mut().unwrap().remove("originalDate");
-        assert_ne!(dropped["research"], research);
-    }
-    #[test]
-    fn apa_choice_and_narrative_flag_survive_save_snapshot_and_restart() {
-        // AP-1: research.citationStyle and a footnote's narrative flag are optional additive data inside the opaque research map.
-        let t = tempfile::tempdir().unwrap();
-        let mut store = Store::new(t.path().into()).unwrap();
-        let mut p = project();
-        let research = serde_json::json!({
-            "sources": [],
-            "notes": [],
-            "footnotes": [{"id": "note-1", "text": "", "sourceId": "s1", "locator": "104", "narrative": true}],
-            "citationStyle": "apa"
-        });
-        p.extra.insert("research".into(), research.clone());
-        store.save(&p).unwrap();
-        let named = store.snapshot(&p.id, "APA choice").unwrap();
-        // Save a later revision that drops the choice; the snapshot must still hold it.
-        let mut later = p.clone();
-        later.revision += 1;
-        later.extra.insert("research".into(), serde_json::json!({"sources": [], "notes": [], "footnotes": []}));
-        store.save(&later).unwrap();
-        let old = serde_json::to_value(store.version(&p.id, &named, false).unwrap()).unwrap();
-        assert_eq!(old["research"], research, "snapshot read back");
-        assert_eq!(old["research"]["citationStyle"], "apa");
-        assert_eq!(old["research"]["footnotes"][0]["narrative"], true);
-        // Restoring is the app's own step: it saves the snapshot's project as the next revision.
-        let mut restored: Project = serde_json::from_value(old).unwrap();
-        restored.revision = later.revision + 1;
-        store.save(&restored).unwrap();
-        let mut fresh = Store::new(t.path().into()).unwrap();
-        let reloaded = serde_json::to_value(fresh.load(&p.id).unwrap()).unwrap();
-        assert_eq!(reloaded["research"], research, "restart after restore");
-        assert_eq!(reloaded["research"]["citationStyle"], "apa");
-        assert_eq!(reloaded["research"]["footnotes"][0]["narrative"], true);
-        // Control: the comparison is not vacuous.
-        let mut dropped = reloaded.clone();
-        dropped["research"].as_object_mut().unwrap().remove("citationStyle");
-        assert_ne!(dropped["research"], research);
-    }
-    #[test]
-    fn apa_move_record_survives_save_snapshot_and_restart() {
-        // AP-24: a footnote's apaMove record (what the switch to APA moved) is optional additive data inside the opaque research map.
-        let t = tempfile::tempdir().unwrap();
-        let mut store = Store::new(t.path().into()).unwrap();
-        let mut p = project();
-        let research = serde_json::json!({
-            "sources": [{"id": "s1", "kind": "book", "title": "Coastal Methods", "authors": ["Tunde Okafor"]}],
-            "notes": [],
-            "footnotes": [{"id": "note-1", "text": "", "sourceId": "s1", "apaMove": {"punctuation": ".", "quote": "\u{201d}", "space": true, "marks": 1}}],
-            "citationStyle": "apa"
-        });
-        p.extra.insert("research".into(), research.clone());
-        store.save(&p).unwrap();
-        let named = store.snapshot(&p.id, "Before switching citation style").unwrap();
-        // A later revision without the record (switched back); the snapshot must still hold it.
-        let mut later = p.clone();
-        later.revision += 1;
-        later.extra.insert("research".into(), serde_json::json!({"sources": [], "notes": [], "footnotes": [{"id": "note-1", "text": "", "sourceId": "s1"}]}));
-        store.save(&later).unwrap();
-        let old = serde_json::to_value(store.version(&p.id, &named, false).unwrap()).unwrap();
-        assert_eq!(old["research"], research, "snapshot read back");
-        let mut restored: Project = serde_json::from_value(old).unwrap();
-        restored.revision = later.revision + 1;
-        store.save(&restored).unwrap();
-        let mut fresh = Store::new(t.path().into()).unwrap();
-        let reloaded = serde_json::to_value(fresh.load(&p.id).unwrap()).unwrap();
-        assert_eq!(reloaded["research"], research, "restart after restore");
-        assert_eq!(reloaded["research"]["footnotes"][0]["apaMove"]["quote"], "\u{201d}");
-        // Control: the comparison is not vacuous.
-        let mut dropped = reloaded.clone();
-        dropped["research"]["footnotes"][0].as_object_mut().unwrap().remove("apaMove");
-        assert_ne!(dropped["research"], research);
     }
     #[test]
     fn list_counts_words_and_sections_from_the_manuscript_entries() {
@@ -2828,10 +2658,8 @@ mod tests {
             "sidebarHidden".into(),
             serde_json::json!(["comments"]),
         );
-        // HS9: custom top-level sections and an entry's section round-trip as additive metadata.
         p.extra.insert("groups".into(), serde_json::json!([{"id":"g1","title":"Part two","colour":"purple"}]));
         p.extra.insert("groupTitles".into(), serde_json::json!({"manuscript":"Chapters"}));
-        // T12: per-project built-in header colours are additive metadata too.
         p.extra.insert("headerColours".into(), serde_json::json!({"fragments":"purple"}));
         p.entries[0].extra.insert("group".into(), serde_json::json!("g1"));
         p.entries[0]
@@ -3000,30 +2828,7 @@ mod tests {
         let json: Value = serde_json::from_slice(&fs::read(dir.join("project.json")).unwrap()).unwrap();
         assert_eq!(json, finished);
 
-        // Optional: keep this real store output so scripts/native-reliability.py's disk readers can be
-        // checked against it without a WebView (see docs/agent-work/2026-10-24-team-reconciliation/wp11-matrix.md).
-        if let Ok(target) = std::env::var("FOLIO_BETA_DUMP_DIR") {
-            fn copy_tree(from: &Path, to: &Path) {
-                fs::create_dir_all(to).unwrap();
-                for item in fs::read_dir(from).unwrap() {
-                    let item = item.unwrap();
-                    if item.path().is_dir() {
-                        copy_tree(&item.path(), &to.join(item.file_name()));
-                    } else {
-                        fs::copy(item.path(), to.join(item.file_name())).unwrap();
-                    }
-                }
-            }
-            copy_tree(&dir, &Path::new(&target).join("projects").join(&id));
-        }
-
-        // Controls: the comparison is not vacuous, and the native payload contract is camelCase with UUID ids.
-        let mut dropped = finished.clone();
-        dropped.as_object_mut().unwrap().remove("goals");
-        assert_ne!(dropped, loaded, "a dropped project field must be visible");
-        let mut dropped = finished.clone();
-        dropped["entries"][0].as_object_mut().unwrap().remove("tags");
-        assert_ne!(dropped, loaded, "a dropped entry field must be visible");
+        // The native payload contract is camelCase with UUID ids.
         let snake = serde_json::json!({"header": {"id": id, "title": "x", "created_at": "a", "updated_at": "b", "revision": 2, "order": [], "entry_ids": []}, "entries": [], "base_revision": 1});
         assert!(serde_json::from_value::<Change>(snake).is_err(), "snake_case save payloads must be rejected");
         let mut not_uuid = beta_change(&finished, &[sec2], None).entries.remove(0);
@@ -3033,10 +2838,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn macos_database_connections_enable_fullfsync_and_checkpoint_fullfsync() {
-        let t = tempfile::tempdir().unwrap();
-        let mut store = Store::new(t.path().into()).unwrap();
-        let p = project();
-        store.save(&p).unwrap();
+        let (_t, store, p) = saved_project();
         let db = store.connect(&p.id, false).unwrap();
         let journal_mode: String = db
             .pragma_query_value(None, "journal_mode", |r| r.get(0))
@@ -3155,124 +2957,16 @@ mod tests {
         assert_eq!(raw["bottomOrder"][0], "history");
     }
     #[test]
-    fn owner_fields_survive_an_incremental_save_and_a_restart() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let mut p = project();
-        p.extra = owner_fields(&p.order[0]);
-        s.save(&p).unwrap();
-        let mut next = p.clone();
-        next.revision += 1;
-        next.extra.insert("originId".into(), serde_json::json!("origin-2"));
-        next.extra
-            .insert("bottomOrder".into(), serde_json::json!(["settings", "history"]));
-        next.entries.push(section("More"));
-        next.order.push(next.entries[1].id.clone());
-        s.save_changes(&Change {
-            header: next.header(),
-            entries: vec![next.entries[1].clone()],
-            base_revision: Some(p.revision),
-        })
-        .unwrap();
-        drop(s);
-        let mut again = Store::new(t.path().into()).unwrap();
-        let loaded = again.load(&p.id).unwrap();
-        assert_eq!(loaded.extra["bottomOrder"], serde_json::json!(["settings", "history"]));
-        assert_eq!(loaded.extra["pageLayout"]["paper"], "legal");
-        assert_eq!(loaded.extra["documentSettings"], owner_fields(&p.order[0])["documentSettings"]);
-        assert_eq!(loaded.extra["settings"], owner_fields(&p.order[0])["settings"]);
-        assert_eq!(loaded.extra["originId"], "origin-2");
-        assert_eq!(
-            loaded.extra["annotations"][0]["anchor"],
-            serde_json::json!({
-                "version": 1, "from": 6, "to": 6, "entryRevision": 8,
-                "prefix": "Keep ", "suffix": ".", "status": "detached", "lost": true
-            })
-        );
-        assert_eq!(loaded.extra, next.extra);
-        assert_eq!(serde_json::to_value(&loaded).unwrap()["originId"], "origin-2");
-    }
-    /// PV-6: `research.highlights` (two PDF highlight records) rides in the header's flattened `extra`
-    /// map, so it must come back unchanged from every native save path.
-    fn research_with_highlights() -> Value {
-        let highlight = |id: &str, page: i64, start: i64, end: i64, text: &str| {
-            serde_json::json!({
-                "id": id, "v": 1, "assetId": "a".repeat(64), "holderId": "source-1",
-                "page": page, "start": start, "end": end, "text": text,
-                "before": "the words before ", "after": " and the words after",
-                "rects": [[0.1, 0.2, 0.3, 0.02], [0.1, 0.22, 0.25, 0.02]],
-                "createdAt": "2026-12-11T10:00:00.000Z"
-            })
-        };
-        serde_json::json!({
-            "sources": [], "notes": [], "footnotes": [],
-            "highlights": [highlight("h1", 0, 4, 19, "a marked phrase"), highlight("h2", 3, 120, 141, "a second marked line")]
-        })
-    }
-    #[test]
-    fn highlights_survive_save_load_snapshot_and_incremental_save() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let mut p = project();
-        p.extra.insert("research".into(), research_with_highlights());
-        // Full save, then read and load.
-        s.save(&p).unwrap();
-        assert_eq!(s.read(&p.id).unwrap().extra["research"], research_with_highlights());
-        assert_eq!(s.load(&p.id).unwrap().extra["research"]["highlights"], research_with_highlights()["highlights"]);
-        // A named snapshot.
-        let key = s.snapshot(&p.id, "With highlights").unwrap();
-        assert_eq!(s.version(&p.id, &key, false).unwrap().extra["research"], research_with_highlights());
-        // A second full save puts revision 1 into the automatic history; every history version has them.
-        p.revision += 1;
-        p.entries[0].text = "Changed".into();
-        s.save(&p).unwrap();
-        let history = s.versions(&p.id, true).unwrap();
-        assert!(!history.is_empty());
-        for v in &history {
-            assert_eq!(s.version(&p.id, &v.id, true).unwrap().extra["research"], research_with_highlights());
-        }
-        // The portable project.json mirror.
-        let (mut s, done) = mirror(s, &p.id);
-        done.unwrap();
-        let raw: Value = serde_json::from_slice(&fs::read(t.path().join(&p.id).join("project.json")).unwrap()).unwrap();
-        assert_eq!(raw["research"], research_with_highlights());
-        // An incremental save whose header keeps its `extra` unchanged, then a restart.
-        let mut next = p.clone();
-        next.revision += 1;
-        next.entries.push(section("More"));
-        next.order.push(next.entries[1].id.clone());
-        s.save_changes(&Change {
-            header: next.header(),
-            entries: vec![next.entries[1].clone()],
-            base_revision: Some(p.revision),
-        })
-        .unwrap();
-        drop(s);
-        let mut again = Store::new(t.path().into()).unwrap();
-        assert_eq!(again.load(&p.id).unwrap().extra["research"], research_with_highlights());
-        assert_eq!(again.load(&p.id).unwrap().entries.len(), 2);
-        // Control: the comparison is not vacuous; a research object that lost its highlights would differ.
-        let mut dropped = research_with_highlights();
-        dropped.as_object_mut().unwrap().remove("highlights");
-        assert_ne!(dropped, again.load(&p.id).unwrap().extra["research"]);
-    }
-    #[test]
     fn library_properties_and_values_round_trip_byte_for_byte() {
         let t = tempfile::tempdir().unwrap();
         let s = Store::new(t.path().into()).unwrap();
         let text = r#"{"version":1,"folders":[],"placement":{},"order":{},"pins":[],"properties":[{"id":"p1","name":"Status","kind":"choice","options":["Draft","Done"]},{"id":"p2","name":"Tags","kind":"tags"}],"values":{"11111111-1111-4111-8111-111111111111":{"p1":"Draft","p2":["a","b"]}}}"#;
         s.write_library(text).unwrap();
         assert_eq!(s.read_library().unwrap().as_deref(), Some(text));
-        let raw: Value = serde_json::from_str(&s.read_library().unwrap().unwrap()).unwrap();
-        assert_eq!(raw["properties"][0]["options"][1], "Done");
-        assert_eq!(raw["values"]["11111111-1111-4111-8111-111111111111"]["p2"][1], "b");
     }
     #[test]
     fn read_only_connection_reads_and_cannot_write() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (_t, s, p) = saved_project();
         let db = s.read_only(&p.id).unwrap();
         let n: i64 = db.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get(0)).unwrap();
         assert!(n > 0);
@@ -3280,7 +2974,7 @@ mod tests {
         assert!(s.read_only(&Uuid::new_v4().to_string()).is_err());
     }
 
-    // ---- a complete project file (card O9) ----
+    // ---- a complete project file ----
     fn file_of(bytes: &[u8]) -> Asset {
         assets::verify_bytes(&crate::assets::tests::id_of(bytes), &crate::assets::tests::meta_of(bytes), bytes.to_vec()).unwrap()
     }

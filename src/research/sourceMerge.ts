@@ -95,18 +95,22 @@ export function reviewSourceImport(
         !verifiedExternalId(candidate.cslId),
       );
 
-      if (sameDoi) methods.add("doi");
+      const sameTitle = Boolean(normalizeText(candidate.title) && normalizeText(candidate.title) === normalizeText(source.title));
+      // A part of a book shares the book's ISBN with the other parts, and from a BibTeX crossref its DOI too: such a
+      // number counts only with the same title and authors. One DOI on two plainly different parts is the book's as well.
+      const samePart = sameTitle && normalizeText(candidate.authors.join("|")) === normalizeText(source.authors.join("|"));
+      const doiNamesIt = sameDoi && (samePart || !(borrowsDoi(candidate) || borrowsDoi(source) || (!sameTitle && otherPart(candidate, source))));
+      if (doiNamesIt) methods.add("doi");
       if (!conflictingDoi && sameVerifiedExternal) methods.add("external-id");
       const candidateEdition = normalizeText(candidate.edition ?? "");
       const existingEdition = normalizeText(source.edition ?? "");
       const sameIsbnEditionType = Boolean(
-        !conflictingDoi && sameIsbn && candidate.kind === source.kind &&
+        !conflictingDoi && sameIsbn && candidate.kind === source.kind && (candidate.kind === "book" || samePart) &&
         candidateEdition && existingEdition && candidateEdition === existingEdition,
       );
       if (sameIsbnEditionType) methods.add("isbn-edition-type");
 
       const reasons: string[] = [];
-      const sameTitle = Boolean(normalizeText(candidate.title) && normalizeText(candidate.title) === normalizeText(source.title));
       const sameCreators = Boolean(creatorKey(candidate) && creatorKey(candidate) === creatorKey(source));
       const sameYear = Boolean(yearKey(candidate) && yearKey(candidate) === yearKey(source));
       const sameKind = candidate.kind === source.kind;
@@ -116,6 +120,7 @@ export function reviewSourceImport(
       if (sameYear) reasons.push("year");
       if (sameKind) reasons.push("kind");
       if (sameIsbn) reasons.push("isbn");
+      if (sameDoi) reasons.push("doi");
       if (sameVerifiedExternal) reasons.push("external-id");
       if (sameUnverifiedId) reasons.push("unverified-csl-id");
       if (conflictingDoi && (sameTitle || sameIsbn || sameVerifiedExternal || sameUnverifiedId || (sameCreators && sameYear && sameKind))) {
@@ -123,10 +128,10 @@ export function reviewSourceImport(
         warnings.push(`The imported source “${candidate.title}” has a DOI that differs from “${source.title}”. Review both records before choosing.`);
       }
 
-      const isExact = sameDoi || (!conflictingDoi && (sameVerifiedExternal || sameIsbnEditionType));
+      const isExact = doiNamesIt || (!conflictingDoi && (sameVerifiedExternal || sameIsbnEditionType));
       if (isExact) exactIds.add(source.id);
-      else if (sameTitle || (sameCreators && sameYear && sameKind) || sameIsbn || sameVerifiedExternal || sameUnverifiedId) {
-        suggestions.push({ existingSourceId: source.id, reasons: [...new Set(reasons)] });
+      else if (sameTitle || (sameCreators && sameYear && sameKind) || sameIsbn || sameDoi || sameVerifiedExternal || sameUnverifiedId) {
+        suggestions.push({ existingSourceId: source.id, reasons });
       }
     }
 
@@ -153,18 +158,32 @@ export function validateSourceMergeUpdates(
 ): void {
   const replacements = new Set<string>();
   for (const update of updates) {
-    const targets = (sources || []).filter((s) => s.id === update.existingSourceId);
+    const targets = sources.filter((s) => s.id === update.existingSourceId);
     if (targets.length !== 1) {
       throw new Error("This source identity is not unique. Nothing was updated.");
     }
     if (replacements.has(update.existingSourceId)) {
       throw new Error("Update an existing source from only one imported record at a time.");
     }
-    if (!update.fields || !update.fields.length) {
+    if (!update.fields.length) {
       throw new Error("Choose the fields to update first.");
     }
     replacements.add(update.existingSourceId);
   }
+}
+
+const borrowsDoi = (source: SourceDraft | Source) =>
+  Boolean((source.cslData?.bibtex as { fields?: { crossref?: string } } | undefined)?.fields?.crossref);
+
+const isPart = (source: SourceDraft | Source) => source.kind === "chapter" || source.kind === "conference";
+const firstPage = (source: SourceDraft | Source) => /\d+/.exec(source.pages ?? "")?.[0];
+
+/** A book and a part of one, or two parts whose pages begin at different numbers. */
+function otherPart(a: SourceDraft | Source, b: SourceDraft | Source): boolean {
+  if ((a.kind === "book" && isPart(b)) || (b.kind === "book" && isPart(a))) return true;
+  if (!isPart(a) || !isPart(b)) return false;
+  const [one, other] = [firstPage(a), firstPage(b)];
+  return Boolean(one && other && one !== other);
 }
 
 const normalizeText = (value: string): string => value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
@@ -174,8 +193,6 @@ function verifiedExternalId(value: string | undefined): string | null {
   if (!/^https?:\/\/(?:www\.)?zotero\.org\/users\/\d+\/items\/[^/?#]+\/?$/i.test(value)) return null;
   try {
     const url = new URL(value);
-    if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password || url.port || url.search || url.hash) return null;
-    if (url.hostname.toLowerCase() !== "zotero.org" && url.hostname.toLowerCase() !== "www.zotero.org") return null;
     const match = /^\/users\/(\d+)\/items\/([^/]+)\/?$/.exec(url.pathname);
     return match ? `zotero:${match[1]}:${match[2]}` : null;
   } catch {

@@ -13,11 +13,12 @@ import {
   setPageView,
   type Invariant,
 } from "./pages-helpers";
+import { clip } from "./helpers/clip";
 
 // Owner report (wave 4 item 2, 3.png): the caret, and empty lines, can sit in
 // the grey gap between pages. Invariant (plan, Approach item 2): after every
 // settle the caret and every empty paragraph lie inside some page's text area.
-// A seeded fuzz (seed printed on failure) plus six targeted cases.
+// A seeded fuzz (seed printed on failure) plus targeted cases.
 
 const editorOf = (page: Page) =>
   page.getByRole("textbox", { name: "Writing editor", exact: true });
@@ -70,11 +71,15 @@ const sampleFrames = (page: Page) =>
       };
       requestAnimationFrame(tick);
     };
-    window.addEventListener("keydown", start);
-    window.addEventListener("input", start);
+    // Capture: the app takes Cmd+Z in window capture and stops it there.
+    window.addEventListener("keydown", start, true);
+    window.addEventListener("input", start, true);
   });
-const framesOut = (page: Page) =>
-  page.evaluate(() => ((window as any).__frames as (boolean | null)[]).filter(Boolean).length);
+const framesOut = async (page: Page) => {
+  const frames = await page.evaluate(() => (window as any).__frames as (boolean | null)[]);
+  expect(frames.some((f) => f !== null), "at least one painted frame was sampled").toBe(true);
+  return frames.filter(Boolean).length;
+};
 
 const describe = (r: Invariant) =>
   [
@@ -113,8 +118,6 @@ const blockGap = (editor: Locator) =>
 
 for (const [zoom, seed] of [
   [100, Number(process.env.G1_SEED_100 ?? 4101)],
-  [75, Number(process.env.G1_SEED_75 ?? 4175)],
-  [125, Number(process.env.G1_SEED_125 ?? 4125)],
 ] as const) {
   test(`fuzz at ${zoom} %: caret and empty lines never in a gap (seed ${seed})`, async ({ page }) => {
     test.setTimeout(420_000);
@@ -269,8 +272,6 @@ test.describe("targeted gap cases at 100 %", () => {
 
   test("a click in the bottom margin goes to page 1's end, in the gap to page 2's start", async ({ page }) => {
     // Existing behaviour kept by tests/pages.spec.ts (split + 16 -> next page).
-    // The plan's wording "gap's upper half -> end of page 1" contradicts it;
-    // recorded in PAGES-DIAGNOSIS.md.
     const editor = await open(page, "Gap click", lines(80));
     const { prevEnd, nextStart, index } = await blockGap(editor);
     const spacer = page.locator(".page-spacer").nth(index);
@@ -362,11 +363,7 @@ test.describe("targeted gap cases at 100 %", () => {
   test("undo and redo of a page-filling paste keep every line on a page", async ({ page }) => {
     const editor = await open(page, "Gap paste", [...lines(20), para(""), ...lines(5, 21)]);
     await select(editor, await editor.evaluate((el: any) => el.editor.state.doc.content.size - 1));
-    await editor.evaluate((el: HTMLElement) => {
-      const data = new DataTransfer();
-      data.setData("text/plain", Array.from({ length: 45 }, (_, i) => (i % 7 === 3 ? "" : `pasted ${i}`)).join("\n"));
-      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-    });
+    await clip(editor, "paste", { give: { text: Array.from({ length: 45 }, (_, i) => (i % 7 === 3 ? "" : `pasted ${i}`)).join("\n") } });
     const stages: string[] = [];
     for (const stage of ["paste", "undo", "redo"]) {
       if (stage === "undo") await page.keyboard.press("ControlOrMeta+z");

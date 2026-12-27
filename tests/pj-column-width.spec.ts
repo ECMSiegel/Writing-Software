@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { chooseColumnMenuItem } from "./helpers/columns";
 
 test("the Projects list grows from 800 px to 1100 px with the window", async ({ page }) => {
   await page.setViewportSize({ width: 1240, height: 840 });
@@ -19,7 +20,6 @@ test("the Projects list grows from 800 px to 1100 px with the window", async ({ 
     return {
       outline: outline.getBoundingClientRect().width,
       name: firstName.getBoundingClientRect().width,
-      text: firstName.scrollWidth,
       nameRight: firstName.getBoundingClientRect().right,
     };
   });
@@ -71,16 +71,8 @@ async function seedNested(page: Page) {
 }
 
 async function addStatusColumnAndFilter(page: Page) {
-  const choose = async (label: string) => {
-    const menu = page.getByRole("menu", { name: "Columns" });
-    const rows = await menu.locator('[role="menuitem"], [role="menuitemcheckbox"]').allTextContents();
-    const index = rows.findIndex((text) => text.trim() === label);
-    await menu.press("Home");
-    for (let i = 0; i < index; i++) await menu.press("ArrowDown");
-    await menu.press("Enter");
-  };
   await page.locator(".outline-heading.col-name").getByRole("button", { name: "Name", exact: true }).click({ button: "right" });
-  await choose("Add column…");
+  await chooseColumnMenuItem(page, "Add column…");
   const editor = page.getByRole("dialog", { name: "Add column" });
   await editor.getByRole("textbox", { name: "Column name" }).fill("Status");
   await page.getByRole("button", { name: "Column type", exact: true }).click();
@@ -90,7 +82,7 @@ async function addStatusColumnAndFilter(page: Page) {
   await page.getByRole("button", { name: `Status for ${LONG}`, exact: true }).click();
   await page.getByRole("listbox", { name: `Status for ${LONG}`, exact: true }).getByRole("option", { name: "Draft", exact: true }).click();
   await page.locator('.outline-heading[data-prop]').getByRole("button", { name: /^Status/ }).click({ button: "right" });
-  await choose("Filter…");
+  await chooseColumnMenuItem(page, "Filter…");
   const filter = page.getByRole("dialog", { name: "Filter by Status" });
   await filter.getByRole("textbox", { name: "Filter by Status" }).fill("draft");
   await filter.getByRole("button", { name: "Apply", exact: true }).click();
@@ -103,12 +95,7 @@ test("a long name in a subfolder shows more of itself at 2560 with the Status co
   const read = () => page.locator(".project-row").first().evaluate((row) => {
     const name = row.querySelector<HTMLElement>(".project-name")!;
     const title = row.querySelector<HTMLElement>(".outline-title")!;
-    const cells = [...row.children]
-      .map((child) => ({ cls: child.className, rect: child.getBoundingClientRect() }))
-      .filter((cell) => cell.rect.width > 0)
-      .sort((a, b) => a.rect.left - b.rect.left);
-    const overlaps = cells.slice(1).flatMap((cell, i) => (cell.rect.left < cells[i].rect.right - 0.5 ? [`${cells[i].cls} [${cells[i].rect.left}..${cells[i].rect.right}] / ${cell.cls} [${cell.rect.left}..${cell.rect.right}]`] : []));
-    return { name: name.getBoundingClientRect().width, cut: title.scrollWidth > title.clientWidth + 1, overlaps };
+    return { name: name.getBoundingClientRect().width, cut: title.scrollWidth > title.clientWidth + 1 };
   });
   await page.setViewportSize({ width: 1240, height: 840 });
   const narrow = await read();
@@ -116,33 +103,4 @@ test("a long name in a subfolder shows more of itself at 2560 with the Status co
   const wide = await read();
   expect(wide.name - narrow.name).toBeGreaterThanOrEqual(250);
   expect(narrow.cut).toBe(true);
-  // The name button's own box runs under the Edited cell when a row shows its folder path after the name (the visible text is
-  // cut by an ellipsis, so nothing is drawn over the next column): recorded for the coordinator, not asserted -- the path rule
-  // lives in outline.css, which is not this card's file.
-  test.info().annotations.push({ type: "name button overlaps Edited", description: `1240: ${narrow.overlaps.join("; ") || "none"}; 2560: ${wide.overlaps.join("; ") || "none"}` });
 });
-
-// SHOTS: the Projects page at rest (a folder with a subfolder, the long name, a Status column), light and dark, Plain and Color.
-// Question: at 2560 do the columns sit under their headers and does the name show more than it does at 1240?
-for (const palette of ["Plain", "Color"] as const) {
-  test(`SHOTS: Projects page columns, ${palette} palette`, async ({ page }, testInfo) => {
-    test.setTimeout(180_000);
-    await seedNested(page);
-    await addStatusColumnAndFilter(page);
-    await page.locator(".project-row").first().waitFor();
-    await page.locator(".library-display > .library-settings").click();
-    const dialog = page.getByRole("dialog", { name: "Settings" });
-    await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
-    await dialog.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();
-    await dialog.getByRole("button", { name: "Close", exact: true }).click();
-    for (const [width, height] of [[2560, 1415], [1440, 900], [1240, 840]]) {
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.setViewportSize({ width, height });
-        await page.mouse.move(5, 5);
-        await page.waitForTimeout(250);
-        await page.screenshot({ path: testInfo.outputPath(`projects-${palette}-${scheme}-${width}x${height}.png`) });
-      }
-    }
-  });
-}

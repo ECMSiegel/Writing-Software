@@ -45,7 +45,7 @@ export function PropertyEditor({
     const saved: PropertyDef = {
       ...(property ?? { id: "" }),
       name: mode === "choices" ? (property?.name ?? "") : name.trim(),
-      kind: mode === "add" ? kind : (property?.kind ?? kind),
+      kind,
       ...(mode === "choices" || (mode === "add" && kind === "choice")
         ? {
             options: choices
@@ -53,9 +53,7 @@ export function PropertyEditor({
               .map((option) => option.trim())
               .filter(Boolean),
           }
-        : property?.options
-          ? { options: property.options }
-          : {}),
+        : {}),
     };
     onSave(saved);
   };

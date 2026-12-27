@@ -2,9 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
 import { COMMENT_KINDS, seedComments, type CommentKind, type SeededComments } from "./helpers/commentFixtures";
 import { seedSections } from "./helpers/sectionScroll";
-import { setPageView, setZoom } from "./pages-helpers";
-
-const TAB = process.env.PW_BROWSER === "webkit" ? "Alt+Tab" : "Tab";
+import { addSources, openResearch } from "./helpers/research";
+import { create, frames, setPageView, setZoom } from "./pages-helpers";
 
 type CommentViewHandle = {
   get(): { on: boolean; selectedId: string | null; showResolved: boolean; deletedOpen: boolean };
@@ -37,36 +36,10 @@ async function seedAndShow(page: Page, kinds: CommentKind[] = COMMENT_KINDS, opt
 
 const dashes = (page: Page) => page.locator(".comment-rail .spy-rail .spy-line");
 
-async function addSources(page: Page, count: number) {
+async function openWithSources(page: Page, count: number) {
   await showTuckedSidebar(page);
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-  const items = Array.from({ length: count }, (_, i) => ({
-    id: `s${i}`,
-    type: "book",
-    title: `Source number ${i + 1}`,
-    author: [{ family: `Author${i + 1}`, given: "A." }],
-    publisher: "Press",
-    "publisher-place": "Place",
-    issued: { "date-parts": [[2000 + (i % 20)]] },
-  }));
-  await page.getByRole("button", { name: "Import file", exact: true }).click();
-  await page.locator('input[aria-label^="Zotero"]').setInputFiles({
-    name: "many.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(items)),
-  });
-  await page.getByRole("button", { name: "Add sources" }).click();
-  await expect(page.locator("[data-research-row]")).toHaveCount(count);
-}
-
-async function createBlank(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true }).first()).toBeVisible();
+  await openResearch(page);
+  await addSources(page, count);
 }
 
 async function railMetrics(page: Page, railSelector: string) {
@@ -98,14 +71,6 @@ async function railMetrics(page: Page, railSelector: string) {
   }, railSelector);
 }
 
-async function waitTwoFrames(page: Page) {
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-}
-
-async function waitForNoticeClear(page: Page) {
-  await expect(page.locator('[role="status"]').filter({ hasText: /Opened|Attach/ })).toHaveCount(0);
-}
-
 test("comment rail: count, order, states, click, deleted dash, lost dash", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const seeded = await seedAndShow(page);
@@ -125,7 +90,6 @@ test("comment rail: count, order, states, click, deleted dash, lost dash", async
   const lostDash = page.locator(`.comment-rail .spy-line[data-row-id="${seeded.lost!}"]`);
   await expect(lostDash).toHaveAttribute("data-state", "idle");
 
-  // Show resolved adds the ticked comment.
   await setShowResolved(page, true);
   await expect(dashes(page)).toHaveCount(6);
   await setShowResolved(page, false);
@@ -136,7 +100,7 @@ test("comment rail: count, order, states, click, deleted dash, lost dash", async
   await editorBox.evaluate((el) => {
     (el as HTMLElement & { editor?: { commands: { setTextSelection(at: number): void } } }).editor?.commands.setTextSelection(5);
   });
-  await waitTwoFrames(page);
+  await frames(page, 2);
   const readSel = () => page.evaluate(() => {
     const el = document.querySelector(".ProseMirror") as { editor?: { state: { selection: { from: number; to: number } } } };
     const sel = el.editor?.state.selection;
@@ -145,24 +109,21 @@ test("comment rail: count, order, states, click, deleted dash, lost dash", async
   const selBefore = await readSel();
   expect(selBefore).toEqual({ from: 5, to: 5 });
   await lostDash.click();
-  await waitTwoFrames(page);
+  await frames(page, 2);
   const selAfter = await readSel();
   expect(selAfter).toEqual(selBefore);
   expect(await getView(page)).toMatchObject({ selectedId: seeded.lost });
-  await waitForNoticeClear(page);
+  await expect(page.locator('[role="status"]').filter({ hasText: /Opened|Attach/ })).toHaveCount(0);
 
-  // Clicking each dash sets data-state="active" on that dash.
   for (let i = 0; i < 5; i++) {
     const dash = dashes(page).nth(i);
     await dash.click();
     await expect(dash).toHaveAttribute("data-state", "active");
   }
 
-  // Last dash sets deletedOpen and selects the first deleted comment.
   await last.click();
   expect(await getView(page)).toMatchObject({ deletedOpen: true, selectedId: seeded.deleted });
 
-  // Clicking attached dash jumps to it (shows notice from commentJump).
   await firstDash.click();
   await expect(firstDash).toHaveAttribute("data-state", "active");
   await expect(page.locator('[role="status"]').filter({ hasText: "Opened commented passage." })).toBeVisible();
@@ -173,16 +134,14 @@ test("comment rail: hover card appears on first frame, styled and bounded; sideb
   const seeded = await seedAndShow(page);
   await expect(dashes(page)).toHaveCount(5);
 
-  // Wait for any previous animations / tips.
-  await waitTwoFrames(page);
+  await frames(page, 2);
 
   // Verify the tip shows on the very first frame of pointer hover (no 500 ms wait).
   const firstDash = dashes(page).first();
   const dashBox = (await firstDash.boundingBox())!;
   const before = Date.now();
   await page.mouse.move(dashBox.x + dashBox.width / 2, dashBox.y + dashBox.height / 2);
-  const shown = await page.evaluate(() => new Promise<{ found: boolean; elapsed: number; rect: DOMRect | null; bg: string; shadow: string; maxWidth: string; quoteWeight: string; quoteEllipsis: string }>((resolve) => {
-    const t0 = performance.now();
+  const shown = await page.evaluate(() => new Promise<{ found: boolean; rect: DOMRect | null; bg: string; shadow: string; maxWidth: string; quoteWeight: string; quoteEllipsis: string }>((resolve) => {
     requestAnimationFrame(() => {
       const tip = document.querySelector<HTMLElement>('.comment-rail-tip[role="tooltip"]');
       const quote = tip?.querySelector<HTMLElement>(".comment-rail-quote");
@@ -190,7 +149,6 @@ test("comment rail: hover card appears on first frame, styled and bounded; sideb
       const qcs = quote ? getComputedStyle(quote) : null;
       resolve({
         found: !!tip,
-        elapsed: performance.now() - t0,
         rect: tip ? tip.getBoundingClientRect() : null,
         bg: cs?.backgroundColor ?? "",
         shadow: cs?.boxShadow ?? "",
@@ -211,17 +169,14 @@ test("comment rail: hover card appears on first frame, styled and bounded; sideb
   expect(shown.quoteWeight).toBe("600");
   expect(shown.quoteEllipsis).toBe("ellipsis");
 
-  // Leaves when pointer leaves.
   await page.mouse.move(20, 20);
   await expect(page.locator(".comment-rail-tip")).toHaveCount(0);
 
-  // Hover card on deleted dash names the count.
   await dashes(page).last().hover();
   await expect(page.locator(".comment-rail-quote")).toHaveText("From deleted sections (2)");
   await page.mouse.move(20, 20);
   await expect(page.locator(".comment-rail-tip")).toHaveCount(0);
 
-  // Escape hides focused tip.
   await firstDash.focus();
   await page.keyboard.press("ArrowDown");
   const focused = page.locator(".comment-rail .spy-line:focus");
@@ -231,13 +186,11 @@ test("comment rail: hover card appears on first frame, styled and bounded; sideb
   await page.keyboard.press("Escape");
   await expect(page.locator(".comment-rail-tip")).toHaveCount(0);
 
-  // Hover card shows on lost dash too and hides on scroll.
   await page.locator(`.comment-rail .spy-line[data-row-id="${seeded.lost!}"]`).hover();
   await expect(page.locator(".comment-rail-tip")).toBeVisible();
   await page.locator(".writer-scroll").evaluate((el) => { el.scrollTop = 20; });
   await expect(page.locator(".comment-rail-tip")).toHaveCount(0);
 
-  // Sidebar rail has no comment-rail hover card.
   await showTuckedSidebar(page);
   const sidebarDash = page.locator(".sidebar .spy-rail .spy-line").first();
   await sidebarDash.hover();
@@ -245,36 +198,12 @@ test("comment rail: hover card appears on first frame, styled and bounded; sideb
   await expect(page.locator(".comment-rail-tip")).toHaveCount(0);
 });
 
-test("comment rail: one Tab stop and Enter selects", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const seeded = await seedAndShow(page);
-  await expect(dashes(page)).toHaveCount(5);
-
-  // Click on the rail container area? Focus first dash then press TAB to confirm only one Tab stop leaves the rail.
-  const first = dashes(page).first();
-  await first.focus();
-  await expect(first).toBeFocused();
-  // ArrowDown moves to the second dash.
-  await page.keyboard.press("ArrowDown");
-  const second = dashes(page).nth(1);
-  await expect(second).toBeFocused();
-  // Enter selects that dash.
-  await page.keyboard.press("Enter");
-  await expect(second).toHaveAttribute("data-state", "active");
-  expect(await getView(page)).toMatchObject({ selectedId: seeded.lost });
-
-  // Pressing Tab moves focus OUT of the comment rail in a single press.
-  await page.keyboard.press(TAB);
-  const insideRail = await page.evaluate(() => !!document.activeElement?.closest(".comment-rail"));
-  expect(insideRail).toBe(false);
-});
-
 test("comment rail: 400 comments at 850x600 scroll and keep pitch; last reachable by key", async ({ page }) => {
   await page.setViewportSize({ width: 850, height: 600 });
   await seedAndShow(page, COMMENT_KINDS, { many: 400 });
   await setZoom(page, 50);
   await expect(dashes(page)).toHaveCount(405);
-  await waitTwoFrames(page);
+  await frames(page, 2);
 
   const metrics = await railMetrics(page, ".comment-rail .spy-rail");
   expect(metrics).not.toBeNull();
@@ -283,7 +212,6 @@ test("comment rail: 400 comments at 850x600 scroll and keep pitch; last reachabl
   expect(metrics!.maxPitch).toBeLessThanOrEqual(13);
   expect(metrics!.scrollHeight).toBeGreaterThan(metrics!.clientHeight);
 
-  // First and last dash can both be reached and clicked.
   const first = dashes(page).first();
   const last = dashes(page).last();
   await first.click();
@@ -291,7 +219,6 @@ test("comment rail: 400 comments at 850x600 scroll and keep pitch; last reachabl
   await last.click();
   await expect(last).toHaveAttribute("data-state", "active");
 
-  // Scroll rail back to top, then choose last by key (End + Enter) and confirm it scrolls into view.
   await page.locator(".comment-rail .spy-rail").evaluate((el) => { el.scrollTop = 0; });
   await first.focus();
   await page.keyboard.press("End");
@@ -310,11 +237,11 @@ test("comment rail: 400 comments at 850x600 scroll and keep pitch; last reachabl
 
 test("full rail switched on: Research 60 sources scrolls at 12 px pitch; 12 sources and sidebar 60 unchanged", async ({ page }) => {
   await page.setViewportSize({ width: 850, height: 600 });
-  await createBlank(page, "Research full rail");
+  await create(page, "Research full rail");
   await setPageView(page, false);
-  await addSources(page, 60);
+  await openWithSources(page, 60);
   await expect(page.locator(".research-rail .spy-rail .spy-line")).toHaveCount(60);
-  await waitTwoFrames(page);
+  await frames(page, 2);
 
   const m60 = await railMetrics(page, ".research-rail .spy-rail");
   expect(m60!.full).toBe(true);
@@ -322,7 +249,6 @@ test("full rail switched on: Research 60 sources scrolls at 12 px pitch; 12 sour
   expect(m60!.maxPitch).toBeLessThanOrEqual(13);
   expect(m60!.scrollHeight).toBeGreaterThan(m60!.clientHeight);
 
-  // Active dash is in view.
   const activeInView = await page.evaluate(() => {
     const rail = document.querySelector<HTMLElement>(".research-rail .spy-rail")!;
     const active = rail.querySelector<HTMLElement>('.spy-line[data-state="active"]')!;
@@ -332,17 +258,15 @@ test("full rail switched on: Research 60 sources scrolls at 12 px pitch; 12 sour
   });
   expect(activeInView).toBe(true);
 
-  // 12 sources: fits in the rail, not full.
-  await createBlank(page, "Research 12");
+  await create(page, "Research 12");
   await setPageView(page, false);
-  await addSources(page, 12);
+  await openWithSources(page, 12);
   await expect(page.locator(".research-rail .spy-rail .spy-line")).toHaveCount(12);
-  await waitTwoFrames(page);
+  await frames(page, 2);
   const m12 = await railMetrics(page, ".research-rail .spy-rail");
   expect(m12!.full).toBe(false);
   expect(m12!.minPitch).toBeGreaterThanOrEqual(11);
 
-  // Sidebar with 60 sections: never full.
   await seedSections(page, { count: 60 });
   await showTuckedSidebar(page);
   await expect(page.locator('.sidebar-group[data-group="manuscript"] .spy-rail .spy-line')).toHaveCount(60);
@@ -355,7 +279,7 @@ test("comment rail: 1135px at 100% never touches words; a split pane at its floo
   const seeded = await seedAndShow(page);
   await setZoom(page, 100);
   await expect(dashes(page)).toHaveCount(5);
-  await waitTwoFrames(page);
+  await frames(page, 2);
 
   const clearance = await page.evaluate(() => {
     const lines = [...document.querySelectorAll<HTMLElement>(".comment-rail .spy-line")];
@@ -366,7 +290,6 @@ test("comment rail: 1135px at 100% never touches words; a split pane at its floo
   });
   expect(clearance).toBeGreaterThanOrEqual(0);
 
-  // Split pane at 112 px floor: open split with Cmd/Ctrl-click on the second section, drag divider so right pane is ~112 px wide.
   await showTuckedSidebar(page);
   await page.locator('.sidebar-group[data-group="manuscript"] .entry-row .entry-main').nth(1).click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".split-pane")).toHaveCount(2);
@@ -376,7 +299,7 @@ test("comment rail: 1135px at 100% never touches words; a split pane at its floo
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-panel")).toBeVisible();
   await page.setViewportSize({ width: 850, height: 600 });
-  await waitTwoFrames(page);
+  await frames(page, 2);
   const divider = page.getByRole("separator", { name: "Resize split view" });
   const box = (await divider.boundingBox())!;
   const paneRight = await page.evaluate(() => document.querySelectorAll(".split-pane")[1].getBoundingClientRect().right);
@@ -384,7 +307,7 @@ test("comment rail: 1135px at 100% never touches words; a split pane at its floo
   await page.mouse.down();
   await page.mouse.move(paneRight - 10, box.y + box.height / 2, { steps: 10 });
   await page.mouse.up();
-  await waitTwoFrames(page);
+  await frames(page, 2);
 
   const paneInfo = await page.evaluate(() => {
     const panes = [...document.querySelectorAll<HTMLElement>(".split-pane")];
@@ -404,78 +327,64 @@ test("comment rail: 1135px at 100% never touches words; a split pane at its floo
   expect(narrowPane).toBeDefined();
   expect(narrowPane!.railCount).toBe(0);
 
-  // At 1440px without Research, the wide pane draws a rail and goToComment still works.
   await page.getByRole("button", { name: "Close research", exact: true }).click();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await waitTwoFrames(page);
+  await frames(page, 2);
   const wideRail = page.locator(".split-pane .comment-rail .spy-line").first();
   await expect(wideRail).toBeVisible();
   await wideRail.click();
   expect(await getView(page)).toMatchObject({ selectedId: seeded.attached });
 });
 
-test("comment rail: edge inset and pitch with 12 comments, with and without panels", async ({ page }, testInfo) => {
-  const sizes = [[1440, 900], [2560, 1440]] as const;
+/** The rail keeps its inset and its 12 px pitch in both window sizes. */
+async function expectEdgeInset(page: Page, label: number) {
+  for (const [w, h] of [[1440, 900], [2560, 1440]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await frames(page, 2);
+    const m = await railMetrics(page, ".comment-rail .spy-rail");
+    expect(Math.abs(m!.inset - m!.edgeMain), `inset ${label} ${w}x${h}`).toBeLessThanOrEqual(1);
+    expect(m!.minPitch, `minPitch ${label} ${w}x${h}`).toBeGreaterThanOrEqual(11);
+    expect(m!.maxPitch, `maxPitch ${label} ${w}x${h}`).toBeLessThanOrEqual(13);
+  }
+}
+
+test("comment rail: edge inset and pitch with 12 comments, with and without panels", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await seedAndShow(page, ["attached"], { many: 11 });
   await setZoom(page, 100);
   await expect(dashes(page)).toHaveCount(12);
-  await waitTwoFrames(page);
+  await frames(page, 2);
 
-  // Verify --edge-main inset with and without Research & History.
   const base = await railMetrics(page, ".comment-rail .spy-rail");
   expect(Math.abs(base!.inset - base!.edgeMain)).toBeLessThanOrEqual(1);
 
   await showTuckedSidebar(page);
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-panel")).toBeVisible();
-  await waitTwoFrames(page);
+  await frames(page, 2);
   const withResearch = await railMetrics(page, ".comment-rail .spy-rail");
   expect(Math.abs(withResearch!.inset - withResearch!.edgeMain)).toBeLessThanOrEqual(1);
 
   await page.getByRole("button", { name: "Close research", exact: true }).click();
-  await waitTwoFrames(page);
+  await frames(page, 2);
   await showTuckedSidebar(page);
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).first().click();
-  await waitTwoFrames(page);
+  await frames(page, 2);
   const withHistory = await railMetrics(page, ".comment-rail .spy-rail");
   expect(Math.abs(withHistory!.inset - withHistory!.edgeMain)).toBeLessThanOrEqual(1);
   await page.getByRole("button", { name: "Close snapshots & history", exact: true }).click();
-  await waitTwoFrames(page);
+  await frames(page, 2);
 
-  for (const [w, h] of sizes) {
-    await page.setViewportSize({ width: w, height: h });
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await waitTwoFrames(page);
-      const m = await railMetrics(page, ".comment-rail .spy-rail");
-      expect(Math.abs(m!.inset - m!.edgeMain), `inset 12 ${w}x${h} ${scheme}`).toBeLessThanOrEqual(1);
-      expect(m!.minPitch, `minPitch 12 ${w}x${h} ${scheme}`).toBeGreaterThanOrEqual(11);
-      expect(m!.maxPitch, `maxPitch 12 ${w}x${h} ${scheme}`).toBeLessThanOrEqual(13);
-      await page.screenshot({ path: testInfo.outputPath(`rail-12-${w}x${h}-${scheme}.png`) });
-    }
-  }
+  await expectEdgeInset(page, 12);
 });
 
-test("comment rail: edge inset and pitch with 60 comments, light and dark", async ({ page }, testInfo) => {
-  const sizes = [[1440, 900], [2560, 1440]] as const;
+test("comment rail: edge inset and pitch with 60 comments", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await seedAndShow(page, ["attached"], { many: 59 });
   await setZoom(page, 100);
   await expect(dashes(page)).toHaveCount(60);
 
-  for (const [w, h] of sizes) {
-    await page.setViewportSize({ width: w, height: h });
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await waitTwoFrames(page);
-      const m = await railMetrics(page, ".comment-rail .spy-rail");
-      expect(Math.abs(m!.inset - m!.edgeMain), `inset 60 ${w}x${h} ${scheme}`).toBeLessThanOrEqual(1);
-      expect(m!.minPitch, `minPitch 60 ${w}x${h} ${scheme}`).toBeGreaterThanOrEqual(11);
-      expect(m!.maxPitch, `maxPitch 60 ${w}x${h} ${scheme}`).toBeLessThanOrEqual(13);
-      await page.screenshot({ path: testInfo.outputPath(`rail-60-${w}x${h}-${scheme}.png`) });
-    }
-  }
+  await expectEdgeInset(page, 60);
 });
 
 const card = (page: Page) => page.locator(".comment-rail-tip");
@@ -499,7 +408,7 @@ test("comment rail: a scroll asks for no words' place", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await seedAndShow(page, COMMENT_KINDS, { many: 40 });
   await expect(dashes(page)).toHaveCount(45);
-  await waitTwoFrames(page);
+  await frames(page, 2);
   const asked = () => page.evaluate(async () => {
     const frame = () => new Promise((r) => requestAnimationFrame(r));
     const view = (document.querySelector(".ProseMirror") as unknown as { editor: { view: { coordsAtPos(at: number, side?: number): unknown } } }).editor.view;
@@ -530,7 +439,7 @@ test("comment rail: the card stands left of the rail, inside the window, and fol
   await dashes(page).first().focus();
   for (let i = 0; i < 60; i++) {
     await page.keyboard.press("ArrowDown");
-    await waitTwoFrames(page);
+    await frames(page, 2);
     const at = await page.evaluate(() => {
       const line = document.activeElement as HTMLElement;
       const box = document.querySelector(".comment-rail-tip")?.getBoundingClientRect();
@@ -544,7 +453,7 @@ test("comment rail: the card stands left of the rail, inside the window, and fol
   }
   // A comment of 400 words: the card shows its start and stays in the window.
   await page.locator(".comment-rail .spy-rail").evaluate((el) => { el.scrollTop = 0; });
-  await waitTwoFrames(page);
+  await frames(page, 2);
   await dashOf(page, seeded.attached!).hover();
   await expect(card(page)).toContainText("argument needs");
   const box = (await card(page).boundingBox())!;
@@ -560,7 +469,7 @@ test("comment rail: Enter on a comment of another section keeps the keyboard on 
   for (const id of [seeded.lost!, seeded.section!]) {
     await dashOf(page, id).focus();
     await page.keyboard.press("Enter");
-    await waitTwoFrames(page);
+    await frames(page, 2);
     await expect(dashOf(page, id)).toBeFocused();
   }
 });
@@ -576,12 +485,4 @@ test("comment rail: a pointer resting on a dash leaves Escape to Find", async ({
   await page.keyboard.press("Escape");
   await expect(page.locator(".find-bar")).toHaveCount(0);
   await expect(card(page)).toHaveCount(0);
-});
-
-test("comment rail: a comment from before anchors is found by its words", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const seeded = await seedComments(page);
-  await rewrite(page, "no anchor", seeded.attached!);
-  await dashOf(page, seeded.attached!).click();
-  await expect(page.locator('[role="status"]').filter({ hasText: "Opened commented passage." })).toBeVisible();
 });

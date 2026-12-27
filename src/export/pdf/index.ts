@@ -4,6 +4,7 @@ import { paperPt } from "../../page/paper";
 import { exportMargins } from "../../page/margins";
 import type { AssetId, PendingAsset } from "../../assets/types";
 import {
+  allBlocks,
   documentBlocks,
   type Block,
   type ExportProject,
@@ -16,11 +17,12 @@ import { defaultFontSource, type ExportFontSource } from "../fontSource";
 import { projectLayout } from "../../layoutTraits";
 import { citationStyleOf, listTitle } from "../../research/citationStyle";
 import { withApaFormatting } from "../apaExport";
-import { pageFooter, pageHeaderBand, pageLabel, pageNumberLabel, pageNumberingOf, romanNumeral } from "../pageLabel";
+import { pageFooter, pageHeaderBand, pageLabel, pageNumberLabel, pageNumberingOf, numberOf } from "../pageLabel";
 import { frontMatterBlockCount } from "../frontMatter";
-import { inFamily, loadFonts, pdfTypefaceVerdict, withDocumentFont, type PdfFontBytes } from "./fonts";
+import { inFamily, loadFonts, mapRuns, withDocumentFont, type PdfFontBytes } from "./fonts";
+import { pdfTypefaceVerdict } from "./typeface";
 import { customTypeface } from "../../editor/documentFont";
-import { paginate, type Line } from "./geometry";
+import { paginate, type Flow, type Line } from "./geometry";
 import { embedImages } from "./images";
 import { drawFooterText, drawPageLabel } from "./labels";
 import { createNotes, noteParagraphs } from "./notes";
@@ -59,8 +61,14 @@ export async function exportPdf(
   const verdict = chosen
     ? pdfTypefaceVerdict(chosen, await fontSource.resolve(chosen, false, false).catch(() => null))
     : null;
-  const bodyWithFont =
-    verdict?.ok ? withDocumentFont(bodyBlocks, verdict.family) : bodyBlocks;
+  // The APA look (exports only): level 1 is centred, levels 2 and 3 sit on the left, level 3 and below are also
+  // italic; all are bold at body size. A heading the writer aligned keeps its alignment.
+  const apaHeading = (b: Block) => layout.headingLook === "apa" && b.kind === "heading";
+  // The italic goes on before the fonts are read, so a chosen font's bold italic is embedded too.
+  const bodyWithFont = mapRuns(
+    verdict?.ok ? withDocumentFont(bodyBlocks, verdict.family) : bodyBlocks,
+    (r, b) => (apaHeading(b) && (b.level ?? 1) >= 3 ? { ...r, italic: true } : r),
+  );
   // Outside the body, words of a right-to-left or joined script stay refused: nothing here orders or joins them.
   const unordered = /[\u0590-\u0E3E\u0E40-\u109F\u1780-\u18AF\uFB1D-\uFDFF\uFE70-\uFEFC]/;
   const inFont = (r: Inline) => (verdict?.ok && !unordered.test(r.text) ? inFamily(r, verdict.family) : r);
@@ -73,27 +81,19 @@ export async function exportPdf(
     ...(d.bibliography.length ? [{ text: refTitle, bold: true }] : []),
     ...(entries.length ? [{ text: "Contents", bold: true }, { text: "0123456789. " }, ...entries.map((e) => ({ text: e.text }))] : []),
   ].map(inFont);
-  const { segment, shapeError, embeddedFonts, font, embedUsed } = await loadFonts(
+  const { segment, shapeError, font, embedUsed } = await loadFonts(
     pdf,
     family,
     injectedFontBytes,
     fontSource,
     [...bodyWithFont, { kind: "paragraph", runs: otherRuns }],
+    verdict && !verdict.ok && verdict.refused ? verdict.family : undefined,
   );
   const styled = (r: Inline) => segment(inFont(r));
-  // The APA look (exports only): level 1 is centred, levels 2 and 3 sit on the left, level 3 and below are also
-  // italic; all are bold at body size. A heading the writer aligned keeps its alignment.
-  const apaHeading = (b: Block) => layout.headingLook === "apa" && b.kind === "heading";
   const mapBlock = (b: Block, bold = false): Block => ({
     ...b,
     ...(apaHeading(b) ? { align: b.align ?? ((b.level ?? 1) === 1 ? "center" : "left") } : {}),
-    runs: b.runs.flatMap((r) =>
-      segment({
-        ...r,
-        bold: r.bold || bold,
-        ...(apaHeading(b) && (b.level ?? 1) >= 3 ? { italic: true } : {}),
-      }),
-    ),
+    runs: b.runs.flatMap((r) => segment({ ...r, bold: r.bold || bold })),
     ...(b.table
       ? {
           table: {
@@ -109,14 +109,8 @@ export async function exportPdf(
       : {}),
   });
   const blocks = bodyWithFont.map((b) => mapBlock(b));
-  const flatRuns = (b: Block): Inline[] => [
-    ...b.runs,
-    ...(b.table?.rows.flatMap((row) =>
-      row.flatMap((cell) => cell.blocks.flatMap(flatRuns)),
-    ) ?? []),
-  ];
   const allRuns = [
-    ...blocks.flatMap(flatRuns),
+    ...allBlocks(blocks).flatMap((b) => b.runs),
     ...otherRuns.flatMap((r) => segment(r)),
   ];
   const headerText = (s.pageHeaderText ?? "").trim();
@@ -141,30 +135,33 @@ export async function exportPdf(
     width = paperWidth - (margins.left + margins.right) * 72,
     height = paperHeight - (margins.top + margins.bottom) * 72,
     size = s.fontSize;
-  const { wrap, measure, marker, drawTextLine } = createText(s, size, width, font, shapeError);
+  const { wrap, measure, drawTextLine } = createText(s, size, width, font, shapeError);
   const { cellPad, blockLines } = createBlockLines(
     s,
     size,
     width,
     height,
     wrap,
-    marker,
     segment,
   );
-  let lines: (Line | "break")[] = [];
+  let lines: Flow[] = [];
   // The first line of each heading that the contents lists, and where the contents go: after the Chicago title page, or after the title line.
   const headLines: Line[] = [];
   let insertAt = 0;
   // The first line of the section where the body starts: front pages are the pages before it.
   let bodyHead: Line | undefined;
+  // The breaks that are the export's own, or stand right beside one: after the title page, where the body starts and
+  // before the notes. The page is new there already, so none of them makes a blank one (as in Typst's data).
+  const firstBreak = blocks.findIndex((b) => b.kind === "pageBreak");
+  const beside = (i: number) => i === d.blocks.length || (frontBlocks > 0 && i === frontBlocks) || (layout.titlePage && (i === firstBreak || i === firstBreak + 1));
   blocks.forEach((b, i) => {
-    const made = blockLines(b);
-    if (frontBlocks > 0 && i === frontBlocks) lines.push("break");
+    const made: Flow[] = b.kind === "pageBreak" && beside(i) ? ["new page"] : blockLines(b);
+    if (frontBlocks > 0 && i === frontBlocks) lines.push("new page");
     // A section may open with a page break, which has no line of its own.
-    if (frontBlocks > 0 && i >= frontBlocks) bodyHead ??= made.find((l): l is Line => l !== "break");
+    if (frontBlocks > 0 && i >= frontBlocks) bodyHead ??= made.find((l): l is Line => typeof l !== "string");
     // A heading is where its first words are, not the space above it.
     if (entries.length && tocEntries([b]).length)
-      headLines.push((made.find((l) => l !== "break" && l.runs.length > 0) ?? made.at(-1)) as Line);
+      headLines.push((made.find((l) => typeof l !== "string" && l.runs.length > 0) ?? made.at(-1)) as Line);
     lines.push(...made);
     if (b.kind === "pageBreak" && layout.titlePage && !insertAt) insertAt = lines.length;
     if (i === 0 && !layout.titlePage && d.titleLine) insertAt = lines.length;
@@ -174,7 +171,7 @@ export async function exportPdf(
     // indent) and leaves no blank line between them; Chicago keeps single spacing and a 10 pt gap.
     const listHead = wrap(styled({ text: refTitle, bold: true })).map((l) => (apa ? { ...l, align: "center" } : l));
     if (entries.length) headLines.push(listHead[0]);
-    lines.push("break", ...listHead);
+    lines.push("new page", ...listHead);
     for (const b of d.bibliography) {
       if (b.heading) {
         lines.push(
@@ -201,7 +198,7 @@ export async function exportPdf(
   const sameLine = (a: Line, b: Line) => a === b || a.runs === b.runs;
   const insertMark: Line = { runs: [], height: 0, notes: [] };
   if (entries.length) lines.splice(insertAt, 0, insertMark);
-  lines = expandLines(lines, height) as typeof lines;
+  lines = expandLines(lines, height);
   if (entries.length) {
     insertAt = lines.indexOf(insertMark);
     lines = lines.filter((l) => l !== insertMark);
@@ -215,15 +212,14 @@ export async function exportPdf(
     // always take the same room whatever the numbers, so the second pass already agrees).
     const label = (page: number, laidOut: { lines: Line[] }[]) => {
       const front = frontPagesIn(laidOut);
-      if (front) return page < front ? romanNumeral(page + 1) : String(page - front + 1);
-      return layout.titlePageUnnumbered ? (page ? String(page) : "") : String(page + 1);
+      return !front && !page && layout.titlePageUnnumbered ? "" : numberOf(layout, page, front).text;
     };
     const place = (numbers: string[]) =>
       paginate(
         [
           ...lines.slice(0, insertAt),
           ...contentsLines(entries, numbers, size, wrap, measure, styled),
-          "break",
+          "new page",
           ...lines.slice(insertAt),
         ],
         noteHeight,
@@ -241,6 +237,7 @@ export async function exportPdf(
   const drawImage = await embedImages(pdf, blocks);
   const frontPages = frontPagesIn(pages);
   onFacts?.({ frontPages });
+  const sides = { top: topMargin, right: rightMargin, bottom: bottomMargin, left: leftMargin };
   pages.forEach((p, index) => {
     const page = pdf.addPage([paperWidth, paperHeight]);
     let y = paperHeight - topMargin - size;
@@ -286,19 +283,9 @@ export async function exportPdf(
     const pageText = (alone ? pageNumberLabel : pageLabel)(s, layout, index, counted);
     const footerText = pageFooter(s, layout, index, numbering.footerText);
     if (footerText !== null)
-      drawFooterText(page, footerText, s, paperWidth, {
-        top: topMargin,
-        right: rightMargin,
-        bottom: bottomMargin,
-        left: leftMargin,
-      }, segment, font);
+      drawFooterText(page, footerText, s, paperWidth, sides, segment, font);
     const label = (text: string, settings: typeof s) =>
-      drawPageLabel(page, text, settings, rich, paperWidth, paperHeight, {
-        top: topMargin,
-        right: rightMargin,
-        bottom: bottomMargin,
-        left: leftMargin,
-      }, segment, font, embeddedFonts);
+      drawPageLabel(page, text, settings, rich, paperWidth, paperHeight, sides, segment, font, font({ text: "", fontFamily: `${family}:regular:latin` }));
     if (pageText !== null) label(pageText, s);
     if (alone && band.text) label(band.text, { ...s, pageNumbers: false, pageNumberPosition: `top-${band.side}` });
   });

@@ -1,23 +1,13 @@
 import { previewText } from "../components/scrollspy";
+import type { CollectionRow } from "../components/sidebar/types";
 import type { Project } from "../model";
 import { sourceSummary } from "../research/citationActions";
 import { listTitle } from "../research/citationStyle";
 import { showBibliography } from "../research/showBibliography";
-import type { PaneContent } from "../split";
 
-/** One Research or History row in the sidebar. */
-export type SidebarCollectionRow = {
-  id: string;
-  title: string;
-  detail?: string;
-  depth?: 0 | 1;
-  beside?: PaneContent;
-};
-
-/** The rows under the sidebar's Research and History headings. */
+/** The rows under the sidebar's Research heading. */
 export function sidebarCollections(project: Project): {
-  research: SidebarCollectionRow[];
-  history: SidebarCollectionRow[];
+  research: CollectionRow[];
 } {
   return {
     research: [
@@ -35,6 +25,5 @@ export function sidebarCollections(project: Project): {
         detail: n.kind,
       })),
     ],
-    history: [],
   };
 }

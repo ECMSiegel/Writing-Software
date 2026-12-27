@@ -37,6 +37,13 @@ export function focusMounted(editor: Editor) {
   });
 }
 
+/** Gives the keyboard back to `el` when it is a writing surface, its caret and its view as they were; false for the rest. */
+export function focusText(el: Element | null | undefined): boolean {
+  const editor = (el as { editor?: Editor } | null | undefined)?.editor;
+  if (editor) focusMounted(editor);
+  return !!editor;
+}
+
 /** The top and bottom of the line at `pos` in drawn pixels; null where nothing is drawn (a hidden block). An engine
  *  says "no rectangle" with an all-zero one, and WebKit also does so at the end of a right-to-left paragraph: the
  *  line is then the one of the character before. Between blocks it is the edge of whichever neighbour is drawn. */
@@ -198,14 +205,9 @@ export function applyPlace(
   editor: Editor,
   place: Place,
   over: { select?: { from: number; to: number }; focus?: boolean; toCaret?: boolean } = {},
-  ops: Pick<PlaceOps, "restoreLine"> & Partial<PlaceOps>,
+  ops: Pick<PlaceOps, "restoreLine" | "setCaret" | "followCaret"> & Partial<PlaceOps>,
 ): void {
-  const {
-    restoreLine,
-    setCaret = (e, range) => { e.commands.setTextSelection(range); },
-    focus = focusMounted,
-    followCaret: follow = followCaret,
-  } = ops;
+  const { restoreLine, setCaret, focus = focusMounted, followCaret: follow } = ops;
   restoreLine(editor, place);
   setCaret(editor, over.select ?? place.sel); // no scroll of its own
   if (over.focus !== false) focus(editor);

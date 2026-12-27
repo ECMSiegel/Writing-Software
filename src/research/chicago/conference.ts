@@ -23,6 +23,6 @@ const conferenceCitation = (s: Source, mode: CitationMode, locator: string): Cit
   const where = `${meeting}${place ? `, ${place}` : ""}, ${formatDate(date)}`;
   const web = link(s);
   if (bib) return [{ text: `${endPeriod(name)} ${quote(title, ".")} Paper presented at ${where}.${web ? ` ${endPeriod(web)}` : ""}` }];
-  return [{ text: `${name}, ${quote(title, ",")} paper presented at ${where}${web ? `, ${web}` : ""}.` }];
+  return [{ text: `${name}, ${quote(title, ",")} paper presented at ${where}${locator.trim() ? `, ${locator.trim()}` : ""}${web ? `, ${web}` : ""}.` }];
 };
 export const conferenceKind: KindModule = { build: conferenceCitation };

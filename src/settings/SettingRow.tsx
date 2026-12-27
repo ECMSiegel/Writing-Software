@@ -1,7 +1,7 @@
-import { useEffect, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { CheckboxListRow } from "../components/CheckboxListRow";
 import { Dropdown } from "../components/Dropdown";
-import { commitNumber, NumberField } from "../components/controls/NumberField";
+import { NumberField } from "../components/controls/NumberField";
 import { RangeField } from "../components/controls/RangeField";
 import { OverflowTip } from "../components/OverflowTip";
 import { desktop } from "../storage";
@@ -14,23 +14,11 @@ export function drawsRow(def: SettingDef<any>): boolean {
   return def.control.render({ value: def.default, set: () => {} }) != null;
 }
 
-export { commitNumber, NumberField };
-
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** A row's name, with its explanation as a tip when it has one. */
 export function tipped(help: string | undefined, rowFocus: boolean, name: ReactElement<any>): ReactElement {
   return help ? <OverflowTip label={help} always rowFocus={rowFocus}>{name}</OverflowTip> : name;
-}
-
-/**
- * A project's value comes back a moment after it was typed. The typed text stands there meanwhile: the old value put
- * back in between would take the field's own undo away.
- */
-function TextField({ label, value, set }: { label: string; value: string; set: (value: string) => void }) {
-  const [typed, setTyped] = useState<string | null>(null);
-  useEffect(() => setTyped(null), [typed, value]);
-  return <input type="text" aria-label={label} value={typed ?? value} onChange={(e) => { setTyped(e.target.value); set(e.target.value); }} />;
 }
 
 /** One setting, drawn by its control kind, with where it reaches and a Reset that shows on hover or focus. */
@@ -58,8 +46,6 @@ export function SettingRow({ def, showScope }: { def: SettingDef<any>; showScope
     );
   } else if (control.kind === "range") {
     field = <RangeField label={def.label} value={value} min={control.min} max={control.max} step={control.step} set={(v) => set(v)} />;
-  } else {
-    field = <TextField label={def.label} value={String(value ?? "")} set={set} />;
   }
   // A row that holds only buttons has neither reach mark nor Reset (a search result still says its reach).
   const buttonsOnly = def.buttonsOnly === true;

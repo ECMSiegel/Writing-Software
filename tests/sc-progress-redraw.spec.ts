@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
+import { addSource } from "./helpers/addSource";
 
 // SC-8c: the sidebar's progress fill follows the scroll without redrawing the whole app. Before, every 0.001 of scroll
 // progress set state in App, so App recounted words and redrew the sidebar, the toolbar and every live section.
@@ -96,14 +97,7 @@ async function scrollAndSample(page: Page, scroller: string, step: number, steps
 }
 
 /** The active line's fill now against the scroller's position now. */
-const fillNow = (page: Page, scroller: string) =>
-  page.evaluate((scroller) => {
-    const el = document.querySelector<HTMLElement>(scroller)!;
-    const line = document.querySelector<HTMLElement>('.sidebar-group[data-group="manuscript"] .spy-line[data-state="active"][data-progress]');
-    const m = line ? /matrix\(([^)]+)\)/.exec(getComputedStyle(line, "::after").transform) : null;
-    const max = el.scrollHeight - el.clientHeight;
-    return { expected: max <= 0 ? 1 : Math.min(1, Math.max(0, el.scrollTop / max)), fill: m ? 1 - Number(m[1].split(",")[0]) : Number.NaN };
-  }, scroller);
+const fillNow = async (page: Page, scroller: string) => (await scrollAndSample(page, scroller, 0, 1))[0];
 
 function expectFillFollows(samples: Sample[], label: string) {
   expect(samples.length, label).toBeGreaterThan(0);
@@ -121,19 +115,7 @@ test.beforeEach(async ({ page }) => {
 
 test("(a) one-section writer: scrolling 4,000 px moves the fill without redrawing App", async ({ page }, testInfo) => {
   await seedSections(page, { count: 3, blocks: longBlocks });
-  await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    p.research = {
-      sources: [{ id: "src-1", kind: "book", title: "Coastal Methods", authors: ["Tunde Okafor"], year: "2019" }],
-      notes: [],
-      footnotes: [],
-    };
-    localStorage.setItem(key, JSON.stringify(p));
-    localStorage.setItem("personal-word.restoreTabs", "true");
-    localStorage.setItem("folio.lastProject", p.id);
-  });
-  await page.reload();
+  await addSource(page);
   const scroller = ".writer-scroll";
   await page.locator(scroller).evaluate((el) => (el.scrollTop = 0));
   await page.mouse.move(1800, 700);
@@ -143,7 +125,6 @@ test("(a) one-section writer: scrolling 4,000 px moves the fill without redrawin
   const samples = await scrollAndSample(page, scroller, 40, 100);
   const renders = (await appRenders(page)) - before;
   await testInfo.attach("samples-writer.json", { body: JSON.stringify({ renders, samples }), contentType: "application/json" });
-  console.log(`SC-8c writer: App renders over 4,000 px = ${renders}; fill ${samples[0].fill.toFixed(3)} -> ${samples[samples.length - 1].fill.toFixed(3)}`);
   expectFillFollows(samples, "writer");
   expect(renders, "App renders while scrolling 4,000 px in one section").toBeLessThanOrEqual(MAX_RENDERS);
 
@@ -209,7 +190,6 @@ test("(b) scrolling view: scrolling 4,000 px inside one section does not redraw 
   const samples = await scrollAndSample(page, scroller, 40, 100, "section");
   const renders = (await appRenders(page)) - before;
   await testInfo.attach("samples-scrolling.json", { body: JSON.stringify({ renders, samples }), contentType: "application/json" });
-  console.log(`SC-8c scrolling view: App renders over 4,000 px = ${renders}; fill ${samples[0].fill.toFixed(3)} -> ${samples[samples.length - 1].fill.toFixed(3)}`);
   // SC-11 (P11): in this view the fill is the progress through the viewed section (the one under the top third), on
   // that section's own line, frame by frame.
   for (const [i, s] of samples.entries()) {

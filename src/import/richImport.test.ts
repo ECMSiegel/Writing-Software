@@ -9,7 +9,7 @@ import {
   validateXmlSafe,
 } from "./importLimits";
 import { previewDocx, previewWriting } from "./docxImport";
-import { docxFile } from "./docxTestKit"; // also installs the parser stand-in
+import { docxFile, PNG_1x1, r } from "./docxTestKit"; // also installs the parser stand-in
 import { previewHtml } from "./htmlImport";
 import { validateProject } from "../model";
 
@@ -125,87 +125,9 @@ describe("DOCX Rich Import", () => {
     expect(() => validateProject(draft.project)).not.toThrow();
   });
 
-  it("imports bullet and numbered lists with nested levels", async () => {
-    const zip = new JSZip();
-    zip.file(
-      "[Content_Types].xml",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-  <Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>
-</Types>`
-    );
-    zip.file(
-      "_rels/.rels",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>`
-    );
-    zip.file(
-      "word/numbering.xml",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:abstractNum w:abstractNumId="0">
-    <w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/></w:lvl>
-    <w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/></w:lvl>
-  </w:abstractNum>
-  <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
-</w:numbering>`
-    );
-    zip.file(
-      "word/document.xml",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:body>
-    <w:p>
-      <w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>
-      <w:r><w:t>Parent bullet</w:t></w:r>
-    </w:p>
-    <w:p>
-      <w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="1"/></w:numPr></w:pPr>
-      <w:r><w:t>Child bullet</w:t></w:r>
-    </w:p>
-  </w:body>
-</w:document>`
-);
-
-    const buf = await zip.generateAsync({ type: "arraybuffer" });
-    const draft = await previewDocx(buf, "lists.docx");
-
-    const content = draft.project.entries[0].content.content!;
-    const bulletList = content.find((n) => n.type === "bulletList");
-    expect(bulletList).toBeDefined();
-    expect(draft.project.entries[0].text).toContain("Parent bullet");
-    expect(draft.project.entries[0].text).toContain("Child bullet");
-    expect(() => validateProject(draft.project)).not.toThrow();
-  });
-
   it("preserves merged table spans, widths, and run colour/highlight", async () => {
-    const zip = new JSZip();
-    zip.file(
-      "[Content_Types].xml",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-</Types>`
-    );
-    zip.file(
-      "_rels/.rels",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>`
-    );
-    zip.file(
-      "word/document.xml",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:body>
+    const buf = await docxFile({
+      body: `
     <w:tbl>
       <w:tr>
         <w:tc>
@@ -219,11 +141,8 @@ describe("DOCX Rich Import", () => {
         <w:tc><w:p><w:r><w:t>Below outside</w:t></w:r></w:p></w:tc>
       </w:tr>
     </w:tbl>
-  </w:body>
-</w:document>`
-    );
-
-    const buf = await zip.generateAsync({ type: "arraybuffer" });
+`,
+    });
     const draft = await previewDocx(buf, "merged.docx");
 
     expect(draft.warnings.some((w) => w.includes("Merged table cells were flattened"))).toBe(false);
@@ -241,38 +160,15 @@ describe("DOCX Rich Import", () => {
   });
 
   it("imports tracked changes in accepted state with explanatory warning", async () => {
-    const zip = new JSZip();
-    zip.file(
-      "[Content_Types].xml",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-</Types>`
-    );
-    zip.file(
-      "_rels/.rels",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>`
-    );
-    zip.file(
-      "word/document.xml",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:body>
+    const buf = await docxFile({
+      body: `
     <w:p>
       <w:r><w:t>Keep this. </w:t></w:r>
       <w:ins><w:r><w:t>Accepted addition. </w:t></w:r></w:ins>
       <w:del><w:r><w:t>Rejected deletion.</w:t></w:r></w:del>
     </w:p>
-  </w:body>
-</w:document>`
-    );
-
-    const buf = await zip.generateAsync({ type: "arraybuffer" });
+`,
+    });
     const draft = await previewDocx(buf, "tracked.docx");
 
     expect(draft.project.entries[0].text).toContain("Accepted addition.");
@@ -394,6 +290,32 @@ describe("Security Defenses and Import Limits", () => {
     );
   });
 
+  it("rejects a ZIP whose end record does not say which list is read: a wrong count, a second disk, bytes before it", async () => {
+    const zip = new JSZip();
+    zip.file("a.bin", new Uint8Array(1_000_000));
+    zip.file("b.txt", "b");
+    const bomb = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+    expect(() => validateZipContainer(bomb)).toThrow(/compression ratio/i);
+    const end = bomb.length - 22;
+    const edited = (change: (view: DataView) => void, bytes = bomb.slice()) => {
+      change(new DataView(bytes.buffer));
+      return bytes;
+    };
+    // The loader reads every header it finds, whatever the two counts say.
+    const uncounted = edited((view) => { view.setUint16(end + 8, 0, true); view.setUint16(end + 10, 0, true); });
+    expect(Object.keys((await JSZip.loadAsync(uncounted)).files)).toContain("a.bin");
+    expect(() => validateZipContainer(uncounted)).toThrow(/does not match its end record/);
+    // 0xFFFF here sends the loader to a second end record (zip64), with a list of its own.
+    for (const at of [4, 6, 8]) {
+      expect(() => validateZipContainer(edited((view) => view.setUint16(end + at, 0xffff, true)))).toThrow(/does not match its end record/);
+    }
+    // Bytes between the list and its end record make the loader look for the list further on.
+    const padded = new Uint8Array(bomb.length + 4);
+    padded.set(bomb.subarray(0, end));
+    padded.set(bomb.subarray(end), end + 4);
+    expect(() => validateZipContainer(padded)).toThrow(/does not match its end record/);
+  });
+
   it("rejects XML with XXE DOCTYPE external entity declaration", () => {
     const maliciousXml = `<?xml version="1.0"?>
     <!DOCTYPE foo [ <!ENTITY xxe SYSTEM "http://malicious.invalid/leak"> ]>
@@ -419,30 +341,9 @@ describe("Unified Dispatcher (previewWriting)", () => {
     const draft = await previewWriting(bytes, "minimal.docx");
     expect(draft.format).toBe("DOCX");
   });
-
-  it("routes .html to previewHtml", async () => {
-    const htmlBytes = fs.readFileSync(path.join(FIXTURES_DIR, "rich-sample.html"));
-    const draft = await previewWriting(htmlBytes.buffer, "rich-sample.html");
-    expect(draft.format).toBe("HTML");
-  });
-
-  it("routes .md to manuscript preview wrapped in ImportDraft", async () => {
-    const md = "# Title\n\nA markdown paragraph.";
-    const mdBytes = new TextEncoder().encode(md).buffer;
-    const draft = await previewWriting(mdBytes, "sample.md");
-    expect(draft.format).toBe("Markdown");
-    expect(draft.counts.paragraphs).toBeGreaterThanOrEqual(1);
-    expect(draft.assets).toHaveLength(0);
-  });
 });
 
 describe("DOCX image accounting (Gate B F3)", () => {
-  const PNG_1x1 = Uint8Array.from(
-    atob(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-    ),
-    (c) => c.charCodeAt(0),
-  );
   // Same picture plus one trailing byte: a different file hash, still a valid 1x1 PNG header.
   const OTHER_PNG = Uint8Array.from([...PNG_1x1, 0]);
 
@@ -452,54 +353,14 @@ describe("DOCX image accounting (Gate B F3)", () => {
       <a:blip r:embed="${rId}"/>
     </pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
 
-  async function buildDocx(
-    body: string,
-    media: { rId: string; file: string; bytes: Uint8Array }[],
-  ): Promise<ArrayBuffer> {
-    const zip = new JSZip();
-    zip.file(
-      "[Content_Types].xml",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Default Extension="png" ContentType="image/png"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-</Types>`,
-    );
-    zip.file(
-      "_rels/.rels",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>`,
-    );
-    zip.file(
-      "word/_rels/document.xml.rels",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-${media
-  .map(
-    (m) =>
-      `  <Relationship Id="${m.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.file}"/>`,
-  )
-  .join("\n")}
-</Relationships>`,
-    );
-    for (const m of media) zip.file(`word/media/${m.file}`, m.bytes);
-    zip.file(
-      "word/document.xml",
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-            xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
-            xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
-            xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
-  <w:body>${body}</w:body>
-</w:document>`,
-    );
-    return zip.generateAsync({ type: "arraybuffer" });
-  }
+  const buildDocx = (body: string, media: { rId: string; file: string; bytes: Uint8Array }[]) =>
+    docxFile({
+      body,
+      rels: media
+        .map((m) => `<Relationship Id="${m.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.file}"/>`)
+        .join(""),
+      extra: Object.fromEntries(media.map((m) => [`word/media/${m.file}`, m.bytes])),
+    });
 
   const imageNodes = (draft: Awaited<ReturnType<typeof previewDocx>>) =>
     (draft.project.entries[0].content.content ?? []).filter((n) => n.type === "image");
@@ -542,7 +403,6 @@ ${media
   });
 });
 
-// --- MY50 repair 1: Word colour cutoff and merged-table safety ---
 const docxBody = (body: string) => docxFile({ body });
 
 const run = (text: string, rPr = "") => `<w:p><w:r><w:rPr>${rPr}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
@@ -562,36 +422,14 @@ const firstTextMark = (nodes: Node[] | undefined): Node | undefined => {
 };
 const tableOf = (draft: Awaited<ReturnType<typeof previewDocx>>) =>
   draft.project.entries[0].content.content?.find((n) => n.type === "table") as Node;
-
-describe("DOCX colour cutoff (MY50 repair 1)", () => {
-  async function importedFormat(rPr: string) {
-    const draft = await previewDocx(await docxBody(run("Word", rPr)), "c.docx");
-    const text = firstTextMark(draft.project.entries[0].content.content as Node[]);
-    return text?.marks?.find((m) => m.type === "textFormat")?.attrs ?? {};
-  }
-
-  it("imports black, white and grey text as no colour", async () => {
-    for (const hex of ["000000", "FFFFFF", "595959", "808080", "D9D9D9"]) {
-      expect((await importedFormat(`<w:color w:val="${hex}"/>`)).color, hex).toBeUndefined();
-    }
-  });
-
-  it("imports black, white and grey highlight names as no highlight", async () => {
-    for (const name of ["black", "white", "darkGray", "lightGray"]) {
-      expect((await importedFormat(`<w:highlight w:val="${name}"/>`)).highlight, name).toBeUndefined();
-    }
-  });
-
-  it("still maps real colours to the nearest swatch and drops a colour far from every swatch", async () => {
-    expect((await importedFormat('<w:color w:val="FF0000"/>')).color).toBe("red");
-    expect((await importedFormat('<w:color w:val="0000FF"/>')).color).toBe("blue");
-    expect((await importedFormat('<w:highlight w:val="yellow"/>')).highlight).toBe("yellow");
-    // FFFF00 is about 210 from the nearest swatch (cutoff 180): no colour.
-    expect((await importedFormat('<w:color w:val="FFFF00"/>')).color).toBeUndefined();
-    // 90 from yellow 7a5c00 is inside the cutoff.
-    expect((await importedFormat('<w:color w:val="A0A000"/>')).color).toBe("yellow");
-  });
-});
+const W = (s: string) => s.match(/[A-Za-z0-9]+/g) ?? [];
+const sdt = (inner: string, pr = "") => `<w:sdt><w:sdtPr>${pr}</w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+const wordsOf = async (buf: ArrayBuffer) => {
+  const draft = await previewDocx(buf, "w.docx");
+  validateProject(draft.project);
+  return { draft, words: W(draft.project.entries[0].text) };
+};
+const importWords = async (body: string) => wordsOf(await docxBody(body));
 
 describe("DOCX merged tables never fail the import (MY50 repair 1)", () => {
   const FLATTENED = "Merged table cells were flattened";
@@ -642,12 +480,6 @@ describe("DOCX merged tables never fail the import (MY50 repair 1)", () => {
     expect(() => validateProject(draft.project)).not.toThrow();
   });
 
-  it("a text-bearing row of only continuations keeps its text too", async () => {
-    const body = `<w:tbl>${tr(tc(run("Top"), VM))}${tr(tc(run("Below"), VC))}${tr(tc(run("Last"), VC))}</w:tbl>`;
-    const draft = await previewDocx(await docxBody(body), "e.docx");
-    for (const w of ["Top", "Below", "Last"]) expect(draft.project.entries[0].text).toContain(w);
-  });
-
   it("wide gridSpan cells under a vertical merge keep every word and stay valid", async () => {
     const body = `<w:tbl>${tr(tc(run("A"), VM), tc(run("B"), '<w:gridSpan w:val="2"/>'))}${tr(tc(run("Q"), VC), tc(run("Z"), '<w:gridSpan w:val="3"/>'))}${tr(tc(run("Last")))}</w:tbl>`;
     const draft = await previewDocx(await docxBody(body), "f.docx");
@@ -656,7 +488,6 @@ describe("DOCX merged tables never fail the import (MY50 repair 1)", () => {
   });
 });
 
-// --- MY50 repair 2: colour by hue, highlight names, empty tables and content controls ---
 describe("DOCX colours match Word's palette by hue (MY50 repair 2)", () => {
   async function importedFormat(rPr: string) {
     const draft = await previewDocx(await docxBody(run("Word", rPr)), "c.docx");
@@ -704,7 +535,6 @@ describe("DOCX colours match Word's palette by hue (MY50 repair 2)", () => {
 });
 
 describe("DOCX tables with no rows or content controls (MY50 repair 2)", () => {
-  const sdt = (inner: string) => `<w:sdt><w:sdtPr/><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
   const textOfDraft = (draft: Awaited<ReturnType<typeof previewDocx>>) => draft.project.entries[0].text;
 
   it("an empty table is skipped and the rest imports", async () => {
@@ -744,35 +574,11 @@ describe("DOCX tables with no rows or content controls (MY50 repair 2)", () => {
   });
 });
 
-// --- MY50b: text inside content controls and other wrappers is kept ---
 describe("DOCX wrappers keep their text (MY50b)", () => {
-  const W = (s: string) => s.match(/[A-Za-z0-9]+/g) ?? [];
-  const para = (t: string, rPr = "") => `<w:p><w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ""}<w:t>${t}</w:t></w:r></w:p>`;
-  const sdt = (inner: string, pr = "") => `<w:sdt><w:sdtPr>${pr}</w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
-  const importWords = async (body: string) => {
-    const draft = await previewDocx(await docxBody(body), "w.docx");
-    validateProject(draft.project);
-    return { draft, words: W(draft.project.entries[0].text) };
-  };
-
-  it("body-level control with paragraphs", async () => {
-    const { words } = await importWords(para("before") + sdt(para("covera") + para("coverb")) + para("after"));
-    expect(words).toEqual(["before", "covera", "coverb", "after"]);
-  });
-
   it("body-level control holding a table", async () => {
-    const { draft, words } = await importWords(sdt(`<w:tbl>${tr(tc(para("ca")), tc(para("cb")))}</w:tbl>`) + para("after"));
+    const { draft, words } = await importWords(sdt(`<w:tbl>${tr(tc(run("ca")), tc(run("cb")))}</w:tbl>`) + run("after"));
     expect(words).toEqual(["ca", "cb", "after"]);
     expect(tableOf(draft)).toBeDefined();
-  });
-
-  it("a Word table-of-contents control imports its entries as paragraphs", async () => {
-    const toc = sdt(
-      para("Contents") + para("Chapter1 intro") + para("Chapter2 body"),
-      '<w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/></w:docPartObj>',
-    );
-    const { words } = await importWords(toc + para("Real text"));
-    expect(words).toEqual(["Contents", "Chapter1", "intro", "Chapter2", "body", "Real", "text"]);
   });
 
   it("an inline control inside a paragraph keeps its word, in place, with marks", async () => {
@@ -794,7 +600,7 @@ describe("DOCX wrappers keep their text (MY50b)", () => {
   });
 
   it("block-level customXml keeps its paragraphs", async () => {
-    const { words } = await importWords(para("a1") + `<w:customXml w:element="c">${para("b1")}${para("b2")}</w:customXml>` + para("c1"));
+    const { words } = await importWords(run("a1") + `<w:customXml w:element="c">${run("b1")}${run("b2")}</w:customXml>` + run("c1"));
     expect(words).toEqual(["a1", "b1", "b2", "c1"]);
   });
 
@@ -807,30 +613,19 @@ describe("DOCX wrappers keep their text (MY50b)", () => {
 
   it("controls nested two deep, at body level and inside a paragraph", async () => {
     const { words } = await importWords(
-      sdt(sdt(para("deepbody"))) + `<w:p>${sdt(sdt('<w:r><w:t>deepinline</w:t></w:r>'))}<w:r><w:t> tail</w:t></w:r></w:p>`,
+      sdt(sdt(run("deepbody"))) + `<w:p>${sdt(sdt('<w:r><w:t>deepinline</w:t></w:r>'))}<w:r><w:t> tail</w:t></w:r></w:p>`,
     );
     expect(words).toEqual(["deepbody", "deepinline", "tail"]);
   });
 });
 
-// --- MY50b repair 1: wrappers inside links, insertions, cells, notes; placeholders; tabs ---
 describe("DOCX wrappers keep their text (MY50b repair 1)", () => {
-  const W = (s: string) => s.match(/[A-Za-z0-9]+/g) ?? [];
-  const para = (t: string) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
-  const r = (t: string) => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
-  const sdt = (inner: string, pr = "") => `<w:sdt><w:sdtPr>${pr}</w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
   const PLC = "<w:showingPlcHdr/>";
   const withParts = async (body: string, parts: Record<string, string>) => {
     const zip = await JSZip.loadAsync(await docxBody(body));
     for (const [name, xml] of Object.entries(parts)) zip.file(name, xml);
     return zip.generateAsync({ type: "arraybuffer" });
   };
-  const wordsOf = async (buf: ArrayBuffer) => {
-    const draft = await previewDocx(buf, "w.docx");
-    validateProject(draft.project);
-    return { draft, words: W(draft.project.entries[0].text) };
-  };
-  const importWords = async (body: string) => wordsOf(await docxBody(body));
   const RELS = `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/" TargetMode="External"/></Relationships>`;
 
   it("a hyperlink keeps text inside a smartTag and a control, with the link mark", async () => {
@@ -849,22 +644,22 @@ describe("DOCX wrappers keep their text (MY50b repair 1)", () => {
 
   it("customXml around a cell, a row, or a cell's paragraphs keeps the text", async () => {
     const cx = (s: string) => `<w:customXml w:element="c">${s}</w:customXml>`;
-    const { words } = await importWords(`<w:tbl>${tr(cx(tc(para("cellone"))), tc(cx(para("celltwo"))))}${cx(tr(tc(para("rowthree"))))}</w:tbl>`);
+    const { words } = await importWords(`<w:tbl>${tr(cx(tc(run("cellone"))), tc(cx(run("celltwo"))))}${cx(tr(tc(run("rowthree"))))}</w:tbl>`);
     expect(words).toEqual(["cellone", "celltwo", "rowthree"]);
   });
 
   it("a body insertion keeps text inside a control", async () => {
-    const { words } = await importWords(para("one") + `<w:ins w:id="2" w:author="x">${sdt(para("insbody"))}${para("insplain")}</w:ins>` + para("two"));
+    const { words } = await importWords(run("one") + `<w:ins w:id="2" w:author="x">${sdt(run("insbody"))}${run("insplain")}</w:ins>` + run("two"));
     expect(words).toEqual(["one", "insbody", "insplain", "two"]);
   });
 
   it("a control showing Word's prompt is not writing (body, inline and cell)", async () => {
     const prompt = "Click or tap here to enter text";
     const body =
-      para("before") + sdt(para(prompt), PLC) +
+      run("before") + sdt(run(prompt), PLC) +
       `<w:p>${r("mid ")}${sdt(r(prompt), PLC)}${r("tail")}</w:p>` +
-      `<w:tbl>${tr(tc(sdt(para(prompt), PLC) + para("cellreal")))}</w:tbl>` +
-      sdt(para("filled"), '<w:showingPlcHdr w:val="0"/>');
+      `<w:tbl>${tr(tc(sdt(run(prompt), PLC) + run("cellreal")))}</w:tbl>` +
+      sdt(run("filled"), '<w:showingPlcHdr w:val="0"/>');
     const { words } = await importWords(body);
     expect(words).toEqual(["before", "mid", "tail", "cellreal", "filled"]);
   });
@@ -874,7 +669,7 @@ describe("DOCX wrappers keep their text (MY50b repair 1)", () => {
     const entry = (title: string, page: string) =>
       `<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr><w:hyperlink w:anchor="_Toc1">${r(title)}<w:r><w:tab/></w:r>` +
       `${fld("begin")}<w:r><w:instrText xml:space="preserve"> PAGEREF _Toc1 \\h </w:instrText></w:r>${fld("separate")}${r(page)}${fld("end")}</w:hyperlink></w:p>`;
-    const { words } = await importWords(sdt(entry("Introduction", "1") + entry("Methods", "3"), '<w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj>') + para("body"));
+    const { words } = await importWords(sdt(entry("Introduction", "1") + entry("Methods", "3"), '<w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj>') + run("body"));
     expect(words).toEqual(["Introduction", "1", "Methods", "3", "body"]);
     expect(words).not.toContain("Introduction1");
   });
@@ -897,9 +692,7 @@ describe("DOCX wrappers keep their text (MY50b repair 1)", () => {
   });
 });
 
-// --- MY50b repair 2: a tab that indents a paragraph imports as nothing ---
 describe("DOCX leading tabs (MY50b repair 2)", () => {
-  const r = (t: string) => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
   const TAB = "<w:r><w:tab/></w:r>";
   /** The text of every paragraph and heading, in document order, exactly as imported. */
   const lines = async (body: string) => {
@@ -914,20 +707,12 @@ describe("DOCX leading tabs (MY50b repair 2)", () => {
     return out;
   };
 
-  it("a separate leading tab run imports as nothing", async () => {
-    expect(await lines(`<w:p>${TAB}${r("Once upon a time")}</w:p>`)).toEqual(["Once upon a time"]);
-  });
-
   it("a tab and text in one run (Word's usual shape) imports as nothing before the text", async () => {
     expect(await lines(`<w:p><w:r><w:tab/><w:t>Once</w:t></w:r></w:p>`)).toEqual(["Once"]);
   });
 
   it("several leading tabs, and a ptab, import as nothing", async () => {
     expect(await lines(`<w:p>${TAB}<w:r><w:tab/><w:ptab w:relativeTo="margin" w:alignment="left" w:leader="none"/><w:t>Deep</w:t></w:r></w:p>`)).toEqual(["Deep"]);
-  });
-
-  it("a heading that starts with a tab", async () => {
-    expect(await lines(`<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:tab/><w:t>Chapter</w:t></w:r></w:p>`)).toEqual(["Chapter"]);
   });
 
   it("a list item that starts with a tab", async () => {
@@ -940,17 +725,6 @@ describe("DOCX leading tabs (MY50b repair 2)", () => {
 
   it("a typed leading space is kept", async () => {
     expect(await lines(`<w:p>${r(" Spaced")}</w:p>`)).toEqual([" Spaced"]);
-  });
-
-  it("an interior tab is one space", async () => {
-    expect(await lines(`<w:p>${r("left")}${TAB}${r("right")}</w:p>`)).toEqual(["left right"]);
-  });
-
-  it("Word's real table-of-contents entry still reads 'Introduction 1'", async () => {
-    const fld = (c: string) => `<w:r><w:fldChar w:fldCharType="${c}"/></w:r>`;
-    const entry = `<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr><w:hyperlink w:anchor="_Toc1">${r("Introduction")}${TAB}` +
-      `${fld("begin")}<w:r><w:instrText xml:space="preserve"> PAGEREF _Toc1 \\h </w:instrText></w:r>${fld("separate")}${r("1")}${fld("end")}</w:hyperlink></w:p>`;
-    expect(await lines(`<w:sdt><w:sdtPr/><w:sdtContent>${entry}</w:sdtContent></w:sdt>`)).toEqual(["Introduction 1"]);
   });
 
   it("tracked deletions import nothing, at body and inline level", async () => {

@@ -3,7 +3,6 @@ import { markerNextToCaret, peekWidth } from "./notePeek";
 
 describe("peekWidth", () => {
   it("is the widest width from 160 to 280 that leaves 16 px each side, else null", () => {
-    expect(peekWidth(100)).toBeNull();
     expect(peekWidth(191)).toBeNull();
     expect(peekWidth(192)).toBe(160);
     expect(peekWidth(250)).toBe(218);

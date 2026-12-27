@@ -1,5 +1,4 @@
 import { getSchema } from "@tiptap/core";
-import type { JSONContent } from "@tiptap/react";
 import {
   createCommentAnchor,
   migrateLegacyCommentAnchor,
@@ -11,6 +10,7 @@ import { entry, now, textOf, type Annotation, type Entry, type Project } from ".
 import { addSectionEntry, groupOf } from "./groups";
 import { savablePiece } from "./savablePiece";
 import type { Mapping } from "@tiptap/pm/transform";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
 const schema = getSchema(documentExtensions());
 
@@ -19,10 +19,6 @@ function readSection(project: Project, id: string): Entry {
   if (!section || section.kind !== "section" || !project.order.includes(id))
     throw new Error("Section was not found.");
   return section;
-}
-
-function readDocument(content: JSONContent) {
-  return schema.nodeFromJSON(content);
 }
 
 function detached(annotation: Annotation, entryId: string, revision: number): Annotation {
@@ -34,7 +30,7 @@ function detached(annotation: Annotation, entryId: string, revision: number): An
 
 function rebased(
   annotation: Annotation,
-  target: ReturnType<typeof readDocument>,
+  target: ProseMirrorNode,
   from: number,
   to: number,
   entryId: string,
@@ -53,19 +49,17 @@ function rebased(
 function updatedAnnotationsForSplit(
   annotations: Annotation[],
   original: Entry,
-  originalDoc: ReturnType<typeof readDocument>,
-  firstDoc: ReturnType<typeof readDocument>,
-  secondDoc: ReturnType<typeof readDocument>,
+  originalDoc: ProseMirrorNode,
+  firstDoc: ProseMirrorNode,
+  secondDoc: ProseMirrorNode,
   firstMapping: Mapping,
   secondMapping: Mapping,
   splitAt: number,
   secondOffset: number,
   secondId: string,
+  firstRevision: number,
 ): Annotation[] {
   const previousRevision = original.contentRevision ?? 0;
-  // A split after the last word leaves the first section's text, and so its revision, as they were.
-  const firstRevision = previousRevision + (firstDoc.eq(originalDoc) ? 0 : 1);
-  const secondRevision = 1;
   return annotations.map((originalAnnotation) => {
     if (originalAnnotation.entryId !== original.id) return originalAnnotation;
     const annotation = originalAnnotation.anchor
@@ -83,7 +77,7 @@ function updatedAnnotationsForSplit(
         secondMapping.map(range.from - secondOffset, 1),
         secondMapping.map(range.to - secondOffset, -1),
         secondId,
-        secondRevision,
+        1,
       );
     }
     // A quote crossing the cut no longer has one continuous location. Keep it and its text,
@@ -102,7 +96,7 @@ export function splitEntry(
   const original = readSection(project, entryId);
   const title = newTitle.trim();
   if (!title) throw new Error("The new section needs a title.");
-  const doc = readDocument(original.content);
+  const doc = schema.nodeFromJSON(original.content);
   if (!Number.isInteger(pos) || pos <= 0 || pos >= doc.content.size)
     throw new Error("Place the cursor inside the section to split it.");
 
@@ -114,6 +108,7 @@ export function splitEntry(
   const splitDepth = doc.resolve(pos).depth;
   const secondOffset = pos - splitDepth;
   const timestamp = now();
+  // A split after the last word leaves the first section's text, and so its revision, as they were.
   const nextRevision = (original.contentRevision ?? 0) + (firstDoc.eq(doc) ? 0 : 1);
   const nextOriginal = {
     ...original,
@@ -144,6 +139,7 @@ export function splitEntry(
             pos,
             secondOffset,
             nextEntry.id,
+            nextRevision,
           ),
         }
       : {}),
@@ -155,17 +151,17 @@ function updatedAnnotationsForMerge(
   annotations: Annotation[],
   first: Entry,
   second: Entry,
-  firstDoc: ReturnType<typeof readDocument>,
-  secondDoc: ReturnType<typeof readDocument>,
-  mergedDoc: ReturnType<typeof readDocument>,
+  firstDoc: ProseMirrorNode,
+  secondDoc: ProseMirrorNode,
+  mergedDoc: ProseMirrorNode,
   mergedRevision: number,
 ): Annotation[] {
   const firstRevision = first.contentRevision ?? 0;
   const secondRevision = second.contentRevision ?? 0;
-  return annotations.flatMap((originalAnnotation) => {
+  return annotations.map((originalAnnotation) => {
     const isFirst = originalAnnotation.entryId === first.id;
     const isSecond = originalAnnotation.entryId === second.id;
-    if (!isFirst && !isSecond) return [originalAnnotation];
+    if (!isFirst && !isSecond) return originalAnnotation;
     const source = isFirst ? firstDoc : secondDoc;
     const revision = isFirst ? firstRevision : secondRevision;
     const annotation = originalAnnotation.anchor
@@ -173,18 +169,16 @@ function updatedAnnotationsForMerge(
       : migrateLegacyCommentAnchor(originalAnnotation, source, revision);
     const range = resolveCommentAnchor(annotation, source);
     if (!range || annotation.anchor?.entryRevision !== revision)
-      return [detached(annotation, first.id, mergedRevision)];
+      return detached(annotation, first.id, mergedRevision);
     const offset = isSecond ? firstDoc.content.size : 0;
-    return [
-      rebased(
-        annotation,
-        mergedDoc,
-        range.from + offset,
-        range.to + offset,
-        first.id,
-        mergedRevision,
-      ),
-    ];
+    return rebased(
+      annotation,
+      mergedDoc,
+      range.from + offset,
+      range.to + offset,
+      first.id,
+      mergedRevision,
+    );
   });
 }
 
@@ -216,8 +210,8 @@ export function mergeEntries(project: Project, firstId: string, secondId: string
   if (groupOf(project, first) !== groupOf(project, second))
     throw new Error("Sections must be in the same top-level section to merge.");
 
-  const firstDoc = readDocument(first.content);
-  const secondDoc = readDocument(second.content);
+  const firstDoc = schema.nodeFromJSON(first.content);
+  const secondDoc = schema.nodeFromJSON(second.content);
   const mergedDoc = firstDoc.copy(firstDoc.content.append(secondDoc.content));
   try {
     mergedDoc.check();

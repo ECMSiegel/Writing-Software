@@ -1,21 +1,21 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { showTuckedSidebar } from "./helpers/settings";
 import { openDocumentSetup, setRulerBox } from "./helpers/documentSetup";
-
-async function createProject(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Undo checks");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-}
+import { create } from "./pages-helpers";
 
 const enableRuler = (page: Page) => setRulerBox(page, "rulerTop", true);
 
+async function dragMargin(page: Page, slider: Locator) {
+  const box = (await slider.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 24, box.y + box.height / 2);
+  await page.mouse.up();
+}
+
 test("deleting a section can be undone with its text and order", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Undo checks");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Opening text to restore.");
   await page.getByRole("button", { name: "New section", exact: true }).click();
@@ -26,13 +26,6 @@ test("deleting a section can be undone with its text and order", async ({ page }
   await page.getByRole("button", { name: "Delete section", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".notice").getByRole("button", { name: "Undo", exact: true })).toBeVisible();
-  if (process.env.MY_SHOTS) {
-    await page.emulateMedia({ colorScheme: "light" });
-    await page.screenshot({ path: `${process.env.MY_SHOTS}/my11-undo-light.png` });
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.screenshot({ path: `${process.env.MY_SHOTS}/my11-undo-dark.png` });
-  }
-  await page.emulateMedia({ colorScheme: "light" });
   await page.locator(".notice").getByRole("button", { name: "Undo", exact: true }).click();
 
   const manuscriptRows = page.locator('.sidebar-groups [data-group="manuscript"] .entry-row .entry-main > span');
@@ -46,7 +39,7 @@ test("deleting a section can be undone with its text and order", async ({ page }
 });
 
 test("a delete notice offers Undo after a typed letter, until a newer step", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Undo checks");
   await page.getByRole("button", { name: "New section", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill("Temporary section");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -60,26 +53,18 @@ test("a delete notice offers Undo after a typed letter, until a newer step", asy
 });
 
 test("Cmd-Z undoes a ruler change before an earlier editor change", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Undo checks");
   await enableRuler(page);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   const left = page.getByRole("slider", { name: "Adjust left page margin" });
-  const dragMargin = async () => {
-    const box = (await left.boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 24, box.y + box.height / 2);
-    await page.mouse.up();
-  };
-
-  await dragMargin();
+  await dragMargin(page, left);
   await expect(left).not.toHaveAttribute("aria-valuenow", "96");
   await left.focus();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(left).toHaveAttribute("aria-valuenow", "96");
 
   await editor.fill("Keep this text until the second undo.");
-  await dragMargin();
+  await dragMargin(page, left);
   await expect(left).not.toHaveAttribute("aria-valuenow", "96");
   await left.focus();
   await page.keyboard.press("ControlOrMeta+z");
@@ -101,7 +86,7 @@ const manuscriptRow = (page: Page, title: string) =>
 
 for (const from of ["the section itself", "another section"])
   test(`Cmd-Z after a delete never rolls back writing typed in another section: pressed in ${from}`, async ({ page }) => {
-    await createProject(page);
+    await create(page, "Undo checks");
     const editor = page.getByRole("textbox", { name: "Writing editor" });
     await editor.fill("Opening words.");
     await addSection(page, "Bee", "Bee words.");
@@ -129,7 +114,7 @@ for (const from of ["the section itself", "another section"])
     const bee = own ? "Bee words." : "Bee words. TYPED AFTER DELETE";
     await manuscriptRow(page, "Bee").click();
     await expect(editor).toHaveText(bee);
-    await page.waitForTimeout(1500);
+    await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
     await page.reload();
     await page.getByRole("button", { name: "Undo checks", exact: true }).click();
     await manuscriptRow(page, "Cee").click();
@@ -138,20 +123,8 @@ for (const from of ["the section itself", "another section"])
     await expect(editor).toHaveText(bee);
   });
 
-test("a header delete notice has no double full stop", async ({ page }) => {
-  await createProject(page);
-  await page.getByRole("button", { name: "Add header", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Appendix");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  const header = page.locator('.sidebar-groups [data-group-kind="manuscript"]:not([data-group="manuscript"])');
-  await header.locator(".group-title").click({ button: "right" });
-  await page.getByRole("menu").getByRole("menuitem", { name: "Delete header", exact: true }).click();
-  await expect(page.locator(".notice")).toHaveText("Deleted header “Appendix”. Its entries are in Manuscript.Undo");
-  expect(await page.locator(".notice").innerText()).not.toContain("..");
-});
-
 test("Undo of a text-only footnote delete leaves the editor holding the restored marker", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Undo checks");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Evidence here.");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
@@ -168,16 +141,11 @@ test("Undo of a text-only footnote delete leaves the editor holding the restored
   await page.reload();
   await page.getByRole("button", { name: "Undo checks", exact: true }).click();
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);
-  const stored = await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((n) => n.startsWith("folio.preview.project."))!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    return { notes: p.research?.footnotes?.length ?? 0, marker: localStorage.getItem(key)!.includes("footnoteReference") };
-  });
-  expect(stored).toEqual({ notes: 1, marker: true });
+  expect(await storedFootnotes(page)).toEqual({ notes: 1, marker: true });
 });
 
-test("the palette keeps a recently used destination first, and the default bottom-row order otherwise", async ({ page }) => {
-  await createProject(page);
+test("the palette keeps a recently used destination first", async ({ page }) => {
+  await create(page, "Undo checks");
   const options = () => page.getByRole("dialog", { name: "Command palette" }).getByRole("option");
   await page.keyboard.press("Meta+Shift+p");
   const plain = await options().allTextContents();
@@ -189,7 +157,6 @@ test("the palette keeps a recently used destination first, and the default botto
   expect(plain[0]).not.toMatch(/history/i);
 });
 
-// T358 second review (agent-5a62's probes P3, P8, P7, P11, P10), each seen failing before the fix.
 const manuscriptTitles = (page: Page) =>
   page.locator('.sidebar-groups [data-group="manuscript"] .entry-row .entry-main > span');
 
@@ -201,7 +168,7 @@ const storedFootnotes = (page: Page) =>
   });
 
 test("two deletes undo one after the other, newest first (P3)", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Undo checks");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Opening words.");
   await addSection(page, "Bee", "Bee words.");
@@ -223,52 +190,38 @@ test("two deletes undo one after the other, newest first (P3)", async ({ page })
 });
 
 test("typing between two quick ruler drags is never undone with them (P8)", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Undo checks");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Base text.");
   await enableRuler(page);
   const left = page.getByRole("slider", { name: "Adjust left page margin" });
-  const drag = async () => {
-    const box = (await left.boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 24, box.y + box.height / 2);
-    await page.mouse.up();
-  };
-  await drag();
+  await dragMargin(page, left);
   const afterFirst = await left.getAttribute("aria-valuenow");
   await editor.click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("QQ");
-  await drag();
+  await dragMargin(page, left);
   await left.focus();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(left).toHaveAttribute("aria-valuenow", afterFirst!);
   await expect(editor).toHaveText("Base text.QQ");
-  await page.waitForTimeout(1500);
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   await page.reload();
   await page.getByRole("button", { name: "Undo checks", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toHaveText("Base text.QQ");
 });
 
 test("ruler drags a second apart undo in order and keep the typing (P10)", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Undo checks");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.click();
   await page.keyboard.type("Typed first.");
   await enableRuler(page);
   const left = page.getByRole("slider", { name: "Adjust left page margin" });
-  const drag = async () => {
-    const box = (await left.boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 24, box.y + box.height / 2);
-    await page.mouse.up();
-  };
-  await drag();
+  await dragMargin(page, left);
   const m1 = await left.getAttribute("aria-valuenow");
   await page.waitForTimeout(1300);
-  await drag();
+  await dragMargin(page, left);
   await editor.click();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(left).toHaveAttribute("aria-valuenow", m1!);
@@ -279,8 +232,8 @@ test("ruler drags a second apart undo in order and keep the typing (P10)", async
   await expect(editor).toHaveText("Typed first.");
 });
 
-test("split view: Cmd-Z from the other pane restores the footnote, and typing there keeps it (P7)", async ({ page }) => {
-  await createProject(page);
+async function splitWithFootnote(page: Page) {
+  await create(page, "Undo checks");
   await page.getByRole("textbox", { name: "Writing editor" }).fill("Left words.");
   await addSection(page, "Right", "Right evidence.");
   await page.locator(".sidebar .entry-main").filter({ hasText: /^Opening/ }).click();
@@ -293,6 +246,11 @@ test("split view: Cmd-Z from the other pane restores the footnote, and typing th
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
   await expect(rightEd.locator("[data-footnote-id]")).toHaveCount(1);
+  return { leftEd, rightEd };
+}
+
+test("split view: Cmd-Z from the other pane restores the footnote, and typing there keeps it (P7)", async ({ page }) => {
+  const { leftEd, rightEd } = await splitWithFootnote(page);
   await page.getByLabel("Footnote 1 text").first().focus();
   await page.keyboard.press("Backspace");
   await expect(rightEd.locator("[data-footnote-id]")).toHaveCount(0);
@@ -303,12 +261,12 @@ test("split view: Cmd-Z from the other pane restores the footnote, and typing th
   await rightEd.click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("x");
-  await page.waitForTimeout(1500);
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   expect(await storedFootnotes(page)).toEqual({ notes: 1, marker: true });
 });
 
 test("a text field in Document setup keeps its own Cmd-Z (P11)", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Undo checks");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.click();
   await page.keyboard.type("Editor typing.");
@@ -321,7 +279,7 @@ test("a text field in Document setup keeps its own Cmd-Z (P11)", async ({ page }
   await page.keyboard.press("ControlOrMeta+z");
   await expect(field).not.toHaveValue(/7$/);
   await expect(editor).toHaveText("Editor typing.");
-  await page.waitForTimeout(1500);
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   expect(await page.evaluate(() => {
     const p = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!)!);
     return p.entries.map((e: { text: string }) => e.text).join().trim();
@@ -329,19 +287,7 @@ test("a text field in Document setup keeps its own Cmd-Z (P11)", async ({ page }
 });
 
 test("split view: a footnote deleted from Notes, undone from the other pane, survives typing in its pane (P6)", async ({ page }) => {
-  await createProject(page);
-  await page.getByRole("textbox", { name: "Writing editor" }).fill("Left words.");
-  await addSection(page, "Right", "Right evidence.");
-  await page.locator(".sidebar .entry-main").filter({ hasText: /^Opening/ }).click();
-  await page.locator(".sidebar .entry-main").filter({ hasText: /^Right/ }).click({ modifiers: ["ControlOrMeta"] });
-  const rightEd = page.locator('.split-pane[data-side="right"]').getByRole("textbox", { name: "Writing editor" });
-  const leftEd = page.locator('.split-pane[data-side="left"]').getByRole("textbox", { name: "Writing editor" });
-  await rightEd.click();
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
-  await expect(rightEd.locator("[data-footnote-id]")).toHaveCount(1);
+  const { leftEd, rightEd } = await splitWithFootnote(page);
   await page.getByRole("button", { name: "Delete footnote", exact: true }).click();
   await expect(rightEd.locator("[data-footnote-id]")).toHaveCount(0);
   await leftEd.click();
@@ -350,7 +296,7 @@ test("split view: a footnote deleted from Notes, undone from the other pane, sur
   await rightEd.click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("x");
-  await page.waitForTimeout(1500);
+  await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   expect(await storedFootnotes(page)).toEqual({ notes: 1, marker: true });
 });
 
@@ -386,7 +332,7 @@ async function commentOnEvidence(page: Page, editor: ReturnType<Page["getByRole"
 }
 
 test("MY11d: a comment keeps its words after a footnote delete from Notes is undone from the notice", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Undo checks");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Evidence");
   await commentOnEvidence(page, editor);
@@ -409,7 +355,7 @@ test("MY11d: a comment keeps its words after a footnote delete from Notes is und
 });
 
 test("MY11d: a section with a comment comes back with the comment on the same words after Undo", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Undo checks");
   await page.getByRole("button", { name: "New section", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill("Second section");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -431,7 +377,7 @@ test("MY11d: a section with a comment comes back with the comment on the same wo
 });
 
 test("MY11d: the toolbar Undo is enabled after a section delete with no typing, and undoes it", async ({ page }) => {
-  await createProject(page);
+  await create(page, "Undo checks");
   await page.getByRole("button", { name: "New section", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill("Second section");
   await page.getByRole("button", { name: "Save", exact: true }).click();

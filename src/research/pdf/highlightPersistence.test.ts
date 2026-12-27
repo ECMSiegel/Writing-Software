@@ -1,6 +1,5 @@
 // PV-6: PDF highlights (research.highlights) must come back unchanged from every save path.
 // Browser-preview store in isolated in-memory localStorage and IndexedDB: nothing here touches a real project.
-// The native (Rust) twins of cases (a) to (c) are `highlights_survive_save_load_snapshot_and_incremental_save` in src-tauri/src/store.rs.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setDesktopForTesting, storage } from "../../storage";
 import { createPendingPdf } from "../../assets/pdf";
@@ -16,61 +15,10 @@ import { addHighlight, highlightsFor, makeHighlight } from "./highlights";
 import { buildPageText, type PdfTextItem } from "./pageText";
 import type { ExportProject } from "../../export/document";
 import type { PdfHighlight, ResearchData } from "../types";
+import { fakeIndexedDB, idbData } from "../../test/browserFakes";
+import { memoryStorage } from "../../test/memoryStorage";
 
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => false), invoke: vi.fn() }));
-
-const idbData = new Map<string, unknown>();
-function fakeIndexedDB() {
-  const req = <T,>(run: () => T) => {
-    const r: Record<string, unknown> = {};
-    queueMicrotask(() => {
-      r.result = run();
-      (r.onsuccess as (() => void) | undefined)?.();
-    });
-    return r;
-  };
-  const store = {
-    put: (v: unknown, k: string) => req(() => void idbData.set(k, structuredClone(v))),
-    get: (k: string) => req(() => structuredClone(idbData.get(k))),
-  };
-  const db = {
-    objectStoreNames: { contains: () => true },
-    createObjectStore: () => store,
-    transaction: () => {
-      const tx: Record<string, unknown> = {
-        objectStore: () => ({
-          put: (v: unknown, k: string) => {
-            const r = store.put(v, k);
-            queueMicrotask(() => queueMicrotask(() => (tx.oncomplete as () => void)?.()));
-            return r;
-          },
-          get: store.get,
-        }),
-      };
-      return tx;
-    },
-  };
-  return {
-    open: () => {
-      const r: Record<string, unknown> = { result: db };
-      queueMicrotask(() => (r.onsuccess as () => void)());
-      return r;
-    },
-  };
-}
-function createMemoryStorage(): Storage {
-  const map = new Map<string, string>();
-  return {
-    getItem: (k: string) => map.get(k) ?? null,
-    setItem: (k: string, v: string) => void map.set(k, String(v)),
-    removeItem: (k: string) => void map.delete(k),
-    clear: () => void map.clear(),
-    key: (i: number) => Array.from(map.keys())[i] ?? null,
-    get length() {
-      return map.size;
-    },
-  } as Storage;
-}
 
 const item = (str: string, y: number): PdfTextItem => ({ str, hasEOL: true, transform: [12, 0, 0, 12, 50, y], width: str.length * 6, height: 12 });
 const page = buildPageText(0, ["The editor read every marked phrase twice.", "A second marked line follows here."].map((l, n) => item(l, 700 - n * 14)), { width: 600, height: 800 });
@@ -101,7 +49,7 @@ const saveWhole = (p: Project, baseRevision: number | null) =>
 
 beforeEach(() => {
   setDesktopForTesting(false);
-  (globalThis as any).localStorage = createMemoryStorage();
+  (globalThis as any).localStorage = memoryStorage();
   (globalThis as any).indexedDB = fakeIndexedDB();
   idbData.clear();
   vi.clearAllMocks();
@@ -190,13 +138,11 @@ describe("highlights survive copies, merges and files", () => {
     expect(merged.pdf?.assetId).toBe(pdf.id);
     // The same recomposition the app does after a merge ({ ...research, sources }), and a Zotero outcome on top.
     const next = { ...research, sources: [merged] };
-    expect(next.highlights).toEqual(highlights);
     const zotero = applyZoteroOutcome(next, { mode: "changed", removedSourceIds: ["source-1"], backSourceIds: [], version: 7 } as never);
     expect(zotero.highlights).toEqual(highlights);
     // Highlights are never deleted by the app: if the PDF reference were dropped they would stay and simply not be drawn.
     const { pdf: _dropped, ...withoutPdf } = merged;
     const orphaned = { ...research, sources: [withoutPdf] };
-    expect(orphaned.highlights).toEqual(highlights);
     expect(highlightsFor(orphaned, pdf.id)).toEqual(highlights);
   });
 

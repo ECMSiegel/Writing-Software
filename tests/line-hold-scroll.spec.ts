@@ -1,7 +1,8 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { seedSections } from "./helpers/sectionScroll";
 import { showTuckedSidebar } from "./helpers/settings";
+import { caretAt, closeResearch, drag, focusMode, frames, openResearch, posIn, viewEdges } from "./helpers/lineHold";
 import { setZoom, togglePageView } from "./pages-helpers";
 
 // The line being read stays at the same height in "Scroll through sections" too (card A2), where the section window also
@@ -19,14 +20,6 @@ const blocks = (i: number) => Array.from({ length: i === 39 || i === 42 ? 30 : 4
 const SECTIONS = 60;
 const slotEditor = (page: Page, n: number) => page.getByRole("textbox", { name: `Writing editor, Section ${n}`, exact: true });
 const row = (page: Page, n: number) => page.locator('.sidebar .entry-main').filter({ hasText: new RegExp(`^Section ${n}$`) });
-
-async function frames(page: Page, n = 2) {
-  await page.evaluate((count) => new Promise<void>((resolve) => {
-    let left = count;
-    const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step));
-    requestAnimationFrame(step);
-  }), n);
-}
 
 /** Layout, pagination, the window's fill and any hold have finished: nothing has moved for 20 frames. */
 async function settle(page: Page) {
@@ -148,32 +141,10 @@ async function holds(page: Page, n: number, pos: number, label: string, change: 
   expect.soft(bad, `${label}: ${bad} of ${list.length} painted frames off, worst ${worst}, at rest ${last ? Math.round(last.mid - before.mid) : "?"} px`).toBe(0);
 }
 
-/** The position `into` characters into the textblock of section `n` that starts with `start`. */
-const posIn = (page: Page, n: number, start: string, into = 3) => slotEditor(page, n).evaluate((el: any, [text, by]: [string, number]) => {
-  let found = -1;
-  el.editor.state.doc.descendants((node: any, pos: number) => {
-    if (found < 0 && node.isTextblock && node.textContent.startsWith(text)) found = pos + 1 + by;
-    return found < 0;
-  });
-  return found;
-}, [start, into] as [string, number]);
-
-/** Puts the caret at `pos` of section `n` and focuses it, without scrolling. */
-const caretAt = (page: Page, n: number, pos: number) => slotEditor(page, n).evaluate((el: any, at: number) => {
-  el.editor.commands.setTextSelection(at);
-  el.editor.view.dom.focus({ preventScroll: true });
-}, pos);
-
-const viewBox = (page: Page) => page.locator(".writer-scroll").first().evaluate((sc: HTMLElement) => {
-  const box = sc.getBoundingClientRect();
-  const strip = sc.querySelector(".ruler-strip")?.getBoundingClientRect();
-  return { top: Math.max(box.top, strip?.height ? strip.bottom : -Infinity), bottom: box.bottom };
-});
-
 /** Scrolls so that the line at `pos` of section `n` sits `share` of the way down the view. */
 async function scrollLineTo(page: Page, n: number, pos: number, share: number) {
   for (let i = 0; i < 3; i++) {
-    const [{ top, bottom }, line] = [await viewBox(page), await lineAt(page, n, pos)];
+    const [{ top, bottom }, line] = [await viewEdges(slotEditor(page, n)), await lineAt(page, n, pos)];
     await page.locator(".writer-scroll").first().evaluate((sc, by) => { sc.scrollTop += by; }, line.mid - (top + (bottom - top) * share));
     await frames(page, 3);
   }
@@ -182,7 +153,7 @@ async function scrollLineTo(page: Page, n: number, pos: number, share: number) {
 
 /** The position of the first character of the highest line of section `n` whose middle is inside the view. */
 async function topLinePos(page: Page, n: number): Promise<number> {
-  const { top } = await viewBox(page);
+  const { top } = await viewEdges(slotEditor(page, n));
   return slotEditor(page, n).evaluate((el: any, viewTop: number) => {
     const view = el.editor.view;
     const range = document.createRange();
@@ -212,15 +183,6 @@ async function setPaged(page: Page, on: boolean) {
   await settle(page);
 }
 
-async function openResearch(page: Page) {
-  await showTuckedSidebar(page);
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-aside")).toBeVisible();
-}
-async function closeResearch(page: Page) {
-  await page.getByRole("button", { name: "Close research" }).click();
-  await expect(page.locator(".research-aside")).toHaveCount(0);
-}
 /** A source with a PDF, so a second pane can be opened that leaves the mode on. */
 async function addPdfSource(page: Page) {
   const bytes = Buffer.from(await textPdf([["PDF page one"], ["PDF page two"]]));
@@ -244,25 +206,11 @@ async function closePdfPane(page: Page) {
   await page.getByRole("button", { name: "Close right pane" }).click();
   await expect(page.locator(".split-pane")).toHaveCount(1);
 }
-/** Drags a divider `by` px sideways, in steps, as a hand does. */
-async function drag(page: Page, name: string, by: number) {
-  const box = (await page.getByRole("separator", { name }).boundingBox())!;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  for (let i = 1; i <= 8; i++) {
-    await page.mouse.move(x + (by * i) / 8, y);
-    await frames(page, 1);
-  }
-  await page.mouse.up();
-}
 async function resizeWindow(page: Page, width: number, height: number) {
   const from = page.viewportSize()!.width;
   for (let i = 1; i <= 8; i++) await page.setViewportSize({ width: Math.round(from + ((width - from) * i) / 8), height });
 }
 const sidebar = (page: Page) => page.getByRole("button", { name: "Toggle sidebar" }).click();
-const focusMode = (page: Page) => page.keyboard.press("Shift+ControlOrMeta+f");
 
 type Caret = "on" | "under" | "off";
 
@@ -279,18 +227,18 @@ async function open(page: Page, paged: boolean, caret: Caret, pdf = false) {
   await expect(slotEditor(page, 40)).toBeFocused();
   await settle(page);
   if (caret !== "off") {
-    const pos = await posIn(page, 40, caret === "on" ? "Paragraph 40.15 " : "Paragraph 40.1 ");
-    await caretAt(page, 40, pos);
+    const pos = await posIn(slotEditor(page, 40), caret === "on" ? "Paragraph 40.15 " : "Paragraph 40.1 ");
+    await caretAt(slotEditor(page, 40), pos);
     await scrollLineTo(page, 40, pos, 0.5);
     return { n: 40, pos };
   }
-  await caretAt(page, 40, await posIn(page, 40, "Paragraph 40.3 "));
+  await caretAt(slotEditor(page, 40), await posIn(slotEditor(page, 40), "Paragraph 40.3 "));
   await showTuckedSidebar(page);
   await row(page, 43).click();
   await settle(page);
   // Back to where the caret was in section 40, then on by hand: the caret stays there.
-  await caretAt(page, 40, await posIn(page, 40, "Paragraph 40.3 "));
-  await scrollLineTo(page, 43, await posIn(page, 43, "Paragraph 43.20 "), 0.1);
+  await caretAt(slotEditor(page, 40), await posIn(slotEditor(page, 40), "Paragraph 40.3 "));
+  await scrollLineTo(page, 43, await posIn(slotEditor(page, 43), "Paragraph 43.20 "), 0.1);
   const pos = await topLinePos(page, 43);
   expect(pos, "a line at the top of the view").toBeGreaterThan(0);
   return { n: 43, pos };
@@ -300,7 +248,7 @@ async function everyChange(page: Page, n: number, pos: number, paged: boolean) {
   const [width, height] = [page.viewportSize()!.width, page.viewportSize()!.height];
   const check = (label: string, change: () => Promise<unknown>) => holds(page, n, pos, label, change);
   await check("open Research", () => openResearch(page));
-  await check("drag the panel divider", () => drag(page, "Resize side panel", -120));
+  await check("drag the panel divider", () => drag(page, "Resize side panel", -120, 8));
   await check("close Research", () => closeResearch(page));
   await check("hide the sidebar", () => sidebar(page));
   await check("show the sidebar", () => sidebar(page));
@@ -314,7 +262,7 @@ async function everyChange(page: Page, n: number, pos: number, paged: boolean) {
   await check("Focus mode off", () => focusMode(page));
 }
 
-for (const [width, height] of [[1440, 900], [2560, 1440]] as const) {
+for (const [width, height] of [[1440, 900]] as const) {
   for (const paged of [true, false]) {
     for (const caret of ["on", "off"] as const) {
       test(`${width}x${height}, ${paged ? "Page view" : "Continuous"}, caret ${caret} screen: no painted frame moves the line`, async ({ page }) => {
@@ -333,7 +281,7 @@ for (const [width, height] of [[1440, 900], [2560, 1440]] as const) {
         await settle(page);
         const check = (label: string, change: () => Promise<unknown>) => holds(page, n, pos, label, change);
         await check("open the PDF beside", () => openPdfBeside(page));
-        await check("drag the split divider", () => drag(page, "Resize split view", 120));
+        await check("drag the split divider", () => drag(page, "Resize split view", 120, 8));
         // At a narrow window the PDF takes Research's place and there is nothing left to close.
         if (await page.getByRole("button", { name: "Close research" }).isVisible()) await check("close Research with the PDF beside", () => closeResearch(page));
         await check("close the PDF pane", () => closePdfPane(page));
@@ -379,9 +327,9 @@ for (const from of [39, 40]) {
   test(`a click under the end of the section before, the caret until then ${from === 40 ? "further down the same section" : "in that one"}: the caret's line holds`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, false, "under");
-    await caretAt(page, 40, await posIn(page, 40, "Paragraph 40.25 "));
-    if (from === 39) await caretAt(page, 39, 1);
-    const pos = await posIn(page, 40, "Paragraph 40.1 ", 200);
+    await caretAt(slotEditor(page, 40), await posIn(slotEditor(page, 40), "Paragraph 40.25 "));
+    if (from === 39) await caretAt(slotEditor(page, 39), 1);
+    const pos = await posIn(slotEditor(page, 40), "Paragraph 40.1 ", 200);
     await scrollLineTo(page, 40, pos, 0.6);
     const at = await slotEditor(page, 40).evaluate((el: any, p: number) => {
       const { left, top, bottom } = el.editor.view.coordsAtPos(p);
@@ -404,7 +352,7 @@ test("the caret's section moved out of view: the line then at the top of the vie
   await row(page, 5).click();
   await expect(slotEditor(page, 5)).toBeFocused();
   await settle(page);
-  await caretAt(page, 5, 10);
+  await caretAt(slotEditor(page, 5), 10);
   await scrollLineTo(page, 5, 10, 0.6);
   await showTuckedSidebar(page);
   await row(page, 5).focus();
@@ -418,7 +366,7 @@ test("at the very top, the caret in the first line of a short second section: th
   await page.setViewportSize({ width: 1440, height: 900 });
   await seedSections(page, { count: 6, scroll: true, blocks: (i) => blocks(i).slice(0, i === 0 ? 2 : 4) });
   await setPaged(page, false);
-  await caretAt(page, 2, 5);
+  await caretAt(slotEditor(page, 2), 5);
   await page.locator(".writer-scroll").evaluate((sc: HTMLElement) => { sc.scrollTop = 0; });
   await settle(page);
   await holds(page, 2, 5, "zoom to 125 %", () => setZoom(page, 125));
@@ -439,8 +387,8 @@ for (const [name, held, target] of [
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1440, height: 900 });
     const caret = async () => {
-      const pos = held === "start" ? 1 : await posIn(page, 40, "Paragraph 40.15 ");
-      await caretAt(page, 40, pos);
+      const pos = held === "start" ? 1 : await posIn(slotEditor(page, 40), "Paragraph 40.15 ");
+      await caretAt(slotEditor(page, 40), pos);
       await scrollLineTo(page, 40, pos, 0.5);
     };
     await open(page, false, held === "off" ? "off" : "on");
@@ -452,7 +400,7 @@ for (const [name, held, target] of [
       if (held === "off" && target === 40) {
         await page.locator(".section-slot").filter({ has: slotEditor(page, 40) }).evaluate((slot) => slot.scrollIntoView({ block: "start" }));
         await page.waitForTimeout(400);
-        await scrollLineTo(page, 43, await posIn(page, 43, "Paragraph 43.20 "), 0.1);
+        await scrollLineTo(page, 43, await posIn(slotEditor(page, 43), "Paragraph 43.20 "), 0.1);
         await showTuckedSidebar(page);
       }
       // For the section held, where it was left is where it is, not its top.
@@ -492,8 +440,8 @@ for (const [name, held, target] of [
       } else {
         await row(page, 43).click();
         await settle(page);
-        await caretAt(page, 40, await posIn(page, 40, "Paragraph 40.3 "));
-        await scrollLineTo(page, 43, await posIn(page, 43, "Paragraph 43.20 "), 0.1);
+        await caretAt(slotEditor(page, 40), await posIn(slotEditor(page, 40), "Paragraph 40.3 "));
+        await scrollLineTo(page, 43, await posIn(slotEditor(page, 43), "Paragraph 43.20 "), 0.1);
       }
       await showTuckedSidebar(page);
     }

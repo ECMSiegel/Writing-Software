@@ -3,9 +3,11 @@ import type { Editor } from "@tiptap/core";
 import { editorCaughtUp } from "./editor-sync";
 import { create } from "./pages-helpers";
 import { seedSections } from "./helpers/sectionScroll";
+import { runFromPalette } from "./helpers/documentSetup";
+import { mainRow } from "./helpers/sidebar";
 
 // Card B5: renames, reorders, headers and moves are steps of the project's undo history.
-// Every case ends with a reload and reads what is saved, and what the reopened page shows.
+// Every case but the drag one ends with a reload and reads what is saved, and what the reopened page shows.
 
 const PRE = "folio.preview.project.";
 const UNDO = "ControlOrMeta+z";
@@ -13,8 +15,6 @@ const REDO = "ControlOrMeta+Shift+z";
 
 const row = (page: Page, title: string) => page.locator(".sidebar .entry-row").filter({ hasText: title });
 const entryMain = (page: Page, title: string) => page.locator(".sidebar .entry-main").filter({ hasText: title });
-const mainRow = (page: Page, group: string, text: string) =>
-  page.locator(`[data-group="${group}"] .entry-main`).filter({ hasText: text }).first();
 const heading = (page: Page, group: string) => page.locator(`.sidebar [data-group="${group}"] .group-title`);
 /** The names the sidebar shows in a list, in order. */
 const shown = (page: Page, group: string) => page.locator(`.sidebar-groups [data-group="${group}"] .entry-row .entry-main > span`);
@@ -261,7 +261,7 @@ test("a pure reorder of sources is one step, taken back after the import that fo
   await saved(page, { sources: "Alpha source|Beta source" });
 });
 
-test("a pure reorder of notes is one step, taken back after the note added and typed since", async ({ page }) => {
+test("words typed into a note are a step of their own, apart from adding it", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await create(page, "First");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
@@ -276,23 +276,10 @@ test("a pure reorder of notes is one step, taken back after the note added and t
   await saved(page, { notes: "Note one|Note two" });
 
   await noteRow("Note one").focus();
-  await page.keyboard.press("Alt+ArrowDown");
-  await saved(page, { notes: "Note two|Note one" });
-  await addNote("Note three");
-  await saved(page, { notes: "Note two|Note one|Note three" });
-
-  await noteRow("Note one").focus();
-  await page.keyboard.press(UNDO); // the words typed into it
-  await saved(page, { notes: "Note two|Note one|" });
-  await page.keyboard.press(UNDO); // the note
-  await saved(page, { notes: "Note two|Note one" });
   await page.keyboard.press(UNDO);
-  await saved(page, { notes: "Note one|Note two" });
-  await page.keyboard.press(REDO);
-  await saved(page, { notes: "Note two|Note one" });
-  await page.keyboard.press(UNDO);
+  await saved(page, { notes: "Note one|" });
   await reopen(page);
-  await saved(page, { notes: "Note one|Note two" });
+  await saved(page, { notes: "Note one|" });
 });
 
 test("add a header and rename it: Cmd+Z gives the old name, then no header; Shift+Cmd+Z both again", async ({ page }) => {
@@ -393,6 +380,53 @@ test("move to a header: one Cmd+Z puts one section back, and one puts two sectio
   await expect(page.locator(".sidebar [data-group-kind]").filter({ hasText: "Part" }).locator(".entry-main > span")).toHaveText(["Opening", "Extra"]);
 });
 
+/** Drags the row `from` onto the row `to` with the mouse. */
+async function dragRow(page: Page, from: string, to: string) {
+  const a = (await entryMain(page, from).boundingBox())!;
+  const b = (await entryMain(page, to).boundingBox())!;
+  await page.mouse.move(a.x + 24, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 24, b.y + b.height / 2, { steps: 12 });
+  await page.mouse.up();
+}
+
+test("a drag of several picked sections is one step, down and up, with picks under another header too", async ({ page }) => {
+  await create(page, "First");
+  for (const title of ["Second", "Third", "Fourth"]) await addSection(page, title);
+  const start = { sections: "Opening|Second|Third|Fourth", under: "Manuscript|Manuscript|Manuscript|Manuscript" };
+  await saved(page, start);
+  const both = async (before: Record<string, string>, after: Record<string, string>) => {
+    await saved(page, after);
+    await page.keyboard.press(UNDO);
+    await saved(page, before);
+    await page.keyboard.press(REDO);
+    await saved(page, after);
+    await page.keyboard.press(UNDO);
+    await saved(page, before);
+  };
+
+  await entryMain(page, "Opening").click();
+  await entryMain(page, "Second").click({ modifiers: ["Shift"] });
+  await dragRow(page, "Opening", "Fourth");
+  await both(start, { sections: "Third|Fourth|Opening|Second" });
+
+  await entryMain(page, "Third").click();
+  await entryMain(page, "Fourth").click({ modifiers: ["Shift"] });
+  await dragRow(page, "Fourth", "Opening");
+  await both(start, { sections: "Third|Fourth|Opening|Second" });
+
+  // One of the picked rows sits under another header: the drag brings it here, in the same step.
+  await addHeader(page, "Part");
+  await entryMain(page, "Opening").click(); // a plain press lets the picks go
+  await menu(page, row(page, "Fourth"), "Move to Part");
+  const split = { sections: "Opening|Second|Third|Fourth", under: "Manuscript|Manuscript|Manuscript|Part" };
+  await saved(page, split);
+  await entryMain(page, "Opening").click({ modifiers: ["Shift", "ControlOrMeta"] });
+  await entryMain(page, "Fourth").click({ modifiers: ["Shift", "ControlOrMeta"] });
+  await dragRow(page, "Opening", "Third");
+  await both(split, { sections: "Second|Third|Opening|Fourth", under: "Manuscript|Manuscript|Manuscript|Manuscript" });
+});
+
 test("the order of the sidebar's groups is one step", async ({ page }) => {
   await create(page, "First");
   const groups = () => page.locator(".sidebar-groups > .sidebar-group").evaluateAll((all) => all.map((g) => (g as HTMLElement).dataset.group).join("|"));
@@ -456,15 +490,6 @@ test("editors are new: Cmd+Z says why, then takes the rename back and keeps the 
 
 // K6.11: a letter, a rename and a letter, all inside half a second, then back and forth through three controls.
 const toolbar = (page: Page, name: "Undo" | "Redo") => page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name, exact: true });
-async function byPalette(page: Page, name: "Undo" | "Redo") {
-  await page.keyboard.press("Meta+Shift+p");
-  const palette = page.getByRole("dialog", { name: "Command palette" });
-  await expect(palette).toBeVisible();
-  await page.keyboard.type(name);
-  await palette.getByRole("option").filter({ hasText: new RegExp(`^${name}`) }).first().click();
-  await expect(palette).toHaveCount(0);
-}
-
 for (const scroll of [false, true])
   test(`a letter, a rename, a letter, ${scroll ? "in Scroll through sections" : "one section at a time"}: the key, the toolbar and the palette take them back and put them back in order`, async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 950 });
@@ -489,14 +514,14 @@ for (const scroll of [false, true])
     await is(2);
     await toolbar(page, "Undo").click();
     await is(1);
-    await byPalette(page, "Undo");
+    await runFromPalette(page, "Undo");
     await is(0);
     await expect(toolbar(page, "Undo")).toBeDisabled();
     await page.keyboard.press(REDO);
     await is(1);
     await toolbar(page, "Redo").click();
     await is(2);
-    await byPalette(page, "Redo");
+    await runFromPalette(page, "Redo");
     await is(3);
     await expect(toolbar(page, "Redo")).toBeDisabled();
 

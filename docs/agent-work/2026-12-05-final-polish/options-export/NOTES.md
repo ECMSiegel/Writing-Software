@@ -8,5 +8,4 @@
 
 - Same contents in all three: Font size, Line spacing, First-line indent, Include bibliography; Export DOCX, Export PDF, Export Markdown, Markdown with images (.zip), Export plain text, Complete project (.json), Preview PDF.
 - None is marked as recommended. Sizes: options 1 and 2 are 320 x about 380 px (the same size); option 3 is 420 x 390 px, wider and slightly taller, because it uses the app's real dialog frame (32 px padding, the "PERSONAL WORD" line). In option 3 the longest action, "Markdown with images (.zip)", has 28 px to spare in its column.
-- Each picture has a matching .html that loads the app's built stylesheet from `node_modules/.cache/personal-word-beta/fp/FP03-dist/` and uses real classes (`popover`, `menu`, `popover-item`, `menu-rule`, `dropdown`, `settings-check`, `modal-backdrop`, `dialog`, `eyebrow`).
 - The page behind is blurred; in the two popover options the top bar stays sharp so the Export button is readable. Sample text only; the layout is static inline styles, not app code.

@@ -17,6 +17,7 @@ import { part as pastePart } from "./live/paste";
 import { composeHeld } from "./mountRepair";
 import { passRiders, ridersOn } from "./projectRider";
 import type { SectionPorts } from "./useSectionEditor";
+import { stuckTables } from "../test/stuckTables";
 
 const text = (words: string) => ({ type: "text", text: words });
 const para = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
@@ -24,14 +25,6 @@ const p = (words = "") => (words ? para(text(words)) : { type: "paragraph" });
 const mark = { type: "footnoteReference", attrs: { id: "n1" } };
 const cell = (words: string): JSONContent => ({ type: "tableCell", content: [p(words)] });
 const table = (...rows: string[][]): JSONContent => ({ type: "table", content: rows.map((words) => ({ type: "tableRow", content: words.map(cell) })) });
-/** The table of tables.test.ts where no cells can be pasted at H0, beside a cell that spans 49 rows. */
-const stuckFirst = table(["F0", "F1", "F2"], ["f0", "f1", "f2"]);
-const stuck: JSONContent = { type: "table", content: [
-  { type: "tableRow", content: [{ type: "tableHeader", content: [p("H0")] }, { type: "tableHeader", attrs: { rowspan: 49 }, content: [p("H1")] }] },
-  ...Array.from({ length: 48 }, (_, i) => ({ type: "tableRow", content: [cell(`r${i + 1}`)] })),
-  { type: "tableRow", content: [cell("L0"), cell("L1")] },
-] };
-
 const open: Editor[] = [];
 afterEach(() => { for (const e of open.splice(0)) e.destroy(); });
 
@@ -247,7 +240,7 @@ describe("a cut and paste", () => {
     expect(ridersOn(two.sent.at(-1)!)).toEqual([]);
   });
 
-  // Gate 2, finding 4. "Echo" too: the very words of the cut, chosen in another place.
+  // "Echo" too: the very words of the cut, chosen in another place.
   for (const chosen of ["other", "Echo"])
     for (const first of [true, false])
       it(`leaves a comment alone that was attached to “${chosen}” by hand ${first ? "after a first paste" : "before any paste"} and lost there`, () => {
@@ -354,7 +347,7 @@ describe("a cut and paste", () => {
   });
 
   it("a table refuses leaves the comment lost and the cut unused", async () => {
-    const { project, sections } = make([table(["one Echo", "two"], ["three", "four"]), p()], [stuckFirst, stuck, p()]);
+    const { project, sections } = make([table(["one Echo", "two"], ["three", "four"]), p()], [...stuckTables, p()]);
     const [one, two] = sections;
     commentOn(project, one, "a", "Echo");
     const cells = [find(one.editor, "one Echo") - 2, find(one.editor, "four") - 2] as const;

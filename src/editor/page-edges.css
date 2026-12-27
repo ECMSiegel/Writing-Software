@@ -5,7 +5,6 @@
   z-index: 1;
   left: 0;
   right: 0;
-  box-sizing: border-box;
   pointer-events: none;
 }
 /* The margin's inner edge, in the sheet's own quiet colour, while its field is open. */
@@ -62,8 +61,7 @@
   white-space: pre;
 }
 @media print {
-  .page-edge,
-  .page-edge-field {
+  .page-edge {
     display: none !important;
   }
 }

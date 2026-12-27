@@ -1,6 +1,7 @@
 // L8: the sun button in the PDF toolbar and its Brightness popover.
 import { expect, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "../helpers/settings";
+import { create } from "../pages-helpers";
 import { textPdf } from "../../src/research/pdf/testPdfs";
 import type { LookSurface } from "./types";
 
@@ -9,11 +10,7 @@ const sun = `${toolbar} .pdf-brightness`;
 const dialog = '[role="dialog"][aria-label="Brightness"]';
 
 async function openPdfBrightness(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Look brightness");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, "Look brightness");
   await showTuckedSidebar(page);
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-panel")).toBeVisible();

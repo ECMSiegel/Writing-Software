@@ -117,9 +117,42 @@ describe("BibTeX import", () => {
     expect(texToText("\\'𝑎b")).toBe("𝑎\u0301b");
     expect(texToText("\\v 𝑎")).toBe("𝑎\u030c");
   });
-  it("renders composer-macro titles verbatim instead of dropping the command (fail-first: \\TeX used to yield 'The book')", () => {
-    // Reproduced from tests/fixtures/sample.bib and the BibTeX import
-    // production-preview browser case: title = {The {\TeX}book}.
+  it("lets an accent skip the blank before its letter, in a field and in a name without braces", () => {
+    expect(texToText("Jos\\' e M\\\" uller \\`  a")).toBe("José Müller à");
+    const r = parseBibtex(`@book{k, title = {Caf\\' e}, author = {Jos\\' e Garc\\' ia and Fran\\c cois No\\" el}, year = 2000}`);
+    expect(r.sources[0]).toMatchObject({ title: "Café", authors: ["José García", "François Noël"] });
+  });
+  it("lets a letter command skip the blank after it in a name without braces, and ends the name at a name", () => {
+    const names = (author: string) => parseBibtex(`@book{k, title = {T}, author = {${author}}, year = 2000}`).sources[0].authors;
+    expect(names("S\\o ren Kierkegaard and Ana Garc\\'\\i a and \\L ukasz Nowak")).toEqual(["Søren Kierkegaard", "Ana García", "Łukasz Nowak"]);
+    expect(texToText("Garc\\'\\i a")).toBe("García");
+    // Another name, a particle or the next author begins after the blank.
+    expect(names("Pawe\\l Nowak and Pawe\\l van Dam and Hans Strau\\ss and Bo Lee")).toEqual(["Paweł Nowak", "Paweł van Dam", "Hans Strauß", "Bo Lee"]);
+    expect(names("Pawe\\l Adam Nowak and Nowak, Pawe\\l Adam and Mart\\'\\i Juan Soler")).toEqual(["Paweł Adam Nowak", "Paweł Adam Nowak", "Martí Juan Soler"]);
+  });
+  it("joins the blank after a letter command by what follows it, decoded, and loses no name that was read right before", () => {
+    const names = (author: string) => (parseBibtex(`@book{k, title = {T}, author = {${author}}, year = 2000}`).sources[0].cslData as any)
+      .author.map((n: any) => [n.given, n.family].filter(Boolean).join("|"));
+    for (const [author, expected] of [
+      // An accent, a brace or another letter command goes on with the word, with a comma and without.
+      ["Wa\\l \\k{e}sa, Lech", "Lech|Wałęsa"], ["Wa\\l \\k esa, Lech", "Lech|Wałęsa"], ["Lech Wa\\l \\k{e}sa", "Lech|Wałęsa"],
+      ["\\L \\'os, Jan", "Jan|Łós"], ["\\L {\\'o}s, Jan", "Jan|Łós"], ["Kr\\o {}yer, Peder", "Peder|Krøyer"], ["Peder Kr\\o {}yer", "Peder|Krøyer"],
+      // A capital begins another word, however it is written, but not in a name all in capitals.
+      ["Nowak, Pawe\\l \\'Eric", "Paweł Éric|Nowak"], ["Pawe\\l {\\'S}wider", "Paweł|Świder"], ["S\\O RENSEN, Bo", "Bo|SØRENSEN"],
+      // A particle begins another word; in a family name before a comma it is the end of the word.
+      ["Pawe\\l af Berg", "Paweł|af Berg"], ["Pawe\\l d'Arcy", "Paweł|d'Arcy"], ["Pawe\\l {van Dam}", "Paweł|van Dam"],
+      ["Berg, Pawe\\l von", "Paweł von|Berg"], ["Go\\l da, Jan", "Jan|Gołda"], ["Jan Go\\l da", "Jan|Gołda"],
+      ["Mart\\'\\i y Garc\\'\\i a, Juan", "Juan|Martí y García"], ["\\O . Hansen", "Ø.|Hansen"], ["O\\textquoteright Neil, Pat", "Pat|O’Neil"],
+    ]) expect(names(author), author).toEqual([expected]);
+    expect(names("Hans Strau\\ss and Wa\\l \\k{e}sa, Lech")).toEqual(["Hans|Strauß", "Lech|Wałęsa"]);
+    for (const [author, expected] of [
+      // "le", "der" and "da" end more given names than they begin particles there.
+      ["Hansen, St\\aa le", "Ståle|Hansen"], ["Petersen, Hans Schr\\o der", "Hans Schrøder|Petersen"], ["Meir, Go\\l da", "Gołda|Meir"],
+      ["Riquer, Mart\\'\\i de", "Martí de|Riquer"], ["Silva, Mart\\'\\i da", "Martí da|Silva"], ["Ji\\v{r}\\'\\i z Pod\\v{e}brad", "Jiří|z Poděbrad"], ["Pawe\\l z Krakowa", "Paweł|z Krakowa"], ["Berg, Bj\\o de la", "Bjø de la|Berg"], ["St\\aa le Hansen", "Ståle|Hansen"], ["Mari S\\o van Dam", "Mari Sø|van Dam"],
+      ["Micha\\l ben Gurion", "Michał|ben Gurion"], ["Micha\\l in 't Veld", "Michał|in 't Veld"], ["Micha\\l aan de Berg", "Michał|aan de Berg"],
+    ]) expect(names(author), author).toEqual([expected]);
+  });
+  it("renders composer-macro titles verbatim instead of dropping the command", () => {
     expect(texToText("The {\\TeX}book")).toBe("The TeXbook");
     expect(texToText("\\LaTeX")).toBe("LaTeX");
     // LaTeX swallows the space after a control word, so "A \BibTeX primer"
@@ -149,8 +182,8 @@ describe("BibTeX import", () => {
 @book{notitle, year=2003}
 @article{nokey title={x}}`);
     expect(r.sources.map((s) => s.title)).toEqual(["Good One", "Good Two"]);
-    expect(r.warnings.filter((w) => /Skipped/.test(w)).length).toBeGreaterThanOrEqual(2);
-    expect(r.skipped.invalid).toBeGreaterThanOrEqual(2);
+    expect(r.warnings.filter((w) => /Skipped/.test(w))).toHaveLength(3);
+    expect(r.skipped.invalid).toBe(3);
   });
   it("keeps unknown entry types as generic records with a warning", () => {
     const r = parseBibtex(`@manual{m1, title={Manual Title}, author={Co, A}}`);
@@ -212,7 +245,7 @@ describe("BibTeX import", () => {
       dup: r.review.exactDuplicates.map((d) => [d.candidateIndex, d.existingSourceIds, d.matchedBy]),
       news: r.review.newSources.map((n) => n.candidateIndex),
       possible: r.review.possibleMatches.map((p) => [p.candidateIndex, p.matches]),
-      duplicates: r.duplicates,
+      duplicates: r.review.exactDuplicates.length,
     });
     expect(shape(a)).toEqual(shape(b));
     expect(shape(a).dup.length).toBeGreaterThanOrEqual(1);

@@ -7,11 +7,8 @@ export type FoundQuotation = {
   footnoteId: string;
   sourceId: string;
   assetId: string;
-  holderName: string;
   text: string;
-  kind: "inline" | "block";
   locator?: string;
-  otherQuotesBefore: number;
 };
 
 type Node = { type?: string; text?: string; attrs?: { id?: unknown }; content?: Node[] };
@@ -56,7 +53,7 @@ function collect(node: Node, out: { block: Textblock; quote: Textblock[] | null 
 }
 
 /** The quotation that ends the text, or null when the text does not end in a closing mark. */
-function quotationBefore(before: string): { text: string; others: number } | null {
+function quotationBefore(before: string): string | null {
   let end = before.trimEnd();
   if (TRAILING_PUNCTUATION.test(end)) end = end.slice(0, -1).trimEnd();
   const closer = end.slice(-1);
@@ -73,11 +70,7 @@ function quotationBefore(before: string): { text: string; others: number } | nul
     }
   }
   if (openAt < 0) return null;
-  const text = end.slice(openAt + 1, closeAt).trim();
-  if (!text) return null;
-  const prefix = end.slice(0, openAt);
-  const count = (mark: string) => prefix.split(mark).length - 1;
-  return { text, others: count("”") + count("»") + Math.floor(count('"') / 2) };
+  return end.slice(openAt + 1, closeAt).trim() || null;
 }
 
 /**
@@ -98,15 +91,15 @@ export function findQuotations(project: Project): { quotations: FoundQuotation[]
         const footnote = research?.footnotes.find((candidate) => candidate.id === marker.id);
         const source = footnote?.sourceId ? research?.sources.find((candidate) => candidate.id === footnote.sourceId) : undefined;
         if (!footnote || !source?.pdf) continue;
-        const base = { entryId: entry.id, entryTitle: entry.title, footnoteId: footnote.id, sourceId: source.id, assetId: source.pdf.assetId, holderName: source.pdf.name, locator: footnote.locator };
+        const base = { entryId: entry.id, entryTitle: entry.title, footnoteId: footnote.id, sourceId: source.id, assetId: source.pdf.assetId, locator: footnote.locator };
         if (quote && quote[quote.length - 1] === block) {
           const text = quote.map((part) => part.text.trim()).filter(Boolean).join(" ");
-          if (text) quotations.push({ ...base, text, kind: "block", otherQuotesBefore: 0 });
+          if (text) quotations.push({ ...base, text });
           else skipped++;
           continue;
         }
-        const found = quotationBefore(block.text.slice(0, marker.at));
-        if (found) quotations.push({ ...base, text: found.text, kind: "inline", otherQuotesBefore: found.others });
+        const text = quotationBefore(block.text.slice(0, marker.at));
+        if (text) quotations.push({ ...base, text });
         else skipped++;
       }
     }

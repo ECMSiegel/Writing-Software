@@ -1,28 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 import { insertAction } from "./helpers/toolbarMenus";
-
-async function createProject(page: Page, title: string) {
-  await page.addInitScript(() =>
-    localStorage.setItem("personal-word.restoreTabs", "true"),
-  );
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.locator(".save-status")).toHaveText("Saved");
-}
-
-async function insertTable(page: Page) {
-  await insertAction(page, "Insert table");
-}
+import { create } from "./pages-helpers";
 
 const tableMenu = (page: Page) => page.getByRole("menu", { name: "Table actions" });
 
 async function openMenu(page: Page, size: { width: number; height: number }, which: "low" | "last") {
   await page.setViewportSize(size);
-  await createProject(page, "Table menu flip");
-  await insertTable(page);
+  await create(page, "Table menu flip");
+  await insertAction(page, "Insert table");
   await expect(page.getByRole("textbox", { name: "Writing editor" }).locator("td").first()).toBeVisible();
   // Pick the click point in one pass so nothing re-renders between measuring and clicking.
   const point = await page.evaluate(
@@ -42,7 +27,7 @@ async function openMenu(page: Page, size: { width: number; height: number }, whi
   await page.mouse.click(point.x, point.y, { button: "right" });
   await expect(tableMenu(page)).toBeVisible();
   // Let the open animation settle.
-  await page.waitForTimeout(600);
+  await page.waitForFunction(() => document.getAnimations().length === 0);
   return { point, box: (await tableMenu(page).boundingBox())! };
 }
 

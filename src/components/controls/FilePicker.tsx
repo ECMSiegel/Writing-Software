@@ -1,11 +1,11 @@
-import { useEffect, useRef, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 
 /**
  * The app's one file picker. It draws only a hidden file input; the caller draws the button and
  * calls `open()`. The input is emptied after every pick so the same file can be chosen twice,
  * and `onFiles` is not called when the chooser is cancelled.
  */
-export function FilePicker({ label, accept, multiple, directory, onFiles, onNone, children, id, className, inputRef }: {
+export function FilePicker({ label, accept, multiple, directory, onFiles, onNone, children, id, inputRef }: {
   label: string;
   accept?: string;
   multiple?: boolean;
@@ -16,31 +16,25 @@ export function FilePicker({ label, accept, multiple, directory, onFiles, onNone
   onNone?: () => void;
   children: (open: () => void) => ReactNode;
   id?: string;
-  className?: string;
-  inputRef?: Ref<HTMLInputElement>;
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const own = useRef<HTMLInputElement | null>(null);
-  const setRef = (el: HTMLInputElement | null) => {
-    own.current = el;
-    if (typeof inputRef === "function") inputRef(el);
-    else if (inputRef) (inputRef as { current: HTMLInputElement | null }).current = el;
-  };
+  const ref = inputRef ?? own;
   const none = useRef(onNone);
   none.current = onNone;
   useEffect(() => {
     // By hand: React passes `cancel` on for a dialog, not for an input.
-    const input = own.current!;
+    const input = ref.current!;
     const cancelled = () => none.current?.();
     input.addEventListener("cancel", cancelled);
     return () => input.removeEventListener("cancel", cancelled);
   }, []);
   return (
     <>
-      {children(() => own.current?.click())}
+      {children(() => ref.current?.click())}
       <input
-        ref={setRef}
+        ref={ref}
         id={id}
-        className={className}
         type="file"
         hidden
         tabIndex={-1}

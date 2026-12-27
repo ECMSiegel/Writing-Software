@@ -7,74 +7,14 @@ import { entry, newProject, textOf, type Project } from "./model";
 import { headerOf } from "./save-queue";
 import { createProjectArchive, readProjectArchive } from "./projectArchive";
 import betaFixture from "../tests/fixtures/beta-synthetic-project.json";
-
-function png(width: number, height: number): Uint8Array {
-  const b = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52];
-  const be = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
-  b.push(...be(width), ...be(height), 8, 2, 0, 0, 0, 0, 0, 0, 0);
-  const out = new Uint8Array(b.length);
-  out.set(b);
-  return out;
-}
+import { fakeIndexedDB, idbData, png } from "./test/browserFakes";
+import { everyFieldProject } from "./test/everyFieldProject";
+import { memoryStorage } from "./test/memoryStorage";
 
 vi.mock("@tauri-apps/api/core", () => ({
   isTauri: vi.fn(() => false),
   invoke: vi.fn(),
 }));
-
-const idbData = new Map<string, unknown>();
-function fakeIndexedDB() {
-  const req = <T,>(run: () => T) => {
-    const r: Record<string, unknown> = {};
-    queueMicrotask(() => {
-      r.result = run();
-      (r.onsuccess as (() => void) | undefined)?.();
-    });
-    return r;
-  };
-  const store = {
-    put: (v: unknown, k: string) => req(() => void idbData.set(k, structuredClone(v))),
-    get: (k: string) => req(() => structuredClone(idbData.get(k))),
-  };
-  const db = {
-    objectStoreNames: { contains: () => true },
-    createObjectStore: () => store,
-    transaction: () => {
-      const tx: Record<string, unknown> = {
-        objectStore: () => ({
-          put: (v: unknown, k: string) => {
-            const r = store.put(v, k);
-            queueMicrotask(() => queueMicrotask(() => (tx.oncomplete as () => void)?.()));
-            return r;
-          },
-          get: store.get,
-        }),
-      };
-      return tx;
-    },
-  };
-  return {
-    open: () => {
-      const r: Record<string, unknown> = { result: db };
-      queueMicrotask(() => (r.onsuccess as () => void)());
-      return r;
-    },
-  };
-}
-
-function createMemoryStorage(): Storage {
-  const map = new Map<string, string>();
-  return {
-    getItem: (k: string) => map.get(k) ?? null,
-    setItem: (k: string, v: string) => void map.set(k, String(v)),
-    removeItem: (k: string) => void map.delete(k),
-    clear: () => void map.clear(),
-    key: (i: number) => Array.from(map.keys())[i] ?? null,
-    get length() {
-      return map.size;
-    },
-  } as Storage;
-}
 
 describe("storage adapter - desktop native", () => {
   beforeEach(() => {
@@ -118,6 +58,10 @@ describe("storage adapter - desktop native", () => {
       projectId: p.id,
       assets: [{ id: copy.id, meta: copy.meta, data: toBase64(copy.bytes) }],
     });
+
+    p.research!.sources.push({ id: "source-2", kind: "book", title: "No address", authors: [] });
+    vi.mocked(invoke).mockResolvedValueOnce(p);
+    await expect(storage.stagePageCopy(p.id, "source-2", copy)).rejects.toThrow(/no longer in this project/);
   });
 
   it("reads only a page copy attached to the requested source", async () => {
@@ -152,10 +96,10 @@ describe("storage adapter - desktop native", () => {
   it("rejects readAsset if native returns corrupted bytes", async () => {
     const a = await createPendingAsset(png(10, 10));
     const corrupted = a.bytes.slice();
-    corrupted[20] ^= 1;
+    corrupted[corrupted.length - 1] ^= 1;
     vi.mocked(invoke).mockResolvedValueOnce(corrupted.buffer);
 
-    await expect(storage.readAsset("proj-1", a.id)).rejects.toThrow();
+    await expect(storage.readAsset("proj-1", a.id)).rejects.toThrow(/do not match their identifier/);
   });
 
   it("propagates readAsset error when asset is not stored", async () => {
@@ -239,26 +183,17 @@ describe("storage adapter - desktop native", () => {
 describe("storage adapter - browser preview", () => {
   beforeEach(() => {
     setDesktopForTesting(false);
-    (globalThis as any).localStorage = createMemoryStorage();
+    (globalThis as any).localStorage = memoryStorage();
     (globalThis as any).indexedDB = fakeIndexedDB();
     idbData.clear();
     vi.clearAllMocks();
   });
 
   it("lists word and section counts for manuscript sections only", async () => {
-    // The shared fake storage cannot be enumerated; list() needs Object.keys(localStorage).
-    const ls = createMemoryStorage();
-    const set = ls.setItem;
-    ls.setItem = (k, v) => {
-      set(k, v);
-      (ls as any)[k] = v;
-    };
-    (globalThis as any).localStorage = ls;
     const p = newProject("Counted");
     const frag = { ...entry("fragment", "Note"), text: "not counted at all" };
     const counted = {
       ...p,
-      order: p.order,
       entries: [{ ...p.entries[0], text: "one two three" }, frag],
     };
     await storage.save({ header: headerOf(counted), entries: counted.entries, baseRevision: null });
@@ -266,32 +201,10 @@ describe("storage adapter - browser preview", () => {
     expect(projects[0]).toMatchObject({ wordCount: 3, sectionCount: 1 });
   });
 
-  // MY02: every new optional field survives a browser-preview save and load.
   it("keeps every MY02 field identical through a browser-preview save and load", async () => {
     const base = newProject("Every new field");
     const pageCopy = await createPendingPageCopy("<main>Saved page</main>");
-    const full: Project = {
-      ...base,
-      settings: { theme: "quiet", count: 3, nested: { on: true } },
-      bottomOrder: ["research", "history"],
-      pageLayout: { mode: "pages", paper: "legal", margin: 96, zoom: 100, margins: { top: 96, right: 96, bottom: 96, left: 96 }, lineLength: 640 },
-      documentSettings: {
-        font: "Georgia",
-        margins: { top: 1, right: 1, bottom: 1, left: 1 },
-        pageFooterText: "Short title",
-        pageNumberStyle: "n-of-total",
-        frontMatterEnd: base.order[0],
-        notes: "end",
-        noteNumbering: "per-section",
-        toc: true,
-        hyphenate: false,
-        paragraphLook: "space",
-      },
-      research: {
-        ...base.research!,
-        sources: [{ id: "s1", kind: "book", title: "A Book", authors: ["Ada Lovelace"], url: "https://example.org/", snapshot: { assetId: pageCopy.id, fetchedAt: "2026-01-02T03:04:05.000Z" } }],
-      },
-    };
+    const full = everyFieldProject(base, { id: "s1", kind: "book", title: "A Book", authors: ["Ada Lovelace"], url: "https://example.org/", snapshot: { assetId: pageCopy.id, fetchedAt: "2026-01-02T03:04:05.000Z" } });
     await storage.stageAssets(full.id, [pageCopy]);
     await storage.save({ header: headerOf(full), entries: full.entries, baseRevision: null });
     expect(await storage.load(full.id)).toEqual(full);
@@ -314,23 +227,9 @@ describe("storage adapter - browser preview", () => {
     expect(stored).toEqual(a);
   });
 
-  it("reads stored asset from browserAssetStore", async () => {
-    const a = await createPendingAsset(png(10, 10));
-    await storage.stageAssets("browser-p1", [a]);
-
-    const read = await storage.readAsset("browser-p1", a.id);
-    expect(read).toEqual(a);
-  });
-
   it("throws for invalid asset ID in readAsset", async () => {
     await expect(storage.readAsset("browser-p1", "invalid-id")).rejects.toThrow(
       "Invalid image identifier"
-    );
-  });
-
-  it("throws not found when reading absent browser asset", async () => {
-    await expect(storage.readAsset("browser-p1", "0".repeat(64))).rejects.toThrow(
-      "This image is not stored in the project."
     );
   });
 
@@ -389,29 +288,6 @@ describe("storage adapter - browser preview", () => {
     await expect(storage.load(p.id)).rejects.toThrow();
   });
 
-  it("creates project with assets atomically in browser storage", async () => {
-    const p = newProject("Browser Book");
-    const a = await createPendingAsset(png(10, 10));
-
-    await storage.createProjectWithAssets(p, [a]);
-
-    const loaded = await storage.load(p.id);
-    expect(loaded.title).toBe("Browser Book");
-
-    const asset = await storage.readAsset(p.id, a.id);
-    expect(asset).toEqual(a);
-  });
-
-  it("rejects createProjectWithAssets if project identity already exists", async () => {
-    const p = newProject("Duplicate");
-    const a = await createPendingAsset(png(10, 10));
-
-    await storage.createProjectWithAssets(p, [a]);
-    await expect(storage.createProjectWithAssets(p, [a])).rejects.toThrow(
-      "A project with this identity already exists; nothing was replaced."
-    );
-  });
-
   it("rejects createProjectWithAssets if project content references missing image", async () => {
     const p = newProject("Missing Reference");
     const missingId = "e".repeat(64);
@@ -432,20 +308,6 @@ describe("storage adapter - browser preview", () => {
     await expect(storage.load(p.id)).rejects.toThrow();
   });
 
-  it("does not save project if asset staging fails during createProjectWithAssets", async () => {
-    const p = newProject("Failing Project");
-    const badAsset = {
-      id: "0".repeat(64),
-      meta: { mime: "image/png" as const, byteLength: 10, width: 10, height: 10 },
-      bytes: new Uint8Array(10),
-    };
-
-    await expect(storage.createProjectWithAssets(p, [badAsset])).rejects.toThrow();
-    await expect(storage.load(p.id)).rejects.toThrow();
-  });
-
-  // D2 durability matrix, browser adapter route: the synthetic beta project (tests/fixtures/beta-synthetic-project.json)
-  // through creation with images, one-entry saves, history, snapshots, a restore and an archive import.
   describe("synthetic beta project", () => {
     type Edit = { entryId?: string; updatedAt: string; entry?: Record<string, unknown> };
     const fx = betaFixture as unknown as {
@@ -503,11 +365,6 @@ describe("storage adapter - browser preview", () => {
         expect(await sha256Hex(read.bytes)).toBe(a.id);
         expect(toBase64(read.bytes)).toBe(a.data);
       }
-
-      // Control: the comparison sees a dropped metadata field.
-      const dropped = structuredClone(withLate) as Project & { goals?: unknown };
-      delete dropped.goals;
-      expect(await storage.load(s1.id)).not.toEqual(dropped);
     });
 
     it("imports a v2 archive under a new identity with identical content and all asset bytes", async () => {

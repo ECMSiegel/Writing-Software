@@ -1,32 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { alwaysVisible, overflowOrder, toolbarGroups, toolbarOrder } from "./registry";
+import { configuredAlwaysVisible, configuredOverflowOrder, configuredToolbarOrder, defaultToolbarOrder } from "./registry";
 
-// What Writer.tsx held in TOOLBAR_ORDER, OVERFLOW_ORDER and ALWAYS_VISIBLE before the groups moved out.
 const WAS_TOOLBAR_ORDER = [
   "history", "zoom", "paragraph", "font", "size", "marks", "colour", "align", "insert",
   "lists", "indent", "spacing", "outline", "aids", "commentView", "more", "comment",
   "fragments",
 ];
-// T423: the Text colour and Alignment groups fold into More before every older group;
-// 0.7.0 (owner default D9): Bold, Italic, Underline and Strikethrough (the marks group) fold last.
+// Owner default D9: the marks group folds into More last.
 const WAS_OVERFLOW_ORDER = [
   "outline", "colour", "align", "aids", "commentView", "spacing", "indent", "insert", "lists",
   "size", "font", "paragraph", "zoom", "marks",
 ];
 
+// Every group, the optional Comment view too, as they stand before the writer moves any.
+const ALL = () => [defaultToolbarOrder(), ["commentView"]] as const;
+
 describe("toolbar groups", () => {
   it("sit in the order the bar had, with More before the end groups", () => {
-    expect(toolbarOrder()).toEqual(WAS_TOOLBAR_ORDER);
+    expect(configuredToolbarOrder(...ALL())).toEqual(WAS_TOOLBAR_ORDER);
   });
   it("move into More least important first: the Headings group, then colour and align (T423), the older groups as before, and Bold, Italic, Underline and Strikethrough last (owner default D9)", () => {
-    expect(overflowOrder()).toEqual(WAS_OVERFLOW_ORDER);
+    expect(configuredOverflowOrder(...ALL())).toEqual(WAS_OVERFLOW_ORDER);
   });
   it("keep history, Comment and Move to Fragments on the bar", () => {
-    expect(alwaysVisible()).toEqual(["history", "comment", "fragments"]);
-  });
-  it("are collected from src/toolbar/groups, one each, without More", () => {
-    const ids = toolbarGroups().map((g) => g.id);
-    expect(ids).toEqual(WAS_TOOLBAR_ORDER.filter((id) => id !== "more"));
-    expect(new Set(ids).size).toBe(ids.length);
+    expect(configuredAlwaysVisible(...ALL())).toEqual(["history", "comment", "fragments"]);
   });
 });

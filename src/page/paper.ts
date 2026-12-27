@@ -4,7 +4,6 @@ export type PaperSize = { label: string; widthIn: number; heightIn: number };
 
 const MM = 1 / 25.4;
 
-// Letter and A4 give the same points and pixels the app used before this list existed.
 export const PAPERS: Record<PaperId, PaperSize> = {
   letter: { label: "Letter", widthIn: 8.5, heightIn: 11 },
   a4: { label: "A4", widthIn: 210 * MM, heightIn: 297 * MM },

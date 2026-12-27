@@ -3,6 +3,7 @@ import { entry, newProject, validateProject, type Project } from "../model";
 import {
   addGroup,
   addSectionEntry,
+  arrangeGroup,
   bottomRows,
   deleteGroup,
   groupOf,
@@ -54,7 +55,6 @@ describe("top-level sections (HS9)", () => {
     expect(normalized(plain)).toBe(plain);
     expect(manuscriptGroupOrder(plain)).toEqual(["manuscript"]);
     expect(topGroupOrder(plain)).toEqual(["manuscript", "fragments", "research"]);
-    expect(JSON.stringify(normalized(plain))).toBe(JSON.stringify(plain));
   });
 
   it("adds a custom section after the three built-ins and keeps the project valid", () => {
@@ -65,7 +65,7 @@ describe("top-level sections (HS9)", () => {
     expect(() => validateProject(structuredClone(p))).not.toThrow();
   });
 
-  it("adds a section entry into a custom section and orders Read by sidebar order", () => {
+  it("adds a section entry into a custom section and orders sections by sidebar order", () => {
     let p = seeded();
     const x = entry("section", "X");
     p = addSectionEntry(p, x, "g1");
@@ -198,5 +198,28 @@ describe("top-level sections (HS9)", () => {
     const unhidden = { ...base, sidebarHidden: ["zzz"] };
     expect(shownTopOrder(unhidden)).toEqual(["manuscript", "research", "fragments", "g1"]);
     expect(unhidden.sidebarHidden).toEqual(["zzz"]);
+  });
+});
+
+describe("arrangeGroup (a drag of several picked sections)", () => {
+  it("gives the header its order, brings a section of another header, and loses or doubles none", () => {
+    const p = seeded();
+    const [a, b, c] = p.order;
+    const split = moveEntryToGroup(p, c, "g1");
+    const next = arrangeGroup(split, "manuscript", [b, a, c]);
+    expect(next.order).toEqual([b, a, c]);
+    expect(next.entries.map((e) => groupOf(next, e))).toEqual(["manuscript", "manuscript", "manuscript"]);
+    // Into the later header: the rest stays before it, as the sidebar and the exports have it.
+    const into = arrangeGroup(split, "g1", [a, c]);
+    expect(into.order).toEqual([b, a, c]);
+    expect(into.entries.filter((e) => groupOf(into, e) === "g1").map((e) => e.id)).toEqual([a, c]);
+  });
+
+  it("leaves out a section that has gone since the drag began, and keeps one that has come", () => {
+    const p = seeded();
+    const [a, b, c] = p.order;
+    const next = arrangeGroup(p, "manuscript", [c, "gone", a]);
+    expect([...next.order].sort()).toEqual([a, b, c].sort());
+    expect(next.order.indexOf(c)).toBeLessThan(next.order.indexOf(a));
   });
 });

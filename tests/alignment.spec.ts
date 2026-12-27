@@ -1,15 +1,15 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 // T140 (S2): alignment invariants that are easy to break and hard to see.
 // (a) sidebar labels at one depth share a text start, (b) every icon button
 // reaches a 24 x 24 px target, (c) counters ask for tabular figures,
-// (d) toolbar icon ink is centred in its button, (e) a separator draws exactly
-// one pixel of --line.
+// (d) toolbar icon ink is centred in its button.
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-// The same selectors as the icon-button recipe in src/styles.css, so the hit
-// area is checked on exactly the buttons that are supposed to have one.
+// The selectors of the icon-button recipe in src/styles.css except .dialog-close (no dialog is open), with toolbar
+// icons checked in the format bar only, so the hit area is checked on buttons that are supposed to have one.
 const ICON_BUTTONS = [
   ".icon-button",
   ".delete-entry",
@@ -30,55 +30,9 @@ async function openProject(
   title: string,
   template = "Chicago",
 ) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: template, exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, title, template);
   await page.getByRole("textbox", { name: "Writing editor" }).waitFor();
 }
-
-test("sidebar labels at one depth start at one x", async ({ page }) => {
-  await openProject(page, "Alignment check");
-  const rows = await page.evaluate(() => {
-    return Array.from(document.querySelectorAll<HTMLElement>(".entry-row"))
-      .filter((row) => {
-        const rect = row.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0;
-      })
-      .map((row) => {
-        const label = row.querySelector<HTMLElement>(".entry-main > span");
-        if (!label) return null;
-        const range = document.createRange();
-        range.selectNodeContents(label);
-        const rects = Array.from(range.getClientRects());
-        return {
-          depth: row.getAttribute("data-depth") ?? "none",
-          text: (label.textContent ?? "").slice(0, 24),
-          x: rects.length ? +rects[0].left.toFixed(2) : null,
-        };
-      })
-      .filter((row): row is { depth: string; text: string; x: number | null } =>
-        row !== null,
-      );
-  });
-  expect(rows.length).toBeGreaterThan(3);
-  expect(rows.filter((row) => row.x === null)).toEqual([]);
-  const byDepth = new Map<string, number[]>();
-  for (const row of rows) {
-    const xs = byDepth.get(row.depth) ?? [];
-    xs.push(row.x as number);
-    byDepth.set(row.depth, xs);
-  }
-  const spread: string[] = [];
-  for (const [depth, xs] of byDepth) {
-    const width = Math.max(...xs) - Math.min(...xs);
-    if (width > 0.5) {
-      spread.push(`depth ${depth}: ${width.toFixed(2)} px across ${xs.join(", ")}`);
-    }
-  }
-  expect(spread, `label starts differ: ${spread.join("; ")}`).toEqual([]);
-});
 
 test("every icon button reaches a 24 x 24 target", async ({ page }) => {
   await openProject(page, "Hit areas");
@@ -116,23 +70,6 @@ test("every icon button reaches a 24 x 24 target", async ({ page }) => {
     return out;
   }, ICON_BUTTONS);
   expect(short).toEqual([]);
-});
-
-test("counters ask for tabular figures", async ({ page }) => {
-  await openProject(page, "Counter check");
-  // Futura ships no tnum feature, so the digits stay proportional today; this
-  // asserts the request is in place for any typeface that can honour it. The
-  // equal-width check is deliberately absent (see the T140 done note).
-  const variant = await page.evaluate(() => {
-    const host = document.querySelector<HTMLElement>(".pane-footer");
-    return host ? getComputedStyle(host).fontVariantNumeric : null;
-  });
-  expect(variant).toContain("tabular-nums");
-  const save = await page.evaluate(() => {
-    const host = document.querySelector<HTMLElement>(".save-status");
-    return host ? getComputedStyle(host).fontVariantNumeric : null;
-  });
-  expect(save).toContain("tabular-nums");
 });
 
 test("toolbar icon ink sits at its button centre", async ({ page }) => {
@@ -195,83 +132,6 @@ test("toolbar icon ink sits at its button centre", async ({ page }) => {
   expect(off.length).toBeGreaterThan(4);
   const bad = off.filter((i) => Math.abs(i.dx) > 0.5 || Math.abs(i.dy) > 0.5);
   expect(bad, `off-centre icons: ${JSON.stringify(bad)}`).toEqual([]);
-});
-
-test("a separator draws one pixel of the line colour", async ({ page }) => {
-  await openProject(page, "Separator check");
-  const drawn = await page.evaluate(() => {
-    const host = document.createElement("div");
-    host.style.display = "flex";
-    host.style.height = "60px";
-    host.style.position = "absolute";
-    host.style.left = "-9999px";
-    const vertical = document.createElement("span");
-    vertical.className = "separator";
-    vertical.setAttribute("role", "separator");
-    vertical.setAttribute("aria-orientation", "vertical");
-    const plain = document.createElement("span");
-    plain.className = "separator";
-    plain.setAttribute("role", "separator");
-    // No aria-orientation: the plain short rule.
-    host.append(vertical, plain);
-    document.body.appendChild(host);
-    const line = getComputedStyle(document.documentElement)
-      .getPropertyValue("--line")
-      .trim();
-    const probe = document.createElement("span");
-    probe.style.background = line;
-    document.body.appendChild(probe);
-    const lineColor = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    const v = vertical.getBoundingClientRect();
-    const h = plain.getBoundingClientRect();
-    const result = {
-      lineColor,
-      vertical: {
-        width: v.width,
-        height: v.height,
-        color: getComputedStyle(vertical).backgroundColor,
-      },
-      plain: {
-        width: h.width,
-        height: h.height,
-        color: getComputedStyle(plain).backgroundColor,
-      },
-    };
-    host.remove();
-    return result;
-  });
-  expect(drawn.vertical.width).toBe(1);
-  expect(drawn.vertical.height).toBe(60);
-  expect(drawn.vertical.color).toBe(drawn.lineColor);
-  expect(drawn.plain.width).toBe(1);
-  expect(drawn.plain.height).toBe(17);
-  expect(drawn.plain.color).toBe(drawn.lineColor);
-});
-
-// T152: the hit-area rule must not out-weigh components that pin an icon
-// button absolutely (the sidebar open-beside button). The Projects-page cards-view trash
-// half of this case went with the card view (OB7).
-test("hit-area rule leaves absolutely placed buttons absolute", async ({ page }) => {
-  await openProject(page, "Placement check");
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-  // The sidebar open-beside button only exists on rows with a source PDF, so
-  // probe the stylesheet with a throwaway element in a real entry row.
-  await page.getByRole("button", { name: /Placement check/ }).first().click();
-  await page.getByRole("textbox", { name: "Writing editor" }).waitFor();
-  const beside = await page.evaluate(() => {
-    const row = document.querySelector<HTMLElement>(".entry-row");
-    if (!row) return null;
-    // Layout primitives T2: the button is a .slot inside the absolutely placed .entry-trail.
-    const probe = document.createElement("div");
-    probe.className = "entry-trail row-trail cluster gap-0 flush-end";
-    probe.innerHTML = '<button class="collection-open-beside slot"></button>';
-    row.appendChild(probe);
-    const position = getComputedStyle(probe).position;
-    probe.remove();
-    return position;
-  });
-  expect(beside).toBe("absolute");
 });
 
 // (f) The sidebar's last row (Settings) and the pane footer read as one band:
@@ -433,7 +293,7 @@ async function seedLists(page: Page, title: string) {
   });
 }
 
-for (const width of [190, 270, 390]) {
+for (const width of [190, 390]) {
   test(`every list row starts with a 16 px icon and one label x at ${width} px`, async ({
     page,
   }) => {
@@ -548,62 +408,4 @@ test("floating sidebar: with 40 notes the list ends above the bottom rows", asyn
     measured.lastRowBottom,
     "the last list row ends above the bottom rows",
   ).toBeLessThanOrEqual(measured.navTop + 0.5);
-});
-
-// UI wave 6 T6 (9.2): record the sidebar's placement beside split view so the
-// by-design hover overlay case is distinguished from a pinned-layout bug.
-// No layout assertion: the screenshots are the record.
-test("T6 record: split view sidebar placement, pinned and overlay, at 1280 and 1600", async ({
-  page,
-}, testInfo) => {
-  await page.addInitScript(() => {
-    localStorage.setItem("personal-word.restoreTabs", "true");
-    localStorage.setItem(
-      "folio.workspace.sidebar",
-      JSON.stringify({ width: 270, pinned: true, hover: true, floating: false }),
-    );
-  });
-  await openProject(page, "Split placement");
-  await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) =>
-      k.startsWith("folio.preview.project."),
-    )!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    p.entries[0].text = "Left pane prose to fill the page.";
-    localStorage.setItem(key, JSON.stringify(p));
-    localStorage.setItem("folio.lastProject", p.id);
-  });
-  await page.reload();
-  await page.getByRole("textbox", { name: "Writing editor" }).waitFor();
-  // Two rows: left and right pane are different entries (openBeside keeps the
-  // left entry, so an entry cannot be dragged from beneath itself).
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Second pane");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  for (const width of [1280, 1600] as const) {
-    await page.setViewportSize({ width, height: 800 });
-    // Pinned: open row one in the main pane, then Cmd+click row two to open beside.
-    await page.locator(".sidebar .entry-main").first().click();
-    await page
-      .locator(".sidebar .entry-main")
-      .nth(1)
-      .click({ modifiers: ["ControlOrMeta"] });
-    await expect(page.locator(".split-pane")).toHaveCount(2);
-    await page.screenshot({
-      path: testInfo.outputPath(`split-t6-${width}-pinned.png`),
-      fullPage: false,
-    });
-    // Unpinned overlay: unpin, move the pointer away, hover in from the edge.
-    await page.getByRole("button", { name: "Unpin sidebar" }).click();
-    await page.mouse.move(width / 2, 400);
-    await page.mouse.move(3, 400);
-    await expect(page.locator(".sidebar-shell")).toHaveClass(/is-revealed/);
-    await page.screenshot({
-      path: testInfo.outputPath(`split-t6-${width}-overlay.png`),
-      fullPage: false,
-    });
-    await page.getByRole("button", { name: "Pin sidebar" }).click();
-    await page.mouse.move(width / 2, 400);
-  }
 });

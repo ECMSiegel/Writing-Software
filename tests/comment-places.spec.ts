@@ -2,8 +2,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { editorCaughtUp } from "./editor-sync";
 import { goToPassage } from "./helpers/commentView";
 import { chooseCitationStyle } from "./helpers/research";
+import { create } from "./pages-helpers";
 
-// C1: Replace in project, citation style switch, and dragging a whole line selected from line start to line start
+// Replace in project, citation style switch, and dragging a whole line selected from line start to line start
 // keep comments on their own words (never jumping to another sentence or losing the comment).
 
 type Saved = {
@@ -34,11 +35,7 @@ const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing edit
 
 async function createBlank(page: Page, title: string, content: string[]): Promise<Locator> {
   await page.setViewportSize({ width: 1500, height: 900 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, title);
   const ed = editorOf(page);
   await ed.focus();
   await ed.evaluate(
@@ -60,8 +57,6 @@ async function addComment(page: Page, ed: Locator, title: string, from: number, 
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(async () => (await saved(page, title))?.notes.length).toBe(count);
 }
-
-const chooseStyle = (page: Page, style: "APA 7" | "Chicago") => chooseCitationStyle(page, style);
 
 test("Replace in project keeps a comment on its own sentence, with its rail dash, Undo and Redo", async ({ page }) => {
   const title = "Comment places replace";
@@ -104,12 +99,7 @@ test("Replace in project keeps a comment on its own sentence, with its rail dash
 test("citation style switch keeps comments on their own words there and back", async ({ page }) => {
   const title = "Comment places switch";
   await page.setViewportSize({ width: 1500, height: 900 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Chicago", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await create(page, title, "Chicago");
 
   await page.evaluate((t) => {
     const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project.") && JSON.parse(localStorage.getItem(k)!).title === t)!;
@@ -138,18 +128,11 @@ test("citation style switch keeps comments on their own words there and back", a
 
   const ed = editorOf(page);
   await expect(ed).toBeVisible();
-  if (!(await ed.textContent())!.includes("Tide")) {
-    const sectionTitle = await page.evaluate((t) => {
-      const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project.") && JSON.parse(localStorage.getItem(k)!).title === t)!;
-      return JSON.parse(localStorage.getItem(key)!).entries[0].title as string;
-    }, title);
-    await page.getByRole("complementary", { name: "Project sidebar" }).getByRole("button", { name: sectionTitle, exact: true }).first().click();
-  }
   await expect(ed).toContainText("Tide pools matter");
   await addComment(page, ed, title, 12, 19, 1);
   await addComment(page, ed, title, 21, 25, 2);
 
-  await chooseStyle(page, "APA 7");
+  await chooseCitationStyle(page, "APA 7");
   await expect.poll(async () => (await saved(page, title))?.style).toBe("apa");
   const apa = (await saved(page, title))!;
   expect(apa.notes.map((n) => n.status)).toEqual(["attached", "attached"]);
@@ -164,7 +147,7 @@ test("citation style switch keeps comments on their own words there and back", a
   });
   expect(selected).toEqual([12, 18, "matter"]);
 
-  await chooseStyle(page, "Chicago");
+  await chooseCitationStyle(page, "Chicago");
   await expect.poll(async () => (await saved(page, title))?.texts[0]).toContain("matter. Kelp grows");
   const back = (await saved(page, title))!;
   expect(back.notes.map((n) => n.status)).toEqual(["attached", "attached"]);

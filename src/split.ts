@@ -94,13 +94,12 @@ export function readSplit(
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const read = readPanes(value as Record<string, unknown>);
   if (!read) return null;
-  const { panes } = read;
+  const { panes, focused } = read;
   // An entry may fill only one pane; a pdf only one pane; at least one pane must be an entry.
   if (panes.some((pane, index) => panes.findIndex((other) => same(pane, other)) !== index)) return null;
   if (!panes.some((pane) => pane.kind === "entry")) return null;
   const ratios =
     validRatios(read.ratios, panes.length) ?? defaultRatios(panes.length, readSplitRatio(store));
-  const focused = panes[read.focused].kind === "pdf" ? panes.findIndex((pane) => pane.kind === "entry") : read.focused;
   return prune({ panes, focused, ratios }, entryIds, sourceIds);
 }
 
@@ -127,32 +126,11 @@ export function readSplitRatio(store: Pick<Storage, "getItem">): number {
   return Number.isFinite(ratio) ? clampRatio(ratio) : 0.5;
 }
 
-export function writeSplitRatio(
-  store: Pick<Storage, "setItem">,
-  ratio: number,
-): void {
-  try {
-    store.setItem(SPLIT_RATIO_KEY, String(clampRatio(ratio)));
-  } catch {
-    // Width is a convenience preference.
-  }
-}
-
 /** The panes' shares after adding one pane at the right: the others keep their proportions in two thirds. */
 function withExtraPane(split: Split): number[] {
   const count = split.panes.length + 1;
   const kept = shares(split).map((share) => share * ((count - 1) / count));
-  return kept.slice(0, count - 1).map((share) => Math.max(share, minShare(count)));
-}
-
-/**
- * Whether every pane of the split a new pane would make is at least MIN_PANE_WIDTH wide, given the
- * width of the pane container (the sidebar is not part of it; the dividers take no width).
- */
-export function thirdPaneFits(split: Split, containerWidth: number): boolean {
-  const out = withExtraPane(split);
-  const all = [...out, 1 - out.reduce((sum, share) => sum + share, 0)];
-  return all.every((share) => share * containerWidth >= MIN_PANE_WIDTH - EPS);
+  return kept.map((share) => Math.max(share, minShare(count)));
 }
 
 /**
@@ -187,7 +165,7 @@ export function openBeside(
     return {
       panes,
       focused: target.kind === "entry" ? panes.length - 1 : split.focused,
-      ratios: withExtraPane(split).slice(0, panes.length - 1),
+      ratios: withExtraPane(split),
     };
   }
   if (target.kind === "entry") return select(split, target.id);
@@ -197,34 +175,6 @@ export function openBeside(
 
 /** The last pane that is not focused: the one a pdf takes when every pane is in use. */
 const sparePane = (split: Split) => split.panes.map((_, index) => index).reverse().find((index) => index !== split.focused)!;
-
-/** What `openBeside` would do with `target`, and the pane it lands on: its branches, read without doing them. */
-export function besideOutcome(
-  split: Split | null,
-  active: string,
-  target: PaneContent,
-): { kind: "adds" | "focuses" | "replaces-pdf" | "replaces-pane"; pane: number } {
-  if (!split) {
-    const nothing = !active || (target.kind === "entry" && target.id === active);
-    return nothing ? { kind: "focuses", pane: 0 } : { kind: "adds", pane: 1 };
-  }
-  const shown = split.panes.findIndex((pane) => same(pane, target));
-  if (shown >= 0) return { kind: "focuses", pane: shown };
-  if (target.kind === "pdf") {
-    const pdf = split.panes.findIndex((pane) => pane.kind === "pdf");
-    if (pdf >= 0) return { kind: "replaces-pdf", pane: pdf };
-  }
-  if (split.panes.length < MAX_PANES) return { kind: "adds", pane: split.panes.length };
-  return { kind: "replaces-pane", pane: target.kind === "entry" ? split.focused : sparePane(split) };
-}
-
-/** Whether opening `target` beside would add a pane (the caller refuses that on a narrow window). */
-export function wouldAddPane(split: Split | null, target: PaneContent): boolean {
-  if (!split) return true;
-  if (split.panes.some((pane) => same(pane, target))) return false;
-  if (target.kind === "pdf" && split.panes.some((pane) => pane.kind === "pdf")) return false;
-  return split.panes.length < MAX_PANES;
-}
 
 export function focusPane(split: Split, index: number): Split {
   if (split.focused === index || index < 0 || index >= split.panes.length) return split;

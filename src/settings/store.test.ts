@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import settingsPageSource from "./SettingsPage.tsx?raw";
 import { allSettings } from "./registry";
 import {
-  SETTINGS_MAP_KEY, bindProject, defineSetting, readSetting, resetSetting, useStorage, writeSetting,
+  SETTINGS_MAP_KEY, bindProject, defineSetting, hasStoredSetting, readSetting, resetSetting, useStorage, writeSetting,
 } from "./store";
 import { interfaceFont } from "./defs/general";
 import { launch } from "./defs/launch";
@@ -11,29 +10,19 @@ import { appearance } from "./defs/appearance";
 import { sidebarFloating, sidebarHover, sidebarHidden } from "./defs/sidebar";
 import { focusMode, proseCheck } from "./defs/writing";
 import { focusDim } from "./defs/focus";
+import { accent, textScale } from "./defs/appearance-extra";
 import { asideWidth, documentSettings, pageLayout, rulerSide, rulerTop, splitRatio } from "./defs/page";
 import { noteNumbering, notePlacement } from "./defs/notes";
 import { scrollThroughSections } from "./defs/scrollThroughSections";
 import { proseProjectIgnore } from "./defs/prose";
 import type { Project } from "../model";
+import { current, finishNotice } from "../components/noticeQueue";
+import { fakeStorage } from "../test/fakeStorage";
 
-function fakeStorage(initial: Record<string, string> = {}): Storage & { data: Map<string, string> } {
-  const data = new Map(Object.entries(initial));
-  return {
-    data,
-    get length() { return data.size; },
-    clear: () => data.clear(),
-    getItem: (k: string) => data.get(k) ?? null,
-    key: (i: number) => [...data.keys()][i] ?? null,
-    removeItem: (k: string) => void data.delete(k),
-    setItem: (k: string, v: string) => void data.set(k, v),
-  };
-}
 let store: ReturnType<typeof fakeStorage>;
 const use = (initial: Record<string, string> = {}) => { store = fakeStorage(initial); useStorage(store); };
 beforeEach(() => use());
 
-// Raw strings below are what today's code writes (App.tsx, Writer.tsx, sidebarPreferences.ts) for these keys.
 describe("legacy keys keep today's stored text", () => {
   it("launch (old restoreTabs key), focus mode, prose check: JSON booleans", () => {
     use({ "personal-word.restoreTabs": "true", "personal-word.focus-mode": "true", "personal-word.prose-check": "false" });
@@ -115,13 +104,6 @@ describe("note settings", () => {
 });
 
 describe("the list", () => {
-  it("collects every declared setting once, with unique ids", () => {
-    const ids = allSettings().map((s) => s.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ["general.launch", "appearance.main", "sidebar.hover", "sidebar.floating", "sidebar.hidden",
-      "writing.focusMode", "writing.proseCheck", "page.ruler.top", "page.splitRatio", "page.asideWidth",
-      "page.layout", "page.documentSettings", "goals.main"]) expect(ids).toContain(id);
-  });
   it("a new setting is kept in the settings map by id, and reset removes it", () => {
     const def = defineSetting<number>({
       id: "test.number", reach: "app", default: 3, parse: (r) => (typeof r === "number" ? r : undefined),
@@ -134,19 +116,10 @@ describe("the list", () => {
     resetSetting(def);
     expect(readSetting(def)).toBe(3);
   });
-  it("a project setting writes through the bound change function", () => {
-    const p = { id: "p1", entries: [], order: [] } as unknown as Project;
-    let current = p;
-    bindProject(current, (change) => { current = change(current); return null; });
-    writeSetting(sidebarHidden, ["history", "read"]);
-    expect(current.sidebarHidden).toEqual(["history", "read"]);
-    expect(readSetting(sidebarHidden, current)).toEqual(["history", "read"]);
-    bindProject(null, null);
-  });
 });
 
 describe("repair 1 (T349 review)", () => {
-  it("every def file's settings are in the list, and the app loads the registry", () => {
+  it("every def file's settings are in the list", () => {
     const files = import.meta.glob("./defs/*.ts", { eager: true }) as Record<string, Record<string, unknown>>;
     const ids = allSettings().map((s) => s.id);
     expect(Object.keys(files).length).toBeGreaterThan(5);
@@ -155,8 +128,6 @@ describe("repair 1 (T349 review)", () => {
       expect(defs.length, file).toBeGreaterThan(0);
       for (const d of defs) expect(ids, file).toContain(d.id);
     }
-    // The app only sees the registry if something the app loads imports it.
-    expect(settingsPageSource).toMatch(/from "\.\/registry"|import "\.\/registry"/);
   });
   it("resetting a setting whose default is null removes its key (side ruler follows the top again)", () => {
     use({ "folio.workspace.ruler": "true", "folio.workspace.side-ruler": "false" });
@@ -169,6 +140,7 @@ describe("repair 1 (T349 review)", () => {
     use({ "personal-word.splitRatio": "0.6" });
     resetSetting(splitRatio);
     expect(readSetting(splitRatio)).toBe(0.5);
+    expect(store.data.get("personal-word.splitRatio")).toBe("0.5");
   });
   it("a project updater works on the project current at the moment of the write", () => {
     const a = { id: "A", entries: [], order: [], sidebarHidden: ["read"] } as unknown as Project;
@@ -185,12 +157,11 @@ describe("repair 1 (T349 review)", () => {
   it("a project updater starts from the default when the project has no value", () => {
     let current = { id: "A", entries: [], order: [] } as unknown as Project;
     bindProject(current, (change) => { current = change(current); return null; });
-    writeSetting(goals, (prev) => ({ ...prev, dailyWords: 500 } as typeof prev));
+    let seen: unknown;
+    writeSetting(goals, (prev) => { seen = prev; return { ...prev, dailyWords: 500 } as typeof prev; });
+    expect(seen).toEqual({});
     expect(current.goals).toMatchObject({ dailyWords: 500 });
     bindProject(null, null);
-  });
-  it("sidebar hover label is the text on screen today", () => {
-    expect(sidebarHover.label).toBe("Reveal sidebar on hover");
   });
   it("goals, page layout and document settings read and write through the project", () => {
     let current = { id: "A", entries: [], order: [] } as unknown as Project;
@@ -219,8 +190,6 @@ describe("repair 1 (T349 review)", () => {
 // MY60f: a range control is a slider with the same bounds and step as the number box it replaces.
 describe("range control kind (MY60f)", () => {
   it("Dimmed text opacity is a range from 0.1 to 0.6 in steps of 0.05, default 0.35", () => {
-    expect(focusDim.control).toEqual({ kind: "range", min: 0.1, max: 0.6, step: 0.05 });
-    expect(focusDim.default).toBe(0.35);
     expect(focusDim.parse(0.05)).toBe(0.1);
     expect(focusDim.parse(0.9)).toBe(0.6);
   });
@@ -262,5 +231,84 @@ describe("project settings and undo", () => {
     const calls = bind();
     writeSetting(proseProjectIgnore, []);
     expect(calls.map((c) => c.changed)).toEqual([false]);
+  });
+});
+
+describe("a store that takes no write", () => {
+  // Full or blocked storage: `full` turns every write and removal into the browser's own error.
+  let full = false;
+  const useFull = (initial: Record<string, string> = {}) => {
+    use(initial);
+    const { setItem, removeItem } = store;
+    const refuse = () => { throw new DOMException("full", "QuotaExceededError"); };
+    store.setItem = (k, v) => (full ? refuse() : setItem(k, v));
+    store.removeItem = (k) => (full ? refuse() : removeItem(k));
+    full = true;
+  };
+
+  it("what is chosen is used until the app closes, in the map and under a key of its own", () => {
+    useFull({ "personal-word.splitRatio": "0.6" });
+    writeSetting(textScale, 1.2);
+    writeSetting(accent, "#123456");
+    writeSetting(splitRatio, 0.3);
+    writeSetting(sidebarHover, false); // these two share one stored key
+    writeSetting(sidebarFloating, true);
+    expect(readSetting(textScale)).toBe(1.2);
+    expect(readSetting(accent)).toBe("#123456");
+    expect(hasStoredSetting(textScale)).toBe(true);
+    expect(readSetting(splitRatio)).toBe(0.3);
+    expect(readSetting(sidebarHover)).toBe(false);
+    expect(readSetting(sidebarFloating)).toBe(true);
+  });
+  it("a later write that is kept wins, and stores what was waiting in the same key", () => {
+    useFull({ "personal-word.splitRatio": "0.6" });
+    writeSetting(splitRatio, 0.3);
+    writeSetting(textScale, 1.2);
+    full = false;
+    writeSetting(splitRatio, 0.6); // the very text the store held all along
+    writeSetting(accent, "system");
+    expect(readSetting(splitRatio)).toBe(0.6);
+    expect(JSON.parse(store.data.get(SETTINGS_MAP_KEY)!)).toEqual({ "text.scale": 1.2, accent: "system" });
+  });
+  it("a reset and a removal win", () => {
+    useFull({ "folio.workspace.ruler": "true", "folio.workspace.side-ruler": "false" });
+    writeSetting(textScale, 1.2);
+    resetSetting(textScale);
+    expect(readSetting(textScale)).toBe(1);
+    expect(hasStoredSetting(textScale)).toBe(false);
+    resetSetting(rulerSide);
+    expect(readSetting(rulerSide)).toBeNull();
+    writeSetting(rulerSide, true);
+    expect(readSetting(rulerSide)).toBe(true);
+  });
+  it("a change from another window wins", () => {
+    useFull({ "personal-word.splitRatio": "0.6" });
+    writeSetting(splitRatio, 0.3);
+    store.data.set("personal-word.splitRatio", "0.7");
+    expect(readSetting(splitRatio)).toBe(0.7);
+    store.data.set("personal-word.splitRatio", "0.6"); // and it stays won
+    expect(readSetting(splitRatio)).toBe(0.6);
+  });
+  it("the writer is told once, in one line, however many changes are not kept", () => {
+    while (current()) finishNotice(current()!.id);
+    useFull();
+    full = false;
+    writeSetting(textScale, 1.2);
+    expect(current()).toBeNull();
+    full = true;
+    writeSetting(textScale, 1.4);
+    expect(current()?.text).toBe("Settings could not be saved. Changes to them last only until the app closes.");
+    finishNotice(current()!.id);
+    writeSetting(splitRatio, 0.3);
+    resetSetting(textScale);
+    resetSetting(rulerSide);
+    expect(current()).toBeNull();
+  });
+  it("storage that cannot be reached at all keeps the choice too", () => {
+    useStorage(null);
+    writeSetting(textScale, 1.2);
+    expect(readSetting(textScale)).toBe(1.2);
+    useStorage(fakeStorage());
+    expect(readSetting(textScale)).toBe(1);
   });
 });

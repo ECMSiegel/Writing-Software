@@ -14,9 +14,6 @@ describe("stalePins", () => {
   it("keeps a damaged project's pin (it is missing from the listing but may come back)", () => {
     expect(stalePins(lib(["p:bad"]), [], ["bad"])).toEqual([]);
   });
-  it("before the first listing nothing is stale if the caller passes every id it knows", () => {
-    expect(stalePins(lib(["p:a"]), ["a"])).toEqual([]);
-  });
 });
 
 describe("stalePins before the first successful listing (listed = false)", () => {

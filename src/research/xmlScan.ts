@@ -18,11 +18,15 @@ function xmlCharacter(value: number): string {
   return allowed ? String.fromCodePoint(value) : "�";
 }
 
-/** Only the five standard entities and numeric references; anything else stays literal text. */
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+/**
+ * Only the five standard entities and numeric references; anything else stays literal text. One pass: the "&" that
+ * "&#38;" gives begins no second reference.
+ */
 export const xmlUnescape = (value: string): string => !value.includes("&") ? value : value
-  .replace(/&#x([\da-f]+);/gi, (_, hex: string) => xmlCharacter(parseInt(hex, 16)))
-  .replace(/&#(\d+);/g, (_, dec: string) => xmlCharacter(Number(dec)))
-  .replace(/&(amp|lt|gt|quot|apos);/g, (match, entity: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[entity] ?? match));
+  .replace(/&(?:#[xX]([\da-fA-F]+)|#(\d+)|(amp|lt|gt|quot|apos));/g, (_, hex?: string, dec?: string, name?: string) =>
+    name ? ENTITIES[name] : xmlCharacter(hex ? parseInt(hex, 16) : Number(dec)));
 
 /** Value of one attribute from raw attribute text, read in a single pass. */
 export function xmlAttribute(attributes: string, wanted: string): string | undefined {

@@ -1,11 +1,10 @@
-// Page units (card RP-2): the document is walked through a registry of
+// Page units: the document is walked through a registry of
 // collectors, one per node type. A collector either emits units for the
 // node's children (and returns true) or returns false, and the node is then
-// one unit, as before. A collector whose switch is off returns false, so that
-// node type is still one unit (a top-level block).
+// one unit, as before (a top-level block).
 //
-// Nested spacers (card RP-3, plan D3): a break inside a list (later a quote or
-// table) is a block spacer that carries `data-measure-hide`. The layout the
+// Nested spacers (card RP-3, plan D3): a break inside a list, quote or table
+// is a block spacer that carries `data-measure-hide`. The layout the
 // planner works on has no such spacers, so they are hidden while measuring
 // (`restore` shows them again); before that, the gap each one leaves around its
 // neighbours is read, so the planner sets a spacer's height by measured, not
@@ -14,7 +13,6 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { getMargins, glyphLines, offsetWithin } from "./pageMeasure";
 import type { BlockBox, NoteRef } from "./pagePlanner";
-import { collectCode, codeSwitch } from "./pageUnitsCode";
 import { collectList } from "./pageUnitsList";
 import { collectQuote } from "./pageUnitsQuote";
 import { collectTable } from "./pageUnitsTable";
@@ -65,7 +63,6 @@ export const collectors: Record<string, UnitCollector> = {
   orderedList: collectList,
   listItem: collectList,
   blockquote: collectQuote,
-  codeBlock: collectCode,
   table: collectTable,
 };
 
@@ -91,7 +88,7 @@ function outerStart(view: EditorView, offset: number) {
  * arrays are parallel: unit i, its element, its lazy glyph lines and its
  * `natural` y mapping.
  *
- * Nested block spacers (list items, later quote paragraphs and table rows) are
+ * Nested block spacers (list items, quote paragraphs and table rows) are
  * hidden while the units are measured: the planner works on the layout without
  * them. Before hiding, the gap each one leaves around the units next to it is
  * read and becomes those units' `mt` / `mb` (plan D3). The line boxes in
@@ -253,7 +250,7 @@ export function measureUnits(
         pageBreak: name === "pageBreak",
         heading: name === "heading",
         lines:
-          name === "paragraph" || (name === "codeBlock" && codeSwitch.split)
+          name === "paragraph" || name === "codeBlock"
             ? () => {
                 // Line box k ends where its lowest glyph ends plus the same
                 // space the last line has below its glyphs.

@@ -7,7 +7,7 @@ export type AppearanceControls = {
   density: "compact" | "regular" | "roomy";
 };
 
-const hex = /^#[0-9a-f]{6}$/i;
+export const HEX = /^#[0-9a-f]{6}$/i;
 const PAPER = { light: "#ffffff", dark: "#202023" };
 
 const channels = (value: string) => value.match(/[0-9a-f]{2}/gi)!.map((part) => parseInt(part, 16));
@@ -30,7 +30,7 @@ export function contrastRatio(a: string, b: string): number {
  * (dark mode) or black (light mode) in small steps. The stored value is never changed.
  */
 export function readableColour(value: string, paper: string, dark: boolean): string {
-  if (!hex.test(value) || !hex.test(paper)) return value;
+  if (!HEX.test(value) || !HEX.test(paper)) return value;
   const toward = dark ? 255 : 0;
   const from = channels(value);
   for (let step = 0; step <= 20; step++) {
@@ -43,7 +43,7 @@ export function readableColour(value: string, paper: string, dark: boolean): str
 
 /** The paper a custom colour is checked against: the look's own, else the default for the mode. */
 export const paperFor = (dark: boolean, lookPaper?: string): string =>
-  lookPaper && hex.test(lookPaper.trim()) ? lookPaper.trim() : dark ? PAPER.dark : PAPER.light;
+  lookPaper && HEX.test(lookPaper.trim()) ? lookPaper.trim() : dark ? PAPER.dark : PAPER.light;
 
 /** Apply explicit appearance choices over the selected look. Defaults leave its tokens intact. */
 export function applyAppearanceControls(
@@ -52,11 +52,11 @@ export function applyAppearanceControls(
   dark: boolean,
   lookPaper?: string,
 ): void {
-  if (hex.test(values.accent)) root.style.setProperty("--accent-plain", readableColour(values.accent, paperFor(dark, lookPaper), dark));
+  if (HEX.test(values.accent)) root.style.setProperty("--accent-plain", readableColour(values.accent, paperFor(dark, lookPaper), dark));
   else if (values.accent === "system") root.style.setProperty("--accent-plain", "AccentColor");
 
   const page = values.whiteInDark && dark ? "#ffffff" : values.page;
-  if (hex.test(page)) {
+  if (HEX.test(page)) {
     root.style.setProperty("--page", page);
     // Only the sheet changes mode: its text, muted text and native controls follow its brightness.
     const lightPage = luminanceOf(page) > 0.45;
@@ -66,33 +66,34 @@ export function applyAppearanceControls(
     // The chosen comment's tint is the sheet's too: the light one is too strong under light text (styles.css).
     root.style.setProperty("--comment-hl-selected", lightPage ? "#ffd60a8c" : "#ffd60a58");
   }
-  if (hex.test(values.desk)) root.style.setProperty("--desk", values.desk);
+  if (HEX.test(values.desk)) root.style.setProperty("--desk", values.desk);
 
   // Defaults leave the look's own size and density alone. Type tokens clamp at 12 px in styles.css.
   if (values.scale !== 1) root.style.setProperty("--type-scale", String(values.scale));
   if (values.density !== "regular") root.style.setProperty("--density", values.density === "compact" ? "0.9" : "1.1");
 }
 
+/** Whether this Theme choice shows dark now; "system", or no choice, follows the Mac. */
+export const isDark = (theme?: string): boolean =>
+  theme === "dark" || (theme !== "light" && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches);
+
 /** A stored custom hex as it is painted for a header, checked against the current paper. */
 export function tintPaint(value: string, theme?: string): string {
-  const dark = theme === "dark" || (theme !== "light" && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = isDark(theme);
   return readableColour(value, paperFor(dark), dark);
 }
 
 type TintRoot = { style?: Pick<CSSStyleDeclaration, "setProperty"> };
-let painted: { root: TintRoot; sections: Record<string, string>; theme?: string } | undefined;
+let asked: { root: TintRoot; sections: Record<string, string> } | undefined;
 
-/**
- * Paint the custom built-in header colours (`--tint-<section>`) for the mode showing. The last
- * call is kept so a Mac light/dark switch can repaint them (`repaintCustomTints`).
- */
-export function paintCustomTints(root: TintRoot, sections: Record<string, string>, theme?: string): void {
-  painted = { root, sections, theme };
-  for (const [section, swatch] of Object.entries(sections))
-    if (hex.test(swatch)) root.style?.setProperty(`--tint-${section}`, tintPaint(swatch, theme));
+/** The built-in headers' own colours, kept for `applyLook` to paint each time it sets the mode. */
+export function keepCustomTints(root: TintRoot, sections: Record<string, string>): void {
+  asked = { root, sections };
 }
 
-/** Repaint the last custom header colours for the mode now showing. */
-export function repaintCustomTints(): void {
-  if (painted) paintCustomTints(painted.root, painted.sections, painted.theme);
+/** Paint them (`--tint-<section>`) for the mode now showing on this root. */
+export function paintCustomTints(root: TintRoot, theme: string): void {
+  if (asked?.root !== root) return;
+  for (const [section, swatch] of Object.entries(asked.sections))
+    if (HEX.test(swatch)) root.style?.setProperty(`--tint-${section}`, tintPaint(swatch, theme));
 }

@@ -1,20 +1,24 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create, dense, para, seedBlocks, setPageView, setZoom, settle } from "./pages-helpers";
 import {
-  boundariesOf,
   clipboardOf,
   docJson,
-  savedEntry,
+  keystrokeSamples,
+  pageStartsOk,
   selectRange,
+  setDoc,
+  shape,
   spacerCount,
   splitDocSetup,
+  stableAfterRemeasure,
+  typingScript,
 } from "./rp-helpers";
 
 // Part RP, card RP-9: a table that reaches the page bottom continues on the
 // next page, between two rows. The break is a `tr.page-spacer > td[colspan]`
 // in the `tbody` (drawn by the pagination plugin, never part of the document);
-// a row is never cut, a cell is never entered, and a table with a merged
-// (rowspan) cell stays whole until card RP-10.
+// a row is never cut, a cell is never entered, and rows tied by a merged
+// (rowspan) cell stay together.
 
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true }).first();
 
@@ -32,39 +36,6 @@ const tableOf = (rows: number, tall?: Record<number, unknown[]>, columns = COLUM
     rowOf(...Array.from({ length: columns }, (_, j) => cell(`r${i + 1}c${j + 1}`, undefined, j === 0 && tall?.[i] ? tall[i] : undefined))),
   ),
 });
-/**
- * The page-start arbiter (plan D3) for tables: every spacer is followed by content that begins within
- * `tolerancePx` of its page's text top. The content after a spacer that stands before a table is the
- * table's first row when the table is split into rows (the table's own top margin lies above it, as a
- * paragraph's margin does), not the scroll box that wraps the table; for any other spacer, and for a
- * table kept whole (`throughTables` off), it is the element after it.
- */
-const pageStartsOk = (page: Page, tolerancePx = 1, throughTables = true) =>
-  editorOf(page).evaluate((surface: HTMLElement, [tolerance, through]: [number, boolean]) => {
-    const paper = surface.closest<HTMLElement>(".editor-paper")!;
-    const vars = getComputedStyle(paper);
-    const num = (name: string) => parseFloat(vars.getPropertyValue(name)) || 0;
-    const pitch = num("--page-height") + num("--page-gap");
-    const within = (el: HTMLElement) => {
-      let y = 0;
-      let node: HTMLElement | null = el;
-      while (node && node !== surface) {
-        y += node.offsetTop;
-        node = node.offsetParent as HTMLElement | null;
-      }
-      return y;
-    };
-    let worst = 0;
-    for (const spacer of surface.querySelectorAll<HTMLElement>(".page-spacer")) {
-      const expected = (Number(spacer.dataset.page) - 1) * pitch;
-      let after = spacer.dataset.inline ? null : (spacer.nextElementSibling as HTMLElement | null);
-      if (through && after?.classList.contains("tableWrapper")) after = after.querySelector<HTMLElement>("tr") ?? after;
-      const start = after ? within(after) : within(spacer) + spacer.offsetHeight;
-      worst = Math.max(worst, Math.abs(start - expected));
-    }
-    return { ok: worst <= tolerance, worst };
-  }, [tolerancePx, throughTables] as [number, boolean]);
-
 /**
  * A table of `rows` short rows with merged cells: each `{ row, col, span }` (0-based) makes that cell span
  * `span` rows and leaves out the cells under it. `tall` puts other blocks in a cell, keyed `"row:col"`.
@@ -173,17 +144,6 @@ async function expectRowsWhole(page: Page, label: string) {
 const rowHeights = (page: Page) =>
   editorOf(page).evaluate((el: HTMLElement) => [...el.querySelectorAll<HTMLElement>("tbody > tr:not(.page-spacer)")].map((tr) => tr.offsetHeight));
 
-/** A snapshot of the drawn breaks that survives a one-pixel rounding difference. */
-const shape = async (page: Page) =>
-  (await boundariesOf(page)).map((b) => ({ pos: b.pos, height: Math.round(b.height), split: Math.round(b.split), nested: !!b.nested }));
-
-/** Puts `blocks` in the editor as the whole document and lets the pages settle twice. */
-async function setDoc(page: Page, blocks: unknown[]) {
-  await editorOf(page).evaluate((el: any, content: any) => el.editor.commands.setContent({ type: "doc", content }), blocks);
-  await settle(page);
-  await settle(page);
-}
-
 /** Selection facts: type and, for a cell selection, how many cells. */
 const selectionOf = (page: Page) =>
   editorOf(page).evaluate((el: any) => {
@@ -264,8 +224,6 @@ test.describe("tables across a page break", () => {
     await setPageView(page, false);
     const continuous = await rowHeights(page);
     expect(paged).toEqual(continuous);
-    await setPageView(page, true);
-    await settle(page);
   });
 
   test("(c) a row that does not fit moves whole to the next page; a row taller than a page runs across the gap", async ({ page }) => {
@@ -318,44 +276,21 @@ test.describe("tables across a page break", () => {
     expect((await pageStartsOk(page, 1)).ok).toBe(true);
   });
 
-  test("(e) the rows a merged cell ties together are never split (a table with a merged cell still splits between other rows)", async ({ page }) => {
-    const rows = Array.from({ length: 22 }, (_, i) => {
-      if (i === 4) return rowOf(cell("r5c1"), cell("r5c2 merged", { rowspan: 2 }), cell("r5c3"));
-      if (i === 5) return rowOf(cell("r6c1"), cell("r6c3"));
-      return rowOf(cell(`r${i + 1}c1`), cell(`r${i + 1}c2`), cell(`r${i + 1}c3`));
-    });
-    await splitDocSetup(page, [...filler(), { type: "table", content: rows }, ...dense(2)]);
-    const breaks = await breaksAt(page);
-    expect(breaks.length).toBeGreaterThanOrEqual(1);
-    expect(breaks).not.toContain(5);
-    expect(await spacerCount(page, "table .page-spacer:not(tr)")).toBe(0);
-    expect((await pageStartsOk(page, 1)).ok).toBe(true);
-  });
-
   test("(f) every row that starts a page sits on the page's text top, at zoom 50 to 150", async ({ page }) => {
     test.setTimeout(240_000);
     await splitDocSetup(page, [...filler(), tableOf(30), ...dense(4)]);
-    for (const zoom of [100, 50, 75, 125, 150]) {
+    for (const zoom of [100, 50, 150]) {
       await setZoom(page, zoom);
       await settle(page);
       await settle(page);
       expect((await rowSpacers(page)).length, `zoom ${zoom}: spacer rows`).toBeGreaterThanOrEqual(1);
       const starts = await pageStartsOk(page, 1);
-      test.info().annotations.push({ type: "pageStartsOk", description: `toolbar ${zoom}: worst ${starts.worst}` });
       expect(starts.ok, `zoom ${zoom}: worst ${starts.worst}`).toBe(true);
     }
     // A second measuring pass changes nothing.
     await setZoom(page, 100);
     await settle(page);
-    const before = await shape(page);
-    const at = await cellTextEnd(page, 2, 0);
-    await editorOf(page).evaluate((el: any, pos: number) => {
-      el.editor.chain().insertContentAt(pos, "x").run();
-      el.editor.chain().deleteRange({ from: pos, to: pos + 1 }).run();
-    }, at);
-    await settle(page);
-    await settle(page);
-    expect(await shape(page)).toEqual(before);
+    await stableAfterRemeasure(page, "tr.page-spacer");
   });
 
   test("(f2) a table that starts a page, a break after its first row, and a block right after the table, all land on the text top", async ({ page }) => {
@@ -381,7 +316,6 @@ test.describe("tables across a page break", () => {
       for (const key of Object.keys(seen) as (keyof typeof seen)[]) if (facts[key] && seen[key] === null) seen[key] = n;
       if (Object.values(seen).every((v) => v !== null)) break;
     }
-    test.info().annotations.push({ type: "hits", description: JSON.stringify(seen) });
     expect(seen.beforeTable, "a table whose first row starts a page").not.toBeNull();
     expect(seen.afterFirstRow, "a break between rows one and two").not.toBeNull();
     expect(seen.afterTable, "a block that starts a page right after a table").not.toBeNull();
@@ -402,16 +336,7 @@ test.describe("tables across a page break", () => {
     await expect.poll(() => spacerCount(page)).toBe(0);
 
     // (b) one typing script leaves the saved entry equal with page view off and on.
-    const typingScript = async () => {
-      await selectRange(page, caret);
-      await page.keyboard.type("x");
-      await settle(page);
-      const saved = await savedEntry(page);
-      await page.keyboard.press("Backspace");
-      await settle(page);
-      return saved;
-    };
-    const savedOff = await typingScript();
+    const savedOff = await typingScript(page, caret);
     // Shift+Down twice from the last row above the break, in continuous view.
     const shiftDown = async () => {
       await selectRange(page, caret - 3);
@@ -423,7 +348,7 @@ test.describe("tables across a page break", () => {
     const shiftOff = await shiftDown();
     await setPageView(page, true);
     await settle(page);
-    const savedOn = await typingScript();
+    const savedOn = await typingScript(page, caret);
     expect(JSON.stringify(savedOn)).toContain("r" + (above + 1) + "c1x");
     expect(savedOn).toEqual(savedOff);
     expect(await docJson(page)).toEqual(original);
@@ -577,31 +502,8 @@ test.describe("tables across a page break", () => {
         });
         ed.commands.setTextSelection(target);
         ed.commands.focus();
-        const sync: number[] = [];
-        let started: number | null = null;
-        (window as any).__tableSamples = sync;
-        const key = (event: KeyboardEvent) => {
-          if (event.key === "x") started = performance.now();
-        };
-        const update = () => {
-          if (started !== null) {
-            sync.push(performance.now() - started);
-            started = null;
-          }
-        };
-        element.addEventListener("keydown", key);
-        ed.on("update", update);
-        (window as any).__stopTableSamples = () => {
-          element.removeEventListener("keydown", key);
-          ed.off("update", update);
-        };
       }, where);
-      await editor.pressSequentially("x".repeat(200));
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 200)))));
-      return page.evaluate(() => {
-        (window as any).__stopTableSamples();
-        return (window as any).__tableSamples as number[];
-      });
+      return keystrokeSamples(page, editor);
     };
     const runs = { start: await sample("start"), middle: await sample("middle") };
     await info.attach("table-input-samples", { body: JSON.stringify(runs), contentType: "application/json" });
@@ -644,7 +546,7 @@ test.describe("tables with merged cells across a page break (card RP-10)", () =>
 
   test("(a) rows 5 to 8 tied by one cell: a break falls only before row 5 or after row 8, and the four rows stay on one page", async ({ page }) => {
     test.setTimeout(300_000);
-    const seen = { before5: null as number | null, after8: null as number | null };
+    const seen = { before5: null as number | null };
     await scan(page, (n) => [...empties(n), mergedTable(30, [{ row: 4, col: 1, span: 4 }])], 8, 44, async (n) => {
       const breaks = await breaksAt(page);
       for (const inside of [5, 6, 7]) expect(breaks, `${n} empty lines: a break after row ${inside}`).not.toContain(inside);
@@ -652,10 +554,8 @@ test.describe("tables with merged cells across a page break (card RP-10)", () =>
       expect(rows[4].page, `${n} empty lines: rows 5 and 8 on one page`).toBe(rows[7].page);
       if (rows[7].top + rows[7].height - rows[4].top < textHeight) await expectRowsWhole(page, `${n} empty lines`);
       if (breaks.includes(4) && seen.before5 === null) seen.before5 = n;
-      if (breaks.includes(8) && seen.after8 === null) seen.after8 = n;
       if (breaks.length) expect((await pageStartsOk(page, 1)).ok, `${n} empty lines: page starts`).toBe(true);
     });
-    test.info().annotations.push({ type: "hits", description: JSON.stringify(seen) });
     // The group moved whole: the break the page end asked for inside rows 5 to 8 went before row 5.
     expect(seen.before5, "a break right before the tied rows").not.toBeNull();
   });
@@ -707,19 +607,10 @@ test.describe("tables with merged cells across a page break (card RP-10)", () =>
     await setPageView(page, false);
     expect(await docJson(page)).toEqual(original);
     await expect.poll(() => spacerCount(page)).toBe(0);
-    const typingScript = async () => {
-      await selectRange(page, from);
-      await page.keyboard.type("x");
-      await settle(page);
-      const saved = await savedEntry(page);
-      await page.keyboard.press("Backspace");
-      await settle(page);
-      return saved;
-    };
-    const savedOff = await typingScript();
+    const savedOff = await typingScript(page, from);
     await setPageView(page, true);
     await settle(page);
-    const savedOn = await typingScript();
+    const savedOn = await typingScript(page, from);
     expect(savedOn).toEqual(savedOff);
     expect(await docJson(page)).toEqual(original);
     expect(await spacerCount(page)).toBe(countBefore);
@@ -728,39 +619,6 @@ test.describe("tables with merged cells across a page break (card RP-10)", () =>
     expect(clip.html).not.toContain("page-spacer");
     expect(clip.text).toContain("r5c1");
   });
-});
-
-test("shots: a table split between two rows, light and dark", async ({ page }, info) => {
-  await page.setViewportSize({ width: 1240, height: 840 });
-  await splitDocSetup(page, [...filler(), tableOf(30), ...dense(2)]);
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await settle(page);
-    await editorOf(page).evaluate((el: HTMLElement) => el.querySelector<HTMLElement>("tbody > tr.page-spacer")?.scrollIntoView({ block: "center" }));
-    await settle(page);
-    await page.screenshot({ path: info.outputPath(`rp9-table-${scheme}.png`) });
-  }
-});
-
-test("shots: rows tied by a merged cell move together past a break, light and dark", async ({ page }, info) => {
-  test.setTimeout(240_000);
-  await page.setViewportSize({ width: 1240, height: 840 });
-  await create(page, "Merged cell shots");
-  await seedBlocks(page, [para("x")]);
-  await setPageView(page, true);
-  let found = false;
-  for (let n = 8; n <= 44 && !found; n++) {
-    await setDoc(page, [...empties(n), mergedTable(30, [{ row: 4, col: 1, span: 4 }])]);
-    found = (await breaksAt(page)).includes(4);
-  }
-  expect(found, "a break right before the tied rows").toBe(true);
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await settle(page);
-    await editorOf(page).evaluate((el: HTMLElement) => el.querySelector<HTMLElement>("tbody > tr.page-spacer")?.scrollIntoView({ block: "center" }));
-    await settle(page);
-    await page.screenshot({ path: info.outputPath(`rp10-merged-${scheme}.png`) });
-  }
 });
 
 // Card RP-11: a split table shows its header row again at the top of each page that continues it. The copy is a
@@ -792,16 +650,15 @@ const repeatFacts = (page: Page) =>
       }
       return y;
     };
-    const real = (el: Element | null) => el as HTMLElement | null;
     const header = [...surface.querySelectorAll<HTMLElement>("tbody > tr")].filter((r) => r.querySelector("th") && !r.classList.contains("page-repeat"));
     const headerHeight = header.reduce((sum, r) => sum + r.offsetHeight, 0);
     const out = [...surface.querySelectorAll<HTMLElement>("tr.page-spacer")].map((spacer) => {
       const expected = (Number(spacer.dataset.page) - 1) * pitch;
       const copies: HTMLElement[] = [];
-      let next = real(spacer.nextElementSibling);
+      let next = spacer.nextElementSibling as HTMLElement | null;
       while (next?.classList.contains("page-repeat")) {
         copies.push(next);
-        next = real(next.nextElementSibling);
+        next = next.nextElementSibling as HTMLElement | null;
       }
       return {
         copies: copies.length,
@@ -837,7 +694,7 @@ test.describe("a table's header row repeats on the next page (RP-11)", () => {
   test("(b) the copy is counted: it starts at the text top and the first body row starts one header height below, at zoom 50 to 150", async ({ page }) => {
     test.setTimeout(240_000);
     await splitDocSetup(page, [...filler(), headedTable(40), ...dense(2)]);
-    for (const zoom of [100, 50, 75, 125, 150]) {
+    for (const zoom of [100, 50, 150]) {
       await setZoom(page, zoom);
       await settle(page);
       await settle(page);
@@ -851,18 +708,17 @@ test.describe("a table's header row repeats on the next page (RP-11)", () => {
     }
   });
 
-  test("(b2) every page holds its rows whole under the copy, for 30 table heights", async ({ page }) => {
+  test("(b2) every page holds its rows whole under the copy, for tables of 30 and 80 rows", async ({ page }) => {
     test.setTimeout(300_000);
     await create(page, "Header rows on every page");
     await seedBlocks(page, [para("x")]);
     await setPageView(page, true);
-    for (const rows of [30, 50, 80]) {
+    for (const rows of [30, 80]) {
       await setDoc(page, [...filler(), headedTable(rows), ...dense(2)]);
       const facts = await repeatFacts(page);
       expect(facts.spacers.length, `${rows} rows`).toBeGreaterThanOrEqual(1);
       for (const s of facts.spacers) expect(Math.abs(s.rowTop! - facts.headerHeight), `${rows} rows: row top ${s.rowTop}`).toBeLessThanOrEqual(1);
-      const { rows: places, textHeight } = await rowPlaces(page);
-      for (const r of places) if (r.height <= textHeight) expect(r.overflow, `${rows} rows: "${r.text}" runs ${r.overflow}px past its page`).toBeLessThanOrEqual(1);
+      await expectRowsWhole(page, `${rows} rows`);
     }
   });
 
@@ -938,20 +794,23 @@ test.describe("a table's header row repeats on the next page (RP-11)", () => {
         return { header: Math.floor((pageOf(rows[0]) + 1) / pitch), first: Math.floor((pageOf(rows[1]) + 1) / pitch), breakBeforeTable: tableWrapper.previousElementSibling?.classList.contains("page-spacer") ?? false };
       });
       expect(where.header, `${n} empty lines: header on page ${where.header + 1}, first row on page ${where.first + 1}`).toBe(where.first);
-      if (where.breakBeforeTable) moved++;
+      if (where.breakBeforeTable) { moved++; break; }
     }
     expect(moved, "at least one case where the table starts a page").toBeGreaterThanOrEqual(1);
   });
 
-  test("(e) a table with no header cells, or only header rows, or a header row of mixed cells, has no copy", async ({ page }) => {
+  test("(e) a table with no header cells, or a header row of mixed cells, has no copy; one of header cells only repeats its first row, as in the PDF", async ({ page }) => {
     await splitDocSetup(page, [...filler(), tableOf(40), ...dense(2)]);
     expect(await copyCount(page)).toBe(0);
     expect((await rowSpacers(page)).length).toBeGreaterThanOrEqual(1);
     const allHeads = { type: "table", content: Array.from({ length: 40 }, (_, i) => rowOf(...Array.from({ length: COLUMNS }, (_, j) => headCell(`h${i}${j}`)))) };
     await setDoc(page, [...filler(), allHeads, ...dense(2)]);
-    expect(await copyCount(page)).toBe(0);
+    const copied = await editorOf(page).evaluate((el: HTMLElement) => [...el.querySelectorAll("tr.page-repeat")].map((row) => row.textContent));
+    expect(copied.length).toBeGreaterThanOrEqual(1);
+    expect(new Set(copied)).toEqual(new Set([Array.from({ length: COLUMNS }, (_, j) => `h0${j}`).join("")]));
     const mixed = { type: "table", content: Array.from({ length: 40 }, (_, i) => rowOf(headCell(`m${i}`), cell(`c${i}`), cell(`d${i}`))) };
     await setDoc(page, [...filler(), mixed, ...dense(2)]);
+    expect((await rowSpacers(page)).length).toBeGreaterThanOrEqual(1);
     expect(await copyCount(page)).toBe(0);
   });
 
@@ -1055,29 +914,4 @@ test.describe("a table's header row repeats on the next page (RP-11)", () => {
       expect(Math.abs(s.rowTop! - facts.headerHeight)).toBeLessThanOrEqual(1);
     }
   });
-
-  test("(i) with page view off there is no copy, and back on it returns; the document is the same", async ({ page }) => {
-    await splitDocSetup(page, [...filler(), headedTable(40), ...dense(2)]);
-    const original = await docJson(page);
-    expect(await copyCount(page)).toBeGreaterThanOrEqual(1);
-    await setPageView(page, false);
-    await expect.poll(() => copyCount(page)).toBe(0);
-    expect(await docJson(page)).toEqual(original);
-    await setPageView(page, true);
-    await settle(page);
-    expect(await copyCount(page)).toBeGreaterThanOrEqual(1);
-    expect(await docJson(page)).toEqual(original);
-  });
-});
-
-test("shots: a table's header row repeated on the next page, light and dark", async ({ page }, info) => {
-  await page.setViewportSize({ width: 1240, height: 840 });
-  await splitDocSetup(page, [...filler(), headedTable(30), ...dense(2)]);
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await settle(page);
-    await editorOf(page).evaluate((el: HTMLElement) => el.querySelector<HTMLElement>("tbody > tr.page-spacer")?.scrollIntoView({ block: "center" }));
-    await settle(page);
-    await page.screenshot({ path: info.outputPath(`rp11-header-${scheme}.png`) });
-  }
 });

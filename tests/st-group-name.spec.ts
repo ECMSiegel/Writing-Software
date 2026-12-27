@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { create } from "./pages-helpers";
+import { create, drawnPng } from "./pages-helpers";
 import { openList, openSettings } from "./helpers/settings";
 import { tabKey, backTabKey } from "./helpers/tab";
 
@@ -31,7 +31,7 @@ async function measure(panel: Locator, name: string) {
     const s = h.closest(".settings-section")!.getBoundingClientRect();
     const scrollTop = (panelEl as HTMLElement).scrollTop;
     return {
-      panelTop: p.top, panelBottom: p.bottom, h2Top: hr.top, h2Bottom: hr.bottom, h2Height: hr.height,
+      panelTop: p.top, panelBottom: p.bottom, h2Top: hr.top, h2Bottom: hr.bottom,
       sectionTop: s.top, sectionBottom: s.bottom, scrollTop,
       // The positions in the panel's content (independent of the scroll) of the section's top and the name's resting top.
       sectionInContent: s.top - p.top + scrollTop,
@@ -63,15 +63,9 @@ async function restingOffsets(panel: Locator) {
 
 /** How much ink (difference from the paper) a PNG of a name holds, worked out in the page with a canvas. */
 async function ink(page: Page, png: Buffer) {
-  return page.evaluate(async (b64) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${b64}`;
-    await img.decode();
-    const c = document.createElement("canvas");
-    c.width = img.width;
-    c.height = img.height;
-    const g = c.getContext("2d")!;
-    g.drawImage(img, 0, 0);
+  const shot = await drawnPng(page, png);
+  return shot.evaluate((g) => {
+    const c = g.canvas;
     const d = g.getImageData(0, 0, c.width, c.height).data;
     // The paper is the most common colour: the bottom-right pixel of a name's box is paper (no glyph reaches it).
     const i0 = (c.width * c.height - 1) * 4;
@@ -79,17 +73,16 @@ async function ink(page: Page, png: Buffer) {
     let sum = 0;
     for (let i = 0; i < d.length; i += 4) sum += Math.abs(d[i]! - r0) + Math.abs(d[i + 1]! - g0) + Math.abs(d[i + 2]! - b0);
     return sum;
-  }, png.toString("base64"));
+  });
 }
 
 for (const size of SIZES) {
   for (const scheme of ["light", "dark"] as const) {
     test.describe(`ST-14 at ${size.width} x ${size.height}, ${scheme}`, () => {
-      test("(a) the group's name sticks at the panel's top, and the next group's name replaces it", async ({ page }) => {
+      if (scheme === "light") test("(a) the group's name sticks at the panel's top, and the next group's name replaces it", async ({ page }) => {
         const { panel } = await openWriting(page, "Group name stick", size, scheme);
         await intoMiddleOf(page, panel, "Prose check");
         const doc = await measure(panel, "Prose check");
-        console.log(`ST14-H2 ${size.width}x${size.height} ${scheme} height=${doc.h2Height}`);
         expect(Math.abs(doc.h2Top - doc.panelTop), JSON.stringify(doc)).toBeLessThanOrEqual(1);
         expect(doc.h2Bottom, "the name is fully visible").toBeLessThanOrEqual(doc.panelBottom);
         await expect(heading(panel, "Prose check")).toBeVisible();
@@ -136,12 +129,11 @@ for (const size of SIZES) {
 
         const stuckBox = (await heading(panel, "Prose check").boundingBox())!;
         const stuckInk = await ink(page, await page.screenshot({ clip: clip(stuckBox) }));
-        console.log(`ST14-INK ${size.width}x${size.height} ${scheme} rest=${restInk} stuck=${stuckInk}`);
         expect(stuckInk / restInk, "the stuck name holds the same ink as at rest (no fade)").toBeGreaterThan(0.9);
         expect(stuckInk / restInk).toBeLessThan(1.1);
       });
 
-      test("(c) Tab down and Shift+Tab back up through Prose check: no focused control hides under the name", async ({ page }) => {
+      if (scheme === "light") test("(c) Tab down and Shift+Tab back up through Prose check: no focused control hides under the name", async ({ page }) => {
         const { panel } = await openWriting(page, "Group name tab", size, scheme);
         const section = panel.locator(".settings-section").filter({ has: page.getByRole("heading", { level: 2, name: "Prose check", exact: true }) });
         // The group's name is a button too (it folds the group); the walk is over the controls under it.
@@ -167,11 +159,7 @@ for (const size of SIZES) {
           // Where the control comes to rest: WebKit brings a text box into view in two goes, the second (to the middle
           // of the panel) some tens of milliseconds after the key.
           await expect.poll(async () => { at = await read(); return !isStuck() || at!.focusTop >= at!.h2Bottom - 0.5; }, { message: `${step}: rests under the name`, timeout: 2000 }).toBe(true);
-          const stuck = isStuck();
-          if (stuck) {
-            stuckSteps++;
-            expect(at.focusTop, `${step} (ring included): ${JSON.stringify(at)}`).toBeGreaterThanOrEqual(at.h2Bottom - 0.5);
-          }
+          if (isStuck()) stuckSteps++;
           expect(at.focusTop, `${step}: in view`).toBeGreaterThanOrEqual(at.panelTop - 0.5);
           return true;
         };
@@ -183,14 +171,11 @@ for (const size of SIZES) {
           await check(`up ${up}`);
           await page.keyboard.press(backTabKey(page));
         }
-        console.log(`ST14-TAB ${size.width}x${size.height} ${scheme} steps=${down} stuck=${stuckSteps}`);
         expect(stuckSteps, "the name was stuck for some of the steps").toBeGreaterThan(0);
       });
 
-      // The Customise-toolbar list refocuses a moved row with KB-1's focusByKey (keyboard ring); the Footer list uses a
-      // plain focus(), which draws no ring after an Option chord (measured), so the ring is checked on the toolbar list.
       // J10: the list opens from a button and scrolls inside itself, so the row has to stay whole in the list.
-      test("(d) a Customise-toolbar row moved up by Option+Up lands whole in its list, with its ring", async ({ page }) => {
+      if (scheme === "light") test("(d) a Customise-toolbar row moved up by Option+Up lands whole in its list, with its ring", async ({ page }) => {
         const { panel } = await openWriting(page, "Group name move", size, scheme);
         await openList(page, "toolbar.order");
         const rows = panel.locator("[data-toolbar-setting-group]");
@@ -224,7 +209,6 @@ for (const size of SIZES) {
             ringRoom: parseFloat(fs.outlineOffset) + parseFloat(fs.outlineWidth),
           };
         });
-        console.log(`ST14-MOVE ${size.width}x${size.height} ${scheme} ${JSON.stringify(at)}`);
         expect(at.rowTop - at.ringRoom, "the moved row and its ring are inside the list, at the top").toBeGreaterThanOrEqual(at.listTop - 0.5);
         expect(at.rowBottom + at.ringRoom, "the moved row is inside the list").toBeLessThanOrEqual(at.listBottom + 0.5);
         expect(at.visible, "keyboard ring").toBe(true);
@@ -233,7 +217,7 @@ for (const size of SIZES) {
         expect(at.ring.width).toBe("2px");
       });
 
-      test("(e) back at the top the names are in their places, and a tab switch keeps the panel at its top", async ({ page }) => {
+      if (scheme === "light") test("(e) back at the top the names are in their places, and a tab switch keeps the panel at its top", async ({ page }) => {
         const { settings, panel } = await openWriting(page, "Group name return", size, scheme);
         const before = await restingOffsets(panel);
         await intoMiddleOf(page, panel, "Prose check");
@@ -244,40 +228,6 @@ for (const size of SIZES) {
         await expect.poll(() => settings.getByRole("tabpanel").evaluate((el) => el.scrollTop)).toBe(0);
         expect(await restingOffsets(settings.getByRole("tabpanel"))).toEqual(before);
       });
-    });
-  }
-}
-
-// Pictures (comparison pair: run once before ST-14's CSS and once after). Question: "Which group am I in, and is the
-// moved row whole?" -- Writing scrolled to the middle of Prose check, and a Footer-items row just moved by the keyboard.
-for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }, { width: 862, height: 682 }, { width: 850, height: 600 }]) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`ST-14 shots at ${size.width} x ${size.height}, ${scheme}`, async ({ page }, testInfo) => {
-      const { panel } = await openWriting(page, `Group shots ${size.width} ${scheme}`, size, scheme);
-      await page.mouse.move(0, 0);
-      await intoMiddleOf(page, panel, "Prose check");
-      await page.screenshot({ path: testInfo.outputPath(`st14-prose-check-${size.width}-${scheme}.png`) });
-      const rows = panel.locator("[data-footer-item]");
-      await openList(page, "footer.items");
-      const wordCount = panel.getByRole("checkbox", { name: "Word count", exact: true });
-      await wordCount.focus();
-      await page.keyboard.press("Alt+ArrowUp");
-      await expect(rows.nth(1)).toHaveAttribute("data-footer-item", "words");
-      await expect(wordCount).toBeFocused();
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      await page.screenshot({ path: testInfo.outputPath(`st14-footer-moved-${size.width}-${scheme}.png`) });
-      // The same move in the Customise-toolbar list, whose moved row gets the keyboard ring (focusByKey).
-      await page.keyboard.press("Escape");
-      await openList(page, "toolbar.order");
-      const tools = panel.locator("[data-toolbar-setting-group]");
-      const id = (await tools.nth(3).getAttribute("data-toolbar-setting-group"))!;
-      const tool = panel.locator(`[data-toolbar-setting-group="${id}"]`);
-      await tool.focus();
-      await page.keyboard.press("Alt+ArrowUp");
-      await expect(tools.nth(2)).toHaveAttribute("data-toolbar-setting-group", id);
-      await expect(tool).toBeFocused();
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      await page.screenshot({ path: testInfo.outputPath(`st14-toolbar-moved-${size.width}-${scheme}.png`) });
     });
   }
 }

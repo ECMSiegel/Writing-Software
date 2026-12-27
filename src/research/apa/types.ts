@@ -27,6 +27,8 @@ export type ApaFormatted = {
   inText: Record<string, CitationPart[]>;
   inNote: Record<string, CitationPart[]>;
   references: { id: string; parts: CitationPart[]; text: string }[];
+  /** Sources of the input that have no reference entry: they are cited in the text only. */
+  textOnly?: string[];
   /** Set when the engine threw: the message. The maps are then empty. */
   failed?: string;
 };

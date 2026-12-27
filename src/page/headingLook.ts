@@ -1,4 +1,4 @@
-// The typography of a sheet (G5): the document's face, size, spacing and indent, and how its headings look.
+// The typography of a sheet: the document's face, size, spacing and indent, and how its headings look.
 // Every sheet takes them from here, so headings look the same wherever a sheet is drawn. The heading numbers
 // are typed here and nowhere else; CSS reads them as variables (editor/page-text.css).
 import type { Editor } from "@tiptap/core";

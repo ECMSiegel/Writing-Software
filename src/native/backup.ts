@@ -24,17 +24,15 @@ export async function backupNow(id: string, folder: string, keep = 10, title = "
   if (home().kind === "web") throw new Error("Backups to a folder need the Mac app. Save a copy of the project instead.");
   let made = new Date();
   let path = `${folder.replace(/\/+$/, "")}/${safeTitle(title)} (${id.slice(0, 8)})/${dateFolder(made)}`;
-  for (let minute = 0; preview.some((item) => item.path === path) && minute < 24 * 60; minute += 1) {
+  while (preview.some((item) => item.path === path)) {
     made = new Date(made.getTime() + 60_000);
     path = `${folder.replace(/\/+$/, "")}/${safeTitle(title)} (${id.slice(0, 8)})/${dateFolder(made)}`;
   }
-  if (preview.some((item) => item.path === path)) throw new Error("No unused backup minute is available today.");
   const madeAt = made.toISOString();
   preview.push({ id, folder, path, madeAt });
   const own = preview.filter((item) => item.id === id && item.folder === folder).sort((a, b) => a.madeAt.localeCompare(b.madeAt));
   for (const old of own.slice(0, Math.max(0, own.length - keep))) {
-    const index = preview.indexOf(old);
-    if (index >= 0) preview.splice(index, 1);
+    preview.splice(preview.indexOf(old), 1);
   }
   return path;
 }
@@ -58,15 +56,14 @@ export async function defaultBackupFolder(): Promise<string> {
 export async function seedBackupFolder(io: {
   has: () => boolean;
   folder: () => Promise<string>;
-  write: (path: string) => void;
+  write: (path: string) => boolean;
 }): Promise<string | null> {
   if (io.has()) return null;
   const path = await io.folder();
   // Asked again: the writer can have chosen one while the Mac's question about Documents was open.
   if (!path || io.has()) return null;
-  io.write(path);
-  // A full or blocked storage is silent about it, and "Backups are on" must not be said then.
-  if (!io.has()) throw new Error("The setting could not be saved.");
+  // A full or blocked storage keeps it only until the app closes, and "Backups are on" must not be said then.
+  if (!io.write(path)) throw new Error("The setting could not be saved.");
   return path;
 }
 
@@ -74,6 +71,9 @@ export async function seedBackupFolder(io: {
 export const backupError = (error: unknown): string =>
   (typeof error === "string" ? error : error instanceof Error ? error.message : "")
     .trim().replace(/^The backup folder could not be made:\s*/, "") || "That did not work.";
+
+/** The project went to Recently deleted under a running copy (MOVED_AWAY in backup.rs): nothing the writer needs to hear. */
+export const movedAway = (error: unknown): boolean => backupError(error).startsWith("This project was moved while its backup");
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -91,7 +91,7 @@ export function quitBackupDue(project: { updatedAt?: string }, latestBackupAt: n
 }
 
 /** The newest backup and when it was made; the last of two made in the same second, as the Mac's listing has it. */
-function newestBackup(backups: BackupItem[]): { at: number; item: BackupItem } | undefined {
+export function newestBackup(backups: BackupItem[]): { at: number; item: BackupItem } | undefined {
   let newest: { at: number; item: BackupItem } | undefined;
   for (const item of backups) {
     const at = Date.parse(item.madeAt);

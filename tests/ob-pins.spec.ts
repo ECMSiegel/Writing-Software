@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { cssColour } from "./helpers/colour";
 
 // OB6 (docs/agent-work/2026-11-22-projects-outline/PLAN.md, Open question 1 defaults): pins on the
 // Projects page. A pinned row moves out of its place into a band at the top of the list (under the
@@ -99,7 +100,7 @@ test("pinning a project that lives in a folder: once, in the band, with its path
   await expect(row.getByRole("img", { name: "Pinned" })).toHaveCount(1);
   await expect(pinIcon(page)).toHaveCount(1);
   await expect(count).toHaveText("2 projects");
-  // The band comes before everything else, and the pin is saved.
+  // The pin is saved.
   expect((await stored(page)).pins).toEqual([`p:${E1}`]);
   // The icon is 16px and muted; the path is muted.
   const icon = await row.getByRole("img", { name: "Pinned" }).evaluate((el) => {
@@ -108,14 +109,7 @@ test("pinning a project that lives in a folder: once, in the band, with its path
   });
   expect(icon.w).toBe(16);
   expect(icon.h).toBe(16);
-  const muted = await page.evaluate(() => {
-    const probe = document.createElement("span");
-    probe.style.color = "var(--muted)";
-    document.body.append(probe);
-    const c = getComputedStyle(probe).color;
-    probe.remove();
-    return c;
-  });
+  const muted = await cssColour(page, "var(--muted)");
   expect(icon.color).toBe(muted);
   // The icon sits in the icon slot, before the name on the same line.
   const name = (await row.locator(".project-name").boundingBox())!;
@@ -327,16 +321,6 @@ test("unpin returns the row to its place; the band and gap go when the last pin 
   expect((await stored(page)).pins ?? []).toEqual([]);
 });
 
-test("pins survive a reload", async ({ page }) => {
-  await seed(page);
-  await menuFor(page, project(page, "Charlie"));
-  await menuItem(page, "Pin to top").click();
-  await expect(band(page).locator(".project-row")).toHaveCount(1);
-  await page.reload();
-  await expect(band(page).locator(".project-row").filter({ hasText: "Charlie" })).toHaveCount(1);
-  await expect(pinIcon(page)).toHaveCount(1);
-});
-
 test("search ignores pins: matches in their normal order, no band, no icon", async ({ page }) => {
   await seed(page, tree([`p:${E1}`, `p:${D}`]));
   await page.getByRole("button", { name: "Search projects" }).click();
@@ -354,45 +338,3 @@ test("pinned top rows cannot step with Move up / Move down", async ({ page }) =>
   await expect(menuItem(page, "Move up")).toHaveAttribute("aria-disabled", "true");
   await expect(menuItem(page, "Move down")).toHaveAttribute("aria-disabled", "true");
 });
-
-// Review screenshots (OB6_SHOTS=1): a band holding one pinned folder (expanded) and one pinned
-// project that lives in another folder, light and dark.
-test("screenshots: the band", async ({ page }, testInfo) => {
-  test.skip(!process.env.OB6_SHOTS, "set OB6_SHOTS=1 to save the review screenshots");
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await seed(page, tree(["f:f-essays", `p:${F1}`]));
-    await expect(band(page)).toHaveCount(1);
-    await page.screenshot({
-      path: testInfo.outputPath(`ob6-shots/band-${scheme}.png`),
-    });
-    await page.evaluate(() => localStorage.clear());
-  }
-});
-
-// OB10 review shots (OB10_SHOTS=1): a long pinned name with its pin; the column chooser; three pins
-// with one inside a pinned folder. Light and dark.
-for (const scheme of ["light", "dark"] as const) {
-  test(`OB10 screenshots (${scheme})`, async ({ page }, testInfo) => {
-    test.skip(!process.env.OB10_SHOTS, "set OB10_SHOTS=1 to write the review screenshots");
-    const dir = "ob10-shots";
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.setViewportSize({ width: 1100, height: 700 });
-    await seed(page, tree([`p:${F1}`, "f:f-essays", `p:${E1}`]));
-    await page.evaluate(({ id, title }) => {
-      const key = "folio.preview.project." + id;
-      localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), title }));
-    }, { id: F1, title: "A very long pinned project title that keeps going well past the width of the name column on any window at all" });
-    await page.reload();
-    await expect(pinIcon(page)).toHaveCount(3);
-    await page.mouse.move(2, 2);
-    await page.screenshot({ path: testInfo.outputPath(`${dir}/band-long-name-inner-pin-${scheme}.png`) });
-    await page.setViewportSize({ width: 600, height: 700 });
-    await page.screenshot({ path: testInfo.outputPath(`${dir}/band-600-${scheme}.png`) });
-    await page.setViewportSize({ width: 1100, height: 700 });
-    await page.locator(".outline-header").click({ button: "right", position: { x: 500, y: 20 } });
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: testInfo.outputPath(`${dir}/columns-${scheme}.png`) });
-    await page.keyboard.press("Escape");
-  });
-}

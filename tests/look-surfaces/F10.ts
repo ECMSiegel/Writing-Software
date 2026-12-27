@@ -1,5 +1,4 @@
-// F10: the Page setup and Page view buttons left the format bar, and the page rows left Settings > Writing. What is
-// left of each closes up: the bar's buttons sit on one line, apart and whole, and no empty group stays behind.
+// F10: the format bar's buttons sit on one line, apart and whole, and the Writing settings groups do not overlap.
 import { openSettings } from "../helpers/settings";
 import { openProjectWithEntry } from "../layout-helpers";
 import type { LookSurface } from "./types";

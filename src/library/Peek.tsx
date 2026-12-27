@@ -2,14 +2,11 @@ import {
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
 } from "react";
 import { Popover } from "../components/Popover";
 import { peekProject, type Peek as PeekData } from "../native/peek";
 import "./peek.css";
-
-export type { Peek as PeekData } from "../native/peek";
 
 export function PeekContent({ data }: { data: PeekData }) {
   return (
@@ -49,7 +46,7 @@ export function PeekContent({ data }: { data: PeekData }) {
   );
 }
 
-/** A small, read-only window into a project. MY48 supplies the focused row's anchor and trigger. */
+/** A small, read-only window into a project. */
 export function Peek({
   projectId,
   anchor,
@@ -63,11 +60,9 @@ export function Peek({
   const popup = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<PeekData | null>(null);
   const [error, setError] = useState(false);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let current = true;
-    setLoading(true);
     setError(false);
     setData(null);
     peekProject(projectId)
@@ -76,9 +71,6 @@ export function Peek({
       })
       .catch(() => {
         if (current) setError(true);
-      })
-      .finally(() => {
-        if (current) setLoading(false);
       });
     return () => {
       current = false;
@@ -101,7 +93,7 @@ export function Peek({
     top: anchor.top,
     width: anchor.width,
     height: anchor.height,
-  } as CSSProperties;
+  };
 
   return (
     <div ref={anchorElement} className="peek-anchor" style={anchorStyle}>
@@ -116,13 +108,13 @@ export function Peek({
         ref={popup}
         onKeyDown={keyDown}
       >
-        {loading ? (
-          <div className="peek-state">Loading project…</div>
-        ) : error ? (
+        {error ? (
           <div className="peek-state">Project preview is unavailable.</div>
         ) : data ? (
           <PeekContent data={data} />
-        ) : null}
+        ) : (
+          <div className="peek-state">Loading project…</div>
+        )}
       </Popover>
     </div>
   );

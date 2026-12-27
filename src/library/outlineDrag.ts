@@ -4,7 +4,6 @@ export type RowRect = {
   key: ItemKey;
   kind: "folder" | "project";
   container: string;
-  depth: number;
   expandedWithRows: boolean;
   pinnedTop: boolean;
   ancestors: string[];

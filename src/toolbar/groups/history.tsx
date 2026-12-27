@@ -20,7 +20,7 @@ defineToolbarGroup({
             aria-label="Undo"
             disabled={!undoAvailable(actionCtx.project?.id)}
             onClick={(e) => {
-              actionCtx.performUndo("button");
+              actionCtx.performUndo();
               if (e.detail > 0 && !document.activeElement?.matches(".writing-surface")) editor.view.focus(); // the undo may have gone to another section
             }}
           >
@@ -36,7 +36,7 @@ defineToolbarGroup({
             aria-label="Redo"
             disabled={!redoAvailable(actionCtx.project?.id)}
             onClick={(e) => {
-              actionCtx.performRedo("button");
+              actionCtx.performRedo();
               if (e.detail > 0 && !document.activeElement?.matches(".writing-surface")) editor.view.focus(); // the undo may have gone to another section
             }}
           >

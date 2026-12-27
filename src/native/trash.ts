@@ -1,15 +1,11 @@
-import { desktop } from "../storage";
 import { home } from "../storeHomes/home";
-import { setAsidePreview, writePreviewItems } from "../storeHomes/previewHome";
+import { writePreviewItems } from "../storeHomes/previewHome";
 
 /** `revision` is filled by the web home only. */
 export type TrashItem = { id: string; title: string; deletedAt: string; wordCount: number; revision?: number };
 
-/** Browser preview only: move the project and its recovery history into separate localStorage keys. */
-export function setAsidePreviewProject(id: string): void {
-  if (desktop) throw new Error("Preview set-aside is only available in the browser preview.");
-  setAsidePreview(id);
-}
+/** `unreadable`: how many more deleted projects the Mac could not read. They stay where they are. */
+export type TrashListing = { items: TrashItem[]; unreadable: number };
 
 /** Set aside a project and immediately record its deletion date. */
 export async function setAsideProject(id: string): Promise<boolean> {
@@ -20,7 +16,7 @@ export function seedPreviewTrash(items: TrashItem[]) {
   writePreviewItems(items);
 }
 
-export async function listTrash(): Promise<TrashItem[]> {
+export async function listTrash(): Promise<TrashListing> {
   return home().listAside();
 }
 export async function restoreProject(id: string): Promise<void> {

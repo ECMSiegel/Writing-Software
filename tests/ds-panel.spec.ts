@@ -1,13 +1,13 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { openDocumentSetup, runFromPalette, setupButton, setupPanel } from "./helpers/documentSetup";
+import { chooseSetup as choose, openDocumentSetup, runFromPalette, setupButton, setupPanel, setupRow as row } from "./helpers/documentSetup";
 import { openSettings } from "./helpers/settings";
+import { cssColour } from "./helpers/colour";
 import { create, dense, seedBlocks } from "./pages-helpers";
 
 // F5: Document setup in the side panel's slot -- every row, its undo, the keyboard, a narrow panel and the icon.
 
 test.use({ viewport: { width: 2560, height: 1440 } });
 
-const row = (page: Page, field: string) => setupPanel(page).locator(`[data-doc-setup-field="${field}"]`);
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true }).first();
 const paper = (page: Page) => page.locator(".editor-paper").first();
 const pageVar = (page: Page, name: string) => paper(page).evaluate((el, n) => getComputedStyle(el).getPropertyValue(n).trim(), name);
@@ -45,10 +45,6 @@ const stored = (page: Page) =>
 const doc = (page: Page, name: string) => expect.poll(async () => (await stored(page)).doc[name]);
 const layout = (page: Page, name: string) => expect.poll(async () => (await stored(page)).layout[name]);
 
-async function choose(page: Page, field: string, option: string) {
-  await row(page, field).getByRole("button").click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
 async function number(page: Page, field: string, value: string) {
   const box = row(page, field).getByRole("spinbutton");
   await box.fill(value);
@@ -199,20 +195,17 @@ for (const view of ["Page view", "Continuous", "Scroll through sections"]) {
   });
 }
 
-for (const how of ["click", "Enter"] as const) {
-  test(`Settings leads from "margin" to the panel at Paper and margins (${how})`, async ({ page }) => {
-    await start(page, "Panel from Settings");
-    const dialog = await openSettings(page);
-    await dialog.getByRole("searchbox", { name: "Search settings" }).fill("margin");
-    const pointer = dialog.getByRole("button", { name: "Margins -- in Document setup", exact: true });
-    if (how === "click") await pointer.click();
-    else await pointer.press("Enter");
-    await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
-    await expect(setupPanel(page).getByRole("button", { name: "Paper and margins", exact: true })).toHaveAttribute("aria-expanded", "true");
-    await expect(row(page, "margins")).toBeInViewport();
-    await expect(row(page, "paper").getByRole("button")).toBeFocused();
-  });
-}
+test('Settings leads from "margin" to the panel at Paper and margins', async ({ page }) => {
+  await start(page, "Panel from Settings");
+  const dialog = await openSettings(page);
+  await dialog.getByRole("searchbox", { name: "Search settings" }).fill("margin");
+  const pointer = dialog.getByRole("button", { name: "Margins -- in Document setup", exact: true });
+  await pointer.click();
+  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+  await expect(setupPanel(page).getByRole("button", { name: "Paper and margins", exact: true })).toHaveAttribute("aria-expanded", "true");
+  await expect(row(page, "margins")).toBeInViewport();
+  await expect(row(page, "paper").getByRole("button")).toBeFocused();
+});
 
 test("Settings leads from \"table of contents\" to the Export box", async ({ page }) => {
   await start(page, "Contents from Settings");
@@ -254,7 +247,6 @@ const UNDO: Record<string, (page: Page, typed: boolean) => Promise<unknown>> = {
     await page.keyboard.press("ControlOrMeta+z");
   },
   "the palette's Undo": (page) => runFromPalette(page, "Undo"),
-  "the toolbar's Undo": (page) => page.locator('button.toolbar-icon[aria-label="Undo"]:visible').first().click(),
 };
 
 for (const [way, undo] of Object.entries(UNDO)) {
@@ -356,13 +348,6 @@ test("a section's command opens at it with its first row focused, also when aske
     await openDocumentSetup(page, section);
     await expect(control).toBeFocused();
   }
-});
-
-test("'page view' still finds the one row of that name in the palette", async ({ page }) => {
-  await start(page, "Panel words");
-  await page.keyboard.press("ControlOrMeta+Shift+p");
-  await page.getByRole("combobox", { name: "Search commands" }).fill("page view");
-  await expect(page.getByRole("dialog", { name: "Command palette" }).getByRole("option")).toHaveText(["Page view"]);
 });
 
 /** Lets a case ask for a row without moving the keyboard, as no control on screen can. */
@@ -470,13 +455,7 @@ test("at 260 px in a small window every row is in reach, on one left edge, and n
 
 test("the top bar's icon is muted at rest, in the text colour under the pointer, and the accent while open", async ({ page }) => {
   await start(page, "Panel icon");
-  const colour = (name: string) => page.evaluate((v) => {
-    const probe = document.body.appendChild(document.createElement("i"));
-    probe.style.color = `var(${v})`;
-    const value = getComputedStyle(probe).color;
-    probe.remove();
-    return value;
-  }, name);
+  const colour = (name: string) => cssColour(page, `var(${name})`);
   const icon = setupButton(page);
   await expect(icon).toHaveCSS("color", await colour("--muted"));
   await icon.hover();

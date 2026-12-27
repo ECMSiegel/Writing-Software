@@ -2,13 +2,13 @@
 // planner as the editor (`planPages`) decides the breaks; here the blocks are
 // the direct children of a plain writing surface and the spacers are real
 // elements inserted into that DOM (and removed exactly before every new pass).
-import { scriptShift } from "./pageMeasure";
+import { firstIndex, scriptShift } from "./pageMeasure";
 import { glyphLines, planPages, type BlockBox, type PageGeometry } from "./pagination";
 
 const SPACER = "page-spacer";
 
 /** Client px per unzoomed layout px for `surface` (the paper's CSS zoom, when rects report it). */
-function scaleOf(surface: HTMLElement) {
+export function scaleOf(surface: HTMLElement) {
   const paper = surface.closest?.(".editor-paper");
   const zoom = paper ? parseFloat(getComputedStyle(paper).zoom) || 1 : 1;
   const rect = surface.getBoundingClientRect();
@@ -79,14 +79,7 @@ function firstTextBelow(el: HTMLElement, below: number): { node: Text; offset: n
     // A raised note number belongs to the line it is raised on.
     if (node.parentElement?.closest("sup:not(.script)") && el.contains(node.parentElement.closest("sup:not(.script)"))) continue;
     if (!n || bottom(node, n - 1) <= below) continue;
-    let lo = 0;
-    let hi = n - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (bottom(node, mid) > below) hi = mid;
-      else lo = mid + 1;
-    }
-    return { node, offset: lo };
+    return { node, offset: firstIndex(n, (k) => bottom(node, k) > below) };
   }
   return null;
 }

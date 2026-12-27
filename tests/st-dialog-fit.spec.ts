@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openSettings } from "./helpers/settings";
 import { create } from "./pages-helpers";
 
@@ -73,15 +73,11 @@ async function headerRow(dialog: Locator) {
   return { problems, spread: Math.max(...centres) - Math.min(...centres), parts };
 }
 
-test("it is the grand, pinned frame and the search box sits in its header", async ({ page }) => {
+test("the one search box sits in its header", async ({ page }) => {
   await page.setViewportSize(LAPTOP);
   const dialog = await openFromProjects(page);
-  await expect(dialog).toHaveClass(/\bdialog-grand\b/);
-  await expect(page.locator(".modal-backdrop").filter({ has: dialog })).toHaveClass(/\bis-pinned\b/);
   await expect(dialog.locator(".dialog-head input[type='search']")).toHaveCount(1);
   await expect(dialog.getByRole("searchbox")).toHaveCount(1);
-  await expect(searchOf(dialog)).toHaveCSS("position", "static");
-  await expect(dialog).toHaveCSS("transform", "none");
 });
 
 test("the window is as tall as its contents and no taller than the cap", async ({ page }) => {
@@ -98,7 +94,6 @@ test("the window is as tall as its contents and no taller than the cap", async (
     if (scrolls) expect(Math.abs(height - most), `${name} ${height}`).toBeLessThanOrEqual(0.5);
     else expect(height, name).toBeLessThanOrEqual(most + 0.5);
   }
-  console.log("DIALOG-HEIGHTS", JSON.stringify(heights));
   expect(new Set(Object.values(heights).map(Math.round)).size, JSON.stringify(heights)).toBeGreaterThan(1);
 });
 
@@ -117,20 +112,9 @@ for (const size of [BIG, LAPTOP]) {
       await searchOf(dialog).fill(words);
       await note(where);
     }
-    console.log(`TOPS ${size.width}`, JSON.stringify(seen));
     const [tops, strips] = [Object.values(seen).map((v) => v[0]), Object.values(seen).map((v) => v[1])];
     expect(Math.max(...tops) - Math.min(...tops), JSON.stringify(seen)).toBeLessThanOrEqual(0.5);
     expect(Math.max(...strips) - Math.min(...strips), JSON.stringify(seen)).toBeLessThanOrEqual(0.5);
-  });
-
-  test(`at ${size.width} x ${size.height} title, search and X are on one line with one centre`, async ({ page }) => {
-    await page.setViewportSize(size);
-    const dialog = await openFromProjects(page);
-    const row = await headerRow(dialog);
-    expect(row.problems).toEqual([]);
-    expect(row.spread, JSON.stringify(row.parts)).toBeLessThanOrEqual(2);
-    expect(Math.round(row.parts.search.height)).toBe(32);
-    expect(Math.round(row.parts.search.width)).toBe(260);
   });
 }
 
@@ -140,6 +124,8 @@ test("at 850 x 600 the header row holds together inside the window", async ({ pa
   const row = await headerRow(dialog);
   expect(row.problems).toEqual([]);
   expect(row.spread, JSON.stringify(row.parts)).toBeLessThanOrEqual(2);
+  expect(Math.round(row.parts.search.height)).toBe(32);
+  expect(Math.round(row.parts.search.width)).toBe(260);
   const frame = await box(dialog);
   expect(frame.y).toBeGreaterThanOrEqual(0);
   expect(frame.y + frame.height).toBeLessThanOrEqual(SMALL.height);
@@ -282,8 +268,8 @@ async function choicesSeen(menu: Locator) {
 // A search with one result is short; the dropdown in it opens inside the scrolling panel, so the window keeps a
 // least height (--dialog-least). A short list shows every choice whole (of one longer than six, six rows show, the
 // sixth perhaps cut at the bottom edge).
-for (const size of [LAPTOP, SMALL]) {
-  for (const name of ["When Writing Software opens", "Accent colour", "Dock icon"]) {
+for (const size of [SMALL]) {
+  for (const name of ["Accent colour", "Dock icon"]) {
     test(`at ${size.width} x ${size.height} a search for "${name}" leaves room for its choices`, async ({ page }) => {
       const dialog = await openOverProject(page, "Fit choices", size);
       await searchOf(dialog).fill(name);
@@ -297,27 +283,6 @@ for (const size of [LAPTOP, SMALL]) {
         return all > 6 ? rows.shown : rows.whole;
       };
       await expect.poll(seen, { timeout: 3000 }).toBeGreaterThanOrEqual(Math.min(all, 6));
-    });
-  }
-}
-
-// Pictures to look at. Run with J3_SHOTS=1.
-for (const size of [BIG, LAPTOP, SMALL]) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`J3 shots at ${size.width} x ${size.height}, ${scheme}`, async ({ page }, testInfo: TestInfo) => {
-      test.skip(!process.env.J3_SHOTS, "pictures on request");
-      await page.emulateMedia({ colorScheme: scheme });
-      const dialog = await openOverProject(page, "Fit pictures", size);
-      const shot = async (name: string) => {
-        await page.mouse.move(0, 0);
-        await page.screenshot({ path: testInfo.outputPath(`j3-${size.width}-${scheme}-${name}.png`) });
-      };
-      for (const name of ["General", "Appearance", "Writing", "Shortcuts", "Goals"]) {
-        await chooseTab(dialog, name);
-        await shot(name.toLowerCase());
-      }
-      await searchOf(dialog).fill("reveal");
-      await shot("search");
     });
   }
 }

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { JSONContent } from "@tiptap/react";
 import { newProject } from "../../model";
 import type { ExportProject } from "../document";
-import { imageAssets, PNG_ID } from "../media-fixtures";
+import { imageAssets, note as ref, para as p, PNG_ID } from "../media-fixtures";
 import { hostileStrings } from "./hostileStrings";
 import { PARITY_SIDEBAR_NAMES, PARITY_TITLE, parityFacts, parityProject } from "../parityFixture";
 import { typstData } from "./data";
@@ -30,9 +30,7 @@ const H = {
 };
 
 const t = (text: string, marks?: JSONContent["marks"]): JSONContent => ({ type: "text", text, ...(marks ? { marks } : {}) });
-const p = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
 const mark = (type: string) => [{ type }];
-const ref = (id: string): JSONContent => ({ type: "footnoteReference", attrs: { id } });
 const cell = (type: "tableHeader" | "tableCell", attrs: Record<string, unknown>, ...content: JSONContent[]): JSONContent => ({ type, attrs, content });
 const row = (...cells: JSONContent[]): JSONContent => ({ type: "tableRow", content: cells });
 const li = (...content: JSONContent[]): JSONContent => ({ type: "listItem", content });
@@ -172,9 +170,6 @@ describe("the rich test project", () => {
     expect(data.meta.title).toBe(H.title);
     expect(data.settings.numbers.headerText).toBe(H.header);
     expect(allRuns(data).some((r) => r.text === H.bibliography || (r.text ?? "").includes(H.bibliography))).toBe(true);
-    // No run ever holds markup the data module made up: every key is a known one.
-    const known = new Set(["text", "bold", "italic", "underline", "strike", "sup", "sub", "size", "color", "highlight", "font", "tab", "br", "note"]);
-    for (const r of allRuns(data)) expect(Object.keys(r).every((k) => known.has(k))).toBe(true);
   });
 
   it("matches the golden file the cargo test compiles", () => golden(GOLDEN, rich().data));

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { toBase64 } from "../assets/assets";
+import { safeFilename } from "../export/document";
 import { desktop } from "../storage";
 
 type FileRequest = {
@@ -19,7 +20,8 @@ export type SaveResult =
 export async function saveFile({ name, data, type, filters }: FileRequest): Promise<SaveResult> {
   try {
     if (desktop) {
-      const path = await save({ defaultPath: name, filters });
+      // The Mac's window reads a slash in the name as a folder, and suggests only what follows it.
+      const path = await save({ defaultPath: safeFilename(name), filters });
       if (!path) return { outcome: "cancelled" };
       if (typeof data === "string") await invoke("export_file", { path, data });
       else await invoke("export_bytes", data, { headers: { path: toBase64(new TextEncoder().encode(path)) } });
@@ -41,4 +43,11 @@ export async function saveFile({ name, data, type, filters }: FileRequest): Prom
   } catch (error) {
     return { outcome: "failed", message: error instanceof Error ? error.message : String(error) };
   }
+}
+
+/** A JSON file saved for the writer: false when the save was cancelled; a refused write throws its reason. */
+export async function saveJson(name: string, data: string): Promise<boolean> {
+  const result = await saveFile({ name, data, type: "application/json" });
+  if (result.outcome === "failed") throw result.message;
+  return result.outcome !== "cancelled";
 }

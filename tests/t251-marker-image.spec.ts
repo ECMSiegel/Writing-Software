@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { insertAction } from "./helpers/toolbarMenus";
+import { create } from "./pages-helpers";
 
 // T251: with a footnote marker node-selected (a click on the marker), End does
 // not move the selection, and an image inserted afterwards lands where the
@@ -8,13 +9,6 @@ import { insertAction } from "./helpers/toolbarMenus";
 // is scoped key handling: End and Home leave a NodeSelection for a text caret
 // at the end / start of the containing text block, as they do after a plain
 // text caret. Everything else about Insert image is untouched.
-
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
 
 const pngBase64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
@@ -36,7 +30,6 @@ test.beforeEach(async ({ page }) => {
 test("End leaves a node-selected footnote marker for a text caret and an image insert keeps the note", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Marker image fixture");
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await editor.click();
@@ -69,7 +62,6 @@ test("End leaves a node-selected footnote marker for a text caret and an image i
   });
   await expect(editor).toBeFocused();
 
-  // Fail-first: before the fix End does not move the selection.
   await page.keyboard.press("End");
   const after = await selectionKind(page);
   expect(after.type).toBe("text");

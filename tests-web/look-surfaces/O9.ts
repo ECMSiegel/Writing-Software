@@ -11,7 +11,6 @@ const checks = (...parts: string[]): LookCheck[] => [
 ];
 
 async function start(page: Page) {
-  await page.goto("/");
   await create(page, "Tides");
   await type(page, "Words.");
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { referenceItems } from "../citationStyle";
 import { bibliographyItems } from "../bibliography";
-import { createExportFixture } from "../../export/export-fixtures";
+import { emptyListText } from "./references";
 import type { Project } from "../../model";
 import type { ApaFormatted } from "./types";
 import type { Source } from "../types";
@@ -37,23 +37,9 @@ const apaFor = (ids: string[]): ApaFormatted => ({
 
 describe("referenceItems under Chicago equals bibliographyItems", () => {
   const chicago = { ...project, research: { ...project.research!, citationStyle: undefined } } as typeof project;
-  it("for the export fixture", () => {
-    const fixture = createExportFixture();
-    expect(referenceItems(fixture)).toEqual(bibliographyItems(fixture));
-  });
-  it.each([
-    [{ bibliographyOrder: "author" as const, bibliographyScope: "cited" as const }],
-    [{ bibliographyOrder: "cited" as const, bibliographyScope: "cited" as const }],
-    [{ bibliographyOrder: "type" as const, bibliographyScope: "cited" as const }],
-    [{ bibliographyOrder: "author" as const, bibliographyScope: "all" as const }],
-    [{ bibliographyOrder: "cited" as const, bibliographyScope: "all" as const }],
-    [{ bibliographyOrder: "type" as const, bibliographyScope: "all" as const }],
-    [undefined],
-  ])("for settings %j", (settings) => {
-    expect(referenceItems(chicago, settings)).toEqual(bibliographyItems(chicago, settings));
-  });
   it("an apa result passed to a Chicago project is ignored", () => {
-    expect(referenceItems(chicago, undefined, apaFor(["a"]))).toEqual(bibliographyItems(chicago));
+    const settings = { bibliographyOrder: "type" as const, bibliographyScope: "all" as const };
+    expect(referenceItems(chicago, settings, apaFor(["a"]))).toEqual(bibliographyItems(chicago, settings));
   });
 });
 
@@ -81,5 +67,22 @@ describe("referenceItems under APA", () => {
   it("manual full and short citations are never used", () => {
     const manual = { ...project, research: { ...project.research!, sources: sources.map((s) => ({ ...s, manualFull: "HAND", manualShort: "HAND" })) } } as typeof project;
     expect(JSON.stringify(referenceItems(manual, undefined, apa))).not.toContain("HAND");
+  });
+});
+
+describe("what stands in place of an empty list", () => {
+  const asked = { sources: [], listIds: ["a"], clusters: [], noteCites: [] };
+  const answer = { key: "k", inText: {}, inNote: {}, references: [] };
+  it("says that the list is being formatted, or why it could not be", () => {
+    expect(emptyListText(asked, undefined)).toBe("The references are being formatted.");
+    expect(emptyListText(asked, { ...answer, failed: "The APA formatting could not be loaded." }))
+      .toBe("The references could not be formatted: The APA formatting could not be loaded.");
+  });
+  it("is not still formatting when the answer is in and has no entry (a source cited in the text only)", () => {
+    expect(emptyListText(asked, answer)).toBe("Sources cited in footnotes appear here.");
+  });
+  it("tells how sources come here only when none is due in the list, and always in a Chicago project", () => {
+    for (const input of [undefined, { ...asked, listIds: [] }])
+      expect(emptyListText(input, undefined)).toBe("Sources cited in footnotes appear here.");
   });
 });

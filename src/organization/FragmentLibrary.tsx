@@ -11,33 +11,33 @@ import "./fragments.css";
 
 type Section = { id: string; title: string };
 
-export function FragmentLibrary({
-  project,
-  onOpen,
-  onTags,
-  activeIds,
-  onEdit,
-  onInsert,
-  onAppend,
-  sections,
-  onDelete,
-}: {
-  project: Project;
+type Actions = {
   onOpen: (id: string) => void;
   onTags: (id: string, tags: string[]) => void;
+  onEdit: (id: string, content: JSONContent, text: string, change?: Transaction) => void;
+  onInsert: (fragment: Entry) => void;
+  onAppend: (fragment: Entry, sectionId: string) => void;
+  sections: Section[];
+  onDelete: (fragment: Entry) => void;
+};
+
+export function FragmentLibrary({
+  project,
+  activeIds,
+  ...actions
+}: Actions & {
+  project: Project;
   /** Entries currently open in an editor pane; shown read-only here. */
-  activeIds?: string[];
-  onEdit?: (id: string, content: JSONContent, text: string, change?: Transaction) => void;
-  onInsert?: (fragment: Entry) => void;
-  onAppend?: (fragment: Entry, sectionId: string) => void;
-  sections?: Section[];
-  onDelete?: (fragment: Entry) => void;
+  activeIds: string[];
 }) {
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  // Fragments worked in since the last search stay, even when the edit takes the searched word away.
+  const [held, setHeld] = useState<string[]>([]);
   const scope = project.entries.filter((e) => e.kind === "fragment");
   const needle = query.trim().toLowerCase();
   const rows = scope.filter((e) =>
+    held.includes(e.id) ||
     (e.title + " " + e.text + " " + (e.tags ?? []).join(" "))
       .toLowerCase()
       .includes(needle),
@@ -45,31 +45,26 @@ export function FragmentLibrary({
   const count = `${rows.length} ${rows.length === 1 ? "fragment" : "fragments"}`;
   return (
     <section className="stack gap-3 fragment-library">
-      <div className="cluster gap-3 fragment-controls">
-        <input
-          className="fragment-search"
-          aria-label="Search fragments"
-          placeholder="Search words or tags"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
+      <input
+        aria-label="Search fragments"
+        placeholder="Search words or tags"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setHeld([]);
+        }}
+      />
       <p className="fragment-count">{count}</p>
       {rows.map((e) => (
         <FragmentItem
           key={e.id}
-          projectTitle={project.title}
+          project={project}
           entry={e}
-          active={!!activeIds?.includes(e.id)}
+          active={activeIds.includes(e.id)}
           open={!!expanded[e.id]}
+          onFocus={() => setHeld((x) => (x.includes(e.id) ? x : [...x, e.id]))}
           onToggle={() => setExpanded((x) => ({ ...x, [e.id]: !x[e.id] }))}
-          onOpen={onOpen}
-          onTags={onTags}
-          onEdit={onEdit}
-          onInsert={onInsert}
-          onAppend={onAppend}
-          sections={sections}
-          onDelete={onDelete}
+          {...actions}
         />
       ))}
       {!rows.length && (
@@ -84,10 +79,11 @@ export function FragmentLibrary({
 }
 
 function FragmentItem({
-  projectTitle,
+  project,
   entry,
   active,
   open,
+  onFocus,
   onToggle,
   onOpen,
   onTags,
@@ -96,24 +92,18 @@ function FragmentItem({
   onAppend,
   sections,
   onDelete,
-}: {
-  projectTitle: string;
+}: Actions & {
+  project: Project;
   entry: Entry;
   active: boolean;
   open: boolean;
+  onFocus: () => void;
   onToggle: () => void;
-  onOpen: (id: string) => void;
-  onTags: (id: string, tags: string[]) => void;
-  onEdit?: (id: string, content: JSONContent, text: string, change?: Transaction) => void;
-  onInsert?: (fragment: Entry) => void;
-  onAppend?: (fragment: Entry, sectionId: string) => void;
-  sections?: Section[];
-  onDelete?: (fragment: Entry) => void;
 }) {
   const [appendTo, setAppendTo] = useState("");
-  const target = sections?.some((s) => s.id === appendTo)
+  const target = sections.some((s) => s.id === appendTo)
     ? appendTo
-    : (sections?.[0]?.id ?? "");
+    : (sections[0]?.id ?? "");
   const editable = !active;
   const commitTags = (value: string) => {
     const tags = value
@@ -123,7 +113,7 @@ function FragmentItem({
     if (tags.join(",") !== (entry.tags ?? []).join(",")) onTags(entry.id, tags);
   };
   return (
-    <article className="stack gap-2 fragment-item">
+    <article className="stack gap-2 fragment-item" onFocus={onFocus}>
       <div className="row fragment-head">
         <h2 className="row-label">
           <button
@@ -153,11 +143,11 @@ function FragmentItem({
       {open && (
         <>
           <small className="fragment-meta">
-            {projectTitle} --{" "}
+            {project.title} --{" "}
             {entry.uses?.length
-              ? `Used ${entry.uses.length} times`
+              ? `Used ${entry.uses.length} ${entry.uses.length === 1 ? "time" : "times"}`
               : "Not yet placed"}{" "}
-            -- {entryWords(entry).toLocaleString()} words
+            -- {entryWords(entry).toLocaleString()} {entryWords(entry) === 1 ? "word" : "words"}
           </small>
           {active && (
             <p className="fragment-note">
@@ -168,26 +158,24 @@ function FragmentItem({
             <FragmentEditor
               title={entry.title}
               content={entry.content}
-              editable={editable}
+              project={project}
               onEdit={
-                editable && onEdit
+                editable
                   ? (content, text, change) => onEdit(entry.id, content, text, change)
                   : undefined
               }
             />
           </div>
           <div className="row gap-3 fragment-actions">
-            {onInsert && (
-              <button
-                type="button"
-                className="fragment-link"
-                aria-label={`Insert ${entry.title} at cursor`}
-                onClick={() => onInsert(entry)}
-              >
-                Insert at cursor
-              </button>
-            )}
-            {onAppend && sections && sections.length > 0 && (
+            <button
+              type="button"
+              className="fragment-link"
+              aria-label={`Insert ${entry.title} at cursor`}
+              onClick={() => onInsert(entry)}
+            >
+              Insert at cursor
+            </button>
+            {sections.length > 0 && (
               <>
                 <Dropdown
                   className="fragment-section"
@@ -217,17 +205,15 @@ function FragmentItem({
             >
               Open in editor
             </button>
-            {onDelete && (
-              <button
-                type="button"
-                className="slot row-trail fragment-icon fragment-danger"
-                aria-label={`Delete ${entry.title}`}
-                title="Delete fragment"
-                onClick={() => onDelete(entry)}
-              >
-                <Trash2 size={16} aria-hidden="true" />
-              </button>
-            )}
+            <button
+              type="button"
+              className="slot row-trail fragment-icon fragment-danger"
+              aria-label={`Delete ${entry.title}`}
+              title="Delete fragment"
+              onClick={() => onDelete(entry)}
+            >
+              <Trash2 size={16} aria-hidden="true" />
+            </button>
           </div>
           <label className="cluster gap-2 fragment-tags">
             <span>Tags</span>

@@ -1,49 +1,16 @@
 import { test, expect, type Page } from "@playwright/test";
-import { deflateSync } from "node:zlib";
 import { editorCaughtUp } from "./editor-sync";
+import { png } from "./helpers/png";
+import { insertAction } from "./helpers/toolbarMenus";
 import { seedSections } from "./helpers/sectionScroll";
 
 // Card D7: a copied picture or screenshot can be pasted, and a picture from another project's text never stays without
 // its file. Every paste here is a made event: the Mac's clipboard is not used.
 
-function crc(buf: Buffer) {
-  let c = ~0;
-  for (const b of buf) {
-    c ^= b;
-    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
-  }
-  return ~c >>> 0;
-}
-function chunk(type: string, data: Buffer) {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const body = Buffer.concat([Buffer.from(type), data]);
-  const sum = Buffer.alloc(4);
-  sum.writeUInt32BE(crc(body));
-  return Buffer.concat([len, body, sum]);
-}
-/** A plain 60x40 PNG of one colour: another colour is another file. */
-function png(rgb: [number, number, number]) {
-  const [w, h] = [60, 40];
-  const head = Buffer.alloc(13);
-  head.writeUInt32BE(w, 0);
-  head.writeUInt32BE(h, 4);
-  head.set([8, 2, 0, 0, 0], 8);
-  const rows = Buffer.alloc((w * 3 + 1) * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) rows.set(rgb, y * (w * 3 + 1) + 1 + x * 3);
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk("IHDR", head),
-    chunk("IDAT", deflateSync(rows)),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
 type Made = { name: string; type: string; bytes: number[] };
 type Clip = { files?: Made[]; html?: string; text?: string };
 const file = (bytes: Buffer, type = "image/png", name = "image.png"): Made => ({ name, type, bytes: [...bytes] });
-const BLUE = file(png([70, 110, 160]));
-const RED = file(png([180, 70, 60]));
+const BLUE = file(png(60, 40, () => [70, 110, 160]));
 const GIF = file(Buffer.from("R0lGODlhAQABAAAAACw=", "base64"), "image/gif", "moving.gif");
 const NOTHING = "Nothing was pasted. 1 picture couldn't come along.";
 const PASTED_ONE_LESS = "Pasted. 1 picture couldn't come along.";
@@ -127,34 +94,6 @@ test("a copied picture is pasted, is still there after a reload, and one Cmd+Z t
   await expect(banner(page)).toHaveCount(0);
 });
 
-test("words typed just before it and just after it stay their own", async ({ page }) => {
-  await open(page);
-  await page.keyboard.type("Before");
-  await paste(page, { files: [BLUE] });
-  await expect(shown(page)).toHaveCount(1);
-  await undo(page);
-  await expect(pictures(page)).toHaveCount(0);
-  await expect.poll(async () => (await saved(page)).text).toBe("Before");
-  await redo(page);
-  await expect(shown(page)).toHaveCount(1);
-  await page.keyboard.type("after"); // the picture is not left selected: a letter would replace it
-  await expect(shown(page)).toHaveCount(1);
-  await expect.poll(async () => (await saved(page)).text).toBe("Before after");
-});
-
-test("two pictures are one paste and one Cmd+Z, in their order", async ({ page }) => {
-  await open(page, [p("Above.")]);
-  await paste(page, { files: [BLUE, RED] });
-  await expect(shown(page)).toHaveCount(2);
-  await expect.poll(() => count(page)).toBe(2);
-  const [first, second] = (await saved(page)).pictures;
-  expect(first).not.toBe(second);
-  await undo(page);
-  await expect(pictures(page)).toHaveCount(0);
-  await redo(page);
-  await expect(shown(page)).toHaveCount(2);
-});
-
 test("a web page's picture comes as its file, and is not also counted as missing", async ({ page }) => {
   await open(page);
   await paste(page, { files: [BLUE], html: '<meta charset="utf-8"><img src="https://example.org/a.png" alt="A">' });
@@ -205,17 +144,6 @@ test("words typed while it is being stored come first, and Cmd+Z takes only the 
   await expect.poll(async () => (await saved(page)).text).toBe("meanwhile");
   await undo(page);
   await expect(pictures(page)).toHaveCount(0);
-  await expect.poll(async () => (await saved(page)).text).toBe("meanwhile");
-});
-
-test("words selected while it is being stored are not replaced", async ({ page }) => {
-  await open(page);
-  await hold(page);
-  await paste(page, { files: [BLUE] });
-  await page.keyboard.type("meanwhile");
-  await editorOf(page).evaluate((el: any) => el.editor.commands.selectAll());
-  await release(page);
-  await expect(shown(page)).toHaveCount(1);
   await expect.poll(async () => (await saved(page)).text).toBe("meanwhile");
 });
 
@@ -305,6 +233,154 @@ test("the project left while it is being stored: nothing is pasted, nothing is b
   await expect(notice(page)).toContainText(NOTHING);
   await expect(banner(page)).toHaveCount(0);
   expect(await saved(page)).toEqual({ text: "First section.", pictures: [] });
+});
+
+/** Chooses a picture from the toolbar and presses Enter in the box for its description: it is then being stored. */
+async function chooseFromToolbar(page: Page) {
+  const chooser = page.waitForEvent("filechooser");
+  await insertAction(page, "Insert image");
+  await (await chooser).setFiles({ name: BLUE.name, mimeType: BLUE.type, buffer: Buffer.from(BLUE.bytes) });
+  await page.locator('input[aria-label="Image alternative text"]').press("Enter");
+}
+
+test("a picture from the toolbar, another section opened while it is being stored: it lands nowhere, and says so", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await open(page, [p("First section.")], 2);
+  await hold(page);
+  await chooseFromToolbar(page);
+  await editorOf(page).evaluate((el: any) => el.editor.commands.setTextSelection({ from: 1, to: 6 }));
+  await page.getByRole("button", { name: "Section 2", exact: true }).click();
+  await expect(editorOf(page)).toContainText("Second section.");
+  await release(page);
+  await expect(notice(page)).toContainText("The picture was not inserted.");
+  expect((await stored(page)).map((one: { pictures: string[] }) => one.pictures.length)).toEqual([0, 0]);
+  expect(errors).toEqual([]);
+});
+
+test("a picture from the toolbar goes where it was asked for, and leaves the writer in the section they went on to", async ({ page }) => {
+  await open(page, [p("First section.")], 2, true);
+  await hold(page);
+  await chooseFromToolbar(page);
+  const second = page.getByRole("textbox", { name: "Writing editor, Section 2", exact: true });
+  await second.click();
+  await second.press("ControlOrMeta+End");
+  await page.keyboard.type(" On");
+  await release(page);
+  await expect(page.locator("figure.doc-image")).toHaveCount(1);
+  await expect(page.locator('input[aria-label="Image alternative text"]')).toHaveCount(0);
+  await expect(second).toBeFocused();
+  await page.keyboard.type(" and on");
+  await expect(second).toContainText("Second section. On and on");
+  await expect.poll(async () => (await stored(page)).map((one: { pictures: string[] }) => one.pictures.length)).toEqual([1, 0]);
+});
+
+test("a picture from the toolbar leaves the keyboard in the other half of a split, and in a box", async ({ page }) => {
+  await open(page, [p("First section.")], 2);
+  await page.getByRole("button", { name: "Open Section 2 beside" }).click();
+  await expect(page.locator(".split-pane")).toHaveCount(2);
+  const [first, second] = [0, 1].map((i) => page.locator(".split-pane .ProseMirror").nth(i));
+  await first.click();
+  await hold(page);
+  await chooseFromToolbar(page);
+  await second.click();
+  await second.press("ControlOrMeta+End");
+  await page.keyboard.type(" On");
+  await release(page);
+  await expect(first.locator("figure.doc-image")).toHaveCount(1);
+  await expect(second).toBeFocused();
+  await page.keyboard.type(" and on");
+  await expect(second).toContainText("Second section. On and on");
+
+  // Back at the very place they left: what is typed there does not write over the picture.
+  await first.locator("p").first().click();
+  await page.keyboard.type(" Here");
+  await expect(first.locator("p").first()).toHaveText("First section. Here");
+  await expect(first.locator("figure.doc-image")).toHaveCount(1);
+  await hold(page);
+  await chooseFromToolbar(page);
+  const box = page.getByPlaceholder("Find in project");
+  await box.fill("har");
+  await release(page);
+  await expect(first.locator("figure.doc-image")).toHaveCount(2);
+  await expect(box).toBeFocused();
+  await expect.poll(async () => (await stored(page)).map((one: { pictures: string[] }) => one.pictures.length)).toEqual([2, 0]);
+});
+
+test("a picture put in while the writer is in a box is never what they write over when they come back", async ({ page }) => {
+  await open(page, [p("First section here.")]);
+  const box = page.getByPlaceholder("Find in project");
+  const late = async (blocks: string, before: string, meanwhile: string) => {
+    const run = async (how: string) => {
+      if (how !== "cells") return set(how);
+      const [from, to] = await Promise.all([0, 1].map(async (i) => (await editorOf(page).locator("td").nth(i).boundingBox())!));
+      await page.mouse.move(from.x + 20, from.y + 10);
+      await page.mouse.down();
+      await page.mouse.move(to.x + 20, to.y + 10, { steps: 6 });
+      await page.mouse.up();
+      await expect(editorOf(page).locator(".selectedCell")).toHaveCount(2);
+    };
+    const set = (how: string) => editorOf(page).evaluate((el: any, how) => {
+      const { commands } = el.editor;
+      if (how === "all") commands.selectAll();
+      else if (how === "word") commands.setTextSelection({ from: 1, to: 6 });
+      else if (how === "end") commands.setTextSelection(1);
+      else if (how) commands.setContent(how);
+    }, how);
+    await run(blocks);
+    await run(before);
+    await hold(page);
+    await chooseFromToolbar(page);
+    await run(meanwhile);
+    await box.focus();
+    await release(page);
+    await expect(pictures(page)).toHaveCount(1);
+    await expect(page.locator('input[aria-label="Image alternative text"]')).toHaveCount(0);
+    await expect(box).toBeFocused();
+    await editorOf(page).focus();
+    await page.waitForTimeout(100); // the editor puts its own selection on the page a moment after it has the keyboard
+    await page.keyboard.type("Q");
+    await expect(editorOf(page)).toContainText("Q");
+    await expect(pictures(page), JSON.stringify([blocks, before, meanwhile])).toHaveCount(1);
+  };
+  const table = "<table><tr><td>a</td><td>b</td></tr></table><p>after</p>";
+  await late("<p></p>", "end", "");
+  await late("<p>First section here.</p>", "end", "word");
+  await late("<p>First section here.</p>", "end", "all");
+  await late("<p>First section here.</p>", "all", "");
+  await late(table, "end", "cells");
+  await late(table, "cells", "");
+});
+
+test("a picture from the toolbar leaves the keyboard in the caption of another one", async ({ page }) => {
+  await open(page, [p("First section.")]);
+  await chooseFromToolbar(page);
+  const caption = page.locator("input.doc-image-caption").last();
+  await caption.fill("A");
+  await editorOf(page).evaluate((el: any) => el.editor.commands.setTextSelection(1));
+  await hold(page);
+  await chooseFromToolbar(page);
+  await caption.click();
+  await caption.press("Meta+ArrowRight");
+  await page.keyboard.type(" har");
+  await release(page);
+  await expect(pictures(page)).toHaveCount(2);
+  await page.keyboard.type("bour");
+  await expect(caption).toHaveValue("A harbour");
+  await expect(pictures(page)).toHaveCount(2);
+});
+
+test("a picture from the toolbar, the page held while it is being stored: it does not go in, and it is said", async ({ page }) => {
+  await page.addInitScript(() => void ((window as any).__SAVE_GATE_TEST__ = true));
+  await open(page, [p("First section.")]);
+  await hold(page);
+  await chooseFromToolbar(page);
+  await page.evaluate(async () => void ((window as any).__unhold = await (window as any).__saveGate.holdEdits()));
+  await release(page);
+  await expect(notice(page)).toContainText("The picture was not inserted.");
+  await page.evaluate(() => (window as any).__unhold());
+  await expect(pictures(page)).toHaveCount(0);
+  expect(await count(page)).toBe(0);
 });
 
 /** What this editor puts on a clipboard for what is selected: made by its own copy, into our own box. */

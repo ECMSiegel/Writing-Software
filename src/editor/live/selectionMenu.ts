@@ -25,11 +25,10 @@ function onShownWords(view: EditorView, { clientX, clientY }: MouseEvent): boole
 }
 
 export const part: LivePart = {
-  order: 0,
   build(ports) {
     /** Opens the menu at a point of the window; false where there is no writer to show it in. */
     const open = (x: number, y: number) => {
-      const rect = ports().writerRootRef?.current?.getBoundingClientRect();
+      const rect = ports().writerRootRef.current?.getBoundingClientRect();
       if (rect) ports().setTableMenuAt({ x: x - rect.left, y: y - rect.top });
       return !!rect;
     };

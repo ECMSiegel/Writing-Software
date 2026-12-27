@@ -11,7 +11,7 @@ export function highlightBackground(name: ColourName): CSSProperties {
   return { backgroundColor: `light-dark(${light}, ${dark})` };
 }
 
-const pct = (fraction: number) => `${fraction * 100}%`;
+export const rectStyle = ([left, top, width, height]: Rect) => ({ left: `${left * 100}%`, top: `${top * 100}%`, width: `${width * 100}%`, height: `${height * 100}%` });
 
 /**
  * The marks on one page. Each highlight is one focusable element (Tab reaches it, Delete or Backspace removes it)
@@ -47,7 +47,7 @@ export function HighlightLayer({
           }}
         >
           {h.rects.map((r, i) => (
-            <span key={i} className="pdf-highlight-rect" style={{ left: pct(r[0]), top: pct(r[1]), width: pct(r[2]), height: pct(r[3]) }}>
+            <span key={i} className="pdf-highlight-rect" style={rectStyle(r)}>
               <span className="pdf-highlight-fill" style={highlightBackground("yellow")} />
             </span>
           ))}

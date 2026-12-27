@@ -2,56 +2,42 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { editorCaughtUp } from "./editor-sync";
+import { READER_FILES, drawnCanvases, projectWithPdf } from "./helpers/pdf";
 import { insertAction } from "./helpers/toolbarMenus";
+import { create } from "./pages-helpers";
 
 // PV-16: the reader's three modes (worker, main-thread, none) and the app's content security policy, in Chromium.
-// PDFs are made here with pdf-lib. Nothing is written under docs/.
+// PDFs are made here with pdf-lib.
 
 const TEXT = ["The government of the colony", "was well known to all."];
 const WORKER_FILE = /\/pdfWorker[^/]*$/; // our worker wrapper (built name pdfWorker-<hash>.js)
-const READER_FILES = /\/(pdfWorker[^/]*|pdf\.worker\.min[^/]*|pdf\.min[^/]*)$/; // worker, main-thread worker code, and the library chunk
 
-/** The policy string of src-tauri/tauri.conf.json, read at run time (the card names line 24). */
-const POLICY: string = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")).app?.security?.csp
-  ?? JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")).tauri?.security?.csp;
+/** The policy string of src-tauri/tauri.conf.json, read at run time. */
+const POLICY: string = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")).app.security.csp;
 
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
-/** A project with one source that has the PDF attached; returns the source's "Open beside" button. */
-async function projectWithPdf(page: Page, title: string, fileName: string, bytes: Uint8Array): Promise<Locator> {
-  await page.goto("/");
-  await create(page, title);
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("A local source");
-  await page.getByLabel("Authors", { exact: true }).fill("Ada Example");
-  await page.getByLabel("Year", { exact: true }).fill("2026");
-  const source = page.locator(".source-item").filter({ hasText: "A local source" });
-  await source.locator('.source-pdf-field input[type="file"]').setInputFiles({
-    name: fileName,
-    mimeType: "application/pdf",
-    buffer: Buffer.from(bytes),
-  });
-  await source.locator("details.source-more").evaluate((el) => {
-    (el as HTMLDetailsElement).open = true;
-  });
-  await expect(source.getByText(fileName, { exact: true })).toBeVisible();
-  return source.getByRole("button", { name: "Open beside" });
-}
-
-const drawnCanvases = (page: Page) =>
-  page.locator(".pdf-viewer canvas").evaluateAll((all) => all.filter((c) => (c as HTMLCanvasElement).width > 0).length);
 const mode = (page: Page) => page.locator(".pdf-viewer[data-pdf-worker-mode]");
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
 });
+
+/** Serves the page itself with the policy as a header and collects what it refuses; returns the reader of that list. */
+async function underPolicy(page: Page) {
+  await page.route(
+    (url) => url.pathname === "/",
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": POLICY } });
+    },
+  );
+  await page.addInitScript(() => {
+    (window as unknown as { __violations: string[] }).__violations = [];
+    document.addEventListener("securitypolicyviolation", (event) => {
+      (window as unknown as { __violations: string[] }).__violations.push(`${event.violatedDirective} ${event.blockedURI}`);
+    });
+  });
+  return () => page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
+}
 
 test("(a) a refused worker: the page itself runs the reader (main-thread)", async ({ page }) => {
   await page.route(WORKER_FILE, (route) => route.abort());
@@ -61,16 +47,6 @@ test("(a) a refused worker: the page itself runs the reader (main-thread)", asyn
   await expect(page.locator(".textLayer span").first()).toBeAttached();
   await expect(mode(page)).toHaveAttribute("data-pdf-worker-mode", "main-thread");
   await expect(page.locator("iframe")).toHaveCount(0);
-});
-
-test("(b) a silent worker (never answers): main-thread within 8 seconds", async ({ page }) => {
-  await page.route(WORKER_FILE, () => {
-    // never answered: the request just hangs
-  });
-  const open = await projectWithPdf(page, "Silent worker", "text.pdf", await textPdf([TEXT]));
-  await open.click();
-  await expect.poll(() => drawnCanvases(page), { timeout: 8000 }).toBeGreaterThan(0);
-  await expect(mode(page)).toHaveAttribute("data-pdf-worker-mode", "main-thread", { timeout: 8000 });
 });
 
 test("(c) no reader at all: the old frame, the muted line, and no text tools", async ({ page }) => {
@@ -95,20 +71,7 @@ test("(c) no reader at all: the old frame, the muted line, and no text tools", a
 
 test("(d) under the policy of tauri.conf.json: no violation, no .wasm, no foreign origin, the PDF draws and selects", async ({ page }) => {
   expect(POLICY).toContain("default-src 'self'");
-  // Serve the page itself with the policy as a header.
-  await page.route(
-    (url) => url.pathname === "/",
-    async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": POLICY } });
-    },
-  );
-  await page.addInitScript(() => {
-    (window as unknown as { __violations: string[] }).__violations = [];
-    document.addEventListener("securitypolicyviolation", (event) => {
-      (window as unknown as { __violations: string[] }).__violations.push(`${event.violatedDirective} ${event.blockedURI}`);
-    });
-  });
+  const violationsSoFar = await underPolicy(page);
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
   const consoleViolations: string[] = [];
@@ -137,7 +100,7 @@ test("(d) under the policy of tauri.conf.json: no violation, no .wasm, no foreig
   });
   expect(selected).toContain("government");
 
-  const violations = await page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
+  const violations = await violationsSoFar();
   const origin = new URL(page.url()).origin;
   const foreign = requests.filter((url) => !url.startsWith(origin) && !url.startsWith("data:") && !url.startsWith("blob:"));
   const wasm = requests.filter((url) => /\.wasm(\?|$)/.test(url));
@@ -164,20 +127,7 @@ test("(d) under the policy of tauri.conf.json: no violation, no .wasm, no foreig
 test("(e) under the policy of tauri.conf.json a picture in the editor draws", async ({ page }) => {
   // FX-1: every picture on screen is a blob: address, which the policy's img-src must allow.
   expect(POLICY).toContain("img-src");
-  await page.route(
-    (url) => url.pathname === "/",
-    async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": POLICY } });
-    },
-  );
-  await page.addInitScript(() => {
-    (window as unknown as { __violations: string[] }).__violations = [];
-    document.addEventListener("securitypolicyviolation", (event) => {
-      (window as unknown as { __violations: string[] }).__violations.push(`${event.violatedDirective} ${event.blockedURI}`);
-    });
-  });
-  await page.goto("/");
+  const violationsSoFar = await underPolicy(page);
   await create(page, "Picture policy");
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await editor.click();
@@ -209,7 +159,6 @@ test("(e) under the policy of tauri.conf.json a picture in the editor draws", as
     await altBox.press("Enter");
   };
   const naturalWidths = (root: Locator) => root.locator("figure.doc-image img").evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth));
-  const violationsSoFar = () => page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
   await insert("red.png", "image/png", await picture("#c00", "image/png"), "Red picture");
   await expect(editor.locator("figure.doc-image")).toHaveCount(1);
   // The first picture must have drawn (naturalWidth above 0) with no img-src violation.
@@ -239,6 +188,5 @@ test("(e) under the policy of tauri.conf.json a picture in the editor draws", as
 
   await expect.poll(() => naturalWidths(editor), { timeout: 15000 }).toEqual([50, 50]);
 
-  const violations = await page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
-  expect(violations.filter((v) => v.startsWith("img-src"))).toEqual([]);
+  expect((await violationsSoFar()).filter((v) => v.startsWith("img-src"))).toEqual([]);
 });

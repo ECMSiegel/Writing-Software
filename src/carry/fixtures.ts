@@ -5,6 +5,7 @@ import { createPendingPdf } from "../assets/pdf";
 import { emptyDoc, type Project } from "../model";
 import { previewHome } from "../storeHomes/previewHome";
 import type { StoreHome } from "../storeHomes/types";
+import { png as pngOf } from "../test/browserFakes";
 import type { StoredBundle } from "./bundle";
 
 export const AT = "2026-01-02T03:04:05.000Z";
@@ -17,13 +18,7 @@ export const S3 = "55555555-5555-4555-8555-555555555555";
 /** A section no version holds. */
 export const GONE = "66666666-6666-4666-8666-666666666666";
 
-export const png = (width = 8, tail = 0) => {
-  const head = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52,
-    0, 0, 0, width, 0, 0, 0, 6, 8, 2, 0, 0, 0, 0, 0, 0, 0];
-  const bytes = new Uint8Array(head.length + tail);
-  bytes.set(head);
-  return bytes;
-};
+export const png = (width = 8, tail = 0) => pngOf(width, 6, tail);
 export const pdfBytes = (text: string) => new TextEncoder().encode(`%PDF-1.4 ${text}`);
 
 const image = (assetId: string) => ({ type: "image", attrs: { assetId, alt: "", title: null, width: null, height: null } });

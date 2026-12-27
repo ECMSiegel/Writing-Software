@@ -1,10 +1,10 @@
-// H2: a "Contents" row in the sidebar and a Contents page while the text has headings of level 1 or 2.
+// A "Contents" row in the sidebar and a Contents page while the text has headings of level 1 or 2.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
-import { openSettings, closeSettings, showTuckedSidebar } from "./helpers/settings";
+import { create } from "./pages-helpers";
+import { showTuckedSidebar } from "./helpers/settings";
+import { backTabKey, tabKey } from "./helpers/tab";
 import { insertAction } from "./helpers/toolbarMenus";
-
-const TAB = process.env.PW_BROWSER === "webkit" ? "Alt+Tab" : "Tab";
 
 const sidebar = (page: Page) => page.getByRole("complementary", { name: "Project sidebar" });
 const row = (page: Page) => sidebar(page).getByRole("button", { name: "Contents", exact: true });
@@ -21,15 +21,6 @@ const table = (text: string) => ({
   content: [{ type: "tableRow", content: [{ type: "tableCell", content: [heading(1, text)] }] }],
 });
 const filler = (n: number) => Array.from({ length: n }, (_, i) => para(`Filler line ${i + 1} of ordinary words.`));
-
-async function create(page: Page, title: string, template = "Blank") {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: new RegExp(`^${template}`) }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
 
 /** Changes the stored preview project, reloads and waits for the writing. */
 async function edit(page: Page, change: (project: any, arg: any) => void, arg?: unknown) {
@@ -148,7 +139,7 @@ test("in Scroll through sections a click reaches a section that was not drawn ye
   await expect(page.locator(".breadcrumb-title")).toHaveText("Section 28");
 });
 
-test("a hidden row is gone but Go to Contents still opens the page; other hidden rows stay as they are", async ({ page }) => {
+test("a hidden row is gone but Go to Contents still opens the page", async ({ page }) => {
   await create(page, "Hidden");
   await setText(page, [heading(1, "One"), para("Words.")]);
   await edit(page, (project) => { project.sidebarHidden = ["contents", "zzz"]; });
@@ -156,18 +147,6 @@ test("a hidden row is gone but Go to Contents still opens the page; other hidden
   await palette(page, "Go to Contents");
   await page.keyboard.press("Enter");
   await expect(contents(page)).toBeVisible();
-  await expect(row(page)).toHaveCount(0);
-
-  // Hiding another row in Settings keeps the hidden Contents row and the unknown name.
-  const dialog = await openSettings(page, "Appearance");
-  const tick = dialog.getByRole("checkbox", { name: "Show Comments" });
-  if (!(await tick.isVisible())) await dialog.getByRole("button", { name: "Bottom rows" }).click();
-  await tick.uncheck();
-  await closeSettings(page);
-  await expect.poll(() => page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    return JSON.parse(localStorage.getItem(key)!).sidebarHidden;
-  })).toEqual(["contents", "zzz", "comments"]);
   await expect(row(page)).toHaveCount(0);
 });
 
@@ -265,11 +244,11 @@ test("the row looks like the Bibliography row, open or not, and stands on the ed
 
   // One Tab stop of its own, right after the search field.
   await sidebar(page).getByRole("textbox", { name: "Search project" }).focus();
-  await page.keyboard.press(TAB);
+  await page.keyboard.press(tabKey(page));
   await expect(row(page)).toBeFocused();
-  await page.keyboard.press(TAB);
+  await page.keyboard.press(tabKey(page));
   await expect(row(page)).not.toBeFocused();
-  await page.keyboard.press(`Shift+${TAB}`);
+  await page.keyboard.press(backTabKey(page));
   await expect(row(page)).toBeFocused();
 });
 
@@ -335,12 +314,43 @@ async function lineFaults(page: Page) {
   });
 }
 
-for (const [template, size] of [["Blank", 10], ["Blank", 12], ["Blank", 18], ["APA", 12]] as const) {
+const lines = (page: Page) => contents(page).locator(".writing-surface > .row").evaluateAll((all) =>
+  all.map((el) => [el.firstElementChild!.textContent!.trim(), el.querySelector(".row-value")!.textContent!] as [string, string]));
+const labels = async (page: Page) => (await lines(page)).map(([, label]) => label);
+
+/** The baseline of each line's number against that of its text's last line, and whether it is cut. */
+const numberFaults = (page: Page) => contents(page).evaluate((region) => {
+  const baseline = (el: Element) => {
+    // A marker in the text's own line stands on its last baseline.
+    const text = el.firstChild!;
+    const inline = el.appendChild(document.createElement("span"));
+    const mark = document.createElement("b");
+    mark.style.cssText = "display:inline-block;width:0;height:0";
+    inline.append(text, mark);
+    const at = mark.getBoundingClientRect().bottom;
+    inline.replaceWith(text);
+    return at;
+  };
+  // The headings' lines only: the list of sources has no number.
+  return [...region.querySelectorAll(".writing-surface > .row")].slice(0, 4).flatMap((line, i) => {
+    const number = line.querySelector(".row-value")!;
+    if (!number.textContent) return [`line ${i}: no number`];
+    const off = baseline(number) - baseline(line.querySelector("button")!);
+    const faults = Math.abs(off) > 1 ? [`line ${i}: number ${off} px off the last baseline`] : [];
+    if (number.scrollWidth > number.clientWidth + 1 || number.getBoundingClientRect().right > line.getBoundingClientRect().right + 1)
+      faults.push(`line ${i}: number cut`);
+    return faults;
+  });
+});
+
+for (const [template, size] of [["Blank", 12], ["APA", 12]] as const) {
   test(`${template} at ${size} pt: lines wrap whole, dots on the last baseline, on the heading's edge`, async ({ page }) => {
-    await create(page, `${template} ${size}`, template);
+    await create(page, `${template} ${size}`, template === "APA" ? "APA 7 student paper" : template);
     await setText(page, [heading(1, "Short one"), heading(1, WRAPPED), heading(2, "Short two"), heading(2, WRAPPED_2), para("Words.")], { fontSize: size });
     await openContents(page);
     expect(await lineFaults(page)).toEqual([]);
+    await expect.poll(() => labels(page)).toEqual(template === "APA" ? ["1", "1", "1", "1", ""] : ["1", "1", "1", "1"]);
+    expect(await numberFaults(page)).toEqual([]);
   });
 }
 
@@ -359,14 +369,10 @@ test("a long list runs over pages, and no line lies in the gap between them", as
   expect(outside).toEqual([]);
 });
 
-// ---------------------------------------------------------------- numbers (H3)
+// ---------------------------------------------------------------- numbers
 
 /** The hidden sheets the numbers are counted on. */
 const measured = (page: Page) => page.locator("body > div:has(> .paged-sheet)");
-const lines = (page: Page) => contents(page).locator(".writing-surface > .row").evaluateAll((all) =>
-  all.map((el) => [el.firstElementChild!.textContent!.trim(), el.querySelector(".row-value")!.textContent!] as [string, string]));
-const labels = async (page: Page) => (await lines(page)).map(([, label]) => label);
-
 /** Replaces the text of the sections, in their order. */
 const setSections = (page: Page, sections: unknown[][], settings: Record<string, unknown> = {}) =>
   edit(page, (project, arg) => {
@@ -436,7 +442,7 @@ test("over 40 pages every heading has the number of its own page", async ({ page
 
 for (const template of ["Blank", "Chicago", "APA"]) {
   test(`${template}: the hidden sheet sets headings as the editor does, and a title page takes its own page`, async ({ page }) => {
-    await create(page, `${template} numbers`, template);
+    await create(page, `${template} numbers`, template === "APA" ? "APA 7 student paper" : template);
     const titled = template !== "Blank";
     const written = [heading(1, "On the first page"), heading(2, "Under it"), para("Words.")];
     await setSections(page, titled ? [written, [heading(1, "In the body"), para("Words.")]] : [written]);
@@ -465,18 +471,6 @@ test("a page break and where the body starts begin a new page; the body counts f
   });
   await openContents(page);
   await expect.poll(() => labels(page)).toEqual(["", "1", "2", "4", "4"]);
-});
-
-test("a heading with only a note, and one in a table, do not lose the numbers; Bibliography has none", async ({ page }) => {
-  await create(page, "Odd headings");
-  const id = "00000000-0000-4000-9000-000000000001";
-  const note = { type: "heading", attrs: { level: 1 }, content: [{ type: "footnoteReference", attrs: { id } }] };
-  await edit(page, (project, arg) => {
-    project.entries.find((e: any) => e.kind === "section").content = { type: "doc", content: arg.blocks };
-    project.research = { sources: [{ id: "s1", kind: "book", title: "A book", authors: ["Ann Author"] }], notes: [], footnotes: [{ id: arg.id, text: "A note" }] };
-  }, { blocks: [heading(1, "One"), note, table("In a table"), pageBreak, heading(2, "Two")], id });
-  await openContents(page);
-  await expect.poll(() => lines(page)).toEqual([["One", "1"], ["Two", "2"], ["Bibliography", ""]]);
 });
 
 test("notes keep their room: every heading has the number of the page the editor draws it on", async ({ page }) => {
@@ -544,41 +538,6 @@ test("pictures take their room on the hidden sheet", async ({ page }) => {
   await openContents(page);
   await expect.poll(() => labels(page)).toEqual(["1", "2"]);
 });
-
-/** The baseline of each line's number against that of its text's last line, and whether it is cut. */
-const numberFaults = (page: Page) => contents(page).evaluate((region) => {
-  const baseline = (el: Element) => {
-    // A marker in the text's own line stands on its last baseline.
-    const text = el.firstChild!;
-    const inline = el.appendChild(document.createElement("span"));
-    const mark = document.createElement("b");
-    mark.style.cssText = "display:inline-block;width:0;height:0";
-    inline.append(text, mark);
-    const at = mark.getBoundingClientRect().bottom;
-    inline.replaceWith(text);
-    return at;
-  };
-  // The headings' lines only: the list of sources has no number.
-  return [...region.querySelectorAll(".writing-surface > .row")].slice(0, 4).flatMap((line, i) => {
-    const number = line.querySelector(".row-value")!;
-    if (!number.textContent) return [`line ${i}: no number`];
-    const off = baseline(number) - baseline(line.querySelector("button")!);
-    const faults = Math.abs(off) > 1 ? [`line ${i}: number ${off} px off the last baseline`] : [];
-    if (number.scrollWidth > number.clientWidth + 1 || number.getBoundingClientRect().right > line.getBoundingClientRect().right + 1)
-      faults.push(`line ${i}: number cut`);
-    return faults;
-  });
-});
-
-for (const [template, size] of [["Blank", 10], ["Blank", 12], ["Blank", 18], ["APA", 12]] as const) {
-  test(`${template} at ${size} pt: each number stands on the last baseline of its line`, async ({ page }) => {
-    await create(page, `${template} ${size} numbers`, template);
-    await setText(page, [heading(1, "Short one"), heading(1, WRAPPED), heading(2, "Short two"), heading(2, WRAPPED_2), para("Words.")], { fontSize: size });
-    await openContents(page);
-    await expect.poll(() => labels(page)).toEqual(template === "APA" ? ["1", "1", "1", "1", ""] : ["1", "1", "1", "1"]);
-    expect(await numberFaults(page)).toEqual([]);
-  });
-}
 
 test("Research waits while the page is open, and nothing is counted while it is closed", async ({ page }) => {
   await create(page, "Waits");

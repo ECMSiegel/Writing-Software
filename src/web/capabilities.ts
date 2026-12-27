@@ -3,7 +3,6 @@ import type { HomeKind } from "../storeHomes/types";
 
 // What each home offers: "mac" is the Mac app, "preview" the browser preview, "web" the web build.
 // true: the control is shown in this home.
-// The "web" column is the plan: the web home is not built yet (card O4).
 const answers = (table: Record<HomeKind, boolean>) => () => table[home().kind];
 
 export const capabilities = {
@@ -15,8 +14,6 @@ export const capabilities = {
   revealInFinder: answers({ mac: true, preview: true, web: false }),
   /** Ask GitHub for the latest release. Preview: a live request from the browser. */
   checkForUpdates: answers({ mac: true, preview: true, web: false }),
-  /** List the installed fonts. Preview: always an empty list. */
-  systemFontList: answers({ mac: true, preview: false, web: false }),
   /** Choose between the Classic and Typst PDF engines. Preview: shown with Typst greyed out. */
   pdfEngineChoice: answers({ mac: true, preview: true, web: false }),
   /** Refresh a research library from the local Zotero app. Preview: shown; a press says it needs the desktop app. */

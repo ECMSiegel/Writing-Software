@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { setDesktopForTesting } from "../storage";
 import { newProject } from "../model";
 import { searchProjects, seedPreviewSearch } from "../native/search";
+import { memoryStorage } from "../test/memoryStorage";
+import { splitMatches } from "./searchMarks";
 import { groupSearchResults, searchPending } from "./SearchResults";
 
 const localStorageDescriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
@@ -27,20 +29,7 @@ describe("project search preview", () => {
   it("searches section text in the isolated browser project store", async () => {
     setDesktopForTesting(false);
     seedPreviewSearch([]);
-    const values = new Map<string, string>();
-    const fake: Record<string, unknown> = {};
-    Object.assign(fake, {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        values.set(key, String(value));
-        Object.defineProperty(fake, key, { value: String(value), configurable: true, enumerable: true });
-      },
-      removeItem: (key: string) => values.delete(key),
-      clear: () => values.clear(),
-      key: (index: number) => [...values.keys()][index] ?? null,
-      get length() { return values.size; },
-    });
-    const browserStorage = fake as unknown as Storage;
+    const browserStorage = memoryStorage();
     Object.defineProperty(globalThis, "localStorage", { configurable: true, value: browserStorage });
     const project = newProject("Title without the query");
     project.entries[0].text = "needle in the manuscript";
@@ -70,23 +59,16 @@ describe("project search preview", () => {
     expect(hit.snippet).toBe("…FIND the phrase…");
   });
 
-  it("returns no hits when the limit is zero", async () => {
+  it("finds a Greek search that ends in a capital sigma inside a longer word, and marks it", async () => {
     setDesktopForTesting(false);
     seedPreviewSearch([
-      { projectId: "p1", projectTitle: "One", entryId: "e1", entryTitle: "Opening", text: "find me" },
+      { projectId: "p1", projectTitle: "Essay", entryId: "e1", entryTitle: "Opening", text: "ΟΔΟΣΤΡΩΜΑ" },
     ]);
 
-    await expect(searchProjects("find", 0)).resolves.toEqual([]);
-  });
-
-  it("floors a fractional limit instead of exceeding it", async () => {
-    setDesktopForTesting(false);
-    seedPreviewSearch([
-      { projectId: "p1", projectTitle: "One", entryId: "e1", entryTitle: "First", text: "find me" },
-      { projectId: "p2", projectTitle: "Two", entryId: "e2", entryTitle: "Second", text: "find me" },
-    ]);
-
-    await expect(searchProjects("find", 1.5)).resolves.toHaveLength(1);
+    await expect(searchProjects("ΟΔΟΣ", 10)).resolves.toMatchObject([{ offset: 0 }]);
+    expect(splitMatches("ΟΔΟΣΤΡΩΜΑ", "ΟΔΟΣ")).toEqual([{ text: "ΟΔΟΣ", hit: true }, { text: "ΤΡΩΜΑ", hit: false }]);
+    // The word-ending small sigma, as written in the text, still counts as the same letter.
+    expect(splitMatches("οδός", "ΟΔΌΣ")).toEqual([{ text: "οδός", hit: true }]);
   });
 
   it("groups search hits by project while retaining hit order", () => {

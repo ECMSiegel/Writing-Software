@@ -1,22 +1,22 @@
 /* Scrollspy line rail in the sidebar's Manuscript, Fragments and Research groups (list view only).
    Reference: https://kit.cuedesign.space/components/scrollspy-line-navigation
-   owner: free to use (owner statement 2026-10-28). Wave 6 T7b (owner's Variant B): one
+   owner: free to use (owner statement 2026-10-28). Owner's Variant B: one
    `.spy-rail` per group, a compact stack of short, evenly spaced lines in the group's right
    gutter (SpyRail.tsx), drawn by transform only. Contract: `.spy-rail > button.spy-line` with
    data-state="idle" | "open" | "active", named by its item title (aria-label). `.spy-line` is in the text-emphasis exclusion list in styles.css, so the shared
    hover rule never touches it.
-   Wave 5 A3 behaviours kept: the state sets a resting length (--spy-len); useSpyDock
+   The state sets a resting length (--spy-len); useSpyDock
    (scrollspy.ts) writes --spy-mag (0..1) from pointer proximity over the rail, which grows the
    length toward 1 and the thickness up to 2x. The active line shows how far the item is scrolled:
    a muted ::after remainder shrinks as --spy-progress goes from 0 to 1. Every rule's selector
    names .spy-line (src/hoverEmphasis.test.ts exempts only that). */
 
 /* The list class sits on the group section (.list-view), not on
-   .entry-list; every group is a list (card view was removed, FP37). The gutter is the longest
-   line plus one --space-2 gap (UI wave 7 T247), so a row's split icon, which sits on the row's
+   .entry-list; every group is a list. The gutter is the longest
+   line plus one --space-2 gap, so a row's split icon, which sits on the row's
    right edge, always keeps that gap from the rail. The rail ends on the sidebar's right --edge,
-   under the headings' chevron column (layout-primitives T2). The list is the rail's positioning box.
-   The Research panel (FP3B) takes the same gutter while it has a rail (its --edge is 0). */
+   under the headings' chevron column. The list is the rail's positioning box.
+   The Research panel takes the same gutter while it has a rail (its --edge is 0). */
 .sidebar-group:is([data-group="manuscript"], [data-group-kind="manuscript"], [data-group="fragments"], [data-group="research"]).list-view
   .entry-list,
 .research-body.has-rail {
@@ -55,8 +55,6 @@
   height: 2px;
   margin: 0;
   padding: 0;
-  border: 0;
-  border-radius: 0;
   background: var(--muted);
   transform: scale(
     calc(var(--spy-len) + var(--spy-mag, 0) * (1 - var(--spy-len))),
@@ -120,13 +118,6 @@
 [data-spy-key] .spy-rail > button.spy-line,
 [data-spy-key] .spy-rail > button.spy-line::before {
   transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spy-rail > button.spy-line,
-  .spy-rail > button.spy-line::before {
-    transition: none;
-  }
 }
 
 /* A panel's rail (FP3B, RS-1; C9): a zero-height anchor at the top of the panel's stage, beside the scrolling

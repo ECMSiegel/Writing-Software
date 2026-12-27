@@ -38,20 +38,3 @@ test("page view at 100 percent: the side ruler left edge is unchanged by the fix
   const edges = await leftEdges(page);
   expect(edges.ruler).toBeGreaterThanOrEqual(edges.viewport - 0.5);
 });
-
-const SHOTS = process.env.MY44F_SHOTS ?? "node_modules/.cache/personal-word-beta/MY44f-shots";
-
-for (const scheme of ["light", "dark"] as const) {
-  for (const zoom of [100, 150] as const) {
-    test(`screenshot ${scheme} ${zoom} percent`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await create(page, `MY44f shot ${scheme} ${zoom}`);
-      await setPageView(page, true);
-      await seedBlocks(page, dense(40));
-      await setRulerBox(page, "rulerSide", true);
-      await setZoom(page, zoom);
-      await expect(page.locator(".side-ruler").first()).toBeVisible();
-      await page.screenshot({ path: `${SHOTS}/side-ruler-${scheme}-${zoom}.png` });
-    });
-  }
-}

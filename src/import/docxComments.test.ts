@@ -174,12 +174,6 @@ describe("Word's comments come in as comments (D9)", () => {
     expect((await importDocx({ body })).project.entries[0].text).toContain("deep");
   });
 
-  it("one comment alone that could not be placed", async () => {
-    const draft = await importDocx({ body: p(r("x")), extra: file(note(0)) });
-    expect(unplaced(draft)).toEqual(["1 comment came in; 1 could not be placed on words."]);
-    expect(draft.project.annotations).toHaveLength(1);
-  });
-
   it("500 comments", async () => {
     const ids = Array.from({ length: 500 }, (_, i) => i);
     const draft = await importDocx({ body: ids.map((i) => p(on(i, r(`word ${i}`)))).join(""), extra: file(...ids.map((i) => note(i))) });
@@ -211,11 +205,11 @@ describe("Word's comments come in as comments (D9)", () => {
     }
   });
 
-  it("readWordComments gives id, author, date and text", async () => {
+  it("readWordComments gives id, author and text", async () => {
     const zip = await JSZip.loadAsync(await docxFile({ body: p(r("x")), extra: file(note(4, "Hi", "Cy"), `<w:comment w:id="5">${p(r("Bare"))}</w:comment>`) }));
     expect(await readWordComments(zip)).toEqual([
-      { id: "4", author: "Cy", date: "2026-01-02T03:04:05Z", text: "Hi" },
-      { id: "5", author: "", date: null, text: "Bare" },
+      { id: "4", author: "Cy", text: "Hi" },
+      { id: "5", author: "", text: "Bare" },
     ]);
     // The same through the whole import, which reads the file once.
     expect((await previewDocx(await docxFile({ body: p(r("x")), extra: file(note(4, "Hi", "Cy")) }), "a.docx")).project.annotations![0].text).toBe("Cy: Hi");

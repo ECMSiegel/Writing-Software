@@ -3,13 +3,14 @@
  * every stop before that releases the hold on typing and the hand-over refusal.
  */
 import { atWork } from "../app/atWork";
-import { holdEdits, saveEverything, STILL_TYPING } from "../app/saveGate";
+import { holdEdits, NOT_SAVED_YET, saveEverything, STILL_TYPING } from "../app/saveGate";
 import { collectJournal, strayEntries } from "../recoveryCopy";
 import { wordsOf } from "../save-queue";
 import { storage } from "../storage";
 import type { RecoveryCopy } from "../storeHomes/types";
 import { openWebDb } from "../storeHomes/web/idb";
 import { refuseHandoff } from "./handoff";
+import { everythingRemoved } from "./leaving";
 
 /** How long a save, or the emptying of the database, may wait; an answer after that is ignored. */
 const WAIT_MS = 10_000;
@@ -48,7 +49,7 @@ function within<T>(work: Promise<T>, tooSlow: string): Promise<T> {
 
 /** "“T” has changes that were never saved." for each, and what to do about it. */
 async function namedStop(left: RecoveryCopy[]): Promise<string> {
-  // A journal with no readable title is named from the stored project.
+  // Named by the stored project's title; one that is not stored, by its journal's.
   const listed = await within(storage.list().then((l) => l.projects, () => []), TOO_SLOW);
   const names = left.map(({ projectId, header }) => {
     let title: unknown = listed.find((p) => p.id === projectId)?.title;
@@ -169,7 +170,7 @@ export async function removeEverything(shown: RecoveryCopy[]): Promise<{ message
     const all = await within(saveEverything(), TOO_SLOW);
     if (!all.saved) {
       // Writing left from before, in a tab not opened since, saves only when that tab is opened.
-      const hint = all.message.includes("has changes that are not saved yet.") ? " Open that project's tab, then try again." : "";
+      const hint = all.message.includes(NOT_SAVED_YET) ? " Open that project's tab, then try again." : "";
       return stop(all.message + hint);
     }
     if (atWork()) return stop(AT_WORK);
@@ -186,6 +187,7 @@ export async function removeEverything(shown: RecoveryCopy[]): Promise<{ message
     await within(emptyTheRest(), "").catch(() => {});
   } finally {
     wiped?.postMessage(null);
+    everythingRemoved();
     location.reload();
   }
   return new Promise(() => {});

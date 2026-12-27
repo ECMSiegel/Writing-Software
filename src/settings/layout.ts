@@ -6,7 +6,7 @@ import type { SettingDef, TabId } from "./store";
 export const GROUPS: Record<TabId, string[]> = {
   general: ["Launch", "My setup"],
   appearance: ["Theme", "Sidebar", "Dock", "Font and size", "Page and accent colours", "Caret and selection"],
-  writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check", "Page", "This document"],
+  writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check"],
   shortcuts: [],
   goals: [],
   storage: ["Recently deleted", "Backups"],

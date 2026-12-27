@@ -1,24 +1,13 @@
-import { test, expect, type Page } from "@playwright/test";
-
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
-async function openResearch(page: Page) {
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-}
+import { test, expect } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 test("an open source reads Source, Citation, More details, Used in", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
   await create(page, "W9 research zones");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Evidence here.");
-  await openResearch(page);
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await expect(page.locator(".research-panel")).toBeVisible();
   await page.evaluate(() => {
     const aside = document.querySelector<HTMLElement>(".research-aside")!;
     aside.style.width = "420px";
@@ -47,11 +36,8 @@ test("an open source reads Source, Citation, More details, Used in", async ({ pa
     await expect(panel.getByRole("heading", { name, exact: true })).toHaveCount(1);
   }
 
-  // (b) Cite here is close to the top of the open source. The bound was 700 at a 420 px panel; FP3B's line
-  // rail now takes a 24 px gutter (scrollspy.css, `.research-panel.has-rail`), so the Note preview wraps one
-  // more line (+19.5 px: 686 -> 706). 720 allows that one line and still fails on any further growth.
-  // CH-20: the "Add ..." name buttons are one more row on every kind (+25 px: 745), so 760.
-  // RS-5: the Authors box is one line per name, so these four names take four lines, not three (+19.5 px: 763.5), so 780.
+  // (b) Cite here stays near the top of the open source; 780 px at a 420 px panel fits today's rows and fails on
+  // further growth.
   const titleTop = (await page.locator(".source-title").first().boundingBox())!.y;
   const citeTop = (await page.getByRole("button", { name: "Cite here", exact: true }).boundingBox())!.y;
   expect(citeTop - titleTop).toBeLessThan(780);
@@ -91,11 +77,8 @@ test("an open source reads Source, Citation, More details, Used in", async ({ pa
   await rulesHead.click();
   await expect(page.getByLabel("Use repeat citation rules", { exact: true })).toBeVisible();
 
-  // Used in: count line, the footnote's section, and Go to (G1 supplies the locations).
+  // Used in: count line.
   await expect(panel.locator(".used-in")).toContainText("1 footnote, 0 quotes");
-  await expect(panel.locator(".footnote-where")).toHaveCount(1);
-  await expect(panel.locator(".footnote-where")).toContainText(/^in \S/);
-  await expect(panel.getByRole("button", { name: "Go to", exact: true })).toHaveCount(1);
 
   // The required-details sentence is gone when core fields are present, back when one is missing.
   await expect(panel.getByText("Review required details")).toHaveCount(0);

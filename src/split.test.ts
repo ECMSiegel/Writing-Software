@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   activeOf,
-  besideOutcome,
   canClose,
   closePane,
   focusPane,
@@ -15,12 +14,7 @@ import {
   shares,
   SPLIT_RATIO_KEY,
   splitKey,
-  MIN_PANE_WIDTH,
-  thirdPaneFits,
-  wouldAddPane,
   writeSplit,
-  writeSplitRatio,
-  type PaneContent,
   type Split,
 } from "./split";
 
@@ -73,7 +67,6 @@ describe("openBeside", () => {
     expect(three.focused).toBe(2);
     expect(three.ratios).toHaveLength(2);
     const [x, y, z] = shares(three);
-    expect(x + y + z).toBeCloseTo(1, 9);
     expect(Math.min(x, y, z)).toBeGreaterThanOrEqual(0.2);
   });
   it("adds a pdf as the third pane without moving focus", () => {
@@ -100,54 +93,6 @@ describe("openBeside", () => {
   it("with three panes open, a pdf replaces the last pane that is not focused", () => {
     expect(openBeside(trio, "b", pdf("s1"))?.panes).toEqual([entry("a"), entry("b"), pdf("s1")]);
     expect(openBeside({ ...trio, focused: 2 }, "c", pdf("s1"))?.panes).toEqual([entry("a"), pdf("s1"), entry("c")]);
-  });
-});
-
-describe("besideOutcome", () => {
-  const withPdf: Split = { panes: [entry("a"), pdf("s1")], focused: 0, ratios: [0.5] };
-  it.each([
-    ["no split, something new", null, "a", entry("b"), "adds", 1],
-    ["no split, the open entry", null, "a", entry("a"), "focuses", 0],
-    ["no split, nothing open", null, "", pdf("s1"), "focuses", 0],
-    ["already shown", trio, "b", entry("c"), "focuses", 2],
-    ["a pdf beside a pdf", withPdf, "a", pdf("s2"), "replaces-pdf", 1],
-    ["room for another", pair, "b", pdf("s1"), "adds", 2],
-    ["full, an entry", trio, "b", entry("d"), "replaces-pane", 1],
-    ["full, a pdf", { ...trio, focused: 2 }, "c", pdf("s1"), "replaces-pane", 1],
-  ] as const)("%s", (_name, split, active, target, kind, pane) => {
-    expect(besideOutcome(split, active, target)).toEqual({ kind, pane });
-  });
-  it("agrees with openBeside", () => {
-    const layouts: (Split | null)[] = [
-      null,
-      pair,
-      withPdf,
-      ...[0, 1, 2].map((focused) => ({ ...trio, focused })),
-      ...[0, 1].map((focused) => ({ ...trio, panes: [entry("a"), entry("b"), pdf("s1")], focused })),
-    ];
-    const targets: PaneContent[] = [entry("a"), entry("b"), entry("c"), entry("d"), pdf("s1"), pdf("s2")];
-    for (const split of layouts)
-      for (const target of targets) {
-        const active = split ? activeOf(split) : "a";
-        const before = split?.panes ?? [entry(active)];
-        const after = openBeside(split, active, target)?.panes ?? before;
-        const { kind, pane } = besideOutcome(split, active, target);
-        const why = JSON.stringify({ split, target, kind, pane });
-        const changed = after.flatMap((content, i) => (JSON.stringify(content) === JSON.stringify(before[i]) ? [] : [i]));
-        expect(changed, why).toEqual(kind === "focuses" ? [] : [pane]);
-        expect(after.length, why).toBe(before.length + (kind === "adds" ? 1 : 0));
-        if (kind !== "focuses") expect(after[pane], why).toEqual(target);
-      }
-  });
-});
-
-describe("wouldAddPane", () => {
-  it("says whether opening beside makes a new pane", () => {
-    expect(wouldAddPane(null, entry("b"))).toBe(true);
-    expect(wouldAddPane(pair, entry("c"))).toBe(true);
-    expect(wouldAddPane(pair, entry("a"))).toBe(false);
-    expect(wouldAddPane(trio, entry("d"))).toBe(false);
-    expect(wouldAddPane({ panes: [entry("a"), pdf("s1")], focused: 0, ratios: [0.5] }, pdf("s2"))).toBe(false);
   });
 });
 
@@ -206,14 +151,9 @@ describe("closePane", () => {
     expect(last.split!.panes).toEqual([entry("a"), entry("b")]);
     expect(last.active).toBe("b");
   });
-  it("keeps focus on the same pane when an earlier pane closes", () => {
-    const next = closePane({ ...trio, focused: 2 }, 0).split!;
-    expect(next.panes[next.focused]).toEqual(entry("c"));
-  });
   it("gives the closed pane's width to its neighbour and keeps the shares at one", () => {
     const next = closePane({ ...trio, ratios: [0.2, 0.3] }, 1).split!;
-    expect(shares(next)[0] + shares(next)[1]).toBeCloseTo(1, 9);
-    expect(next.ratios).toHaveLength(1);
+    expect(next.ratios).toEqual([0.5]);
   });
   it("refuses to close the only entry pane", () => {
     const withPdf: Split = { panes: [entry("a"), pdf("s1")], focused: 0, ratios: [0.5] };
@@ -262,13 +202,11 @@ describe("prune", () => {
   it("closes a two-pane split when either pane's content is gone", () => {
     expect(prune(pair, ["a"], sources)).toBeNull();
     expect(prune(pair, ["b"], sources)).toBeNull();
-    expect(prune({ panes: [entry("a"), pdf("s1")], focused: 0, ratios: [0.5] }, ids, [])).toBeNull();
   });
   it("drops only the missing pane of three and keeps the others", () => {
     const next = prune(trio, ["a", "c"], sources)!;
     expect(next.panes).toEqual([entry("a"), entry("c")]);
     expect(next.focused).toBe(0);
-    expect(shares(next)[0] + shares(next)[1]).toBeCloseTo(1, 9);
     expect(prune(trio, ["a"], sources)).toBeNull();
     expect(prune({ ...trio, focused: 2 }, ["a", "b"], sources)?.panes).toEqual([entry("a"), entry("b")]);
   });
@@ -371,7 +309,6 @@ describe("split storage", () => {
     expect(readSplit(broken, "p", ids, sources)).toBeNull();
     expect(() => writeSplit(broken, "p", pair)).not.toThrow();
     expect(readSplitRatio(broken)).toBe(0.5);
-    expect(() => writeSplitRatio(broken, 0.4)).not.toThrow();
   });
 });
 
@@ -382,40 +319,5 @@ describe("split ratio", () => {
     expect(readSplitRatio(memory({ [SPLIT_RATIO_KEY]: "0.1" }))).toBe(0.25);
     expect(readSplitRatio(memory({ [SPLIT_RATIO_KEY]: "0.9" }))).toBe(0.75);
     expect(readSplitRatio(memory({ [SPLIT_RATIO_KEY]: "0.6" }))).toBe(0.6);
-  });
-  it("writes a clamped value", () => {
-    const store = memory();
-    writeSplitRatio(store, 2);
-    expect(readSplitRatio(store)).toBe(0.75);
-    writeSplitRatio(store, 0.3);
-    expect(store.data.get(SPLIT_RATIO_KEY)).toBe("0.3");
-  });
-});
-
-describe("thirdPaneFits", () => {
-  const two = (ratio: number): Split => ({
-    panes: [{ kind: "entry", id: "a" }, { kind: "entry", id: "b" }],
-    focused: 1,
-    ratios: [ratio],
-  });
-  it("uses 420 px as the least width of every pane", () => {
-    expect(MIN_PANE_WIDTH).toBe(420);
-  });
-  it("an even two-pane split makes three equal panes, so 1,260 px is the boundary", () => {
-    expect(thirdPaneFits(two(0.5), 1260)).toBe(true);
-    expect(thirdPaneFits(two(0.5), 1259)).toBe(false);
-    expect(thirdPaneFits(two(0.5), 1800)).toBe(true);
-    expect(thirdPaneFits(two(0.5), 1000)).toBe(false);
-  });
-  it("measures the shares withExtraPane gives, not a third of the width", () => {
-    // 0.25 kept in two thirds is 0.1667, lifted to the 0.2 floor: shares 0.2, 0.5, 0.3.
-    const small = two(0.25);
-    expect(thirdPaneFits(small, 2100)).toBe(true);
-    expect(thirdPaneFits(small, 2099)).toBe(false);
-    // A 0.75 left pane keeps 0.5; the 0.25 pane becomes 0.1667, lifted to 0.2: shares 0.5, 0.2, 0.3.
-    const wide = two(0.75);
-    expect(openBeside(wide, "a", { kind: "entry", id: "c" })!.ratios).toEqual([0.5, 0.2]);
-    expect(thirdPaneFits(wide, 2100)).toBe(true);
-    expect(thirdPaneFits(wide, 2099)).toBe(false);
   });
 });

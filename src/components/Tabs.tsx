@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactNode, Ref } from "react";
 import "./tabs.css";
 import "./scroll-fade.css";
 import { useScrollFade } from "./scrollFade";
+import { stripMove } from "./stripMove";
 
 export type TabItem = { id: string; label: string };
 
@@ -42,17 +43,8 @@ export function Tabs({
     const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
     const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (at < 0) return;
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? buttons.length - 1
-          : event.key === "ArrowRight"
-            ? (at + 1) % buttons.length
-            : event.key === "ArrowLeft"
-              ? (at - 1 + buttons.length) % buttons.length
-              : -1;
-    if (next < 0) return;
+    const next = stripMove(event.key, at, buttons.length);
+    if (next === null) return;
     event.preventDefault();
     buttons[next].focus();
     // The strip scrolls when the tabs do not fit (850 px): bring the chosen tab, ring and all, into view.

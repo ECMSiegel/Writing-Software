@@ -1,5 +1,6 @@
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { openProjectWithEntry } from "./layout-helpers";
+import { atPictureDay, importSources, observationsOf, ready, readSetup } from "./helpers/pictures";
 import { SURFACES, settle } from "./helpers/galleryStates";
 import { setPageView } from "./pages-helpers";
 import { openSettings, showTuckedSidebar } from "./helpers/settings";
@@ -36,27 +37,6 @@ const groupTitle = (page: Page, name: string) =>
 
 // ---------- combined scenes (set-up copied from the specs named beside each) ----------
 
-/** tests/fp-research-rail.spec.ts addSources: sources through the CSL JSON import. */
-async function importSources(page: Page, count: number) {
-  const items = Array.from({ length: count }, (_, i) => ({
-    id: `s${i}`,
-    type: "book",
-    title: `Source number ${i + 1}`,
-    author: [{ family: `Author${i + 1}`, given: "A." }],
-    publisher: "Press",
-    "publisher-place": "Place",
-    issued: { "date-parts": [[2000 + (i % 20)]] },
-  }));
-  await page.getByRole("button", { name: "Import file", exact: true }).click();
-  await page.locator('input[aria-label^="Zotero"]').setInputFiles({
-    name: "many.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(items)),
-  });
-  await page.getByRole("button", { name: "Add sources" }).click();
-  await expect(page.locator("[data-research-row]")).toHaveCount(count);
-}
-
 const PHRASE = "the red lantern";
 const PDF_PAGES = Array.from({ length: 12 }, (_, i) =>
   i === 1 || i === 4 || i === 8 ? [`Page ${i + 1}`, `Here is ${PHRASE} on this page.`] : [`Page ${i + 1}`, "Plain filler text only."],
@@ -77,7 +57,6 @@ const COMBINED: Record<string, (page: Page) => Promise<Extra>> = {
     await groupTitle(page, "Research").click();
     await expect(page.locator(".research-panel")).toBeVisible();
     await importSources(page, 6);
-    await expect(page.getByText("Selected sources added.")).toHaveCount(0, { timeout: 20_000 });
     await page.getByRole("button", { name: "Enter manually" }).click();
     await page.getByLabel("Title", { exact: true }).fill("Interior Chinatown");
     await page.getByLabel("Authors", { exact: true }).fill("Charles Yu");
@@ -176,66 +155,10 @@ const COMBINED: Record<string, (page: Page) => Promise<Extra>> = {
 
 // ---------- readiness, setup and observations ----------
 
-/** Fonts, images, any PDF page and the layout have all stopped changing. */
-async function ready(page: Page) {
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForFunction(() => Array.from(document.images).every((img) => img.complete));
-  if (await page.locator(".pdf-page").count()) {
-    await page.waitForFunction(() => {
-      const draws = document.querySelectorAll(".pdf-page-draw canvas");
-      return draws.length > 0 && Array.from(draws).every((c) => (c as HTMLCanvasElement).width > 0);
-    });
-  }
-  await settle(page);
-  // The layout is stable when two frames in a row see the same boxes.
-  await page.waitForFunction(
-    () =>
-      new Promise<boolean>((resolve) => {
-        const key = () =>
-          Array.from(document.querySelectorAll(".topbar, .sidebar-shell, .writer, .editor-paper, .research-aside, .split-pane, .format-bar, .project-settings"))
-            .map((el) => {
-              const r = el.getBoundingClientRect();
-              return [r.x, r.y, r.width, r.height].map(Math.round).join(",");
-            })
-            .join("|");
-        const a = key();
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve(a === key())));
-      }),
-    undefined,
-    { timeout: 10_000 },
-  );
-}
+const BOXES = ".topbar, .sidebar-shell, .writer, .editor-paper, .research-aside, .split-pane, .format-bar, .project-settings";
 
 async function setupOf(page: Page, scene: string, width: number, height: number, scheme: Scheme, extra: Extra) {
-  const read = await page.evaluate(() => {
-    const html = document.documentElement;
-    const parse = (key: string): unknown => {
-      try {
-        return JSON.parse(localStorage.getItem(key) ?? "null");
-      } catch {
-        return null;
-      }
-    };
-    // Only the saved widths and shares, by name and without ids, so two runs of the same tree store the same setup.
-    const sidebar = parse("folio.workspace.sidebar") as { width?: unknown; pinned?: unknown; floating?: unknown } | null;
-    const splits: { kinds: unknown[]; focused: unknown; ratios: unknown }[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i)!;
-      if (!key.startsWith("personal-word.split.")) continue;
-      const split = parse(key) as { panes?: { kind?: unknown }[]; focused?: unknown; ratios?: unknown } | null;
-      if (split) splits.push({ kinds: (split.panes ?? []).map((pane) => pane.kind), focused: split.focused, ratios: split.ratios });
-    }
-    splits.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-    return {
-      appearance: { dataset: { ...html.dataset }, className: html.className, colorScheme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light" },
-      interfaceFont: getComputedStyle(document.body).getPropertyValue("--ui-font").trim() || getComputedStyle(document.body).fontFamily,
-      savedWidthsAndShares: {
-        sidebar: sidebar ? { width: sidebar.width, pinned: sidebar.pinned, floating: sidebar.floating } : null,
-        researchPanelWidth: parse("personal-word.asidePanelWidth"),
-        splits,
-      },
-    };
-  });
+  const read = await readSetup(page);
   const fixture = SURFACE_SCENES.includes(scene)
     ? `tests/helpers/galleryStates.ts SURFACES "${scene}" (project "Gallery project")`
     : `tests/w07-baseline.spec.ts combined scene "${scene}" (project "Gallery project")`;
@@ -249,63 +172,6 @@ async function setupOf(page: Page, scene: string, width: number, height: number,
     ...read,
     ...extra,
   };
-}
-
-async function observationsOf(page: Page) {
-  return page.evaluate(() => {
-    const describe = (el: Element | null) => {
-      if (!el) return null;
-      const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/).slice(0, 2).join(".") : "";
-      const label = el.getAttribute("aria-label");
-      return `${el.tagName.toLowerCase()}${cls ? "." + cls : ""}${label ? `[${label}]` : ""}`;
-    };
-    // The focused element also says which field it is: its label text, else its name, else its id.
-    const describeFocus = (el: Element | null) => {
-      const base = describe(el);
-      if (!el || !base || el.getAttribute("aria-label")) return base;
-      const labels = (el as HTMLInputElement).labels;
-      const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
-        .split(/\s+/)
-        .map((id) => (id ? document.getElementById(id)?.textContent?.trim() : ""))
-        .filter(Boolean)
-        .join(" ");
-      const text = labels?.[0]?.textContent?.trim() || labelledBy;
-      if (text) return `${base}{label: ${text.slice(0, 40)}}`;
-      const name = el.getAttribute("name");
-      if (name) return `${base}{name: ${name}}`;
-      return el.id ? `${base}{id: ${el.id}}` : base;
-    };
-    const rect = (el: Element) => {
-      const r = el.getBoundingClientRect();
-      return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
-    };
-    const bounds: Record<string, unknown[]> = {};
-    const clipped: string[] = [];
-    for (const sel of [".topbar", ".sidebar-shell", ".writer", ".editor-paper", ".research-aside", ".split-pane", ".format-bar", ".project-settings", ".pdf-pages", ".find-bar"]) {
-      const list = Array.from(document.querySelectorAll(sel)).map((el) => {
-        const r = rect(el);
-        if (r.width > 0 && (r.x < 0 || r.y < 0 || r.x + r.width > innerWidth + 1 || r.y + r.height > innerHeight + 1)) clipped.push(sel);
-        return r;
-      });
-      if (list.length) bounds[sel] = list;
-    }
-    const scrollers = Array.from(document.querySelectorAll<HTMLElement>("*"))
-      .filter((el) => el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY))
-      .slice(0, 40)
-      .map((el) => ({ el: describe(el), scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
-    const panes = Array.from(document.querySelectorAll(".split-pane")).map((el) => el.getBoundingClientRect().width);
-    const paneTotal = panes.reduce((a, b) => a + b, 0);
-    const paper = document.querySelector(".editor-paper");
-    return {
-      activeElement: describeFocus(document.activeElement),
-      bounds,
-      clippedOutsideWindow: Array.from(new Set(clipped)),
-      documentScrolls: { x: document.documentElement.scrollWidth > innerWidth + 1, y: document.documentElement.scrollHeight > innerHeight + 1 },
-      paperZoom: paper ? getComputedStyle(paper).zoom : null,
-      dividerShares: paneTotal ? panes.map((w) => Math.round((w / paneTotal) * 1000) / 1000) : [],
-      scrollers,
-    };
-  });
 }
 
 // ---------- the test ----------
@@ -342,6 +208,7 @@ test.describe("W0-B baseline", () => {
       const key = `${scene}-${w}x${h}-${scheme}`;
       const file = `${key}.png`;
       const context = await browser.newContext({ baseURL, viewport: { width: w, height: h }, colorScheme: scheme, reducedMotion: "reduce" });
+      await atPictureDay(context);
       const page = await context.newPage();
       // Every wait is bounded, so a stuck scene fails by name instead of holding the run (as tests/w07-scenes.spec.ts).
       page.setDefaultTimeout(20_000);
@@ -349,7 +216,7 @@ test.describe("W0-B baseline", () => {
         let extra: Extra = {};
         if (COMBINED[scene]) extra = await COMBINED[scene](page);
         else await SURFACES.find((s) => s.name === scene)!.run(page);
-        await ready(page);
+        await ready(page, BOXES);
         await page.screenshot({ path: testInfo.outputPath(file) });
         manifest[key] = {
           scene,
@@ -358,11 +225,11 @@ test.describe("W0-B baseline", () => {
           file,
           status: "taken",
           setup: await setupOf(page, scene, w, h, scheme, extra),
-          observations: await observationsOf(page),
+          observations: await observationsOf(page, [...BOXES.split(", "), ".pdf-pages", ".find-bar"]),
         };
 
         // Measures (light only), after the picture so they cannot change it.
-        if (scheme === "light" && w >= 1240 && (w === 1240 || w === 2560)) {
+        if (scheme === "light" && (w === 1240 || w === 2560)) {
           if (scene === "editor-sidebar") {
             measures[`tabStops project window ${w}x${h}`] = {
               fixture: 'richProject: "Gallery project", three Manuscript sections, header "Part two" with "Interlude"',
@@ -398,6 +265,7 @@ test.describe("W0-B baseline", () => {
     const cont2560 = measures["formatBarContentWidth Continuous view 2560x1415"] as { hasMore: boolean } | undefined;
     if (page2560?.hasMore || cont2560?.hasMore) {
       const context = await browser.newContext({ baseURL, viewport: { width: 3200, height: 1415 }, colorScheme: "light", reducedMotion: "reduce" });
+      await atPictureDay(context);
       const page = await context.newPage();
       await SURFACES.find((s) => s.name === "editor-sidebar")!.run(page);
       await settle(page);

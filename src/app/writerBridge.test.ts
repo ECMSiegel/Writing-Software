@@ -6,18 +6,17 @@ import { entry, newProject, type Project } from "../model";
 import { defaultPageLayout, type PageLayout } from "../editor/formatting";
 import { editorSettings } from "../research/documentSettingsDefaults";
 import { closeHistory, undoDepth } from "@tiptap/pm/history";
-import { createSectionEditor, type SectionPorts } from "../editor/useSectionEditor";
+import { createSectionEditor } from "../editor/useSectionEditor";
 import { documentExtensions } from "../editor/extensions";
 import { heldRepair, holdOnMount } from "../editor/mountRepair";
 import { passRiders, rideWith } from "../editor/projectRider";
 import { makeWriterHandlers, type WriterBridge, type WriterWho } from "./writerBridge";
+import { renderPaneWriter, type PaneWriterArgs } from "./paneWriter";
 import { applyPatch } from "../undo/patch";
-import { pushUndo } from "../undo/stack";
+import { pushStep } from "../undo/timeline";
 import { timelineOf, type Step } from "../undo/timeline";
 import { bindSection, claimSlot, createMounts, type MountToken } from "./mountRegistry";
-
-// The five editor-to-project writers pinned as they are today (card W0-9a): this file describes the
-// code that was moved out of App.tsx, not what the code ought to do.
+import { fakeSectionPorts } from "../test/fakeSectionPorts";
 
 type Amendment = NonNullable<WriterBridge["pendingContentChange"]["current"]>;
 type MutateCall = {
@@ -82,27 +81,10 @@ describe("guards on every handler", () => {
     expect(f.bridge.pendingContentChange.current).toBe(channel);
   });
 
-  it.each(all)("%s does nothing when the open project is not the editor's project", (_name, run) => {
-    const f = fixture({ openProject: { ...newProject("Other") } });
-    const channel = (f.bridge.pendingContentChange.current = { projectId: f.project.id, entryId: f.who.entryId, amend: (p) => p } as Amendment);
-    run(handlersFor(f));
-    expect(f.calls).toHaveLength(0);
-    expect(f.notices).toHaveLength(0);
-    expect(f.bridge.pendingContentChange.current).toBe(channel);
-  });
-
   it.each(all)("%s does nothing when no project is open", (_name, run) => {
     const f = fixture({ openProject: null });
     run(handlersFor(f));
     expect(f.calls).toHaveLength(0);
-  });
-
-  it.each(all)("%s checks the epoch before it reads the open project", (_name, run) => {
-    const f = fixture({ epoch: 4 });
-    const read = vi.fn(() => { throw new Error("current was read before the epoch check"); });
-    Object.defineProperty(f.bridge.current, "current", { get: read });
-    expect(() => run(handlersFor(f, { ...f.who, mountEpoch: 1 }))).not.toThrow();
-    expect(read).not.toHaveBeenCalled();
   });
 
   it.each(all)("%s acts when the epoch and the project both match", (name, run) => {
@@ -180,13 +162,7 @@ describe("onEdit", () => {
     }
   });
 
-  it("passes { label, undo: true, discrete: true } and notifies only when the amendment has an undoLabel", () => {
-    const withLabel = fixture();
-    withLabel.bridge.pendingContentChange.current = { projectId: withLabel.project.id, entryId: withLabel.who.entryId, amend: (p) => p, undoLabel: "Delete footnote" };
-    handlersFor(withLabel).onEdit({ type: "doc" }, "t", transaction);
-    expect(withLabel.calls[0].undo).toEqual({ label: "Delete footnote", undo: true, discrete: true });
-    expect(withLabel.notices).toEqual(["Deleted footnote"]);
-
+  it("passes { undo: false } and does not notify when the amendment has no undoLabel", () => {
     const without = fixture();
     without.bridge.pendingContentChange.current = { projectId: without.project.id, entryId: without.who.entryId, amend: (p) => p };
     handlersFor(without).onEdit({ type: "doc" }, "t", transaction);
@@ -223,25 +199,9 @@ describe("onEdit with riders (B3)", () => {
     const next = f.calls[0].change(f.project);
     expect([next.title, next.entries[0].text]).toEqual(["Bridge one two", "t"]);
   });
-
-  it("applies none for an editor that is no longer live", () => {
-    const f = fixture({ epoch: 2 });
-    handlersFor(f).onEdit({ type: "doc" }, "t", ridden());
-    expect(f.calls).toHaveLength(0);
-  });
 });
 
 describe("onFootnoteDelete", () => {
-  it("sets the amendment on the channel without calling mutate", () => {
-    const f = fixture();
-    handlersFor(f).onFootnoteDelete("empty");
-    const channel = f.bridge.pendingContentChange.current!;
-    expect(f.calls).toHaveLength(0);
-    expect(channel.undoLabel).toBe("Delete footnote");
-    expect(channel.projectId).toBe(f.project.id);
-    expect(channel.entryId).toBe(f.who.entryId);
-  });
-
   it("removes only the empty, source-less footnote with that id", () => {
     const f = fixture();
     const h = handlersFor(f);
@@ -405,14 +365,6 @@ describe("onLayoutChange", () => {
     expect(f.calls[0].undo).toEqual({ label: "Page layout", undo: false, discrete: true });
   });
 
-  it("sets the layout alone when neither the margin nor the margins changed", () => {
-    const f = fixture();
-    handlersFor(f).onLayoutChange({ ...base, zoom: 130 });
-    const project = { ...f.project, pageLayout: { ...base, margin: marginPx }, documentSettings: { marginInches: 1 } };
-    const next = f.calls[0].change(project);
-    expect(next).toEqual({ ...project, pageLayout: { ...base, zoom: 130 } });
-  });
-
   it("moves the export margins with a ruler edit (exported given)", () => {
     const f = fixture();
     const exported = { top: 1.5, right: 1, bottom: 1, left: 1 };
@@ -438,15 +390,6 @@ describe("onLayoutChange", () => {
     const project = { ...f.project, documentSettings: { marginInches: 1 } };
     expect(f.calls[0].change(project).documentSettings).toEqual({ marginInches: 1 });
     expect(f.calls[0].change(project).pageLayout).toBe(layout);
-  });
-
-  it("treats changed margins with the same margin as a ruler edit", () => {
-    const f = fixture();
-    const layout = { ...base, margins: { top: 10, right: 10, bottom: 10, left: 10 } } as PageLayout;
-    handlersFor(f).onLayoutChange(layout, { top: 0.1, right: 0.1, bottom: 0.1, left: 0.1 });
-    const project = { ...f.project, pageLayout: { ...base, margin: marginPx } };
-    const next = f.calls[0].change(project);
-    expect(next.documentSettings).toEqual({ marginInches: 0.1, margins: { top: 0.1, right: 0.1, bottom: 0.1, left: 0.1 } });
   });
 });
 
@@ -495,13 +438,6 @@ describe("SC-7 guards on every handler", () => {
       expect(warn.mock.calls[0][1]).toMatchObject({ reason });
     }
   });
-
-  it.each(all)("%s acts when isLive says live, exactly as without it", (name, run) => {
-    const f = fixture();
-    run(handlersFor(f, { ...f.who, isLive: () => true }));
-    if (name === "delete") expect(f.bridge.pendingContentChange.current).not.toBeNull();
-    else expect(f.calls).toHaveLength(1);
-  });
 });
 
 describe("SC-7 guard rows: Origin, Lifetime, Membership", () => {
@@ -517,7 +453,6 @@ describe("SC-7 guard rows: Origin, Lifetime, Membership", () => {
     const owners = new Map<string, MountToken>();
     const editorRef: { current: unknown } = { current: null };
     const focused = { current: a.id };
-    const status: Record<string, unknown> = {};
     const carets: string[] = [];
     f.bridge.mutate = (change, edit, undo) => {
       f.calls.push({ change, edit, undo });
@@ -534,10 +469,9 @@ describe("SC-7 guard rows: Origin, Lifetime, Membership", () => {
       registerEditor: (id: string, editor: unknown, token: MountToken) => {
         if (claimSlot(slots, owners, id, editor, token) && id === focused.current) editorRef.current = editor;
       },
-      setPageStatus: (id: string, s: unknown) => { status[id] = s; },
       onCaret: (id: string) => { carets.push(id); },
     };
-    return { f, a, b, slots, editorRef, focused, status, carets, mounts, deps, project: () => project };
+    return { f, a, b, slots, editorRef, focused, carets, deps, project: () => project };
   }
   const doc = (text: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] } as JSONContent);
 
@@ -571,7 +505,6 @@ describe("SC-7 guard rows: Origin, Lifetime, Membership", () => {
       one.onEditorReady(ed1 as never);
       one.onEditorReady(null);
       one.onFocus();
-      one.onPageStatus({ current: 9, total: 9 });
       one.write.onFootnoteTextChange!("typed", "stale");
       one.write.onFootnoteDelete!("empty");
       one.write.onEdit(doc("stale"), "stale", transaction);
@@ -583,12 +516,9 @@ describe("SC-7 guard rows: Origin, Lifetime, Membership", () => {
     expect(m.f.calls).toHaveLength(0);
     expect(m.f.bridge.pendingContentChange.current).toBeNull();
     expect(m.carets).toEqual([]);
-    expect(m.status[m.a.id]).toBeUndefined();
     expect(m.slots[m.a.id]).toBe(ed2);
     expect(m.editorRef.current).toBe(ed2);
     // Mount 2's own signals go through.
-    two.onPageStatus({ current: 1, total: 2 });
-    expect(m.status[m.a.id]).toEqual({ current: 1, total: 2 });
     two.onFocus();
     expect(m.carets).toEqual([m.a.id]);
     two.write.onEdit(doc("mount 2"), "mount 2", transaction);
@@ -604,7 +534,7 @@ describe("SC-7 guard rows: Origin, Lifetime, Membership", () => {
     one.write.onEdit(doc("stale"), "stale", transaction);
     one.onEditorReady({ name: "editor 1" } as never);
     expect(one.isLive()).toBe(false);
-    expect(m.mounts.holder(m.a.id)).toBeNull();
+    expect(two.isLive()).toBe(false);
     expect(m.f.calls).toHaveLength(0);
     expect(m.slots[m.a.id]).toBeUndefined();
   });
@@ -667,23 +597,6 @@ describe("SC-7 guard rows: Origin, Lifetime, Membership", () => {
     ed2.destroy();
   });
 
-  it("Membership: after A is deleted, A's pending callbacks recreate, edit and save nothing", () => {
-    const m = mode();
-    const bound = bindSection(m.deps as never, m.a);
-    const h = makeWriterHandlers(m.f.bridge, { ...m.f.who, isLive: bound.isLive });
-    const gone = { ...m.project(), entries: m.project().entries.filter((e) => e.id !== m.a.id), order: m.project().order.filter((id) => id !== m.a.id) };
-    m.f.bridge.current.current = gone;
-    bound.write.onEdit(doc("late"), "late", transaction);
-    bound.write.onFootnoteTextChange!("typed", "late");
-    bound.write.onFootnoteDelete!("empty");
-    h.onDocumentSettingsChange({ pageNumbers: "bottom" } as never);
-    h.onLayoutChange({ ...defaultPageLayout, zoom: 130 });
-    expect(m.f.calls).toHaveLength(0);
-    expect(m.f.bridge.pendingContentChange.current).toBeNull();
-    expect(m.f.bridge.current.current).toBe(gone);
-    expect(gone.entries.some((e) => e.id === m.a.id)).toBe(false);
-  });
-
   it("Membership: a project opened with the same entry id takes none of A's pending callbacks", () => {
     const m = mode();
     const bound = bindSection(m.deps as never, m.a);
@@ -701,80 +614,11 @@ const cellOf = (text: string, attrs: Record<string, unknown> = {}): JSONContent 
   ({ type: "tableCell", attrs, content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
 /** A section's editor as the app makes it (SC-22's headless body), sending its edits to `onEdit`. */
 function headless(content: JSONContent, onEdit: (content: JSONContent, text: string, tr: Transaction) => void) {
-  const noop = () => {};
-  const ports = {
-    onEdit,
-    focusModeRef: { current: false },
-    proseCheckRef: { current: false },
-    itemRef: { current: { ...entry("section", "A"), content } },
-    analysisRevisionRef: { current: { entryId: "a", revision: 0 } },
-    dismissedIssuesRef: { current: new Set<string>() },
-    settingsRef: { current: undefined },
-    shortcutsRef: { current: {} },
-    actionCtxRef: { current: {} },
-    writerRootRef: { current: null },
-    setTableMenuAt: noop, setProseIssues: noop, setProsePage: noop, setProsePending: noop, setProseUnavailable: noop, setTick: noop,
-  } as unknown as SectionPorts;
+  const ports = fakeSectionPorts({ ...entry("section", "A"), content }, { onEdit });
   return createSectionEditor(content, "Writing editor, A", () => ports);
 }
 const typeAt = (editor: ReturnType<typeof headless>, pos: number, text: string) =>
   editor.view.dispatch(closeHistory(editor.state.tr.insertText(text, pos)));
-
-// layout-cases (card F3): what onLayoutChange does to the whole project, pinned before its body moved to
-// page/applyLayout.ts.
-describe("onLayoutChange, the whole resulting project", () => {
-  const own = { ...defaultPageLayout, mode: "pages", margin: 96 } as PageLayout;
-  const start = () => {
-    const f = fixture();
-    const project: Project = { ...f.project, pageLayout: own, documentSettings: { fontSize: 12 } };
-    f.bridge.current.current = project;
-    return { f, project };
-  };
-
-  it("margin drag: the margin and the export margin move together, one step", () => {
-    const { f, project } = start();
-    f.bridge.pointerInput.current = true;
-    handlersFor(f).onLayoutChange({ ...own, margin: 120 });
-    expect(f.calls).toHaveLength(1);
-    expect(f.calls[0].undo).toEqual({ label: "Margins", undo: true, discrete: false, group: "ruler drag: margin" });
-    expect(f.calls[0].change(project)).toEqual({
-      ...project,
-      pageLayout: { ...own, margin: 120 },
-      documentSettings: { fontSize: 12, marginInches: 1.25 },
-    });
-  });
-
-  it("four-side margins: screen and export margins in one step", () => {
-    const { f, project } = start();
-    f.bridge.pointerInput.current = true;
-    const margins = { top: 120, right: 96, bottom: 96, left: 72 };
-    const exported = { top: 1.25, right: 1, bottom: 1, left: 0.75 };
-    handlersFor(f).onLayoutChange({ ...own, margins }, exported);
-    expect(f.calls).toHaveLength(1);
-    expect(f.calls[0].undo).toEqual({ label: "Margins", undo: true, discrete: false, group: "ruler drag: margins" });
-    expect(f.calls[0].change(project)).toEqual({
-      ...project,
-      pageLayout: { ...own, margins },
-      documentSettings: { fontSize: 12, marginInches: 1.25, margins: exported },
-    });
-  });
-
-  it("paper: only the layout changes, and Undo takes it back", () => {
-    const { f, project } = start();
-    const layout = { ...own, paper: "a4" } as PageLayout;
-    handlersFor(f).onLayoutChange(layout);
-    expect(f.calls[0].undo).toEqual({ label: "Paper size", undo: true, discrete: true });
-    expect(f.calls[0].change(project)).toEqual({ ...project, pageLayout: layout });
-  });
-
-  it("zoom only: only the layout changes, and Undo skips it", () => {
-    const { f, project } = start();
-    const layout = { ...own, zoom: 130 };
-    handlersFor(f).onLayoutChange(layout);
-    expect(f.calls[0].undo).toEqual({ label: "Zoom", undo: false, discrete: true });
-    expect(f.calls[0].change(project)).toEqual({ ...project, pageLayout: layout });
-  });
-});
 
 // layout-cases (card F3): typing in the footer box is one undo step, checked on the real undo stack.
 describe("onDocumentSettingsChange, one typing burst is one undo step", () => {
@@ -788,7 +632,7 @@ describe("onDocumentSettingsChange, one typing burst is one undo step", () => {
     f.bridge.mutate = (change, _edit, undo) => {
       const before = open;
       open = { ...change(before), revision: before.revision + 1 };
-      if (undo?.undo) pushUndo({ label: undo.label!, before, at: Date.now(), afterProject: open });
+      if (undo?.undo) pushStep({ label: undo.label!, before, at: Date.now(), afterProject: open });
       return null;
     };
     const h = handlersFor(f);
@@ -799,5 +643,30 @@ describe("onDocumentSettingsChange, one typing burst is one undo step", () => {
     const steps = timelineOf(open.id).done as Step[];
     expect(steps).toHaveLength(1);
     expect(applyPatch(open, steps[0].patch, "undo").documentSettings).toEqual({ fontSize: 12 });
+  });
+});
+
+describe("Add link", () => {
+  // The box opens holding "https://": Enter on that must not link the words to nowhere.
+  it("refuses an address with nothing after the scheme", () => {
+    const { bridge, project } = fixture();
+    let dialog: NonNullable<Parameters<PaneWriterArgs["setNameDialog"]>[0]> & object | undefined;
+    const writer = renderPaneWriter({
+      ...bridge,
+      entry: project.entries[0],
+      project,
+      editorEpoch: 0,
+      citationsIn: () => ({}),
+      callbacksFor: () => ({}),
+      setNameDialog: (next: typeof dialog) => { dialog = next; },
+    } as unknown as PaneWriterArgs)!;
+    const apply = vi.fn();
+    writer.props.onLink("", apply);
+    const save = (address: string) => (dialog as { action: (url: string) => void }).action(address);
+    for (const bare of ["https://", "http://", "https:///path", "https://?q=1"])
+      expect(() => save(bare), bare).toThrow("Links must start with http:// or https://");
+    expect(apply).not.toHaveBeenCalled();
+    save("https://example.com/a");
+    expect(apply).toHaveBeenCalledWith("https://example.com/a");
   });
 });

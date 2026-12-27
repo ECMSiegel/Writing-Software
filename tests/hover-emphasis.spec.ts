@@ -1,14 +1,11 @@
-// UI wave 4 H1: hover inventory crawler (scaffold). Asserts nothing about emphasis yet: it visits
-// the screens, lists every visible control, samples its computed hover weight/transform/colour on
-// the untouched tree and writes the table. H2-H4 add the real assertions on top of crawlControls.
+// The hover inventory: a crawl of the app's controls, and checks of the shared hover and focus emphasis.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { closeSettings } from "./helpers/settings";
-import { writeFileSync, mkdirSync } from "node:fs";
 import { setPageView } from "./pages-helpers";
-import { crawlControls, focusSample, hoverSample, type Control, type HoverSample } from "./hover-helpers";
+import { crawlControls, focusSample, hoverSample, readEmphasis, type Control, type HoverSample } from "./hover-helpers";
 import { closeDocumentSetup, openDocumentSetup } from "./helpers/documentSetup";
+import { clip } from "./helpers/clip";
 
-const OUT = process.env.HOVER_OUT ?? "node_modules/.cache/personal-word-beta/ui4-h1";
 const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n", "ascii");
 
 // Wave 6 T1: `.emph-row` is a control whose right-side content (a hint, dates) must not move, so
@@ -29,18 +26,6 @@ const rows: Row[] = [];
 const skipped: string[] = [];
 const seen = new Set<string>();
 const byShape = new Map<string, Sampled>();
-
-const readEmphasis = (el: Element): HoverSample => {
-  const cs = getComputedStyle(el);
-  return {
-    weight: cs.fontWeight,
-    transform: cs.transform,
-    color: cs.color,
-    duration: cs.transitionDuration,
-    stroke: (cs.textShadow === "none" ? 0 : parseFloat(/(-?[\d.]+)px/.exec(cs.textShadow)?.[1] ?? "0")),
-    strokeColor: (cs.textShadow.match(/rgba?\([^)]*\)/)?.[0] ?? ""),
-  };
-};
 
 /** Read the label's emphasis while the pointer still rests on its `.emph-row` (after hoverSample). */
 async function labelHover(page: Page, id: string): Promise<HoverSample | null> {
@@ -77,7 +62,7 @@ async function sampleControl(page: Page, id: string): Promise<Sampled> {
   const labelRestWeight = emphRow && (await label.count()) === 1
     ? await label.evaluate((el) => getComputedStyle(el).fontWeight)
     : undefined;
-  const own = await hoverSample(page, id, 220);
+  const own = await hoverSample(page, id);
   const hover = emphRow ? await labelHover(page, id) : own;
   const focusOwn = await focusSample(page, id);
   const focus = emphRow ? await labelFocus(page, id) : focusOwn;
@@ -142,6 +127,8 @@ async function createProject(page: Page, title: string) {
 }
 const group = (page: Page, name: string) =>
   page.locator(".group-title").filter({ hasText: new RegExp("^" + name) });
+/** Waits until nothing on the page is still moving. */
+const still = (page: Page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
 
 /** Open each menu/dropdown trigger inside `scope` one at a time, crawl it, then close it. */
 async function crawlPopups(page: Page, scope: string, screen: string) {
@@ -222,7 +209,7 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
     await page.getByLabel("Year", { exact: true }).fill("2026");
     const source = page.locator(".source-item").filter({ hasText: "Hover source" });
     await source.locator('.source-pdf-field input[type="file"]').setInputFiles({ name: "s.pdf", mimeType: "application/pdf", buffer: pdfBytes });
-    await page.waitForTimeout(300);
+    await expect(source.locator(".source-pdf-name")).toHaveText("s.pdf");
     await record(page, "Research (source with PDF)");
     await step("research popups", () => crawlPopups(page, ".research-panel", "Research"));
   });
@@ -241,28 +228,23 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
   });
 
   // 5. History
-  for (const [g, label] of [["Snapshots", "History"]] as const) {
-    await step(label, async () => {
-      await group(page, g).click({ timeout: 6000 });
-      await page.waitForTimeout(300);
-      await record(page, label);
-    });
-  }
+  await step("History", async () => {
+    await group(page, "Snapshots").click({ timeout: 6000 });
+    await expect(page.locator(".versions")).toBeVisible();
+    await still(page);
+    await record(page, "History");
+  });
 
-  // 6. Settings (General, Shortcuts, Templates are sections of the same page)
+  // 6. Settings
   await step("settings", async () => {
     await group(page, "Settings").click();
-    await page.waitForTimeout(300);
+    await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    await still(page);
     await record(page, "Settings");
     // The popover's panel scrolls: its last buttons are only reachable at the end.
     await page.getByRole("dialog", { name: "Settings" }).getByRole("tabpanel").evaluate((el) => { el.scrollTop = el.scrollHeight; });
     await page.waitForTimeout(200);
     await record(page, "Settings (end of tab)");
-    await closeSettings(page);
-  });
-  await step("shortcuts settings", async () => {
-    await page.getByRole("button", { name: "Settings", exact: true }).click({ timeout: 5000 });
-    await record(page, "Settings: Shortcuts region");
     await closeSettings(page);
   });
 
@@ -285,22 +267,7 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
 
   // Output
   const screens = [...new Set(rows.map((r) => r.screen.replace(/ \(popup \d+\)$/, "")))];
-  const f = (r: Row) =>
-    `| ${r.screen} | \`${r.selector.replace(/\|/g, "/")}\` | ${r.text.replace(/\|/g, "/") || "(none)"} | ${r.kind} | ${r.rest.weight} | ${r.rest.transform} | ${r.hover ? `${r.hover.weight} / ${r.hover.transform} / ${r.hover.duration}` : "n/a"} |`;
-  const table = [
-    "| screen | selector | label | kind | rest weight | rest transform | hover weight / transform / duration |",
-    "|---|---|---|---|---|---|---|",
-    ...rows.map(f),
-  ].join("\n");
-  mkdirSync(OUT, { recursive: true });
-  writeFileSync(`${OUT}/crawl-table.md`, table + "\n");
-  writeFileSync(`${OUT}/crawl-skipped.txt`, skipped.join("\n") + "\n");
-  console.log(`H1 inventory: ${rows.length} controls (${rows.filter((r) => r.kind === "text").length} text) over ${screens.length} screens`);
-  console.log(screens.join("\n"));
-  console.log("not crawled / skipped:\n" + skipped.join("\n"));
   // UI wave 4 H3: every crawled text control carries the shared emphasis; icon-only controls do not scale.
-  // Icon-list controls that print a glyph (the sort-direction arrow) are text by the crawler's rule only.
-  const ICON_LIST = /library-display > button|group-chevron/;
   const scaleOf = (t: string) => Number(/matrix\(([^,]+)/.exec(t)?.[1] ?? 1);
   const failures: string[] = [];
   // Controls whose hover could not be sampled (off-screen, covered, moved) are listed, not skipped
@@ -321,7 +288,7 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
         if (Math.abs(scaleOf(r.rowHover.transform) - 1) > 0.002) failures.push(`emph-row scales instead of its label (${r.rowHover.transform}): ${id}`);
       }
     }
-    if (r.kind === "text" && !ICON_LIST.test(r.selector)) {
+    if (r.kind === "text") {
       const restWeight = r.emphRow ? r.labelRestWeight : r.rest.weight;
       if (r.sampled && r.hover.weight !== restWeight) failures.push(`hover changes weight ${restWeight}->${r.hover.weight}: ${id}`);
       if (!(r.hover.stroke > 0.2)) failures.push(`no faux bold: ${id}`);
@@ -343,7 +310,7 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
         if (Math.abs(scaleOf(r.rowFocus.transform) - 1) > 0.002) failures.push(`focus: emph-row scales instead of its label (${r.rowFocus.transform}): ${id}`);
       }
     }
-    if (r.kind === "text" && !ICON_LIST.test(r.selector)) {
+    if (r.kind === "text") {
       if (!(r.focus.stroke > 0.2)) failures.push(`focus: no faux bold: ${id}`);
       if (Math.abs(r.focus.stroke - r.hover.stroke) > 0.01) failures.push(`focus faux bold differs from hover: ${id}`);
       if (Math.abs(scaleOf(r.focus.transform) - 1) > 0.002) failures.push(`focus: text control grows (${r.focus.transform}): ${id}`);
@@ -352,7 +319,6 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
       if (r.focus.stroke > 0 || Math.abs(scaleOf(r.focus.transform) - 1) > 0.002) failures.push(`focus: icon-only control got emphasis: ${id}`);
     }
   }
-  console.log(`H3 exceptions: ${failures.length}\n${failures.slice(0, 40).join("\n")}`);
   expect(failures, "emphasis exceptions").toEqual([]);
   expect(skipped, "crawl steps skipped").toEqual([]);
   expect(unhoverable.length, `un-hoverable controls (cap ${MAX_UNHOVERABLE}):\n${unhoverable.join("\n")}`).toBeLessThanOrEqual(MAX_UNHOVERABLE);
@@ -362,8 +328,7 @@ test("hover inventory: crawl controls across screens", async ({ page }) => {
 
 // UI wave 4 H2: the one emphasis rule (owner: no-shift faux bold). Each named control must get a text
 // stroke and no grow on hover (after 250 ms), keep its layout width, and move no neighbour.
-const CROPS = process.env.HOVER_CROPS ?? "node_modules/.cache/personal-word-beta/ui4-h2/crops";
-async function assertEmphasis(page: Page, loc: Locator, label: string, crop = false) {
+async function assertEmphasis(page: Page, loc: Locator, label: string) {
   const el = loc.first();
   await el.scrollIntoViewIfNeeded();
   await page.mouse.move(720, 892);
@@ -374,22 +339,15 @@ async function assertEmphasis(page: Page, loc: Locator, label: string, crop = fa
     );
   const own = () =>
     el.evaluate((n) => {
-      const r = (n as HTMLElement).getBoundingClientRect();
-      return { left: (n as HTMLElement).offsetLeft, w: (n as HTMLElement).offsetWidth, top: (n as HTMLElement).offsetTop };
+      return { left: (n as HTMLElement).offsetLeft, w: (n as HTMLElement).offsetWidth };
     });
   const before = await siblings();
   const o0 = await own();
   await el.hover({ timeout: 8000 });
   await page.waitForTimeout(250);
-  const got = await el.evaluate((n) => {
-    const cs = getComputedStyle(n);
-    const m = /matrix\(([^)]+)\)/.exec(cs.transform);
-    const v = m ? m[1].split(",").map(Number) : [1, 0, 0, 1, 0, 0];
-    return { weight: cs.fontWeight, stroke: (cs.textShadow === "none" ? 0 : parseFloat(/(-?[\d.]+)px/.exec(cs.textShadow)?.[1] ?? "0")), strokeColor: (cs.textShadow.match(/rgba?\([^)]*\)/)?.[0] ?? ""), color: cs.color, a: v[0], d: v[3] };
-  });
+  const got = await el.evaluate(readEmphasis);
   const after = await siblings();
   const o1 = await own();
-  console.log(`H2 ${label}: stroke ${got.stroke}px scale ${got.a} width ${o0.w}->${o1.w} neighbour shifts ${before.map((x, i) => after[i] - x).join(",")}`);
   expect(got.stroke, `${label} stroke`).toBeGreaterThan(0.2);
   expect(got.strokeColor, `${label} stroke colour is currentColor`).toBe(got.color);
   expect(Math.abs(got.a - 1), `${label} scale x ${got.a}`).toBeLessThan(0.002);
@@ -397,26 +355,6 @@ async function assertEmphasis(page: Page, loc: Locator, label: string, crop = fa
   expect(o1.w, `${label} layout width`).toBe(o0.w);
   expect(o1.left, `${label} layout left`).toBe(o0.left);
   before.forEach((x, i) => expect(Math.abs(after[i] - x), `${label} neighbour ${i} moved`).toBeLessThan(0.01));
-  if (crop) {
-    mkdirSync(CROPS, { recursive: true });
-    const slug = label.replace(/\W+/g, "-");
-    const box = (await el.boundingBox())!;
-    const clip = { x: box.x - 8, y: box.y - 6, width: box.width + 20, height: box.height + 12 };
-    await page.screenshot({ path: `${CROPS}/${slug}-stroke.png`, clip });
-    // reference: the same control at a true weight 600, no stroke, no scale
-    const h = await el.elementHandle();
-    await h!.evaluate((n) => {
-      (n as HTMLElement).style.setProperty("text-shadow", "none", "important");
-      (n as HTMLElement).style.setProperty("font-weight", "600", "important");
-      (n as HTMLElement).style.setProperty("transition", "none", "important");
-    });
-    await page.screenshot({ path: `${CROPS}/${slug}-true600.png`, clip });
-    await h!.evaluate((n) => {
-      (n as HTMLElement).style.removeProperty("text-shadow");
-      (n as HTMLElement).style.removeProperty("font-weight");
-      (n as HTMLElement).style.removeProperty("transition");
-    });
-  }
   await page.mouse.move(720, 892);
 }
 
@@ -478,10 +416,7 @@ test("H2 emphasis: no-shift faux bold and no grow on hover", async ({ page }) =>
   await box.focus();
   await expect(box).toBeFocused();
   await page.waitForTimeout(250);
-  const kb = await box.locator("xpath=..").evaluate((n) => {
-    const cs = getComputedStyle(n);
-    return { stroke: (cs.textShadow === "none" ? 0 : parseFloat(/(-?[\d.]+)px/.exec(cs.textShadow)?.[1] ?? "0")), a: new DOMMatrix(cs.transform).a };
-  });
+  const kb = await box.locator("xpath=..").evaluate(readEmphasis);
   expect(kb.stroke, "checkbox label stroke on keyboard focus").toBeGreaterThan(0.2);
   expect(kb.a, "checkbox label scale on keyboard focus").toBeCloseTo(1, 3);
 });
@@ -491,28 +426,16 @@ test("H5 emphasis never touches links inside the document (editor)", async ({ pa
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Emphasis links");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await createProject(page, "Emphasis links");
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
-  await expect(editor).toBeVisible();
   await editor.click();
-  await editor.evaluate((el) => {
-    const dt = new DataTransfer();
-    dt.setData("text/html", '<p>See <a href="https://example.com/">linked words</a> here</p>');
-    dt.setData("text/plain", "See linked words here");
-    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-  });
+  await clip(editor, "paste", { give: { html: '<p>See <a href="https://example.com/">linked words</a> here</p>', text: "See linked words here" } });
   const probe = async (loc: Locator) => {
     await page.mouse.move(720, 892);
     await page.waitForTimeout(200);
     await loc.hover();
     await page.waitForTimeout(250);
-    return loc.evaluate((n) => {
-      const cs = getComputedStyle(n);
-      return { stroke: (cs.textShadow === "none" ? 0 : parseFloat(/(-?[\d.]+)px/.exec(cs.textShadow)?.[1] ?? "0")), a: new DOMMatrix(cs.transform).a, tp: cs.transitionProperty };
-    });
+    return loc.evaluate(readEmphasis);
   };
   const inEditor = page.locator(".ProseMirror a").first();
   await expect(inEditor).toBeVisible();
@@ -527,16 +450,12 @@ test("H4 emphasis: Reduce Motion, danger colour and the drift probe", async ({ p
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Emphasis H4");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
+  await createProject(page, "Emphasis H4");
 
   // dialog footer buttons (Snapshot name dialog): Cancel and Save get the full treatment
   await page.locator(".snapshot-button").click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await page.waitForTimeout(600);
+  await still(page);
   await assertEmphasis(page, page.locator(".dialog-actions button").first(), "dialog Cancel");
   await page.getByLabel("Snapshot name").fill("H4 snapshot"); // Save is disabled while the name is empty
   await assertEmphasis(page, page.locator(".dialog-actions button.primary"), "dialog Save");
@@ -544,21 +463,16 @@ test("H4 emphasis: Reduce Motion, danger colour and the drift probe", async ({ p
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // drift probe: a button nobody styled
-  const probe = await page.evaluate(async () => {
+  await page.evaluate(async () => {
     const b = document.createElement("button");
     b.id = "drift-probe";
     b.textContent = "Drift probe";
     b.style.cssText = "position:fixed;left:300px;top:300px;z-index:9999";
     document.body.appendChild(b);
-    return true;
   });
-  expect(probe).toBe(true);
   await page.locator("#drift-probe").hover();
   await page.waitForTimeout(250);
-  const drift = await page.locator("#drift-probe").evaluate((n) => {
-    const cs = getComputedStyle(n);
-    return { stroke: (cs.textShadow === "none" ? 0 : parseFloat(/(-?[\d.]+)px/.exec(cs.textShadow)?.[1] ?? "0")), a: new DOMMatrix(cs.transform).a, weight: cs.fontWeight };
-  });
+  const drift = await page.locator("#drift-probe").evaluate(readEmphasis);
   expect(drift.stroke).toBeGreaterThan(0.2);
   expect(drift.a).toBeCloseTo(1, 3);
   // pressed text buttons use --duration-press, not the hover duration
@@ -581,7 +495,7 @@ test("H4 emphasis: Reduce Motion, danger colour and the drift probe", async ({ p
   await page.waitForTimeout(250);
   const hov = await del.evaluate((n) => getComputedStyle(n).color);
   expect(hov).toBe(rest);
-  const [r, g, b] = hov.match(/\d+/g)!.map(Number);
+  const [r, g] = hov.match(/\d+/g)!.map(Number);
   expect(r, `danger colour ${hov}`).toBeGreaterThan(g + 40);
 
   // Reduce Motion
@@ -590,10 +504,7 @@ test("H4 emphasis: Reduce Motion, danger colour and the drift probe", async ({ p
   await page.waitForTimeout(200);
   await del.hover();
   await page.waitForTimeout(250);
-  const rm = await del.evaluate((n) => {
-    const cs = getComputedStyle(n);
-    return { stroke: (cs.textShadow === "none" ? 0 : parseFloat(/(-?[\d.]+)px/.exec(cs.textShadow)?.[1] ?? "0")), a: new DOMMatrix(cs.transform).a, duration: cs.transitionDuration };
-  });
+  const rm = await del.evaluate(readEmphasis);
   expect(rm.stroke, "stroke kept under Reduce Motion").toBeGreaterThan(0.2);
   expect(rm.a, "scale dropped under Reduce Motion").toBeCloseTo(1, 3);
   expect(rm.duration).toBe("0s");

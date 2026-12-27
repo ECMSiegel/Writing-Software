@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { seedSections } from "./helpers/sectionScroll";
+import { scrollStill, seedSections, storeLayout } from "./helpers/sectionScroll";
 
 // SC-20: SC-21's load protocol (step 5) repeated in the real App, "Scroll through sections" on, 200 sections of 1,500
 // words, 2560 x 1415, Page view at 100%. Needs a VITE_SC_TRIAL=1 build (it reads the window's own log,
@@ -28,7 +28,7 @@ const report = (name: string, value: unknown) => console.log(`SC20 ${name} ${JSO
 type Log = { commits: { at: number; live: string[] }[]; ready: Record<string, number>; mounts: { id: string; requested: number; ready?: number }[]; scrollWrites: number; force: string[] | null };
 const windowLog = (page: Page) => page.evaluate(() => (window as unknown as { __scWindow: Log }).__scWindow);
 // Read with page.evaluate, never a locator's evaluateAll: that loads Playwright's own script (about 0.33 MB) into the
-// page's heap, which a heap snapshot showed in the mode's cases only (review of SC-20).
+// page's heap, which a heap snapshot showed in the mode's cases only.
 const liveCount = (page: Page) => page.evaluate(() => document.querySelectorAll(".section-slot .ProseMirror").length);
 
 /** The JavaScript heap after GC (SC-21's measure and the limit's quantity). The page structure (DOM) is not in it: it
@@ -49,12 +49,7 @@ async function heapBoth(page: Page) {
 async function seed(page: Page, scroll: boolean) {
   const words = Array.from({ length: WORDS }, (_, i) => `word${i % 101}`).join(" ");
   const ids = await seedSections(page, { count: COUNT, ...(scroll ? { scroll: true } : {}), blocks: (i) => [{ type: "paragraph", content: [{ type: "text", text: `S${i + 1} ${words}` }] }] });
-  await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const proj = JSON.parse(localStorage.getItem(key)!);
-    proj.pageLayout = { paper: "letter", margin: 96, ...(proj.pageLayout ?? {}), zoom: 100, mode: "pages" };
-    localStorage.setItem(key, JSON.stringify(proj));
-  });
+  await storeLayout(page, "pages");
   // One clock for both modes: when an editor whose label starts "Writing editor" first shows Section 1's text.
   await page.addInitScript(() => {
     const w = window as unknown as { __shown: number | null };
@@ -153,17 +148,6 @@ function mountStats(mounts: Log["mounts"]) {
   return { requested: mounts.length, ready: done.length, ...stats(spans), batches: stats(done.map(batchOf)), over33: over.length, over33List: over.slice(0, 30) };
 }
 
-const settle = (page: Page) => page.evaluate(() => new Promise<void>((done) => {
-  const scroller = document.querySelector(".writer-scroll")!;
-  let last = -1;
-  let still = 0;
-  const check = () => {
-    still = scroller.scrollTop === last ? still + 1 : 0;
-    last = scroller.scrollTop;
-    if (still >= 3) done(); else requestAnimationFrame(check);
-  };
-  requestAnimationFrame(check);
-}));
 /** The section at the top of the view and the scroll position. */
 const reader = (page: Page) => page.evaluate(() => {
   const scroller = document.querySelector(".writer-scroll")!;
@@ -235,7 +219,7 @@ async function openHeld(page: Page, ids: string[], held: string[] | null) {
   await page.waitForTimeout(1000);
 }
 
-// Heap at matched stages (review of SC-20): today's writer, the mode held at one body and the mode held at 24, each read
+// Heap at matched stages: today's writer, the mode held at one body and the mode held at 24, each read
 // after load, after the caret and after the same 60 keys, so no comparison mixes stages.
 for (const variant of ["today", "one body", "24 held"] as const) {
   test(`SC-20 2b: heap at matched stages (load, caret, 60 keys): ${variant}`, async ({ page }) => {
@@ -250,31 +234,6 @@ for (const variant of ["today", "one body", "24 held"] as const) {
     await keysLanded(page);
     const keyed = await heapBoth(page);
     report(`stages-${variant}`, { loaded, caret, keyed, live: await liveCount(page), ...(variant === "today" ? {} : { parked: await parkedNow(page) }) });
-  });
-}
-
-// SC_SNAPSHOT=1 (trial build): two heap snapshots at the same stage (caret, 60 keys), today's writer and the mode held at
-// one body, written to SC_SNAPSHOT_DIR for an offline comparison of constructor totals. Diagnostic only.
-for (const variant of ["today", "one body"] as const) {
-  test(`SC-20 snapshot: ${variant}, after the caret and 60 keys`, async ({ page }) => {
-    test.skip(!(process.env.VITE_SC_TRIAL === "1" && process.env.SC_SNAPSHOT === "1"), "snapshot run only");
-    test.setTimeout(600_000);
-    const ids = await seed(page, variant !== "today");
-    await openHeld(page, ids, variant === "today" ? null : [ids[0]]);
-    await caretAtEndOfFirst(page);
-    await keysToFrame(page);
-    await keysLanded(page);
-    const fs = await import("node:fs");
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("HeapProfiler.collectGarbage");
-    await cdp.send("HeapProfiler.collectGarbage");
-    const chunks: string[] = [];
-    cdp.on("HeapProfiler.addHeapSnapshotChunk", (e) => chunks.push(e.chunk));
-    await cdp.send("HeapProfiler.takeHeapSnapshot", { reportProgress: false });
-    await cdp.detach();
-    const file = `${process.env.SC_SNAPSHOT_DIR ?? test.info().outputDir}/sc20-${variant === "today" ? "today" : "one"}.heapsnapshot`;
-    fs.writeFileSync(file, chunks.join(""));
-    report(`snapshot-${variant}`, { file, heap: await heapBoth(page) });
   });
 }
 
@@ -305,7 +264,7 @@ test("SC-20 3: natural window: open, 200 wheel steps down, the jump to Section 1
     const before = await reader(page);
     const offsetBefore = await offsetOf(page, before.id);
     await page.mouse.wheel(0, WHEEL);
-    await settle(page);
+    await scrollStill(page, 4);
     const after = await reader(page);
     const offsetAfter = await offsetOf(page, before.id);
     occupancy.push(await liveCount(page));
@@ -313,14 +272,14 @@ test("SC-20 3: natural window: open, 200 wheel steps down, the jump to Section 1
   }
   const endedDown = await reader(page);
   const down = await phase(page);
-  // The jump (SC-21 line 76): a scroll-position write to Section 150, as a scroll-bar drag does; the sections above it
+  // The jump: a scroll-position write to Section 150, as a scroll-bar drag does; the sections above it
   // were never seen, so their place-holders hold a one-sheet estimate.
   await page.evaluate(() => {
     const scroller = document.querySelector(".writer-scroll")!;
     const slot = document.querySelectorAll(".section-scroll > .section-slot")[149];
     scroller.scrollTop += slot.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
   });
-  await settle(page);
+  await scrollStill(page, 4);
   await page.waitForTimeout(1500);
   const landed = await reader(page);
   const jump = await phase(page);
@@ -330,7 +289,7 @@ test("SC-20 3: natural window: open, 200 wheel steps down, the jump to Section 1
     const before = await reader(page);
     const offsetBefore = await offsetOf(page, before.id);
     await page.mouse.wheel(0, -WHEEL);
-    await settle(page);
+    await scrollStill(page, 4);
     const after = await reader(page);
     const offsetAfter = await offsetOf(page, before.id);
     occupancy.push(await liveCount(page));
@@ -441,7 +400,7 @@ test("SC-20 4: exactly 24 bodies held: typing, 20 mounts one at a time, 25 parks
   });
 });
 
-// Step 3 pictures (master Validation step 5): 3, 30 and 200 sections at 50, 100 and 150 %, light and dark, Page view and
+// Step 3 pictures: 3, 30 and 200 sections at 50, 100 and 150 %, light and dark, Page view and
 // continuous, at a section boundary after a wheel scroll. "Is there exactly one quiet gap (continuous) or a fresh sheet
 // (Page view) between the two sections, and nothing drawn twice?" Two contact sheets (one per view) follow.
 test("SC-20 pictures: a section boundary after a wheel scroll at 3, 30 and 200 sections, three zooms, light and dark, both views", async ({ browser }, testInfo) => {
@@ -459,12 +418,7 @@ test("SC-20 pictures: a section boundary after a wheel scroll at 3, 30 and 200 s
     const ids = await seedSections(page, { count, scroll: true, blocks: (i) => [p(`Section ${i + 1} begins. ${words(260, `s${i + 1}`)}`), p(`Section ${i + 1} ends here.`)] });
     for (const layout of ["pages", "continuous"] as const) {
       for (const zoom of [50, 100, 150]) {
-        await page.evaluate(({ layout, zoom }) => {
-          const key = Object.keys(localStorage).find((x) => x.startsWith("folio.preview.project."))!;
-          const proj = JSON.parse(localStorage.getItem(key)!);
-          proj.pageLayout = { paper: "letter", margin: 96, ...(proj.pageLayout ?? {}), zoom, mode: layout };
-          localStorage.setItem(key, JSON.stringify(proj));
-        }, { layout, zoom });
+        await storeLayout(page, layout, zoom);
         await page.reload();
         await expect(page.getByRole("textbox", { name: /Writing editor/ }).first()).toBeVisible({ timeout: 60_000 });
         for (const scheme of ["light", "dark"] as const) {
@@ -475,7 +429,7 @@ test("SC-20 pictures: a section boundary after a wheel scroll at 3, 30 and 200 s
             const slot = document.querySelector(`.section-slot[data-entry="${id}"]`)!;
             scroller.scrollTop += slot.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
           }, ids[k - 2]);
-          await settle(page);
+          await scrollStill(page, 4);
           await page.waitForTimeout(400);
           const box = (await page.locator(".writer-scroll").boundingBox())!;
           await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -486,7 +440,7 @@ test("SC-20 pictures: a section boundary after a wheel scroll at 3, 30 and 200 s
             });
             if (i > 0 && top < 0.6) break; // at least one wheel step
             await page.mouse.wheel(0, 120);
-            await settle(page);
+            await scrollStill(page, 4);
           }
           await page.waitForTimeout(400);
           const file = testInfo.outputPath(`boundary-${count}-${layout}-${zoom}-${scheme}.png`);

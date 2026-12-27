@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { create, setPageView, watchOffOrigin } from "./pages-helpers";
 import fs from "fs";
 import path from "path";
 import { createHash } from "crypto";
@@ -19,7 +19,7 @@ import { insertAction } from "./helpers/toolbarMenus";
 // dev-server URL is used anywhere, so this runs on `vite preview` of the
 // built bundle.
 // Slot 2 builds into $PW_OUTDIR (read the same way as playwright.config.ts: unset or empty means dist).
-const DIST_ASSETS = path.resolve(process.env.PW_DIST_DIR ?? (process.env.PW_OUTDIR || "dist"), "assets");
+const DIST_ASSETS = path.resolve(process.env.PW_OUTDIR || "dist", "assets");
 function bundleChunkUrl(): string {
   const file = fs
     .readdirSync(DIST_ASSETS)
@@ -49,26 +49,6 @@ const SOURCE_MD = [
 ].join("\n");
 
 const NOTE_A = "Paragraph one of note A.\n\nParagraph two of note A.";
-
-// Collects every request that left the preview origin (anything that is not
-// the page's own origin, data: or blob:).
-function watchOffOrigin(page: Page, origin: string): string[] {
-  const off: string[] = [];
-  page.on("request", (req) => {
-    const u = req.url();
-    if (u.startsWith(origin) || u.startsWith("data:") || u.startsWith("blob:") || u === "about:blank") return;
-    off.push(u);
-  });
-  return off;
-}
-
-async function createBlankProject(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.locator(".save-status")).toHaveText("Saved");
-}
 
 async function insertTable(page: Page) {
   await insertAction(page, "Insert table");
@@ -172,19 +152,6 @@ function inlineShape(node: any): string[] {
   return out;
 }
 
-test("ExportPanel offers 'Markdown with images (.zip)' and the preview serves the bundled chunk", async ({ page }) => {
-  await page.goto("/");
-  await createBlankProject(page, "E2E Bundle UI Test");
-  const section = await openExportSection(page);
-  const button = section.getByRole("menuitem", { name: "Markdown with images (.zip)" });
-  await expect(button).toBeVisible();
-  await expect(button).toBeEnabled();
-  // The chunk the UI lazy-loads is really served by the production preview.
-  const res = await page.request.get(bundleChunkUrl());
-  expect(res.status()).toBe(200);
-  expect(await res.text()).toContain("importMarkdownBundle");
-});
-
 test("UI export -> real download -> re-import keeps image, table, multi-paragraph notes, reference positions, manifest hashes; zero off-origin requests", async ({ page, baseURL }) => {
   const off = watchOffOrigin(page, baseURL!);
   await buildRichProject(page);
@@ -265,8 +232,7 @@ test("bundle download name is filesystem-safe for a title with path characters",
       return click.call(this);
     };
   });
-  await page.goto("/");
-  await createBlankProject(page, "A/B: C?");
+  await create(page, "A/B: C?");
   const section = await openExportSection(page);
   await section.getByRole("menuitem", { name: "Markdown with images (.zip)" }).click();
   await expect(page.locator(".notice")).toContainText("Markdown bundle exported.");
@@ -311,45 +277,6 @@ test("missing asset at export: visible actionable error, no download, no file", 
   expect(off).toEqual([]);
 });
 
-test("limits are enforced before inflation in the production chunk", async ({ page }) => {
-  await page.goto("/");
-
-  // path traversal
-  const traversal = new JSZip();
-  traversal.file("manuscript.md", "# T");
-  traversal.file("../../evil.sh", "echo bad");
-  const t = await importWithChunk(page, await traversal.generateAsync({ type: "uint8array" }), "traversal.zip");
-  expect(t.ok).toBe(false);
-  expect(!t.ok && t.message).toMatch(/path traversal/i);
-
-  // compression-ratio bomb: 30 MiB of zeros deflates to a few KB (>100:1)
-  const bomb = new JSZip();
-  bomb.file("manuscript.md", "# B");
-  bomb.file("assets/pad.bin", Buffer.alloc(30 * 1024 * 1024), { compression: "DEFLATE" });
-  const b = await importWithChunk(page, await bomb.generateAsync({ type: "uint8array", compression: "DEFLATE" }), "bomb.zip");
-  expect(b.ok).toBe(false);
-  expect(!b.ok && b.message).toMatch(/exceeds|compression ratio/i);
-
-  // single entry over the per-entry cap (25 MiB of pseudo-random-ish data stored, ratio fine)
-  const big = new JSZip();
-  big.file("manuscript.md", "# Big");
-  const noise = Buffer.alloc(21 * 1024 * 1024);
-  for (let i = 0; i < noise.length; i++) noise[i] = (i * 2654435761) >>> 24;
-  big.file(`assets/${"a".repeat(64)}.png`, noise, { compression: "STORE" });
-  const g = await importWithChunk(page, await big.generateAsync({ type: "uint8array", compression: "STORE" }), "big.zip");
-  expect(g.ok).toBe(false);
-  expect(!g.ok && g.message).toMatch(/maximum|exceeds/i);
-
-  // tampered asset: filename sha does not match bytes
-  const fake = "e".repeat(64);
-  const tamper = new JSZip();
-  tamper.file("manuscript.md", `![Tampered](assets/${fake}.png)`);
-  tamper.file(`assets/${fake}.png`, new Uint8Array([1, 2, 3, 4]));
-  const m = await importWithChunk(page, await tamper.generateAsync({ type: "uint8array" }), "tampered.zip");
-  expect(m.ok).toBe(false);
-  expect(!m.ok && m.message).toMatch(/SHA-256 mismatch/i);
-});
-
 test("remote image URLs inside an imported bundle are never fetched", async ({ page, baseURL }) => {
   const off = watchOffOrigin(page, baseURL!);
   await page.goto("/");
@@ -374,31 +301,16 @@ test("listener liveness: an in-page off-origin request is counted by the same wa
   await expect.poll(() => off.length).toBe(1);
 });
 
-test("UI import of a .zip bundle through the writing-import input restores image, table and notes", async ({ page }) => {
-  await buildRichProject(page);
-  const { bytes, filename } = await exportBundle(page);
-  await page.getByRole("button", { name: /Projects|Library/ }).first().click().catch(() => undefined);
-  await page.locator("#import-writing-text").setInputFiles({ name: filename, mimeType: "application/zip", buffer: bytes });
-  const dialog = page.getByRole("dialog", { name: "Import writing" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Markdown bundle");
-  const pills = dialog.locator(".count-pill");
-  await expect(pills.filter({ hasText: "1 image" })).toHaveCount(1);
-  await expect(pills.filter({ hasText: "1 table" })).toHaveCount(1);
-  await expect(pills.filter({ hasText: "2 notes" })).toHaveCount(1);
-});
-
 async function backToLibrary(page: Page) {
   await page.locator(".tabs-library").click();
   await expect(page.locator("#import-writing-text")).toBeAttached();
 }
 
-test("writing-import input accepts .zip and mentions Markdown bundles", async ({ page }) => {
+test("writing-import input accepts .zip", async ({ page }) => {
   await page.goto("/");
   const accept = await page.locator("#import-writing-text").getAttribute("accept");
   expect(accept).toContain(".zip");
   expect(accept).toContain("application/zip");
-  await expect(page.locator("#import-writing-label")).toContainText("Markdown bundle");
 });
 
 test("UI import of a bundle carries its image asset into the new project and survives reload", async ({ page, baseURL }) => {

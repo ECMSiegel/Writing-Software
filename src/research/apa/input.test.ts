@@ -63,6 +63,22 @@ describe("apaInput clusters", () => {
   });
 });
 
+// Found in 0.8.0: a fragment put in twice left two marks with one id, and one text for both.
+describe("apaInput with one mark id in several places", () => {
+  const notes = [fn("a1", "a"), fn("b1", "b"), fn("c1", "c")];
+  const ids = (...blocks: Node[]) => apaInput(build([section("s1", ...blocks)], research(notes))).clusters.map((c) => c.ids);
+  it("cites a mark on its own when it stands alone in one place and beside another in the next", () => {
+    expect(ids(para(text("Alone"), mark("b1")), para(text("Together"), mark("a1"), mark("b1"), mark("c1"))))
+      .toEqual([["b1"], ["a1"], ["b1"], ["c1"]]);
+  });
+  it("cites a mark that stands twice side by side on its own", () => {
+    expect(ids(para(mark("a1"), mark("a1")))).toEqual([["a1"], ["a1"]]);
+  });
+  it("keeps a cluster whole that is the same in every place", () => {
+    expect(ids(para(mark("a1"), mark("b1")), para(mark("a1"), mark("b1")))).toEqual([["a1", "b1"], ["a1", "b1"]]);
+  });
+});
+
 describe("apaInput sources and key", () => {
   const notes = [fn("a1", "a"), fn("b1", "b")];
   it("listIds follows bibliographyScope", () => {

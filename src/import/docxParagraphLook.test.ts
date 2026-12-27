@@ -1,23 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { JSONContent } from "@tiptap/react";
-import { exportDocx } from "../export/docx";
-import { importDocx, p, r } from "./docxTestKit";
+import { blocksOf, importDocx, p, PNG_1x1, r, wordsOf } from "./docxTestKit";
 
 const TAB = "<w:r><w:tab/></w:r>";
 const para = (pPr: string, ...runs: string[]) => `<w:p><w:pPr>${pPr}</w:pPr>${runs.join("")}</w:p>`;
 const style = (id: string, name: string, pPr = "", basedOn = "") =>
   `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/>${basedOn ? `<w:basedOn w:val="${basedOn}"/>` : ""}${pPr ? `<w:pPr>${pPr}</w:pPr>` : ""}</w:style>`;
 
-const blocksOf = async (parts: Parameters<typeof importDocx>[0]) => (await importDocx(parts)).project.entries[0].content.content ?? [];
-const wordsOf = (nodes: JSONContent[]): string[] => {
-  const out: string[] = [];
-  const walk = (n: JSONContent) => {
-    if (n.type === "text") out.push(...(n.text ?? "").split(/\s+/).filter(Boolean));
-    (n.content ?? []).forEach(walk);
-  };
-  nodes.forEach(walk);
-  return out;
-};
 
 describe("Word paragraph look (WD-19)", () => {
   it("(a) direct w:ind gives indentLeft and firstLineIndent in inches; a hanging indent is left out, the first line stays where Word draws it", async () => {
@@ -25,7 +13,7 @@ describe("Word paragraph look (WD-19)", () => {
       body: para('<w:ind w:left="720" w:firstLine="360"/>', r("indented words")) + para('<w:ind w:left="720" w:hanging="360"/>', r("hung words")) + para('<w:ind w:right="1440"/>', r("right words")),
     });
     expect(blocks[0].attrs).toMatchObject({ indentLeft: "0.5in", firstLineIndent: "0.25in" });
-    // Repair (review of T644): never a negative first line; the left indent less the hang (0.5in - 0.25in).
+    // Never a negative first line; the left indent less the hang (0.5in - 0.25in).
     expect(blocks[1].attrs).toMatchObject({ indentLeft: "0.25in" });
     expect(blocks[1].attrs?.firstLineIndent).toBeUndefined();
     expect(blocks[2].attrs).toMatchObject({ indentRight: "1in" });
@@ -104,7 +92,7 @@ describe("Word paragraph look (WD-19)", () => {
     expect(wordsOf(blocks)).toEqual(["kept", "words"]);
   });
 
-  it("(g) a hanging indent, direct or from a style, imports with no negative first line and the project exports to Word", async () => {
+  it("(g) a hanging indent, direct or from a style, imports with no negative first line", async () => {
     const styles = style("Bibliography", "Bibliography", '<w:ind w:left="720" w:hanging="720"/>');
     const draft = await importDocx({
       body:
@@ -119,13 +107,10 @@ describe("Word paragraph look (WD-19)", () => {
     expect(blocks[1].attrs).toMatchObject({ indentLeft: "0" });
     expect(blocks[2].attrs).toMatchObject({ indentLeft: "0.5in" });
     expect(wordsOf(blocks)).toEqual(["direct", "hang", "style", "hang", "left", "wins"]);
-    const blob = await exportDocx(draft.project);
-    expect(blob.size).toBeGreaterThan(0);
   });
 
   it("(h) a Quote paragraph that is not wrapped (it holds a picture or a page break) keeps its style's side indents", async () => {
     const styles = style("Quote", "Quote", '<w:ind w:left="864" w:right="864"/>');
-    const PNG_1x1 = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
     const picture =
       '<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="95250" cy="95250"/><wp:docPr id="1" name="Picture 1"/>' +
       '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:blipFill>' +

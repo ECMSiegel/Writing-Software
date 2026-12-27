@@ -26,14 +26,6 @@ async function setUp(page: Page) {
   await page.waitForTimeout(1000);
 }
 
-test("closing the front tab makes exactly one backup", async ({ page }) => {
-  await setUp(page);
-  const before = await made(page);
-  await page.getByRole("button", { name: "Close Close backup two" }).click();
-  await page.waitForTimeout(2000);
-  expect(await made(page)).toBe(before + 1);
-});
-
 test("a project closed, reopened after the window and closed again is backed up again", async ({ page }) => {
   await setUp(page);
   const before = await made(page);

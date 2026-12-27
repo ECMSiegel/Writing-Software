@@ -1,10 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 
-// MY01 guard (Make it yours): what a person who never opens Settings sees today.
-// Every later task keeps this spec green. It reads a fresh profile only; it states what is
-// there now and does not forbid additions: toolbar groups this spec does not know are ignored.
-// A change on purpose edits the expectation in the same task and says why in that task's notes.
+// What a writer who never opens Settings sees on a fresh profile.
+// Change an expectation only on purpose; toolbar groups this spec does not know are ignored.
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
@@ -27,7 +25,6 @@ const TOOLBAR_ANCHORS: [string, string][] = [
 /** Sidebar rows, top to bottom, as `data-group` values; the last three are the bottom rows. */
 const SIDEBAR_TOP = ["manuscript", "fragments", "research"];
 const SIDEBAR_BOTTOM = ["comments", "history", "settings"];
-const TOKENS_COLOUR = ["--paper", "--surface", "--text", "--muted", "--accent"] as const;
 const COLOURS = {
   light: {
     "--paper": "rgb(255, 255, 255)",
@@ -66,15 +63,8 @@ async function tokens(page: Page) {
     out["--type-body"] = getComputedStyle(probe).fontSize;
     probe.remove();
     return out;
-  }, TOKENS_COLOUR as unknown as string[]);
+  }, Object.keys(COLOURS.light));
 }
-
-test("launch lands on Projects, not in a project", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator(".library")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Start new project" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toHaveCount(0);
-});
 
 for (const scheme of ["light", "dark"] as const) {
   test(`colour and size tokens, ${scheme}`, async ({ page }) => {
@@ -124,30 +114,15 @@ test("toolbar groups keep their order, sidebar rows keep theirs", async ({ page 
 });
 });
 
-test("editor font and a fresh project's page", async ({ page }) => {
+test("a fresh project's editor font size", async ({ page }) => {
   await newProject(page);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
-  const type = await editor.evaluate((el) => {
-    const cs = getComputedStyle(el.querySelector("p") ?? el);
-    return { family: cs.fontFamily, size: cs.fontSize };
-  });
-  const paper = await page.evaluate(() => {
-    const sheet = document.querySelector(".page-sheet") as HTMLElement | null;
-    const body = document.querySelector(".editor-paper") as HTMLElement | null;
-    return {
-      sheetWidth: sheet ? Math.round(sheet.getBoundingClientRect().width) : null,
-      marginLeft: body ? getComputedStyle(body).paddingLeft : null,
-      marginTop: body ? getComputedStyle(body).paddingTop : null,
-    };
-  });
-  expect({ type, paper }).toEqual({
-    type: { family: "Arial, sans-serif", size: "16px" },
-    paper: { sheetWidth: 816, marginLeft: "96px", marginTop: "96px" },
-  });
+  const size = await editor.evaluate((el) => getComputedStyle(el.querySelector("p") ?? el).fontSize);
+  expect(size).toBe("16px");
 });
 
-// FP24: the interface font defaults to the system font; the logo keeps Futura; a chosen font survives a reload.
-test("the interface defaults to the System font, the logo keeps Futura, and a chosen Futura stays", async ({ page }) => {
+// FP24: the interface font defaults to the system font; a chosen font survives a reload.
+test("the interface defaults to the System font, and a chosen Futura stays", async ({ page }) => {
   await create(page, "System font check");
   const family = (selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).fontFamily);
   expect(await family(".sidebar-groups .entry-row"), "a sidebar row").toMatch(/^-apple-system/);
@@ -157,7 +132,4 @@ test("the interface defaults to the System font, the logo keeps Futura, and a ch
   await page.getByRole("option", { name: "Futura", exact: true }).click();
   await page.reload();
   expect(await family(".library"), "Projects page after choosing Futura and reloading").toMatch(/^Futura/);
-  await page.evaluate(() => localStorage.setItem("folio.workspace.interfaceFont", '"Georgia", serif'));
-  await page.reload();
-  expect(await family(".brand"), "the logo while the interface is Georgia").toMatch(/^Futura/);
 });

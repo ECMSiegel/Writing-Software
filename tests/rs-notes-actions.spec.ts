@@ -106,8 +106,6 @@ test("Delete note sits --space-5 off its dropdown, on the same row", async ({ pa
   await setUp(page, "RS-6 note gap", 2);
   await addNotes(page, 1);
   const n = await notes(page);
-  console.log(`RS-6 Delete note gap: ${n.items[0].gap.toFixed(2)} px, --space-5 ${n.space5} px`);
-  expect(n.items[0].sameRow, "Delete note on the dropdown's row").toBe(true);
   expect(Math.abs(n.items[0].gap - n.space5), "gap equals --space-5").toBeLessThanOrEqual(0.5);
 });
 
@@ -121,7 +119,6 @@ test("scene Sources (L079): back on Sources, the first saved source is near the 
     const row = document.querySelector(".research-panel button.source-toggle.row")!.getBoundingClientRect();
     return row.top - body.top;
   });
-  console.log(`RS-6 first saved source row: ${distance.toFixed(1)} px below the top of .research-body`);
   expect(distance).toBeLessThanOrEqual(420);
 });
 
@@ -150,31 +147,6 @@ test("scene Rules, notes and folder: each Delete note belongs to its own note; a
   }, { message: "the second note's first control and its Delete note are both in view" }).toBe(true);
 });
 
-// SHOTS: 2560 x 1415 first, then 1240 x 840; light and dark. Sources with a source open ("Is a saved source the first
-// thing under the links?" and which links are quiet), then Notes with three notes ("Which note does this Delete note
-// belong to?").
-for (const scheme of ["light", "dark"] as const) {
-  test(`pictures: ${scheme}`, async ({ page }, testInfo) => {
-    test.setTimeout(90_000);
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.setViewportSize({ width: 2560, height: 1415 });
-    await setUp(page, `RS-6 shots ${scheme}`, 6);
-    await addNotes(page, 3);
-    await tab(page, "Sources").click();
-    await panelOf(page).locator("button.source-toggle.row").first().click();
-    for (const [w, h] of [[2560, 1415], [1240, 840]] as const) {
-      await page.setViewportSize({ width: w, height: h });
-      await tab(page, "Sources").click();
-      await page.locator(".research-body").evaluate((el) => { el.scrollTop = 0; });
-      await page.mouse.move(5, 5);
-      await page.screenshot({ path: testInfo.outputPath(`sources-open-${w}x${h}-${scheme}.png`) });
-      await tab(page, "Notes").click();
-      await page.mouse.move(5, 5);
-      await page.screenshot({ path: testInfo.outputPath(`notes-${w}x${h}-${scheme}.png`) });
-    }
-  });
-}
-
 // L3: "Add a source" and "Used in" fold with FoldSection and remember their state; older 0.7.0 keys keep working.
 test("L3: Add a source folds, persists, and leaves Tab order; Used in folds and persists", async ({ page }) => {
   await page.addInitScript(() => {
@@ -185,21 +157,10 @@ test("L3: Add a source folds, persists, and leaves Tab order; Used in folds and 
   const panel = panelOf(page);
 
   const addToggle = panel.getByRole("button", { name: "Add a source", exact: true });
-  await expect(addToggle).toHaveClass(/fold-row/);
   await expect(addToggle).toHaveAttribute("aria-expanded", "true");
 
   // Headings are drawn in --text, not --accent.
-  const headingColours = await panel.evaluate(() => {
-    const probe = (v: string) => {
-      const s = document.createElement("span");
-      s.style.color = v;
-      document.querySelector(".research-panel")!.appendChild(s);
-      const c = getComputedStyle(s).color;
-      s.remove();
-      return c;
-    };
-    return { text: probe("var(--text)"), accent: probe("var(--accent)") };
-  });
+  const headingColours = await colours(page);
   expect(headingColours.text).not.toBe(headingColours.accent);
   expect(await addToggle.evaluate((el) => getComputedStyle(el).color)).toBe(headingColours.text);
 
@@ -215,7 +176,6 @@ test("L3: Add a source folds, persists, and leaves Tab order; Used in folds and 
   // Fold Used in on the first source and reload.
   await panel.locator("button.source-toggle.row").first().click();
   const usedInToggle = panel.locator("section.used-in").getByRole("button", { name: "Used in", exact: true });
-  await expect(usedInToggle).toHaveClass(/fold-row/);
   await expect(usedInToggle).toHaveAttribute("aria-expanded", "true");
   expect(await usedInToggle.evaluate((el) => getComputedStyle(el).color)).toBe(headingColours.text);
   await usedInToggle.click();

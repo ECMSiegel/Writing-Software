@@ -1,5 +1,4 @@
 //! Is this project safely stored? Reads only: it never creates, repairs or deletes anything.
-use crate::store::Store;
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use std::path::Path;
@@ -14,19 +13,6 @@ pub struct Health {
     pub check: String,
     pub safety_copy_at: Option<String>,
     pub readable_copy_current: bool,
-}
-
-/// Reads a project's health. Only reads: the database is opened read-only and no file is written.
-fn health_of(store: &Store, id: &str) -> Result<Health, String> {
-    let db = store.read_only(id)?;
-    let dir = store.dir(id)?;
-    health_from(&db, &dir, id)
-}
-
-/// The read the command makes. The store lock is held only while the handles are taken, never
-/// for the queries or the check, so a slow check never makes a save wait.
-fn handles(store: &Store, id: &str) -> Result<(Connection, std::path::PathBuf), String> {
-    Ok((store.read_only(id)?, store.dir(id)?))
 }
 
 /// The health facts from an open read-only database. The storage check runs first, so a damaged
@@ -48,7 +34,7 @@ fn health_from(db: &Connection, dir: &Path, id: &str) -> Result<Health, String> 
     let (revision, saved_at): (i64, i64) = db
         .query_row("SELECT revision, saved_at FROM project WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
         .map_err(|e| e.to_string())?;
-    // Safety copies are the snapshots the app takes before a restore or a merge ("Before ...").
+    // Safety copies are the snapshots whose names start with "Before ".
     // Newest by time, not by row: rowids can change on VACUUM, and the stamp is what the person sees.
     let safety_copy_at: Option<String> = db
         .query_row(
@@ -62,11 +48,7 @@ fn health_from(db: &Connection, dir: &Path, id: &str) -> Result<Health, String> 
         .ok_or_else(|| "The save time is out of range.".to_string())?
         .to_rfc3339();
     // The portable project.json must exist and carry the same revision as the database.
-    let mirror = dir.join("project.json");
-    let mirror_revision = std::fs::read(&mirror)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-        .and_then(|v| v.get("revision").and_then(serde_json::Value::as_i64));
+    let mirror_revision = crate::store::mirror_revision(dir);
     Ok(Health {
         saved_at: Some(saved_at),
         revision: Some(revision),
@@ -78,9 +60,11 @@ fn health_from(db: &Connection, dir: &Path, id: &str) -> Result<Health, String> 
 
 #[tauri::command]
 pub fn project_health(id: String, state: tauri::State<crate::State>) -> Result<Health, String> {
+    // The store lock is held only while the handles are taken, never for the queries or the
+    // check, so a slow check never makes a save wait.
     let (db, dir) = {
         let store = state.0.lock().map_err(|e| e.to_string())?;
-        handles(&store, &id)?
+        (store.read_only(&id)?, store.dir(&id)?)
     };
     health_from(&db, &dir, &id)
 }
@@ -88,30 +72,11 @@ pub fn project_health(id: String, state: tauri::State<crate::State>) -> Result<H
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::{Entry, Project};
+    use crate::store::{tests::saved_project, Store};
     use uuid::Uuid;
 
-    fn project() -> Project {
-        let id = Uuid::new_v4().to_string();
-        Project {
-            id: Uuid::new_v4().to_string(),
-            title: "Essay".into(),
-            created_at: "2026-10-14".into(),
-            updated_at: "2026-10-14".into(),
-            revision: 1,
-            order: vec![id.clone()],
-            extra: Default::default(),
-            entries: vec![Entry {
-                id,
-                kind: "section".into(),
-                title: "Opening".into(),
-                content: serde_json::json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Keep this."}]}]}),
-                text: "Keep this.".into(),
-                updated_at: "2026-10-14".into(),
-                origin: None,
-                extra: Default::default(),
-            }],
-        }
+    fn health_of(store: &Store, id: &str) -> Result<Health, String> {
+        health_from(&store.read_only(id)?, &store.dir(id)?, id)
     }
 
     /// Runs the mirror pass the app runs after a save, so project.json exists as it does in use.
@@ -144,10 +109,7 @@ mod tests {
 
     #[test]
     fn a_saved_project_reports_its_revision_time_check_and_readable_copy() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (_t, s, p) = saved_project();
         let s = mirrored(s, &p.id);
         let h = health_of(&s, &p.id).unwrap();
         assert_eq!(h.revision, Some(1));
@@ -160,10 +122,7 @@ mod tests {
 
     #[test]
     fn the_latest_before_snapshot_is_the_safety_copy() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (_t, s, p) = saved_project();
         s.snapshot(&p.id, "Earlier draft").unwrap();
         assert_eq!(health_of(&s, &p.id).unwrap().safety_copy_at, None, "an ordinary snapshot is not a safety copy");
         s.snapshot(&p.id, "Before restoring Earlier draft").unwrap();
@@ -172,10 +131,7 @@ mod tests {
 
     #[test]
     fn a_missing_project_json_means_the_readable_copy_is_not_current() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (t, s, p) = saved_project();
         let s = mirrored(s, &p.id);
         std::fs::remove_file(t.path().join(&p.id).join("project.json")).unwrap();
         assert!(!health_of(&s, &p.id).unwrap().readable_copy_current);
@@ -183,10 +139,7 @@ mod tests {
 
     #[test]
     fn reading_health_changes_no_file() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (t, s, p) = saved_project();
         let s = mirrored(s, &p.id);
         let dir = t.path().join(&p.id);
         let before = listing(&dir);
@@ -208,10 +161,7 @@ mod tests {
 
     #[test]
     fn a_damaged_database_reports_a_problem_instead_of_an_error() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (t, s, p) = saved_project();
         // Damage a copy of the saved database in place, from the header onward.
         let db_path = t.path().join(&p.id).join("project.sqlite3");
         let mut bytes = std::fs::read(&db_path).unwrap();
@@ -226,10 +176,7 @@ mod tests {
 
     #[test]
     fn the_safety_copy_is_the_newest_before_snapshot_by_time_not_by_row_order() {
-        let t = tempfile::tempdir().unwrap();
-        let mut s = Store::new(t.path().into()).unwrap();
-        let p = project();
-        s.save(&p).unwrap();
+        let (t, s, p) = saved_project();
         s.snapshot(&p.id, "Before restoring A").unwrap();
         s.snapshot(&p.id, "Before restoring B").unwrap();
         // The later row (B) holds the older time, so row order and time order disagree.

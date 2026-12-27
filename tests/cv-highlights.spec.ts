@@ -3,9 +3,9 @@ import { readFile } from "node:fs/promises";
 import JSZip from "jszip";
 import { editorCaughtUp } from "./editor-sync";
 import { MANY_WORDS, seedComments } from "./helpers/commentFixtures";
-import { seedSections } from "./helpers/sectionScroll";
+import { runFromPalette } from "./helpers/documentSetup";
 
-// C7: the commented words are highlighted, in comment view only. No card, rail or row is needed: the view is
+// The commented words are highlighted, in comment view only. No card, rail or row is needed: the view is
 // switched through the store's test handle.
 
 type Handle = { setOn(on: boolean): void; setShowResolved(on: boolean): void; select(id: string | null): void };
@@ -29,14 +29,6 @@ async function selectIn(page: Page, words: string, offset = 0, length = 0) {
     editor.commands.setTextSelection({ from: at, to: at + a.length });
   }, { words, offset, length });
   await editorCaughtUp(box);
-}
-
-async function focusModeFromPalette(page: Page) {
-  await page.keyboard.press("Meta+Shift+p");
-  await page.getByRole("combobox", { name: "Search commands" }).fill("Focus mode");
-  await expect(page.getByRole("option", { name: /^Focus mode/ }).first()).toBeVisible();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog", { name: "Command palette" })).toHaveCount(0);
 }
 
 test("highlights are there only in comment view, on attached comments only", async ({ page }) => {
@@ -140,9 +132,9 @@ test("with no click in the text, Show resolved and Focus mode change the highlig
   await expect(ticked).toHaveCSS("text-decoration-style", "dotted");
   await view(page, "setShowResolved", false);
   await expect(marks(page)).toHaveText(["attached words"]);
-  await focusModeFromPalette(page);
+  await runFromPalette(page, "Focus mode");
   await expect(marks(page)).toHaveCount(0);
-  await focusModeFromPalette(page);
+  await runFromPalette(page, "Focus mode");
   await expect(marks(page)).toHaveText(["attached words"]);
 });
 
@@ -158,40 +150,10 @@ test("Scroll through sections: every section is highlighted, and Focus mode remo
   await expect(page.locator(".section-slot .writing-surface")).toHaveCount(2);
   await view(page, "setOn", true);
   await expect(marks(page)).toHaveText(["attached words", MANY_WORDS]);
-  await focusModeFromPalette(page);
+  await runFromPalette(page, "Focus mode");
   await expect(marks(page)).toHaveCount(0);
-  await focusModeFromPalette(page);
+  await runFromPalette(page, "Focus mode");
   await expect(marks(page)).toHaveText(["attached words", MANY_WORDS]);
-});
-
-test("Scroll through sections: a section that comes back into view is highlighted", async ({ page }) => {
-  await page.addInitScript(() => ((window as unknown as { __COMMENT_VIEW_TEST__: boolean }).__COMMENT_VIEW_TEST__ = true));
-  const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
-  const [first] = await seedSections(page, {
-    count: 32, // more than the sections kept alive at once (LIVE_CAP, 24)
-    scroll: true,
-    blocks: (i) => [p(i === 0 ? "The attached words stand here." : `Section ${i + 1}.`), ...Array.from({ length: 20 }, (_, n) => p(`Line ${n}.`))],
-  });
-  await page.evaluate((entryId) => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const project = JSON.parse(localStorage.getItem(key)!);
-    const suffix = " stand here.\n" + Array.from({ length: 4 }, (_, n) => `Line ${n}.`).join("\n");
-    project.annotations = [{ id: "00000000-0000-4000-a000-000000000001", entryId, quote: "attached words", text: "", resolved: false, createdAt: "2026-12-16T00:00:00.000Z", kind: "comment",
-      anchor: { version: 1, from: 5, to: 19, entryRevision: 0, status: "attached", prefix: "The ", suffix } }];
-    localStorage.setItem(key, JSON.stringify(project));
-  }, first);
-  await page.reload();
-  await expect(editorBox(page)).toBeVisible();
-  await view(page, "setOn", true);
-  await expect(marks(page)).toHaveText(["attached words"]);
-  const slot = page.locator(`.section-slot[data-entry="${first}"]`);
-  // The caret keeps its section alive: move it to the last one, so the first is put away.
-  const last = page.locator(".section-slot").last();
-  await last.scrollIntoViewIfNeeded();
-  await last.locator(".writing-surface p").first().click();
-  await expect(slot.locator(".writing-surface")).toHaveCount(0);
-  await slot.scrollIntoViewIfNeeded();
-  await expect(marks(page)).toHaveText(["attached words"]);
 });
 
 // The words must stay readable under either tint: the tint is laid over the sheet's own background and set
@@ -230,13 +192,11 @@ for (const scheme of ["light", "dark"] as const)
         await view(page, "select", ids.attached!);
         await expect(page.locator(".writing-surface .comment-hl-selected")).toHaveCount(1);
         const ratios = await contrast(page);
-        console.log(`contrast ${scheme} ${palette} ${page_}: plain tint ${ratios[0].toFixed(2)}, chosen ${ratios[1].toFixed(2)}`);
         for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
         if (scheme === "dark" && palette === "plain" && page_ === "default") {
           // Control: the stronger yellow that was turned down must fail.
           await page.addStyleTag({ content: ":root, :root[data-theme] { --comment-hl-selected: #ffd60a73 !important; }" });
           const strong = await contrast(page);
-          console.log(`control #ffd60a73: ${strong[1].toFixed(2)}`);
           expect(strong[1]).toBeLessThan(4.5);
         }
       });

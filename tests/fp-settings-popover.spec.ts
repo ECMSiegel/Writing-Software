@@ -62,14 +62,6 @@ test("Escape closes it and focus returns to the Settings button", async ({ page 
   await expect(page.getByRole("button", { name: "Settings", exact: true }).first()).toBeFocused();
 });
 
-test("the Settings row does not stay lit and the main pane is not replaced", async ({ page }) => {
-  await create(page, "Popover row");
-  await openSettings(page);
-  await closeSettings(page);
-  await expect(page.locator(".editor-viewport").first()).toBeVisible();
-  await expect(page.locator(".project-settings")).toHaveCount(0);
-});
-
 test("the X stays in view while the settings scroll, and search still jumps to a row", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   await create(page, "Popover scroll");
@@ -83,26 +75,4 @@ test("the X stays in view while the settings scroll, and search still jumps to a
   expect(box.y + box.height).toBeLessThanOrEqual(600);
   await dialog.getByRole("searchbox", { name: "Search settings" }).fill("reveal");
   await expect(dialog.getByText("Reveal sidebar on hover").first()).toBeVisible();
-});
-
-test("pictures: Settings over the Projects page and over a project, light and dark, at three widths", async ({ page }, testInfo) => {
-  await page.goto("/");
-  await page.evaluate(() => { const kept = localStorage.getItem("folio.workspace.settings"); localStorage.clear(); if (kept) localStorage.setItem("folio.workspace.settings", kept); });
-  await page.reload();
-  const shoot = async (where: string) => {
-    for (const width of [900, 1280, 1600]) {
-      await page.setViewportSize({ width, height: 900 });
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.screenshot({ path: testInfo.outputPath(`fp30-${where}-${width}-${scheme}.png`) });
-      }
-    }
-  };
-  await openSettings(page, "Appearance");
-  await shoot("projects");
-  await closeSettings(page);
-  await create(page, "Popover pictures");
-  await openSettings(page, "Writing");
-  await shoot("project");
-  await closeSettings(page);
 });

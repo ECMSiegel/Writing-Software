@@ -6,8 +6,8 @@ import { Extension, type Editor } from "@tiptap/core";
  * marks (font, size, bold, italic...) become stored marks so the next typed
  * character matches, and a body paragraph's alignment, line spacing, indents
  * and spacing are copied onto the new paragraph. Both the Shift+Enter binding
- * and the Page setup "Insert page break" button use this. It does not focus
- * the editor (focus needs a mounted view); the button focuses first.
+ * and the Insert page break action use this. It does not focus the editor
+ * (focus needs a mounted view); the action focuses first.
  */
 export function insertPageBreak(editor: Editor): boolean {
   const { $from } = editor.state.selection;
@@ -29,32 +29,31 @@ export function insertPageBreak(editor: Editor): boolean {
     .run();
 }
 
+const NO_BREAK_IN = new Set(["tableCell", "tableHeader", "listItem", "blockquote"]);
+
+/**
+ * Whether a page break can go where the selection starts. Page view and the exports only honour top-level breaks, so
+ * one inside a list item or block quote would split them apart, and one in a table cell would cut the table in two.
+ */
+export function takesPageBreak(editor: Editor): boolean {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth--) if (NO_BREAK_IN.has($from.node(depth).type.name)) return false;
+  return true;
+}
+
 /**
  * Shift+Enter starts a new page; the soft line break stays on Mod-Enter.
  *
  * Priority 1000 puts this binding ahead of the HardBreak extension that
- * StarterKit installs, which also claims Shift-Enter. Inside a table cell the
- * binding declines, so a cell keeps its ordinary soft break: a page break has
- * no visible meaning inside a cell. It declines the same way inside a list item
- * or block quote: page view and the exports only honour top-level breaks, so a
- * nested one would split them apart.
+ * StarterKit installs, which also claims Shift-Enter. Where no page break can
+ * go (`takesPageBreak`) the binding declines, so the ordinary soft break is made.
  */
 export const PageBreakKeys: Extension = Extension.create({
   name: "pageBreakKeys",
   priority: 1000,
   addKeyboardShortcuts() {
     return {
-      "Shift-Enter": () => {
-        if (
-          this.editor.isActive("tableCell") ||
-          this.editor.isActive("tableHeader") ||
-          this.editor.isActive("listItem") ||
-          this.editor.isActive("blockquote")
-        ) {
-          return false;
-        }
-        return insertPageBreak(this.editor);
-      },
+      "Shift-Enter": () => takesPageBreak(this.editor) && insertPageBreak(this.editor),
     };
   },
 });

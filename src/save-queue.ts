@@ -1,4 +1,6 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { type Entry, type Project, TableShapeError, validateProject } from "./model";
+import { NO_ROOM } from "./storeHomes/web/idb";
 export type SaveStatus = {
   state: "saved" | "pending" | "saving" | "error";
   message?: string;
@@ -23,7 +25,7 @@ export type Change = {
 };
 /**
  * Which of a section's two journal keys a header means. A changed section goes under the key the header in the store
- * does not name, then the header naming it is written, and only then is the replaced key removed (K1.6), so a stop
+ * does not name, then the header naming it is written, and only then is the replaced key removed, so a stop
  * anywhere leaves one whole edit. "" is the plain key 0.7.0 wrote.
  */
 type Letter = "" | "a" | "b";
@@ -77,6 +79,8 @@ export class RecoveryConflict extends Error {
   }
 }
 export class DamagedJournal extends Error {
+  /** What a writer reads. `message` is the program's own account and is not for the screen. */
+  said = "This journal cannot be read. Export keeps a copy of it.";
   constructor(
     public key: string,
     public raw: string,
@@ -115,10 +119,18 @@ export const entryKeys = (journal: Journal, id: string): string[] =>
   (typeof journal.keys === "function" ? journal.keys() : Object.keys(journal)).filter((key) =>
     key.startsWith(entryKey(id, "")),
   );
-/** OW-6: given only while the saved copy itself is refused for a table's grid; true when the repair can fix a copy. */
+/**
+ * 0.7.0 could empty a title (Replace in project), and no save took that: its words are only in the journal. The saved
+ * title comes back, as Replace now leaves it.
+ */
+const withTitles = (p: Project, saved?: Project | null): Project => !Array.isArray(p.entries) ? p : {
+  ...p, entries: p.entries.map((e) => (typeof e?.title === "string" && !e.title.trim()
+    ? { ...e, title: saved?.entries.find((s) => s.id === e.id)?.title ?? `Untitled ${e.kind}` } : e)),
+};
+/** Given only while the saved copy itself is refused for a table's grid; true when the repair can fix a copy. */
 export type Repairable = (p: Project) => boolean;
 /**
- * Rebuilds the project from a journal header, its journaled entries and the saved copy. With `tables` (OW-6), a copy
+ * Rebuilds the project from a journal header, its journaled entries and the saved copy. With `tables`, a copy
  * whose only fault is a table's grid that the repair can fix is let through unrepaired, so the journal is compared
  * with the stored revision first; any other fault (the whole-project kind included) is a damaged journal. `named` is
  * what the header names, null for the whole-project kind.
@@ -145,8 +157,9 @@ function journaled(
     // Journals written before per-entry journaling, a winner held by holdInJournal, and a project with a field that
     // a header uses, are the whole project.
     if ("entries" in parsed) {
-      check(parsed);
-      return { project: parsed, named: null };
+      const project = withTitles(parsed, saved);
+      check(project);
+      return { project, named: null };
     }
     const { entryIds, ...header } = parsed as Header & Record<string, unknown>;
     const form = namedBy(parsed);
@@ -165,7 +178,7 @@ function journaled(
     const entries = entryIds.map((entryId) => byId.get(entryId));
     if (entries.some((e) => !e))
       throw new Error("Recovery journal is incomplete. It has been kept.");
-    const project: Project = { ...header, entries: entries as Entry[] };
+    const project = withTitles({ ...header, entries: entries as Entry[] }, saved);
     check(project);
     return { project, named };
   } catch (e) {
@@ -183,7 +196,7 @@ export function scanJournals(pairs: [key: string, raw: string][]): {
   for (const [key, raw] of pairs) {
     try {
       const parsed = JSON.parse(raw) as JournalHeader | PlainHeader | Project;
-      if ("entries" in parsed) validateProject(parsed);
+      if ("entries" in parsed) validateProject(withTitles(parsed));
       else if (
         !uuid.test(parsed.id) ||
         typeof parsed.title !== "string" ||
@@ -222,8 +235,23 @@ function newest(saved: Project | null, candidate?: Project): Project | null {
     throw new RecoveryConflict(saved, candidate);
   return candidate.revision > saved.revision ? candidate : saved;
 }
-/** What went wrong, in its own words: the Mac rejects with plain text, the web store with an Error. */
-export const wordsOf = (e: unknown): string => (e instanceof Error && e.message) || String(e);
+/**
+ * What went wrong, as a writer is told it: the Mac rejects with plain text, the web store with an Error. A damaged
+ * journal and a browser with no room have the app's own sentences; the second names the browser, so the Mac app is
+ * left as it was.
+ */
+export const wordsOf = (e: unknown): string => {
+  if (e instanceof DamagedJournal) return e.said;
+  if ((e as { name?: unknown } | null)?.name === "QuotaExceededError" && !isTauri()) return NO_ROOM;
+  return (e instanceof Error && e.message) || String(e);
+};
+/** ... without the path the system can end them with ("unable to open database file: /Users/..."). */
+export const wordsWithoutPath = (e: unknown): string => wordsOf(e).trim().replace(/: \/.*$/s, "");
+/** What to say when something did not work: a sentence of the app's own as it is, the system's bare text after `plain`. */
+export function whyOf(plain: string, e: unknown): string {
+  const why = wordsWithoutPath(e);
+  return /^[^a-z].*[.!?]$/s.test(why) ? why : `${plain}${why && ": " + why}.`;
+}
 /** Why a project cannot be called saved. `title` is its title, when the queue knows it. */
 export type SaveProblem = {
   id: string;
@@ -445,7 +473,7 @@ export class SaveQueue {
     return true;
   }
   /**
-   * The one awaited answer to "is everything saved?" (K2). It saves what is unsaved at the call and answers once each
+   * The one awaited answer to "is everything saved?" It saves what is unsaved at the call and answers once each
    * of those edits was tried, so typing that never stops cannot hold it up: an edit made since is then a `pending`
    * problem. `alsoOpen` names open projects the queue may not know. It never throws, and never answers while the store
    * does not. An empty journal proves nothing: a full storage writes none.
@@ -498,6 +526,21 @@ export class SaveQueue {
     const revisions: Record<string, number> = {};
     for (const [id, { saved }] of this.slots) if (saved) revisions[id] = saved.revision;
     return { ok: true, revisions };
+  }
+  /**
+   * Asked right before the project on screen is left, with nothing awaited in between: answers once none of its
+   * writing waits to be saved, also what was typed meanwhile, and throws when that failed or the typing never paused.
+   * The writer then stays on that project, where the words are.
+   */
+  async safeToLeave(id: string | undefined): Promise<void> {
+    if (!id) return;
+    for (let tries = 0; this.pending.has(id) || this.inflight?.id === id; tries++) {
+      const title = (this.pending.get(id) ?? this.inflight)?.title;
+      if (tries === 5) throw new Error(`Your writing in “${title}” is still being saved. Try again in a moment.`);
+      const answer = await this.settled();
+      const failed = !answer.ok && answer.problems.find((p) => p.id === id && p.reason === "failed");
+      if (failed) throw new Error(failed.error);
+    }
   }
   /** True when the store holds sections of a project that has no header, or cannot be asked. */
   private unheaded(id: string): boolean {

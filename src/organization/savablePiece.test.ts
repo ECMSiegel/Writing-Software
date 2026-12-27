@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { getSchema, type JSONContent } from "@tiptap/core";
+import { getSchema } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { createCommentAnchor, resolveCommentAnchor } from "../editor/commentAnchors";
 import { NodeSelection } from "@tiptap/pm/state";
@@ -8,33 +8,13 @@ import { documentExtensions } from "../editor/extensions";
 import { entry, newProject, validateProject, type Annotation } from "../model";
 import { commentsForExtraction } from "./commentTransfer";
 import { savablePiece } from "./savablePiece";
+import { td, tr, walkDoc } from "./walkDoc";
 
-// C14: a cut can leave what the save check refuses (an item without its first line, uneven rows), and from then on
+// a cut can leave what the save check refuses (an item without its first line, uneven rows), and from then on
 // nothing in the project would save. Every piece Move to Fragments can cut is walked here.
-const p = (text: string): JSONContent => ({ type: "paragraph", content: [{ type: "text", text }] });
-
 describe("the piece a fragment is made of", () => {
   const schema = getSchema(documentExtensions());
-  const list = (type: string, ...content: JSONContent[]): JSONContent => ({ type, content });
-  const li = (...content: JSONContent[]): JSONContent => ({ type: "listItem", content });
-  const quote = (...content: JSONContent[]): JSONContent => ({ type: "blockquote", content });
-  const td = (words: string, attrs = {}, type = "tableCell"): JSONContent => ({ type, attrs, content: [p(words)] });
-  const tr = (...content: JSONContent[]): JSONContent => ({ type: "tableRow", content });
-  const DOC = schema.nodeFromJSON({ type: "doc", content: [
-    { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Head" }] },
-    list("bulletList",
-      li(p("Outer"), list("orderedList", li(p("In"), list("bulletList", li(p("Deep")))), li(p("Two")))),
-      li(p("Next"), list("bulletList", li(p("Sub"))), quote(p("Qu")), p("More"))),
-    quote(quote({ type: "paragraph", content: [{ type: "text", text: "No", marks: [{ type: "bold" }] },
-      { type: "footnoteReference", attrs: { id: "n1" } }, { type: "text", text: "te" }] }), p("Out")),
-    { type: "image", attrs: { assetId: "a".repeat(64), alt: "Picture" } },
-    { type: "table", content: [
-      tr(td("h1", {}, "tableHeader"), td("h2", {}, "tableHeader"), td("h3", {}, "tableHeader")),
-      tr(td("tall", { rowspan: 2 }), td("wide", { colspan: 2 })),
-      tr(td("c"), { type: "tableCell", content: [list("bulletList", li(p("Cl"), list("bulletList", li(p("In cell")))))] }),
-    ] },
-    p("Tail"),
-  ] });
+  const DOC = schema.nodeFromJSON(walkDoc);
 
   const saved = (doc: ProseMirrorNode) => {
     const piece = { ...entry("fragment", "F"), content: doc.toJSON() };

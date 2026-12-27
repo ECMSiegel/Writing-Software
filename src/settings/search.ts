@@ -1,7 +1,6 @@
 // What Settings search finds, and in which of its two lists. The words are read by the one rule, search/match.ts.
 import { getAction } from "../actions/registry";
 import { matchTier } from "../search/match";
-import { wordsFor } from "../search/words";
 import type { BLOCKS } from "./pageConfig";
 import type { SettingDef } from "./store";
 
@@ -45,7 +44,7 @@ export function rankSettings(defs: SettingDef<unknown>[], blocks: Block[], needl
     if (tier) (tier === 1 ? answers : mentioned).push(result);
   };
   for (const def of defs)
-    add({ def }, [def.label, def.group, ...(def.keywords ?? []), ...wordsFor("setting:" + def.id)], def.help ? [def.help] : []);
+    add({ def }, [def.label, def.group, ...(def.keywords ?? [])], def.help ? [def.help] : []);
   for (const block of blocks) add({ block }, [block.label, ...block.keywords], block.help);
   for (const pointer of POINTERS)
     if (getAction(pointer.actionId)) add({ pointer }, [pointer.label, ...(pointer.words ?? [])]);

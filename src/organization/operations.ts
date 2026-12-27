@@ -18,7 +18,6 @@ export function mergeMissingResearch(
     ...(a.highlights || b.highlights
       ? { highlights: [...(a.highlights ?? []), ...(b.highlights ?? []).filter((x) => !a.highlights?.some((y) => y.id === x.id))] }
       : {}),
-    notes: a.notes,
     footnotes: [
       ...a.footnotes,
       ...b.footnotes.filter((x) => !a.footnotes.some((y) => y.id === x.id)),

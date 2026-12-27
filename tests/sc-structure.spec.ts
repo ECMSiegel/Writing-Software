@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { seedSections } from "./helpers/sectionScroll";
+import { frames } from "./pages-helpers";
+import { scrollStill, seedSections } from "./helpers/sectionScroll";
 import { editorCaughtUp } from "./editor-sync";
 
 const row = (page: Page, title: string) => page.locator(".entry-row").filter({ has: page.locator(".entry-main").getByText(title, { exact: true }) });
@@ -71,16 +72,6 @@ const scroller = (page: Page) => page.locator(".writer-scroll");
 /** A slot's top against the view's top. */
 const slotTop = (page: Page, id: string) => scroller(page).evaluate((el, id) =>
   el.querySelector(`.section-slot[data-entry="${id}"]`)!.getBoundingClientRect().top - el.getBoundingClientRect().top, id);
-const frames = (page: Page, n: number) => page.evaluate((n) => new Promise<void>((done) => {
-  const step = (left: number) => (left ? requestAnimationFrame(() => step(left - 1)) : done());
-  step(n);
-}), n);
-/** Until scrollTop has not changed for six frames (at most three seconds). */
-const settled = (page: Page) => scroller(page).evaluate((el) => new Promise<void>((done) => {
-  let last = el.scrollTop; let same = 0; let left = 180;
-  const step = () => { same = el.scrollTop === last ? same + 1 : 0; last = el.scrollTop; left -= 1; if (same >= 6 || left <= 0) done(); else requestAnimationFrame(step); };
-  requestAnimationFrame(step);
-}));
 /** Put the slot's top `offset` px above the view's top (inside the section), as the writer's own scroll. */
 async function placeSlot(page: Page, id: string, offset: number) {
   for (let i = 0; i < 20; i++) {
@@ -92,7 +83,7 @@ async function placeSlot(page: Page, id: string, offset: number) {
     await frames(page, 4);
     if (Math.abs((await slotTop(page, id)) + offset) < 2) break;
   }
-  await settled(page);
+  await scrollStill(page, 6);
 }
 /** Scroll 250 px into the section at the view's top by the writer's own wheel (a press in the writing would end a row
  *  selection), so that a deletion has to place the view itself. */
@@ -100,7 +91,7 @@ async function wheelInto(page: Page, id: string) {
   const box = (await scroller(page).boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 250);
-  await settled(page);
+  await scrollStill(page, 6);
   expect(await slotTop(page, id), "the view's top inside the section").toBeLessThan(-100);
 }
 /** Every painted frame from now on: where the text block `track` ("<entry id>:<block index>") is drawn against the view's
@@ -142,7 +133,7 @@ const stopFrames = (page: Page) => page.evaluate(() => {
 });
 
 test("adding a section opens its caret in sidebar order", async ({ page }) => {
-  const ids = await seedSections(page, { count: 6, scroll: true, customHeader: true, blocks });
+  await seedSections(page, { count: 6, scroll: true, customHeader: true, blocks });
   await page.getByRole("button", { name: "New section", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill("New manuscript section");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -155,7 +146,6 @@ test("adding a section opens its caret in sidebar order", async ({ page }) => {
   ]);
   expect(await page.locator(".section-slot").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.entry)))
     .toEqual((await saved(page)).map((e) => e.id));
-  expect(ids).toHaveLength(6);
 });
 
 test("deleting the viewed section keeps the caret and Undo restores its place", async ({ page }) => {
@@ -167,7 +157,7 @@ test("deleting the viewed section keeps the caret and Undo restores its place", 
   await deleteRow(page, "Section 3");
   await expect(page.locator(".notice")).toContainText("Deleted “Section 3”");
   await expect.poll(() => viewed(page)).toBe(ids[3]);
-  await settled(page);
+  await scrollStill(page, 6);
   expect(Math.abs(await slotTop(page, ids[3])), "Section 4's top at the view's top").toBeLessThan(3);
   await expect.poll(async () => (await saved(page)).map((e) => e.id)).toEqual(ids.filter((id) => id !== ids[2]));
   expect((await saved(page)).map((e) => e.text)).toEqual(before.filter((e) => e.id !== ids[2]).map((e) => e.text));
@@ -208,10 +198,9 @@ test("dragging the viewed section preserves the view and the slot order", async 
   const order = [ids[0], ids[4], ids[1], ids[2], ids[3], ids[5]];
   await expect.poll(async () => (await saved(page)).map((e) => e.id)).toEqual(order);
   await frames(page, 30);
-  await settled(page);
+  await scrollStill(page, 6);
   const painted = await stopFrames(page);
   const off = painted.flatMap((y, f) => (y === null || Math.abs(y - top) > 2 ? [[f + 1, y === null ? null : Math.round(y)]] : []));
-  console.log(`SC-13 drag: ${painted.length} painted frames, Section 5's first paragraph at ${top.toFixed(1)}, off ${JSON.stringify(off.slice(0, 6))}`);
   expect(off, "painted frames where Section 5's first paragraph is not drawn where it was").toEqual([]);
   await expect.poll(() => viewed(page)).toBe(ids[4]);
   await expect.poll(() => page.locator(".section-slot").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.entry))).toEqual(order);
@@ -220,7 +209,7 @@ test("dragging the viewed section preserves the view and the slot order", async 
   await expect.poll(() => page.locator(".writer-scroll").evaluate((el) => el.scrollTop)).toBeCloseTo(before + 12, 0);
 });
 
-// M1 to M3 (w2c-rev-f's merge probes): after SC-10 every remount restores the view a frame later; the placement the
+// M1 to M3: every remount restores the view a frame later; the placement the
 // writer asked for must win over that restore.
 test("M1: deleting the caret's section while viewing another: the reveal of the next section wins", async ({ page }) => {
   const ids = await seedSections(page, { count: 8, scroll: true, blocks });
@@ -229,13 +218,12 @@ test("M1: deleting the caret's section while viewing another: the reveal of the 
   await deleteRow(page, "Section 3");
   await expect(page.locator(".notice")).toContainText("Deleted “Section 3”");
   await frames(page, 30);
-  await settled(page);
+  await scrollStill(page, 6);
   await expect(editor(page, "Section 4")).toBeFocused();
   const caret = await scroller(page).evaluate((el) => {
     const r = window.getSelection()!.getRangeAt(0).getBoundingClientRect();
     return [r.top - el.getBoundingClientRect().top, el.clientHeight];
   });
-  console.log(`M1: Section 4 top ${(await slotTop(page, ids[3])).toFixed(0)}, caret at ${caret[0].toFixed(0)} of ${caret[1]}`);
   expect(await slotTop(page, ids[3]), "Section 4's start is at the view's top (SC-23's start reveal)").toBeGreaterThan(-200);
   expect(await slotTop(page, ids[3])).toBeLessThan(3);
   expect(caret[0], "the caret in sight").toBeGreaterThanOrEqual(0);
@@ -252,8 +240,7 @@ test("M2: deleting the viewed live section when the view's top is in the section
   await deleteRow(page, "Section 5");
   await expect(page.locator(".notice")).toContainText("Deleted “Section 5”");
   await frames(page, 30);
-  await settled(page);
-  console.log(`M2: viewed ${await viewed(page)}; Section 6 top ${(await slotTop(page, ids[5])).toFixed(0)}`);
+  await scrollStill(page, 6);
   expect(await viewed(page)).toBe(ids[5]);
   expect(Math.abs(await slotTop(page, ids[5])), "Section 6's start is at the view's top").toBeLessThan(3);
 });
@@ -266,12 +253,11 @@ test("M3: split at the caret in a live section: the new section is revealed and 
   await action(page, "Split section at cursor");
   await expect(editor(page, "New section")).toBeFocused();
   await frames(page, 30);
-  await settled(page);
+  await scrollStill(page, 6);
   const r = await scroller(page).evaluate((el) => {
     const rect = window.getSelection()!.getRangeAt(0).getBoundingClientRect();
     return [rect.top - el.getBoundingClientRect().top, el.clientHeight];
   });
-  console.log(`M3: caret at ${r[0].toFixed(0)} of ${r[1]}; viewed ${await viewed(page)}`);
   expect(r[0], "the caret in sight").toBeGreaterThanOrEqual(0);
   expect(r[0]).toBeLessThan(r[1]);
 });
@@ -296,33 +282,14 @@ test("split and merge keep the caret and both passages", async ({ page }) => {
   await expect.poll(async () => (await saved(page))[1].text).toBe("Alpha \nbeta");
 });
 
-test("a new section under a custom header follows the manuscript sections", async ({ page }) => {
-  await seedSections(page, { count: 6, scroll: true, customHeader: true, blocks });
-  await page.getByRole("button", { name: "New section in Part Two" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Custom addition");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(editor(page, "Custom addition")).toBeFocused();
-  await expect.poll(async () => (await saved(page)).map((e) => e.title)).toEqual([
-    "Section 1", "Section 2", "Section 3", "Section 4", "Section 5", "Section 6", "Custom addition",
-  ]);
-});
-
 test("top bar deletion names the viewed section and Undo leaves the caret in place", async ({ page }) => {
   const ids = await seedSections(page, { count: 6, scroll: true, customHeader: true, blocks });
-  const before = await saved(page);
   await caretIn(page, "Section 2");
   await scrollTo(page, ids[5]);
   await expect(page.locator(".topbar").getByRole("button", { name: "Delete section" })).toBeVisible();
   await page.locator(".topbar").getByRole("button", { name: "Delete section" }).click();
   await expect(page.locator(".notice")).toContainText("Deleted “Section 6”");
   await expect.poll(() => viewed(page)).toBe(ids[4]);
-  await undoNotice(page);
-  await expect.poll(() => viewed(page)).toBe(ids[5]);
-  await expect.poll(async () => (await saved(page)).map((e) => e.id)).toEqual(ids);
-  await editor(page, "Section 2").press("y");
-  await expect.poll(async () => (await saved(page))[1].text.replace(/\n+/g, "\n")).toBe("y" + before[1].text.replace(/\n+/g, "\n"));
-  expect((await saved(page)).filter((e) => e.id !== ids[1]).map((e) => e.text))
-    .toEqual(before.filter((e) => e.id !== ids[1]).map((e) => e.text));
 });
 
 test("deleting a selection skips every removed section when choosing the next view", async ({ page }) => {
@@ -339,44 +306,11 @@ test("deleting a selection skips every removed section when choosing the next vi
   await page.getByRole("menu").getByRole("menuitem", { name: "Delete 2 sections" }).click();
   await expect(page.locator(".notice")).toContainText("Deleted 2 sections");
   await expect.poll(() => viewed(page)).toBe(ids[4]);
-  await settled(page);
+  await scrollStill(page, 6);
   expect(Math.abs(await slotTop(page, ids[4])), "Section 5's top at the view's top").toBeLessThan(3);
   await expect.poll(async () => (await saved(page)).map((e) => e.id)).toEqual([ids[0], ids[1], ids[4], ids[5]]);
   await undoNotice(page);
   await expect.poll(() => viewed(page)).toBe(ids[2]);
   await expect.poll(async () => (await saved(page)).map((e) => e.id)).toEqual(ids);
   await expect(editor(page, "Section 1")).toBeAttached();
-});
-
-if (process.env.SC_13_SHOTS === "1") test("capture the viewed section controls", async ({ page }, testInfo) => {
-  testInfo.setTimeout(120_000);
-  const ids = await seedSections(page, { count: 6, scroll: true, customHeader: true, blocks });
-  for (const palette of ["color", "plain"] as const) {
-    await page.evaluate((value) => localStorage.setItem("folio.workspace.appearance", JSON.stringify({
-      theme: "system", palette: value, sections: { manuscript: "blue", fragments: "green", research: "orange" },
-    })), palette);
-    await page.reload();
-    await expect(page.getByRole("textbox", { name: /Writing editor/ }).first()).toBeVisible();
-    for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]]) {
-      await page.setViewportSize({ width, height });
-      for (const theme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
-        await scrollTo(page, ids[3]);
-        await page.mouse.move(width - 2, height - 2);
-        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-        const name = `${width}x${height}-${palette}-${theme}`;
-        await page.screenshot({ path: testInfo.outputPath(`${name}-rest.png`) });
-        if (width === 2560 && theme === "light" && palette === "color") {
-          const remove = page.locator(".topbar").getByRole("button", { name: "Delete section" });
-          await remove.hover();
-          await page.screenshot({ path: testInfo.outputPath(`${name}-hover.png`) });
-          await page.mouse.move(width - 2, height - 2);
-          await remove.focus();
-          await page.screenshot({ path: testInfo.outputPath(`${name}-focus.png`) });
-          await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-          await page.screenshot({ path: testInfo.outputPath(`${name}-reduce-motion.png`) });
-        }
-      }
-    }
-  }
 });

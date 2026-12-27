@@ -1,8 +1,8 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
 import { closeSettings } from "./helpers/settings";
 
-async function create(page: any, title: string, advanceClock = 0) {
+async function create(page: Page, title: string, advanceClock = 0) {
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByRole("button", { name: "Blank", exact: true }).click();
@@ -12,7 +12,7 @@ async function create(page: any, title: string, advanceClock = 0) {
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 }
 // No setting chooses the goal day any more: a project that says UTC in its file still counts by UTC.
-const countByUtc = async (page: any) => {
+const countByUtc = async (page: Page) => {
   await page.evaluate(() => {
     const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
     const project = JSON.parse(localStorage.getItem(key)!);
@@ -24,18 +24,13 @@ const countByUtc = async (page: any) => {
   await page.reload();
 };
 // Settings opens on General; the goal controls are on the Goals tab.
-const settings = async (page: any) => {
+const settings = async (page: Page) => {
   await page.locator(".group-title").filter({hasText:/^Settings$/}).click();
   await page.getByRole("tab", { name: "Goals", exact: true }).click();
 };
-const manuscript = async (page: any) => {
+const manuscript = async (page: Page) => {
   await closeSettings(page);
   await page.locator(".group-title").filter({hasText:/^Manuscript$/}).click();
-};
-const goalOptionLabel: Record<string, string> = { manuscript: "Manuscript", "manuscript-and-fragments": "Manuscript and fragments" };
-const pick = async (page: any, control: string, value: string) => {
-  await page.getByLabel(control, { exact: true }).click();
-  await page.getByRole("option", { name: goalOptionLabel[value], exact: true }).click();
 };
 
 test("goal scope and day preferences persist and start explicit fresh baselines", async ({page, browserName}) => {
@@ -51,7 +46,8 @@ test("goal scope and day preferences persist and start explicit fresh baselines"
   await editor.fill("one two three");
   await settings(page);
   await page.getByLabel("Daily word goal",{exact:true}).fill("10");
-  await pick(page,"Goal scope","manuscript-and-fragments");
+  await page.getByLabel("Goal scope",{exact:true}).click();
+  await page.getByRole("option",{name:"Manuscript and fragments",exact:true}).click();
   await expect(page.getByLabel("Writing goals",{exact:true})).toContainText("0 of 10 today");
   await manuscript(page);
   await editor.fill("one two three four five");

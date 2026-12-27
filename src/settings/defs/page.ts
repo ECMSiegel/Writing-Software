@@ -1,6 +1,6 @@
 import type { DocumentSettings } from "../../research/types";
 import type { PageLayout } from "../../editor/formatting";
-import { defineSetting } from "../store";
+import { defineSetting, parseBool } from "../store";
 
 // Rulers: two raw "true"/"false" strings (not JSON). The side ruler's key is absent in storage
 // written before it existed; null then means "follows the top ruler".
@@ -8,11 +8,10 @@ export const rulerTop = defineSetting<boolean>({
   id: "page.ruler.top",
   reach: "app",
   default: false,
-  parse: (raw) => (typeof raw === "boolean" ? raw : undefined),
+  parse: parseBool,
   label: "Top ruler",
   tab: "writing",
   group: "Rulers",
-  keywords: ["ruler", "margin"],
   control: { kind: "toggle" },
   legacy: { key: "folio.workspace.ruler", read: (raw) => raw === "true", write: (v) => String(v) },
 });
@@ -20,11 +19,10 @@ export const rulerSide = defineSetting<boolean | null>({
   id: "page.ruler.side",
   reach: "app",
   default: null,
-  parse: (raw) => (typeof raw === "boolean" ? raw : undefined),
+  parse: parseBool,
   label: "Side ruler",
   tab: "writing",
   group: "Rulers",
-  keywords: ["ruler", "margin"],
   control: { kind: "toggle" },
   legacy: {
     key: "folio.workspace.side-ruler",
@@ -66,13 +64,7 @@ export const asideWidth = defineSetting<number>({
   control: { kind: "number", min: 260, max: 720, step: 1, unit: "px" },
   legacy: {
     key: "personal-word.asidePanelWidth",
-    read: (raw) => {
-      try {
-        return Number(JSON.parse(raw ?? "null")) || undefined;
-      } catch {
-        return undefined;
-      }
-    },
+    read: (raw) => Number(JSON.parse(raw ?? "null")) || undefined,
     write: (v) => JSON.stringify(v),
   },
 });
@@ -86,7 +78,6 @@ export const pageLayout = defineSetting<PageLayout | undefined>({
   label: "Page layout",
   tab: "writing",
   group: "Page",
-  keywords: ["paper", "margin", "zoom", "pages", "continuous"],
   control: { kind: "custom", render: () => null },
   project: { get: (p) => p.pageLayout, set: (p, value) => ({ ...p, pageLayout: value }) },
 });
@@ -98,7 +89,6 @@ export const documentSettings = defineSetting<Partial<DocumentSettings>>({
   label: "Document settings",
   tab: "writing",
   group: "Export",
-  keywords: ["export", "font", "margin", "footnotes", "page numbers"],
   control: { kind: "custom", render: () => null },
   // Partial: read through editorSettings() / exportSettings(), never directly.
   project: { get: (p) => p.documentSettings, set: (p, value) => ({ ...p, documentSettings: value }) },

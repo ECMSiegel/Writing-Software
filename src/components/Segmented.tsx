@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from "react";
 import "./segmented.css";
+import { stripMove } from "./stripMove";
 
 export function Segmented<T extends string>({
   label,
@@ -23,21 +24,9 @@ export function Segmented<T extends string>({
     );
     const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (at < 0) return;
-    const step =
-      event.key === "ArrowRight" || event.key === "ArrowDown"
-        ? 1
-        : event.key === "ArrowLeft" || event.key === "ArrowUp"
-          ? -1
-          : 0;
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? buttons.length - 1
-          : step
-            ? (at + step + buttons.length) % buttons.length
-            : -1;
-    if (next < 0) return;
+    const key = event.key === "ArrowDown" ? "ArrowRight" : event.key === "ArrowUp" ? "ArrowLeft" : event.key;
+    const next = stripMove(key, at, buttons.length);
+    if (next === null) return;
     event.preventDefault();
     buttons[next].focus();
     onChange(options[next].value);

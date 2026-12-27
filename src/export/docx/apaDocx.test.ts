@@ -3,12 +3,14 @@ import { newProject } from "../../model";
 import { defaultDocumentSettings, type ResearchData } from "../../research/types";
 import type { ExportProject } from "../document";
 import { exportDocx } from "../docx";
+import { apaSources as sources } from "../export-fixtures";
+import { note as mark, para, text } from "../media-fixtures";
 import { wordParts, type WordParts } from "../wordParts";
 
 // The real APA engine runs here (no Worker in the unit tests: the runner loads it on the main thread).
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
-// Repair of AP-19: one case forces the contents onto the path written without page numbers (the cached entries).
+// One case forces the contents onto the path written without page numbers (the cached entries).
 const layout = vi.hoisted(() => ({ fail: false }));
 vi.mock("docx/layout", async (importOriginal) => {
   const real = await importOriginal<typeof import("docx/layout")>();
@@ -21,17 +23,10 @@ vi.mock("docx/layout", async (importOriginal) => {
   };
 });
 
-type Node = Record<string, unknown>;
-const mark = (id: string): Node => ({ type: "footnoteReference", attrs: { id } });
-const text = (value: string): Node => ({ type: "text", text: value });
-const para = (...content: Node[]): Node => ({ type: "paragraph", content });
-const heading = (level: number, value: string): Node => ({ type: "heading", attrs: { level }, content: [text(value)] });
+const heading = (level: number, value: string) => ({ type: "heading", attrs: { level }, content: [text(value)] });
 
 const research = (citationStyle?: "apa"): ResearchData => ({
-  sources: [
-    { id: "ok", kind: "book", title: "Nurseries", authors: ["Ada Okafor"], publisher: "Example Press", year: "2019" },
-    { id: "lee", kind: "book", title: "Lanterns", authors: ["Bo Lee"], publisher: "Example Press", year: "2020" },
-  ],
+  sources,
   notes: [],
   footnotes: [
     { id: "c1", text: "", sourceId: "ok", locator: "42" },

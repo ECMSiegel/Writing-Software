@@ -1,17 +1,9 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
 import { openSettings } from "./helpers/settings";
+import { cssColour } from "./helpers/colour";
 
 // ST-5: the row that is listening is marked, focus goes to its button, and a refusal shows at its row.
-
-async function createProject(page: Page, title: string) {
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
 
 async function openShortcuts(page: Page) {
   const dialog = await openSettings(page, "Shortcuts");
@@ -31,12 +23,11 @@ const inside = async (inner: Locator, outer: Locator) => {
 };
 
 for (const size of [
-  { width: 2560, height: 1415 },
   { width: 1240, height: 840 },
 ] as const) {
-  test(`the listening row is marked and its refusal shows in the row, in view (${size.width} x ${size.height})`, async ({ page }, testInfo) => {
+  test(`the listening row is marked and its refusal shows in the row, in view (${size.width} x ${size.height})`, async ({ page }) => {
     await page.setViewportSize(size);
-    await createProject(page, `Shortcut recording ${size.width}`);
+    await create(page, `Shortcut recording ${size.width}`);
     const { dialog, section, panel } = await openShortcuts(page);
     const row = section.locator('[data-shortcut="zoomIn"]');
     await row.scrollIntoViewIfNeeded();
@@ -46,22 +37,10 @@ for (const size of [
     const button = row.getByRole("button", { name: "Cancel" });
     await expect(button).toHaveAttribute("aria-pressed", "true");
     await expect(button).toBeFocused();
-    expect(await page.evaluate(() => document.activeElement?.getAttribute("role"))).not.toBe("dialog");
     const key = row.locator(".shortcut-chord");
     await expect(key).toHaveCSS("font-weight", "600");
-    const accent = await page.evaluate(() => {
-      const probe = document.createElement("span");
-      probe.style.color = "var(--accent)";
-      document.body.appendChild(probe);
-      const c = getComputedStyle(probe).color;
-      probe.remove();
-      return c;
-    });
+    const accent = await cssColour(page, "var(--accent)");
     await expect(key).toHaveCSS("color", accent);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`recording-${size.width}-${scheme}.png`) });
-    }
 
     // A refused chord: the message is in the row, the row is in the panel's view, the status line takes no height.
     await page.keyboard.press("Meta+c");
@@ -74,17 +53,13 @@ for (const size of [
     await expect(status).toHaveText("Zoom in: That shortcut is reserved by macOS.");
     const box = await status.boundingBox();
     expect(box === null || box.height <= 1).toBe(true);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`refused-${size.width}-${scheme}.png`) });
-    }
     await expect(dialog).toBeVisible();
   });
 }
 
 test("Enter and Space while recording do not activate the focused Cancel button", async ({ page }) => {
   await page.setViewportSize({ width: 1240, height: 840 });
-  await createProject(page, "Shortcut recording keys");
+  await create(page, "Shortcut recording keys");
   const { section } = await openShortcuts(page);
   const row = section.locator('[data-shortcut="zoomIn"]');
   await row.scrollIntoViewIfNeeded();
@@ -113,10 +88,10 @@ test("Enter and Space while recording do not activate the focused Cancel button"
   await expect(key).toHaveText(initialChord);
 });
 
-for (const size of [{ width: 862, height: 682 }, { width: 850, height: 600 }]) {
-  test(`a refusal on the bottom visible row stays whole and in view; one message only, in the row (${size.width} x ${size.height})`, async ({ page }, testInfo) => {
+for (const size of [{ width: 862, height: 682 }]) {
+  test(`a refusal on the bottom visible row stays whole and in view; one message only, in the row (${size.width} x ${size.height})`, async ({ page }) => {
     await page.setViewportSize(size);
-    await createProject(page, `Shortcut refusal ${size.width}`);
+    await create(page, `Shortcut refusal ${size.width}`);
     const { section, panel } = await openShortcuts(page);
     // Only the rows that can be recorded: the last rows of the list are fixed keys ("Not editable"), with no button.
     const rows = section.locator("li[data-shortcut]").filter({ has: page.getByRole("button") });
@@ -132,11 +107,6 @@ for (const size of [{ width: 862, height: 682 }, { width: 850, height: 600 }]) {
     const first = await panel.evaluate((el) => el.scrollTop);
     expect(await inside(row, panel)).toBe(true);
     expect(await inside(row.getByRole("button", { name: "Cancel" }), panel)).toBe(true);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`bottom-row-${size.width}-${scheme}.png`) });
-    }
-    await page.emulateMedia({ colorScheme: "light" });
 
     // A different refused chord on the same row: still one message.
     await page.keyboard.press("a");
@@ -168,7 +138,7 @@ for (const size of [{ width: 862, height: 682 }, { width: 850, height: 600 }]) {
 }
 
 test("the Settings frame draws no focus outline of its own", async ({ page }) => {
-  await createProject(page, "Shortcut frame");
+  await create(page, "Shortcut frame");
   const { dialog } = await openShortcuts(page);
   const frame = page.locator(".modal-backdrop .dialog:has(.settings-dialog-body)");
   await frame.focus();

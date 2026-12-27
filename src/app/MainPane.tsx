@@ -13,6 +13,7 @@ import { ContentsPage } from "../research/ContentsPage";
 import { showBibliography } from "../research/showBibliography";
 import type { useContents } from "./useContents";
 import { EditorArea } from "./EditorArea";
+import { CommentsWithoutPage } from "../comments/CommentLayer";
 import type { ScrollProps } from "../editor/WriterShell";
 import { defaultPageLayout } from "../editor/formatting";
 import { exportSettings } from "../research/documentSettingsDefaults";
@@ -31,6 +32,7 @@ export function MainPane({
   setPreview,
   destination,
   bibliography,
+  bibliographyEmpty,
   contents,
   mutate,
   footnoteNumbers,
@@ -62,6 +64,7 @@ export function MainPane({
   setPreview: Dispatch<SetStateAction<Project | null>>;
   destination: string;
   bibliography: BibliographyItem[];
+  bibliographyEmpty: string;
   contents: ReturnType<typeof useContents>;
   mutate: Mutate;
   footnoteNumbers: Record<string, number>;
@@ -74,7 +77,7 @@ export function MainPane({
   insertResearchNote: (note: { kind: string; text: string; sourceId?: string; locator?: string }) => void;
   paneFooter: (entry: Entry, side: PaneName, first: boolean) => ReactNode;
   renderWriter: (entry: Entry, pane?: { index: number; count: number }, scroll?: ScrollProps) => ReactNode;
-  /** SC-7: set only while "Scroll through sections" is on in the one writing pane. */
+  /** Set only while "Scroll through sections" is on in the one writing pane. */
   scroll?: ScrollProps;
   resizePanes: (index: number, position: number) => void;
   setDestination: Dispatch<SetStateAction<string>>;
@@ -85,6 +88,15 @@ export function MainPane({
   add: (kind: Entry["kind"]) => void;
   onResearchChange: (update: (research: ResearchData) => ResearchData, label: string) => void;
 }) {
+  // What the Bibliography and Contents pages share.
+  const sheet = {
+    type: projectType(project),
+    layout: project.pageLayout ?? { ...defaultPageLayout, mode: "pages" as const },
+    pageSettings: exportSettings(project.documentSettings),
+    templateId: project.templateId,
+    traits: projectLayout(project),
+    revision: `${project.id}|${project.revision}`,
+  };
   return preview ? (
     <VersionPages
       version={preview}
@@ -94,18 +106,15 @@ export function MainPane({
       onRestore={() => restoreVersion()}
       onRestoreEntry={restoreEntry}
       onClose={() => setPreview(null)}
+      resolveAsset={resolveAsset}
     />
   ) : destination === "bibliography" ? (
     <BibliographyPage
       items={bibliography}
+      emptyText={bibliographyEmpty}
       settings={project.documentSettings}
-      type={projectType(project)}
-      layout={project.pageLayout ?? { ...defaultPageLayout, mode: "pages" }}
-      pageSettings={exportSettings(project.documentSettings)}
-      templateId={project.templateId}
-      traits={projectLayout(project)}
+      {...sheet}
       title={listTitle(project.research)}
-      revision={`${project.id}|${project.revision}`}
       onChange={(patch) =>
         mutate((p) => ({
           ...p,
@@ -126,12 +135,7 @@ export function MainPane({
           : []),
         ...(showBibliography(project) ? [{ id: "bibliography" as const, text: listTitle(project.research) }] : []),
       ]}
-      type={projectType(project)}
-      layout={project.pageLayout ?? { ...defaultPageLayout, mode: "pages" }}
-      pageSettings={exportSettings(project.documentSettings)}
-      templateId={project.templateId}
-      traits={projectLayout(project)}
-      revision={`${project.id}|${project.revision}`}
+      {...sheet}
       onGo={contents.goTo}
       onGoBibliography={() => setDestination("bibliography")}
       project={project}
@@ -163,6 +167,7 @@ export function MainPane({
       <button className="primary" onClick={() => add("section")}>
         Create a section
       </button>
+      <CommentsWithoutPage />
     </div>
   );
 }

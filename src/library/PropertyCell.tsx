@@ -4,9 +4,10 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
-  type MouseEvent,
 } from "react";
+import { composingKey } from "../components/boxKeys";
 import { Dropdown } from "../components/Dropdown";
+import { isValidGoalDeadline } from "../model";
 import {
   PROPERTY_KINDS,
   valueText,
@@ -22,14 +23,6 @@ const choicesFor = (property: PropertyDef, value: string) => {
     ...choices.map((option) => ({ value: option, label: option })),
   ];
 };
-
-function validIsoDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return (
-    !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
-  );
-}
 
 export function PropertyCell({
   property,
@@ -51,9 +44,7 @@ export function PropertyCell({
     (property.kind === "tags" &&
       Array.isArray(value) &&
       value.every((item) => typeof item === "string"));
-  const knownKind = PROPERTY_KINDS.includes(
-    property.kind as (typeof PROPERTY_KINDS)[number],
-  );
+  const knownKind = PROPERTY_KINDS.includes(property.kind);
   const [draft, setDraft] = useState(shown);
   const [invalidDate, setInvalidDate] = useState(false);
   const dateHelpId = useId();
@@ -73,7 +64,7 @@ export function PropertyCell({
       if (!draft) {
         setInvalidDate(false);
         onChange(undefined);
-      } else if (validIsoDate(draft)) {
+      } else if (isValidGoalDeadline(draft)) {
         setInvalidDate(false);
         onChange(draft);
       } else {
@@ -81,14 +72,9 @@ export function PropertyCell({
       }
     } else onChange(draft || undefined);
   };
-  const common = {
-    className: "outline-property-input",
-    "aria-label": `${property.name} for ${projectTitle}`,
-    "data-prop": property.id,
-    onClick: (event: MouseEvent) => event.stopPropagation(),
-  };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
+    // Not the Enter that accepts an input method's suggested word.
+    if (event.key === "Enter" && !composingKey(event)) {
       event.preventDefault();
       event.currentTarget.blur();
     }
@@ -119,8 +105,9 @@ export function PropertyCell({
       ) : (
         <>
           <input
-            {...common}
             type="text"
+            aria-label={`${property.name} for ${projectTitle}`}
+            data-prop={property.id}
             value={draft}
             className={
               "outline-property-input" +

@@ -25,18 +25,13 @@ if (import.meta.env.VITE_FOLIO_HOME !== "web") migrateInterfaceFont();
 if (import.meta.env.VITE_FOLIO_HOME !== "web") void initFonts();
 installWebMenuGuard(document);
 installPageCopy(document);
-// Before React mounts, so it is the first window listener; it only ever cancels what the browser would do.
+// Before React mounts, so these are the first window listeners.
 guardPageKeys();
 const root = document.getElementById("root")!;
-// SC-21's diagnostic harness: only a VITE_SC_TRIAL=1 build can reach it (the literal comparison lets an
-// ordinary build drop the import and its chunk), and only when the page set window.__SC_TRIAL__ first.
-const trial = (window as { __SC_TRIAL__?: unknown }).__SC_TRIAL__;
 if (import.meta.env.VITE_FOLIO_HOME === "web") {
   // One tab writes at a time, and no project is read before this tab holds the lock. Too old a browser keeps
   // boot.js's message in #root.
   if (!Reflect.get(window, "__WS_UNSUPPORTED__")) void import("./web/WriterGate").then((m) => m.startWeb(root));
-} else if (import.meta.env.VITE_SC_TRIAL === "1" && trial) {
-  void import("./editor/sectionTrial").then((m) => m.mountSectionTrial(root, trial as Parameters<typeof m.mountSectionTrial>[1]));
 } else {
   ReactDOM.createRoot(root).render(
     <React.StrictMode>

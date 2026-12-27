@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 
-// MY19: typed quotes and dashes always become smart (the old switch, typing.smart, was removed in FP16).
+// MY19: typed quotes and dashes always become smart.
 // Text already in a document is never rewritten.
 test.use({ viewport: { width: 1440, height: 900 } });
 

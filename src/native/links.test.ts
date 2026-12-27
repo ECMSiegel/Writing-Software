@@ -52,14 +52,14 @@ describe("parseLink", () => {
   });
 
   it.each([
-    "https://example.com/?project=p",
-    "personalword://other?project=p",
+    `https://example.com/?project=${PROJECT}`,
+    `personalword://other?project=${PROJECT}`,
     "personalword://open",
     "personalword://open?section=s",
     "personalword://open?project=",
-    "personalword://open?project=p&project=q",
-    "personalword://open?project=p&section=s&section=t",
-    "personalword://open?project=p&unexpected=x",
+    `personalword://open?project=${PROJECT}&project=${PROJECT}`,
+    `personalword://open?project=${PROJECT}&section=${SECTION}&section=${SECTION}`,
+    `personalword://open?project=${PROJECT}&unexpected=x`,
     "not a URL",
     "personalword://open?project=../x",
     "personalword://open?project=not-a-uuid",

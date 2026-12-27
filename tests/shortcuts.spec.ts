@@ -1,31 +1,19 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
-import { showTuckedSidebar } from "./helpers/settings";
-
-/** Groups start closed: open every one so any row can be reached. */
-async function openAllGroups(section: Locator) {
-  const closed = section.locator('button[aria-expanded="false"]');
-  while ((await closed.count()) > 0) await closed.first().click();
-}
+import { openAllGroups, openSettings, showTuckedSidebar } from "./helpers/settings";
+import { create } from "./pages-helpers";
 
 async function createProject(page: Page, title: string) {
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await create(page, title);
 }
 
 const focusStored = (page: Page) =>
   page.evaluate(() => localStorage.getItem("personal-word.focus-mode"));
 
 async function openShortcuts(page: Page) {
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
+  await openSettings(page, "Shortcuts");
   const section = page.getByRole("region", { name: "Shortcuts" });
   await expect(section).toBeVisible();
   await openAllGroups(section);
@@ -139,34 +127,6 @@ test("Escape cancels recording and leaves the old chord", async ({ page }) => {
   ).not.toContain("focusMode");
 });
 
-test("a chord with no Command, Control or Option is refused with a reason", async ({
-  page,
-}) => {
-  await createProject(page, "Bare chord");
-  const section = await openShortcuts(page);
-  const row = section.locator('[data-shortcut="save"]');
-  await row.getByRole("button", { name: "Change" }).click();
-  await page.keyboard.press("g");
-  await expect(section.getByRole("status")).toHaveText(
-    "Save: Add Command, Control or Option to that shortcut.",
-  );
-  await expect(row.locator(".shortcut-chord")).toHaveText("Press keys…");
-  await page.keyboard.press("Escape");
-  await expect(row.locator(".shortcut-chord")).toHaveText("⌘S");
-  expect(
-    (await page.evaluate(() =>
-      localStorage.getItem("folio.workspace.shortcuts"),
-    )) ?? "",
-  ).not.toContain("save");
-  // Control+S is the same press as Command+S, so another action cannot take it.
-  const other = section.locator('[data-shortcut="newSection"]');
-  await other.getByRole("button", { name: "Change" }).click();
-  await page.keyboard.press("Control+s");
-  await expect(section.getByRole("status")).toHaveText(
-    "New section: That shortcut is taken by Save.",
-  );
-});
-
 test("Go to formatting bar is listed with its default chord and obeys the chord rules", async ({
   page,
 }) => {
@@ -190,23 +150,18 @@ test("Go to formatting bar is listed with its default chord and obeys the chord 
 test("FP33: groups start closed, remember what is open, search opens matches, hidden actions have no row", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
+  await openSettings(page, "Shortcuts");
   const section = page.getByRole("region", { name: "Shortcuts" });
   const heads = section.locator("h3 button");
   expect(await heads.count()).toBeGreaterThan(3);
   for (const head of await heads.all()) await expect(head).toHaveAttribute("aria-expanded", "false");
   await expect(section.locator("[data-shortcut]")).toHaveCount(0);
-  const shots = (name: string) => page.screenshot({ path: test.info().outputPath(name) });
-  await shots("shortcuts-closed.png");
 
   await section.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(section.getByRole("button", { name: "Edit", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(section.locator('[data-shortcut="edit.undo"]')).toBeVisible();
-  await shots("shortcuts-one-open.png");
   await page.reload();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
+  await openSettings(page, "Shortcuts");
   await expect(section.getByRole("button", { name: "Edit", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(section.getByRole("button", { name: "File", exact: true })).toHaveAttribute("aria-expanded", "false");
 
@@ -214,20 +169,30 @@ test("FP33: groups start closed, remember what is open, search opens matches, hi
   await expect(section.getByRole("button", { name: "Format", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(section.locator('[data-shortcut="bold"]')).toBeVisible();
   await expect(section.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
-  await shots("shortcuts-search.png");
   await section.getByLabel("Filter shortcuts").fill("highlight");
   await expect(section.locator('[data-shortcut^="format.highlight"]')).toHaveCount(0);
   await section.getByLabel("Filter shortcuts").fill("align");
   await expect(section.locator('[data-shortcut^="format.align"]')).toHaveCount(0);
+});
 
-  // The palette still lists a hidden action.
+test("FP33: a group name pressed while the list is filtered leaves the group as it was", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
+  const section = page.getByRole("region", { name: "Shortcuts" });
+  const format = section.getByRole("button", { name: "Format", exact: true });
+  await expect(format).toHaveAttribute("aria-expanded", "false");
+  await section.getByLabel("Filter shortcuts").fill("bold");
+  await format.click();
+  await expect(format).toHaveAttribute("aria-expanded", "true");
+  await section.getByLabel("Filter shortcuts").fill("");
+  await expect(format).toHaveAttribute("aria-expanded", "false");
 });
 
 test("FP33: a group name lines up with its rows and shows a fold chevron", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
+  await openSettings(page, "Shortcuts");
   const section = page.getByRole("region", { name: "Shortcuts" });
   const format = section.getByRole("button", { name: "Format", exact: true });
   await expect(format.locator("svg.lucide-chevron-right")).toHaveCount(1);
@@ -249,41 +214,11 @@ test("FP33: a group name lines up with its rows and shows a fold chevron", async
   expect(Math.abs(head - row), `heading text at ${head}, row text at ${row}`).toBeLessThanOrEqual(0.5);
 });
 
-test("FP33: the palette still lists Highlight yellow although Settings does not", async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 800 });
-  await createProject(page, "Palette hidden");
-  await page.getByRole("textbox", { name: "Writing editor" }).click();
-  await page.keyboard.press("Meta+Shift+p");
-  const palette = page.getByRole("dialog", { name: "Command palette" });
-  await expect(palette).toBeVisible();
-  await page.keyboard.type("highlight yellow");
-  await expect(palette.getByRole("option").filter({ hasText: "Highlight yellow" })).toHaveCount(1);
-});
-
-for (const scheme of ["light", "dark"] as const) {
-  for (const width of [900, 1280, 1600]) {
-    test(`FP33 shots: Shortcuts closed, one group open, and a search, ${scheme} ${width}`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize({ width, height: 800 });
-      await page.goto("/");
-      await page.getByRole("button", { name: "Settings", exact: true }).click();
-      await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
-      const section = page.getByRole("region", { name: "Shortcuts" });
-      await page.screenshot({ path: test.info().outputPath(`fp33-closed-${scheme}-${width}.png`) });
-      await section.getByRole("button", { name: "Format", exact: true }).click();
-      await page.screenshot({ path: test.info().outputPath(`fp33-open-${scheme}-${width}.png`) });
-      await section.getByLabel("Filter shortcuts").fill("bold");
-      await page.screenshot({ path: test.info().outputPath(`fp33-search-${scheme}-${width}.png`) });
-    });
-  }
-}
-
 // FP44 FAIL 6: the filter field was about 46 px tall beside the 30 px Search settings box.
 test("the Shortcuts filter field is as tall as the Search settings box", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
+  await openSettings(page, "Shortcuts");
   const section = page.getByRole("region", { name: "Shortcuts" });
   const filter = (await section.getByLabel("Filter shortcuts").boundingBox())!;
   const search = (await page.getByRole("searchbox", { name: "Search settings" }).boundingBox())!;

@@ -1,5 +1,6 @@
 import { groupOf } from "../../organization/groups";
 import { mergeEntries, splitEntry } from "../../organization/splitMerge";
+import { whyOf } from "../../save-queue";
 import { defineAction } from "../core";
 import type { AppContext } from "../context";
 
@@ -41,10 +42,10 @@ defineAction({
         const next = splitEntry(current, id, position, "New section");
         nextId = next.order[next.order.indexOf(id) + 1] ?? "";
         return next;
-      }, { label: "Split section", undo: true });
+      }, { label: "Split section", undo: true, discrete: true });
       if (nextId) ctx.select(nextId);
     } catch (error) {
-      ctx.notify(error instanceof Error ? error.message : "Could not split the section.");
+      ctx.notify(whyOf("Nothing was split", error));
     }
   },
 });
@@ -82,10 +83,11 @@ defineAction({
       ctx.mutate((current) => mergeEntries(current, id, nextId), {
         label: "Merge sections",
         undo: true,
+        discrete: true,
       });
       ctx.select(id);
     } catch (error) {
-      ctx.notify(error instanceof Error ? error.message : "Could not merge the sections.");
+      ctx.notify(whyOf("Nothing was merged", error));
     }
   },
 });

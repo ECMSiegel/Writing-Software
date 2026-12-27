@@ -1,22 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
-import { editorCaughtUp } from "./editor-sync";
+import { editorCaughtUp, selectWords } from "./editor-sync";
+import { commentCard, savedComments, showComments } from "./helpers/commentView";
 import { seedSections } from "./helpers/sectionScroll";
+import { runFromPalette } from "./helpers/documentSetup";
+import { insertAction } from "./helpers/toolbarMenus";
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor" });
 const rows = (page: Page) =>
   page.locator('[data-group="manuscript"] .entry-row .entry-main > span');
-const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
-
-async function runPaletteAction(page: Page, label: string) {
-  await page.keyboard.press("ControlOrMeta+Shift+p");
-  await expect(palette(page)).toBeVisible();
-  await page.getByRole("combobox", { name: "Search commands" }).fill(label);
-  const option = palette(page).getByRole("option").filter({ hasText: label });
-  await expect(option).toHaveCount(1);
-  await page.keyboard.press("Enter");
-  await expect(palette(page)).toHaveCount(0);
-}
 
 // What the saved project holds, read from the browser preview's storage: [title, text] per entry in order.
 async function stored(page: Page) {
@@ -41,7 +33,7 @@ async function splitAtMiddle(page: Page) {
   for (let i = 0; i < 4; i++) await editor(page).press("ArrowLeft");
   await editorCaughtUp(editor(page));
   expect(await editor(page).evaluate((el: any) => el.editor.state.selection.head)).toBe(7); // "Alpha |beta"
-  await runPaletteAction(page, "Split section at cursor");
+  await runFromPalette(page, "Split section at cursor");
   await expect(rows(page)).toHaveText(["Opening", "New section"]);
   await expect(editor(page)).toHaveText("beta");
   await expect.poll(() => stored(page)).toEqual([["Opening", "Alpha "], ["New section", "beta"]]);
@@ -53,7 +45,7 @@ test("split and merge section actions keep both passages", async ({ page }) => {
 
   await page.locator('[data-group="manuscript"] .entry-row').first().click();
   await expect(editor(page)).toHaveText("Alpha ");
-  await runPaletteAction(page, "Merge with next section");
+  await runFromPalette(page, "Merge with next section");
   await expect(rows(page)).toHaveText(["Opening"]);
   await expect(editor(page)).toHaveText("Alpha beta");
   await expect.poll(() => stored(page)).toEqual([["Opening", "Alpha \nbeta"]]); // the second passage joins as its own paragraph
@@ -74,7 +66,7 @@ test("merging two sections can be undone, and typing after the split is kept", a
   await editor(page).fill("beta!");
   await expect.poll(() => stored(page)).toEqual([["Opening", "Alpha "], ["New section", "beta!"]]);
   await page.locator('[data-group="manuscript"] .entry-row').first().click();
-  await runPaletteAction(page, "Merge with next section");
+  await runFromPalette(page, "Merge with next section");
   await expect(rows(page)).toHaveText(["Opening"]);
   await expect(editor(page)).toHaveText("Alpha beta!");
   await editor(page).press("ControlOrMeta+z");
@@ -95,7 +87,7 @@ test("a split inside a table saves both sections, and they are there after a rel
     });
   });
   await editorCaughtUp(editor(page));
-  await runPaletteAction(page, "Split section at cursor");
+  await runFromPalette(page, "Split section at cursor");
   const saved = async () => (await stored(page)).map(([title, text]) => [title, text.split(/\s+/).filter(Boolean).join(" ")]);
   const both = [["Section 1", "alpha beta ga"], ["New section", "mma delta Below words."]];
   await expect.poll(saved).toEqual(both);
@@ -104,3 +96,43 @@ test("a split inside a table saves both sections, and they are there after a rel
   await expect(rows(page)).toHaveText(["Section 1", "New section"]);
   await expect.poll(saved).toEqual(both);
 });
+
+// TSPLIT: the first section then ends in a table with empty cells, and its comment said "Its words were deleted".
+for (const scroll of [true, false])
+  test(`a split inside a table keeps a comment on the words above it, after a reload too (Scroll through sections ${scroll ? "on" : "off"})`, async ({ page }) => {
+    await page.setViewportSize({ width: 2560, height: 1440 }); // room for the sidebar and the cards together
+    await seedSections(page, { count: 1, scroll, blocks: () => [{ type: "paragraph", content: [{ type: "text", text: "Table words here." }] }] });
+    const top = page.getByRole("textbox", { name: /^Writing editor/ }).first();
+    await selectWords(top, "here.", 0, { caret: "end" });
+    await page.keyboard.press("Enter");
+    await insertAction(page, "Insert table");
+    await selectWords(top, "Table");
+    await page.keyboard.press("Alt+Meta+m");
+    await expect(page.locator(".comment-layer").getByRole("textbox", { name: "Comment", exact: true })).toBeFocused();
+    await page.keyboard.type("Table comment.");
+    await page.keyboard.press("Enter");
+    const card = commentCard(page, "Table comment.");
+    const onItsWord = async () => {
+      await rows(page).first().click();
+      await expect(top).toContainText("Table words here.");
+      await expect(card).toBeVisible();
+      await expect(card).not.toContainText("Its words were deleted");
+      await expect(top.locator(".comment-hl")).toHaveText("Table");
+    };
+    await onItsWord();
+
+    await top.locator("tr").nth(1).locator("th, td").first().click();
+    await editorCaughtUp(top);
+    await page.keyboard.type("Cell");
+    await editorCaughtUp(top);
+    await runFromPalette(page, "Split section at cursor");
+    await expect(rows(page)).toHaveText(["Section 1", "New section"]);
+    await onItsWord();
+    await expect.poll(() => savedComments(page)).toMatchObject([{ quote: "Table", anchor: { status: "attached", from: 1, to: 6 } }]);
+    await expect(page.locator(".save-status.saved")).toBeVisible();
+
+    await page.reload();
+    await expect(rows(page)).toHaveText(["Section 1", "New section"]);
+    await showComments(page);
+    await onItsWord();
+  });

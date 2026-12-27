@@ -1,15 +1,17 @@
 import { cloneElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FocusEvent as ReactFocusEvent, PointerEvent as ReactPointerEvent, ReactElement, Ref } from "react";
 import { createPortal } from "react-dom";
+import { nearestScrollBoundary } from "./Popover";
 import { addDescribedBy, placeTip, removeDescribedBy, tipAnchor, tipHost, tipOwner, tipWanted } from "./tipPlacement";
 import "./overflow-tip.css";
 
-// WS-4: the one shared tip. It shows `label` at once on keyboard focus and after 500 ms of pointer rest, when the
+// The one shared tip. It shows `label` at once on keyboard focus and after 500 ms of pointer rest, when the
 // child's own text is cut (measured at the moment it would show) or always when `always` is set. With `rowFocus`, key
 // focus on any control in the child's parent element shows it too, and the tip is placed below that whole row, never
-// on the control (ST-2 repair, by the coordinator's ruling). `aria-describedby` goes on the control that has
+// on the control. `aria-describedby` goes on the control that has
 // keyboard focus, beside the ids it already has, and comes off again when the tip hides. The tip is drawn inside the
-// nearest open dialog that holds the child, else in the body. Escape while it shows hides only the tip.
+// nearest open dialog that holds the child, else in the body. Escape while it shows hides only the tip; but one that is
+// only under the pointer, on a control outside what is open, leaves the key to that too.
 
 const REST_MS = 500;
 
@@ -22,15 +24,6 @@ type ChildProps = {
   onBlur?: (event: ReactFocusEvent<HTMLElement>) => void;
 };
 type Shown = { source: "pointer" | "focus"; host: Element };
-
-/** The nearest ancestor that scrolls, or null for the window. */
-function scroller(el: Element): Element | null {
-  for (let p = el.parentElement; p; p = p.parentElement) {
-    const s = getComputedStyle(p);
-    if (/(auto|scroll)/.test(s.overflowX + s.overflowY)) return p;
-  }
-  return null;
-}
 
 export function OverflowTip({
   label,
@@ -181,15 +174,21 @@ export function OverflowTip({
       const child = childRef.current;
       if (shown.source === "pointer" || !child) return hide();
       // A tip shown by focus follows its child; it hides only once the child has left its scroller's visible box.
-      const box = scroller(child)?.getBoundingClientRect() ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+      const box = nearestScrollBoundary(child)?.getBoundingClientRect() ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
       const r = child.getBoundingClientRect();
       if (r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= box.bottom) hide();
       else place();
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
+      // Only under the pointer, as after a click that opened a card or a menu: the key is for what the keyboard is in,
+      // unless the control is a part of that. (WebKit leaves the focus on the body after a click on a button.)
+      const child = childRef.current;
+      const at = document.activeElement === document.body ? child : document.activeElement;
+      if (shown.source === "focus" || at?.closest(".popover, [role='dialog']")?.contains(child)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       hide();
     };
     window.addEventListener("scroll", onScroll, true);

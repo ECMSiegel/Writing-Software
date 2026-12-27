@@ -4,7 +4,7 @@ import { rankSettings } from "./search";
 import { drawsRow } from "./SettingRow";
 import { allSettings, defineSetting } from "./store";
 
-// Settings draws its tabs and searches its rows from `allSettings().filter(drawsRow)` (SettingsPage.tsx).
+// `drawsRow` is one part of the `isRow` filter (SettingsPage.tsx) that Settings draws its tabs and searches its rows with.
 const rows = () => allSettings().filter(drawsRow);
 const ids = () => rows().map((def) => def.id);
 const found = (needle: string) => {

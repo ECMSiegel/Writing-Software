@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { PDFPage } from "pdf-lib";
-import { exportPdf } from "./index";
-import { createExportFixture } from "../export-fixtures";
+import { drawnText } from "../pdfParts";
+import { apaSources as sources, createExportFixture } from "../export-fixtures";
+import { para, text } from "../media-fixtures";
+import { bundledFontDataUrls, decodeFontDataUrl } from "../fonts";
+import type { ExportFontSource } from "../fontSource";
 import type { ExportProject } from "../document";
-import { defaultDocumentSettings, type ResearchData } from "../../research/types";
+import { defaultDocumentSettings } from "../../research/types";
 
 // The real APA engine runs here (no Worker in unit tests: the runner loads it on the main thread).
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
@@ -11,33 +13,12 @@ vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 type Drawn = { page: number; text: string; x: number; y: number; face: string };
 
 // Every piece of text drawn on the PDF, with its page (0 based) and place.
-async function drawn(project: ExportProject): Promise<Drawn[]> {
-  const pages: PDFPage[] = [];
-  const out: Drawn[] = [];
-  const real = PDFPage.prototype.drawText;
-  const spy = vi.spyOn(PDFPage.prototype, "drawText").mockImplementation(function (this: PDFPage, value, options) {
-    if (!pages.includes(this)) pages.push(this);
-    out.push({ page: pages.indexOf(this), text: value, x: options?.x ?? 0, y: options?.y ?? 0, face: options?.font?.name ?? "" });
-    return real.call(this, value, options);
-  });
-  try {
-    await exportPdf(project);
-  } finally {
-    spy.mockRestore();
-  }
-  return out;
+async function drawn(project: ExportProject, fonts?: ExportFontSource): Promise<Drawn[]> {
+  return (await drawnText(project, undefined, undefined, fonts)).pieces;
 }
 const pageText = (all: Drawn[], page: number) => all.filter((d) => d.page === page).map((d) => d.text).join("");
 
-type Node = Record<string, unknown>;
-const text = (value: string): Node => ({ type: "text", text: value });
-const heading = (level: number, value: string): Node => ({ type: "heading", attrs: { level }, content: [text(value)] });
-const para = (...content: Node[]): Node => ({ type: "paragraph", content });
-
-const sources: ResearchData["sources"] = [
-  { id: "ok", kind: "book", title: "Nurseries", authors: ["Ada Okafor"], publisher: "Example Press", year: "2019" },
-  { id: "lee", kind: "book", title: "Lanterns", authors: ["Bo Lee"], publisher: "Example Press", year: "2020" },
-];
+const heading = (level: number, value: string) => ({ type: "heading", attrs: { level }, content: [text(value)] });
 
 function project(style: "apa" | "chicago", templateId?: string): ExportProject {
   const p = createExportFixture();
@@ -104,11 +85,26 @@ describe("APA PDF export (today's exporter)", () => {
     expect(two.x).toBeLessThan(100);
   });
 
-  it("takes a heading's size and bold from its runs, and prints no section name", async () => {
+  it("takes a heading's bold from its runs, and prints no section name", async () => {
     const all = await drawn(project("apa"));
     for (const word of ["Method", "Sample", "Detail"]) expect(all.find((d) => d.text === word)!.face, word).toMatch(/Bold/);
     expect(all.find((d) => d.text === "Detail")!.face).toMatch(/BoldItalic/);
     expect(all.some((d) => d.text === "Opening")).toBe(false);
+  });
+
+  it("draws a level 3 heading in the chosen font too, in bold italic, though nothing else asks for that face", async () => {
+    const p = project("apa");
+    p.documentSettings = { ...p.documentSettings!, font: "MyFont" };
+    // Arimo, the bundled sans, stands in for the chosen font.
+    const fonts: ExportFontSource = {
+      resolve: async (family, bold, italic) => {
+        const style = bold ? (italic ? "boldItalic" : "bold") : italic ? "italic" : "regular";
+        return { bytes: decodeFontDataUrl(bundledFontDataUrls[`sans:${style}:latin`]!), family, exact: true, embedding: "installable" };
+      },
+    };
+    const all = await drawn(p, fonts);
+    expect(all.find((d) => d.text === "Method")!.face).toBe("Arimo-Bold");
+    expect(all.find((d) => d.text === "Detail")!.face).toBe("Arimo-BoldItalic");
   });
 
   it("leaves a Chicago project alone: Bibliography, headings on the left", async () => {

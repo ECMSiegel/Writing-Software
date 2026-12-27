@@ -12,7 +12,7 @@ import { documentExtensions } from "../editor/extensions";
 import { createCommentAnchor, resolveCommentAnchor } from "../editor/commentAnchors";
 import { findMatches, type FindMatch } from "../editor/find";
 import { footnoteLocations } from "../derived/footnoteLocations";
-import { LEAF, findTextRanges, type FindOptions } from "./findCore";
+import { LEAF, WORD, findTextRanges, type FindOptions } from "./findCore";
 
 /** Window event: the replace dialog opens; detail.query is the sidebar's find text. */
 export const REPLACE_IN_PROJECT_EVENT = "personal-word:replace-in-project";
@@ -107,7 +107,6 @@ export function replaceInContent(content: JSONContent, query: string, replacemen
   return { content: result.node, count: result.count };
 }
 
-const WORD = /[\p{L}\p{N}_]/u;
 const isWord = (ch: string | undefined) => ch !== undefined && WORD.test(ch);
 
 /**
@@ -189,7 +188,9 @@ export function findFootnotesInProject(project: Project, query: string, opts: Fi
 
 function replaceEntry(entry: Entry, query: string, replacement: string, opts: ReplaceOptions): { entry: Entry; replaced: number; hidden: number } {
   const body = replaceInContent(entry.content, query, replacement, opts);
-  const title = opts.titles ? replaceInText(entry.title, query, replacement, opts) : { text: entry.title, count: 0 };
+  let title = opts.titles ? replaceInText(entry.title, query, replacement, opts) : { text: entry.title, count: 0 };
+  // A project with an empty title is never saved: a title that would be left with nothing to see stays, uncounted.
+  if (!/[^\s\p{Cc}\p{Cf}]/u.test(title.text)) title = { text: entry.title, count: 0 };
   // Texts the writer does not see on the page: the synopsis and a fragment's origin context.
   const synopsis = entry.synopsis ? replaceInText(entry.synopsis, query, replacement, opts) : { text: "", count: 0 };
   const origin = entry.origin?.context ? replaceInText(entry.origin.context, query, replacement, opts) : { text: "", count: 0 };

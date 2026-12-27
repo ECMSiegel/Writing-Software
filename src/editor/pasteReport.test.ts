@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { emptyReport, isEmpty, mergeReports, pasteNotice, reportPaste, setPasteReporter, type PasteReport } from "./pasteReport";
+import { emptyReport, mergeReports, pasteNotice, reportPaste, setPasteReporter, type PasteReport } from "./pasteReport";
 
 const report = (lost: Partial<PasteReport> = {}): PasteReport => ({ ...emptyReport(), ...lost });
 
@@ -56,13 +56,6 @@ describe("adding reports up", () => {
     expect(mergeReports(report(), report({ refused: true })).refused).toBe(true);
     expect(mergeReports(report({ split: true }), report()).split).toBe(true);
     expect(mergeReports(report(), report({ split: true })).split).toBe(true);
-  });
-
-  it("is empty only when nothing was lost, split or refused", () => {
-    expect(isEmpty(emptyReport())).toBe(true);
-    for (const lost of [{ comments: 1 }, { pictures: 1 }, { footnotes: 1 }, { other: 1 }, { refused: true }, { split: true }]) {
-      expect(isEmpty(report(lost))).toBe(false);
-    }
   });
 });
 

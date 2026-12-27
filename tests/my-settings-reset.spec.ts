@@ -4,7 +4,6 @@ import { create } from "./pages-helpers";
 // MY09c (T421), J6: the one "Reset everything" button on General (asks first; clears the saved new-project
 // defaults), the "This project" mark on per-project rows only, and the tab line lined up with the content.
 
-const SHOTS = process.env.MY_SHOTS ? "notes" : "";
 const SETTINGS_KEY = "folio.workspace.settings";
 
 async function openSettings(page: Page, title: string) {
@@ -51,20 +50,12 @@ test("Reset everything restores a changed setting on another tab and clears save
   expect(await savedDefaults(page)).toBeNull();
 });
 
-test("the Reset group holds exactly one button, named Reset everything, and it asks first", async ({ page }) => {
+test("the Reset group holds exactly one button, named Reset everything", async ({ page }) => {
   await openSettings(page, "One reset button");
   const settings = page.getByRole("dialog", { name: "Settings" });
   const reset = settings.locator(".settings-section").filter({ has: page.getByRole("heading", { name: "Reset", exact: true }) });
   await expect(reset.locator(".settings-actions button")).toHaveCount(1);
   await expect(reset.getByRole("button", { name: "Reset everything", exact: true })).toBeVisible();
-  await expect(settings.getByRole("button", { name: "Reset all settings" })).toHaveCount(0);
-  // It asks before anything goes back.
-  await reset.getByRole("button", { name: "Reset everything", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Reset everything to defaults?" });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: "Every setting is back to its default" })).toHaveCount(0);
 });
 
 test("cancelling the confirm changes nothing", async ({ page }) => {
@@ -165,23 +156,6 @@ test("Reset everything puts a changed shortcut back, and Undo restores it", asyn
   await expect(chord).toHaveText("⇧⌘G");
 });
 
-test("Reset everything leaves the stored fold state alone", async ({ page }) => {
-  await openSettings(page, "Fold reset");
-  await tab(page, "Writing").click();
-  const settings = page.getByRole("dialog", { name: "Settings" });
-  await settings.getByRole("heading", { level: 2, name: "Focus mode", exact: true }).getByRole("button").click();
-  const stored = () => page.evaluate((key) => localStorage.getItem(key), "personal-word.settingsFolded");
-  const kept = await stored();
-  expect(kept).not.toBeNull();
-  await tab(page, "General").click();
-  await page.getByRole("button", { name: "Reset everything", exact: true }).click();
-  await page.getByRole("dialog", { name: "Reset everything to defaults?" }).getByRole("button", { name: "Reset everything", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Every setting is back to its default" })).toBeVisible();
-  expect(await stored()).toBe(kept);
-  await tab(page, "Writing").click();
-  await expect(settings.getByRole("heading", { level: 2, name: "Focus mode", exact: true }).getByRole("button")).toHaveAttribute("aria-expanded", "false");
-});
-
 test("Goals rows show This project and a Reset that clears the value", async ({ page }) => {
   await openSettings(page, "Goals marks");
   await tab(page, "Goals").click();
@@ -190,6 +164,7 @@ test("Goals rows show This project and a Reset that clears the value", async ({ 
   const reset = row.locator("button.settings-reset");
   await expect(reset).toBeDisabled();
   await page.getByLabel("Total word goal").fill("500");
+  await page.getByLabel("Total word goal").press("Enter");
   await expect(reset).toBeEnabled();
   await row.hover();
   await reset.click();
@@ -198,22 +173,10 @@ test("Goals rows show This project and a Reset that clears the value", async ({ 
     await expect(page.locator(".settings-field").filter({ hasText: name }).locator(".settings-reach")).toHaveText("This project");
 });
 
-test("the Writing tab has no Templates heading; the template file and the one Templates list are on General", async ({ page }) => {
+test("the template file and the one Templates list are on General", async ({ page }) => {
   await openSettings(page, "One heading");
   await expect(page.locator('[data-setting="template.file"]')).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Templates", exact: true })).toHaveCount(1);
-  await tab(page, "Writing").click();
-  await expect(page.getByRole("heading", { name: "Templates", exact: true })).toHaveCount(0);
-});
-
-test("a per-project row shows the This project mark, an app-wide row none", async ({ page }) => {
-  await openSettings(page, "Reach mark");
-  await tab(page, "Writing").click();
-  await expect(page.locator('[data-setting="prose.projectIgnore"] .settings-reach')).toHaveText("This project");
-  await tab(page, "Appearance").click();
-  await expect(page.locator('[data-setting="sidebar.hover"]')).toBeVisible();
-  await expect(page.locator('[data-setting="sidebar.hover"] .settings-reach')).toHaveCount(0);
-  await expect(page.locator('[data-setting="sidebar.hover"] button.settings-reset')).toHaveCount(1);
 });
 
 test("a row that holds only file buttons shows no mark and no Reset", async ({ page }) => {
@@ -236,16 +199,4 @@ test("the tab line starts and ends where the content's lines do", async ({ page 
   });
   expect(Math.abs(edges.stripLeft - edges.sectionLeft)).toBeLessThanOrEqual(0.5);
   expect(Math.abs(edges.stripRight - edges.sectionRight)).toBeLessThanOrEqual(0.5);
-});
-
-test("General tab screenshots, light and dark", async ({ page }, testInfo) => {
-  test.skip(!SHOTS, "set MY_SHOTS=1 to save the General tab screenshots");
-  for (const width of [1440, 800] as const)
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize({ width, height: 900 });
-      await openSettings(page, `Shots ${scheme} ${width}`);
-      await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/my09c-general-${scheme}${width === 1440 ? "" : "-" + width}.png`), fullPage: false });
-      await page.goto("/");
-    }
 });

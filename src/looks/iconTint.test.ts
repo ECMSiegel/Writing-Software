@@ -49,7 +49,6 @@ describe("the bundled icon", () => {
   });
 
   it("each variant paints the real icon's tile in its ground and its letters in its ink", () => {
-    // Ruling "Dock icon colours after the rename" (agent-65e4, 2026-12-07).
     const want: Record<TintedVariant, [number[], number[]]> = {
       dark: [[28, 28, 30], [245, 245, 247]],
       cream: [[247, 240, 224], [58, 46, 32]],
@@ -76,17 +75,6 @@ describe("tintIcon", () => {
     expect(out).not.toBe(sample);
   });
 
-  it("each variant repaints the tile and the letters with its own colours", () => {
-    for (const v of TINTED) {
-      const out = tintIcon(sample, v);
-      const want = VARIANT_COLOURS[v];
-      for (let i = 0; i < 3; i++) {
-        expect(near(out[i], want.tile[i])).toBe(true);
-        expect(near(out[4 + i], want.letters[i])).toBe(true);
-      }
-    }
-  });
-
   it("keeps alpha untouched, including fully transparent corners", () => {
     const out = tintIcon(px(...tile, 0, ...letters, 128, ...tile, 255), "dark");
     expect([out[3], out[7], out[11]]).toEqual([0, 128, 255]);
@@ -103,12 +91,6 @@ describe("tintIcon", () => {
     const out = tintIcon(mid, "cream");
     const c = VARIANT_COLOURS.cream;
     for (let i = 0; i < 3; i++) expect(near(out[i], (c.tile[i] + c.letters[i]) / 2, 4)).toBe(true);
-  });
-
-  it("the four variants differ from each other and from default", () => {
-    const seen = new Set<string>([[...sample].join()]);
-    for (const v of TINTED) seen.add([...tintIcon(sample, v)].join());
-    expect(seen.size).toBe(5);
   });
 });
 

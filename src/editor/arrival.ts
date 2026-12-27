@@ -1,9 +1,9 @@
-// Coming back to a section (K11). Every drawn section keeps its place in `placeMemory` current, and an editor that has
+// Coming back to a section. Every drawn section keeps its place in `placeMemory` current, and an editor that has
 // just been drawn is put back there: the line, then the caret, then the keyboard.
 import type { Editor } from "@tiptap/react";
 import { NodeSelection, Selection, type Transaction } from "@tiptap/pm/state";
 import { paginationKey } from "./pageState";
-import { capturePlace, placeMemory, type Place } from "./placeMemory";
+import { placeMemory, type Place } from "./placeMemory";
 import { applyPlace, caretLine, drawnIn, followCaret, inFirstLine, linePx, lineSpan, measurePlace } from "./restorePlace";
 import { holdLine } from "./useLineHold";
 
@@ -49,18 +49,18 @@ export function flushArrival(): void {
  * Puts the writer back in a drawn section: the one way a stored place is put back, and the one place its fraction
  * becomes pixels. A place whose text has changed since is dropped; then no line moves. `scrollBy` is the pane's own way
  * of scrolling, where it has one. `only: "line"` leaves the caret and the keyboard alone, `only: "caret"` the view.
- * Returns its stop; a jump, or the writer's own input, also ends it.
+ * A jump, or the writer's own input, ends its hold on the line.
  */
 export function applyArrival(
   editor: Editor,
   { projectId, entryId, from, select, focus }: Arrival,
-  how: { scrollBy?: (dy: number) => void; only?: "line" | "caret" } = {},
-): () => void {
+  how: { scrollBy?: (dy: number, of?: string) => void; only?: "line" | "caret" } = {},
+): void {
   const scroller = editor.view.dom.closest<HTMLElement>(".writer-scroll");
-  if (!scroller) return () => {};
-  // SC-10: in Scroll through sections an undo leaves the view where the writer was.
+  if (!scroller) return;
+  // In Scroll through sections an undo leaves the view where the writer was.
   const only = how.only ?? (from === "undo" && editor.view.dom.closest(".section-slot") ? "caret" : undefined);
-  const kept = capturePlace(projectId, entryId);
+  const kept = placeMemory.get(projectId, entryId);
   const place = kept && JSON.stringify(kept.content) === JSON.stringify(editor.getJSON()) ? kept : null;
   const { from: head, to } = editor.state.selection;
   let stop = () => {};
@@ -115,7 +115,6 @@ export function applyArrival(
       },
     });
   placed = true;
-  return () => stop();
 }
 
 /**
@@ -136,7 +135,7 @@ export function landEditor(editor: Editor, projectId: string, entryId: string,
     const at = document.activeElement;
     // Not from a dialog or the Find bar that opened meanwhile.
     if (asked) applyArrival(editor, { ...asked, focus: asked.focus && (at === had || at === document.body) });
-    else if (returns && capturePlace(projectId, entryId)) applyArrival(editor, { projectId, entryId, from: "open", focus: focused && at === document.body });
+    else if (returns && placeMemory.get(projectId, entryId)) applyArrival(editor, { projectId, entryId, from: "open", focus: focused && at === document.body });
   });
 }
 

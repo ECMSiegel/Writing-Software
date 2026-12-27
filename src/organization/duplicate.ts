@@ -4,47 +4,41 @@ import type { PendingPdf } from "../assets/pdf";
 import { mapReferences } from "../carry/idmap";
 import type { JSONContent } from "@tiptap/react";
 import type { Entry, Project } from "../model";
+import type { Footnote } from "../research/types";
+
+/**
+ * A copy of `content` whose footnote marks have new ids, and the records for them. One id in two places would be one
+ * note: numbered once, and cited as it stands in only one of them. A mark without a record keeps its id.
+ */
+export function withOwnNotes(content: JSONContent, footnotes: Footnote[]): { content: JSONContent; notes: Footnote[] } {
+  const copy = structuredClone(content);
+  const marks: JSONContent[] = [];
+  const collect = (node: JSONContent) => {
+    if (node.type === "footnoteReference" && typeof node.attrs?.id === "string") marks.push(node);
+    node.content?.forEach(collect);
+  };
+  collect(copy);
+  const used = new Set(marks.map((node) => node.attrs!.id));
+  const originals = footnotes.filter((note) => used.has(note.id));
+  const ids = new Map(originals.map((note) => [note.id, crypto.randomUUID()]));
+  for (const node of marks) node.attrs!.id = ids.get(node.attrs!.id) ?? node.attrs!.id;
+  return { content: copy, notes: originals.map((note) => ({ ...structuredClone(note), id: ids.get(note.id)! })) };
+}
 
 /** Duplicate one section or fragment in place, preserving its group and remapping owned notes. */
 export function duplicateEntry(project: Project, entryId: string): Project {
   const original = project.entries.find((entry) => entry.id === entryId);
   if (!original) throw new Error("Entry to duplicate was not found.");
 
+  const { content, notes: newNotes } = withOwnNotes(original.content, project.research?.footnotes ?? []);
   const copy: Entry = {
     ...structuredClone(original),
     id: crypto.randomUUID(),
     title: `${original.title} copy`,
+    content,
     updatedAt: new Date().toISOString(),
     uses: [],
   };
-  const footnoteIds = new Set<string>();
-  const collect = (node: JSONContent) => {
-    if (node.type === "footnoteReference" && typeof node.attrs?.id === "string")
-      footnoteIds.add(node.attrs.id);
-    node.content?.forEach(collect);
-  };
-  collect(copy.content);
-  const referencedNotes = (project.research?.footnotes ?? []).filter((note) =>
-    footnoteIds.has(note.id),
-  );
-  const footnotes = new Map(
-    referencedNotes.map((note) => [note.id, crypto.randomUUID()]),
-  );
-  const remap = (node: JSONContent) => {
-    if (
-      node.type === "footnoteReference" &&
-      typeof node.attrs?.id === "string"
-    ) {
-      const id = footnotes.get(node.attrs.id);
-      if (id) node.attrs.id = id;
-    }
-    node.content?.forEach(remap);
-  };
-  remap(copy.content);
-  const newNotes = referencedNotes.map((note) => ({
-    ...structuredClone(note),
-    id: footnotes.get(note.id)!,
-  }));
 
   const annotations = project.annotations ?? [];
   const copiedAnnotations = annotations
@@ -143,11 +137,7 @@ export function duplicateProject(
       updatedAt: timestamp,
       revision: 1,
     },
-    assets: assets.map((asset) => ({
-      ...asset,
-      meta: { ...asset.meta },
-      bytes: new Uint8Array(asset.bytes),
-    })),
+    assets,
   };
 }
 

@@ -4,7 +4,6 @@
   top: calc(100% + 2px);
   left: 0;
   z-index: var(--layer-popover);
-  box-sizing: border-box;
   background: var(--elevation-raised);
   border: 1px solid var(--line);
   border-radius: 0;
@@ -35,7 +34,6 @@
 }
 [data-popover-item] {
   position: relative;
-  z-index: 1;
   background: transparent;
   color: var(--text);
   opacity: 1;

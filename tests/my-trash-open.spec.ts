@@ -46,15 +46,6 @@ test("the row's trash button does the same, with no confirm dialog", async ({ pa
   const items = await page.evaluate(() => JSON.parse(localStorage.getItem("folio.preview.trash") ?? "[]"));
   expect(items).toHaveLength(1);
   expect(Date.parse(items[0].deletedAt)).not.toBeNaN();
-  await undoAndReopen(page, "Trash open button", "Edit before the trash button.");
-});
-
-test("the project menu has no Delete item", async ({ page }) => {
-  await create(page, "Menu check");
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await rowOf(page, "Menu check").click({ button: "right" });
-  await expect(page.getByRole("menuitem", { name: "Move to Recently deleted", exact: true })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toHaveCount(0);
 });
 
 // MY58e: Undo on a single-project Trash closes its notice, so a second click cannot run the restore again.

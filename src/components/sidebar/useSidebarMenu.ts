@@ -13,7 +13,7 @@ export const onRow =
     down(e);
   };
 
-/** Keyboard moves of rows and headings, and the right-click menu of each (wave 5, E4). */
+/** Keyboard moves of rows and headings, and the right-click menu of each. */
 export function useSidebarMenu({
   aside,
   announce,
@@ -65,7 +65,7 @@ export function useSidebarMenu({
     const replaced = /^Replaces (.*) (?:on|in) the (?:left|middle|right)$/.exec(describeBeside?.(target) ?? "")?.[1];
     return { label: replaced ? `Open beside -- replaces ${replaced}` : "Open beside", disabled, run };
   };
-  // Right-click / Shift+F10 / ContextMenu-key menu on rows and group headings (wave 5, E4).
+  // Right-click / Shift+F10 / ContextMenu-key menu on rows and group headings.
   const [menu, setMenu] = useState<{
     x: number;
     y: number;

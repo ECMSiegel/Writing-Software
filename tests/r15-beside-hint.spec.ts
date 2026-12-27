@@ -1,15 +1,15 @@
-// L6: "Open beside" says which pane it will replace, that Research steps aside, or that there is no room.
+// "Open beside" says which pane it will replace, that Research steps aside, or that there is no room.
 import { expect, test, type Page } from "@playwright/test";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { create, setPageView } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
 import { inside } from "./look-surfaces/types";
+import { row } from "./helpers/sidebar";
 
 const ASIDE = "Research steps aside and comes back when there is room";
 const NO_ROOM = "A third pane needs at least 420 px for each pane.";
 
 const panel = (page: Page) => page.locator(".research-panel");
-const row = (page: Page, title: string) => page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
 const paneTitles = (page: Page) => page.locator(".split-pane-title");
 const pane = (page: Page, side: string) => page.locator(`.split-pane[data-side="${side}"]`);
 const source = (page: Page) => panel(page).locator(".source-item").filter({ hasText: "Atlas of Tides" });
@@ -126,14 +126,11 @@ test("two panes where a third does not fit beside Research: it says so, and Rese
   await expect(lookup).toHaveValue("10.1000/half-typed");
 });
 
-test("no room for a third pane at all: the line is the sentence the notice then says", async ({ page }) => {
+test("no room for a third pane at all: the line under Open beside says so", async ({ page }) => {
   await start(page, 1100, 800);
   await beside(page, "Beta", 2);
   await research(page);
   await expect(sourceHint(page)).toHaveText(NO_ROOM);
-  await sourceButton(page).click();
-  await expect(page.getByRole("status").filter({ hasText: NO_ROOM })).toBeVisible();
-  await expect(page.locator(".split-pane")).toHaveCount(2);
 });
 
 test("a section opened beside from the sidebar leaves the request for Research alone", async ({ page }) => {

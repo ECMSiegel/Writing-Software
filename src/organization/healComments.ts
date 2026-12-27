@@ -62,10 +62,23 @@ export function healComments(p: Project): Project {
 
 /**
  * A version about to be restored whole over `live`: its comments stand in its own words, so they get the stamp their
- * section will have. Else the change looks for them as if they were the live text's.
+ * section will have (a section with the same words keeps the one it has). Else the change looks for them as if they
+ * were the live text's. So does the spot of deleted words, when it is of the version's own text (K7.1).
  */
 export function forRestore(version: Project, live: Project): Project {
-  const next = new Map(live.entries.map((e) => [e.id, (e.contentRevision ?? 0) + 1]));
-  return !version.annotations ? version : { ...version, annotations: version.annotations.map((a) =>
-    a.anchor && a.anchor.status !== "detached" && next.has(a.entryId) ? { ...a, anchor: { ...a.anchor, entryRevision: next.get(a.entryId)! } } : a) };
+  const theirs = new Map(version.entries.map((e) => [e.id, e]));
+  const docs = new Map<string, { size: number; stamp: number } | null>();
+  const sectionOf = (id: string) => {
+    const [now, next] = [live.entries.find((e) => e.id === id), theirs.get(id)];
+    const [was, doc] = [now && readEntryDocument(now), next && readEntryDocument(next)];
+    return was && doc ? { size: doc.content.size, stamp: (now!.contentRevision ?? 0) + (was.eq(doc) ? 0 : 1) } : null;
+  };
+  return !version.annotations ? version : { ...version, annotations: version.annotations.map((a) => {
+    const { anchor } = a;
+    if (!anchor || (anchor.status === "detached" && !anchor.lost)) return a;
+    if (!docs.has(a.entryId)) docs.set(a.entryId, sectionOf(a.entryId));
+    const section = docs.get(a.entryId);
+    if (!section || (anchor.lost && (anchor.entryRevision !== (theirs.get(a.entryId)!.contentRevision ?? 0) || anchor.from > section.size))) return a;
+    return { ...a, anchor: { ...anchor, entryRevision: section.stamp } };
+  }) };
 }

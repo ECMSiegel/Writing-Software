@@ -1,19 +1,22 @@
 import { test, expect, type Page } from "@playwright/test";
 import { insertAction } from "./helpers/toolbarMenus";
+import { create, createHere } from "./pages-helpers";
 
-// W0-8: the picture resolver and its caches in src/App.tsx (later src/app/useProjectAssets.ts).
+// W0-8: the picture resolver and its caches in src/app/useProjectAssets.ts.
 // A picture put into one project must still load after another project has been open and the
 // first is opened again, and the blob address handed out in the first visit must be revoked once
 // the project changes (the resolver effect's cleanup), while the new visit gets a fresh one.
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-async function createProject(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.locator(".save-status")).toHaveText("Saved");
+/** Inserts a PNG (base64 `bytes`) through the Insert menu and gives it its alternative text. */
+async function insertPicture(page: Page, bytes: string, name: string, alt: string) {
+  const chooser = page.waitForEvent("filechooser");
+  await insertAction(page, "Insert image");
+  await (await chooser).setFiles({ name, mimeType: "image/png", buffer: Buffer.from(bytes, "base64") });
+  const field = page.getByRole("textbox", { name: "Image alternative text" });
+  await field.fill(alt);
+  await field.press("Enter");
 }
 
 // True when the blob address can still be read, false when the browser refuses it.
@@ -31,28 +34,18 @@ test("a stored picture loads again after another project was open, and blob addr
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await createProject(page, "Assets A");
+  await create(page, "Assets A");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.click();
   await page.keyboard.type("Before the picture.");
 
-  const chooser = page.waitForEvent("filechooser");
-  await insertAction(page, "Insert image");
   const imageBytes = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
     canvas.getContext("2d")!.fillRect(0, 0, 1, 1);
     return canvas.toDataURL("image/png").split(",")[1];
   });
-  await (await chooser).setFiles({
-    name: "assets-a.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(imageBytes, "base64"),
-  });
-  const alt = page.getByRole("textbox", { name: "Image alternative text" });
-  await alt.fill("Picture in A");
-  await alt.press("Enter");
+  await insertPicture(page, imageBytes, "assets-a.png", "Picture in A");
   const figure = editor.locator("figure.doc-image");
   await expect(figure.locator("img")).toHaveAttribute("src", /^blob:/);
   await expect(figure.locator("img")).toHaveJSProperty("naturalWidth", 1);
@@ -65,7 +58,7 @@ test("a stored picture loads again after another project was open, and blob addr
   const tabs = page.getByRole("navigation", { name: "Open projects" });
   await tabs.getByRole("button", { name: "Projects", exact: true }).click();
   await expect(page.getByRole("button", { name: "Start new project" })).toBeVisible();
-  await createProject(page, "Assets B");
+  await createHere(page, "Assets B");
   await expect(editor).toBeVisible();
   await expect(editor.locator("figure.doc-image")).toHaveCount(0);
 
@@ -86,16 +79,7 @@ test("a stored picture loads again after another project was open, and blob addr
   // selection as it was left, on the first picture, which an insert would replace: put the caret in the text first.
   await editor.getByText("Before the picture.").click();
   await page.keyboard.press("End");
-  const chooser2 = page.waitForEvent("filechooser");
-  await insertAction(page, "Insert image");
-  await (await chooser2).setFiles({
-    name: "assets-a2.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(imageBytes, "base64"),
-  });
-  const alt2 = page.getByRole("textbox", { name: "Image alternative text" });
-  await alt2.fill("Second picture in A");
-  await alt2.press("Enter");
+  await insertPicture(page, imageBytes, "assets-a2.png", "Second picture in A");
   await expect(editor.locator("figure.doc-image")).toHaveCount(2);
   for (const img of await editor.locator("figure.doc-image img").all()) {
     await expect(img).toHaveAttribute("src", /^blob:/);

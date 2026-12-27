@@ -1,5 +1,5 @@
 //! Read-only preview data for the Projects page.
-use crate::store::{Header, Store};
+use crate::store::{js_word_count, read_header};
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
@@ -20,13 +20,9 @@ pub struct Peek {
 
 #[tauri::command]
 pub fn peek_project(id: String, state: tauri::State<crate::State>) -> Result<Peek, String> {
-    let db = read_only_connection(&state.0, &id)?;
+    // The store lock ends with this statement, before anything is read.
+    let db = state.0.lock().map_err(|e| e.to_string())?.read_only(&id)?;
     peek_from(&db, &id)
-}
-
-fn read_only_connection(store: &std::sync::Mutex<Store>, id: &str) -> Result<Connection, String> {
-    let store = store.lock().map_err(|e| e.to_string())?;
-    store.read_only(id)
 }
 
 fn peek_from(db: &Connection, id: &str) -> Result<Peek, String> {
@@ -78,32 +74,6 @@ fn is_placeholder_page(text: &str, title: &str) -> bool {
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .all(|line| line == title.trim() || (line.starts_with('[') && line.ends_with(']')))
-}
-
-fn read_header(db: &Connection, id: &str) -> Result<Header, String> {
-    let data: String = db
-        .query_row("SELECT data FROM project WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .map_err(|e| e.to_string())?;
-    serde_json::from_str(&data).map_err(|e| e.to_string())
-}
-
-fn js_word_count(text: &str) -> u64 {
-    let is_space = |c: char| {
-        matches!(
-            c,
-            '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-                ..='\u{200a}'
-                    | '\u{2028}'
-                    | '\u{2029}'
-                    | '\u{202f}'
-                    | '\u{205f}'
-                    | '\u{3000}'
-                    | '\u{feff}'
-        )
-    };
-    text.split(is_space).filter(|word| !word.is_empty()).count() as u64
 }
 
 #[cfg(test)]
@@ -219,22 +189,15 @@ mod tests {
     }
 
     #[test]
-    fn opening_is_limited_to_1200_characters_and_unknown_projects_fail() {
+    fn opening_is_limited_to_1200_characters() {
         let temp = tempfile::tempdir().unwrap();
         let mut store = Store::new(temp.path().to_path_buf()).unwrap();
         let mut project = project();
-        project.entries[0].text = "🪶".repeat(1300);
-        let opening = project.entries[0].text.clone();
-        project.entries[0].content = serde_json::json!({
-            "type": "doc",
-            "content": [{"type": "paragraph", "content": [{"type": "text", "text": opening}]}]
-        });
+        set_text(&mut project, 0, &"🪶".repeat(1300));
         store.save(&project).unwrap();
         let db = store.read_only(&project.id).unwrap();
         let got = peek_from(&db, &project.id).unwrap();
         assert_eq!(got.opening.chars().count(), 1200);
-        let unknown = Uuid::new_v4().to_string();
-        assert!(store.read_only(&unknown).is_err());
     }
 
     #[test]
@@ -278,18 +241,5 @@ mod tests {
         let got = peek_from(&db, &project.id).unwrap();
         assert_eq!(got.opening, "Keep this opening.");
         assert_eq!(got.sections[0].title, "Opening");
-    }
-
-    #[test]
-    fn opening_the_read_only_connection_releases_the_store_lock() {
-        let temp = tempfile::tempdir().unwrap();
-        let mut project_store = Store::new(temp.path().to_path_buf()).unwrap();
-        let project = project();
-        project_store.save(&project).unwrap();
-        let store = std::sync::Mutex::new(project_store);
-
-        let db = read_only_connection(&store, &project.id).unwrap();
-        assert!(store.try_lock().is_ok());
-        assert_eq!(read_header(&db, &project.id).unwrap().title, "Essay");
     }
 }

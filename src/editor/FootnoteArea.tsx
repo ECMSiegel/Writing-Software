@@ -4,6 +4,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from "react";
+import { composingKey } from "../components/boxKeys";
 import type { CitationPart } from "../research/citations";
 import { Cite } from "../research/Cite";
 import { endTypingVisit } from "../undo/timeline";
@@ -13,7 +14,6 @@ export type FootnoteNote = {
   number: number;
   text: string;
   citation: CitationPart[];
-  editable: boolean;
   /** True when the note cites a source; those keep native Backspace behaviour. */
   sourced: boolean;
 };
@@ -53,7 +53,6 @@ export function FootnoteBlock({
   );
 }
 
-/** Off-screen copy of the note rows, used only to measure heights. */
 export function FootnoteRows({
   notes,
   measuring = false,
@@ -85,9 +84,7 @@ function FootnoteRow({
 }: NoteHandlers & { note: FootnoteNote; measuring: boolean }) {
   const editing = editingId === note.id;
   const open = () => {
-    if (measuring) return;
-    if (note.editable) onEdit(note.id);
-    else onSourceDetails?.(note.id);
+    if (!measuring) onEdit(note.id);
   };
   return (
     <div
@@ -174,7 +171,7 @@ function FootnoteTextarea({
           onDeleteEmpty(note.id);
           return;
         }
-        if (event.key !== "Escape") return;
+        if (event.key !== "Escape" || composingKey(event)) return;
         event.preventDefault();
         event.currentTarget.blur();
       }}

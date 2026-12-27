@@ -17,3 +17,10 @@ describe("other fixtures (F50, F51) -- unverified Chicago text", () => {
     }
   }
 });
+
+describe("an other source's type of work in a full note", () => {
+  const note = (genre: string) => renderMarked(citationParts({ id: "o", kind: "other", title: "Budget", authors: ["Ann Lee"], genre, year: "1969" }, "full"));
+  it.each([["NASA memo", "NASA memo"], ["PhD application", "PhD application"], ["Dr. King speech", "Dr. King speech"], ["C. S. Lewis letter", "C. S. Lewis letter"], ["Senate report", "senate report"], ["Manuscript, unfinished", "manuscript, unfinished"]])("%j prints as %j", (genre, printed) => {
+    expect(note(genre)).toBe(`Ann Lee, “Budget,” ${printed}, 1969.`);
+  });
+});

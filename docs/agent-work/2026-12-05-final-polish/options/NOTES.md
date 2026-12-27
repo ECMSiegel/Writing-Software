@@ -8,7 +8,6 @@
 | (d) Shared heading style (project title, Research, Fragments, History) | 15 px semibold, as the project title is today | 13 px bold, like sidebar headings | Option 1 (15 px semibold) | d-1-light.png, d-1-dark.png, d-2-light.png, d-2-dark.png |
 
 Notes
-- Each picture has a matching .html file (same name). They load the app's built stylesheet from `node_modules/.cache/personal-word-beta/fp/FP03-dist/` and use the real classes (`modal-backdrop`, `dialog`, `settings-field`, `settings-check`, `cluster`, `dropdown`, `tabs`, `panel-heading`, `project-title-input`).
 - Sample content only: the labels and values in the rows are stand-ins for the real ones the cards will build.
 - (d) is drawn on a bare page, not the full app: the Research, Fragments and History headings are shown as three panels, and the project title as its input.
-- The mock-ups are static; the heading and layout differences are applied by small inline styles in each file, not by app code.
+- The mock-ups are static pictures, not app code.

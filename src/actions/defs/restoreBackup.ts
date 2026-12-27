@@ -6,7 +6,6 @@ import { capabilities } from "../../web/capabilities";
 defineAction({
   id: "backup.restore",
   label: "Restore from a backup...",
-  menuLabel: "Restore from a backup...",
   group: "File",
   where: "app",
   enabled: () => capabilities.restoreFromFolder(),

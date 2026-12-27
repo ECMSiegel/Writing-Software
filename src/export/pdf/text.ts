@@ -1,5 +1,5 @@
 import { rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import type { Block, Inline } from "../document";
+import type { Inline } from "../document";
 import type { DocumentSettings } from "../../research/types";
 import type { Line } from "./geometry";
 
@@ -11,6 +11,8 @@ const hexRgb = (hex: string) => {
   const n = parseInt(hex.slice(1), 16);
   return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 };
+
+export type Wrap = ReturnType<typeof createText>["wrap"];
 
 // Measuring, wrapping and drawing text lines.
 export function createText(
@@ -28,12 +30,6 @@ export function createText(
       throw shapeError();
     }
   };
-  const marker = (block: Block) =>
-    block.list?.kind === "bullet"
-      ? "• "
-      : block.list?.kind === "ordered"
-        ? `${block.list.number ?? 1}. `
-        : "";
   function wrap(
     runs: Inline[],
     lineSize = size,
@@ -48,8 +44,12 @@ export function createText(
       leftIndent +
       (hanging ? (result.length ? 36 : 0) : result.length ? 0 : firstIndent);
     let line: Inline[] = [],
-      w = 0;
+      w = 0,
+      // The line before was ended here for want of room, so the blank it broke at is not drawn. The blanks a line of
+      // the writer's begins with are.
+      broke = false;
     const push = (last = false) => {
+      broke = !last;
       result.push({
         last,
         room: width - indent() - rightIndent,
@@ -85,7 +85,7 @@ export function createText(
         const n = (measure(item) * lineSize) / size;
         if (n > width - indent() - rightIndent && !token.trim()) continue;
         if (w + n > width - indent() - rightIndent && line.length) push();
-        if (!line.length && !token.trim()) continue;
+        if (broke && !line.length && !token.trim()) continue;
         if (n > width - indent() - rightIndent) {
           // Split oversized tokens by Unicode code point so URLs/long words do not vanish.
           let part = "";
@@ -110,7 +110,7 @@ export function createText(
       }
     }
     if (line.length || !result.length) push(true);
-    else if (result.length) result[result.length - 1].last = true;
+    else result[result.length - 1].last = true;
     return result;
   }
   const drawTextLine = (
@@ -130,25 +130,28 @@ export function createText(
     const isGap = (r: Inline) => !r.text.trim() && !r.lineBreak;
     let end = line.runs.length;
     while (end > 0 && isGap(line.runs[end - 1])) end--;
-    const gaps = line.runs.slice(0, end).filter(isGap).length;
+    const start = Math.max(0, line.runs.findIndex((r) => !isGap(r)));
+    const gaps = line.runs.slice(start, end).filter(isGap).length;
     const trimmed = line.runs.slice(0, end).reduce((w, r) => w + measure(r), 0);
+    // The width between the paragraph's indents: what alignment and justifying share out.
+    const room = line.room ?? available - (line.indent ?? 0);
     const extra =
       line.align === "justify" && !line.last && gaps > 0
-        ? Math.max(0, (line.room ?? available - (line.indent ?? 0)) - trimmed) / gaps
+        ? Math.max(0, room - trimmed) / gaps
         : 0;
     let x =
       baseX +
       (line.indent ?? 0) +
       (line.align === "center"
-        ? (available - lineWidth) / 2
+        ? (room - lineWidth) / 2
         : line.align === "right"
-          ? available - lineWidth
+          ? room - lineWidth
           : 0);
     line.runs.forEach((r, i) => {
       const fs = runSize(r);
       // Raised and lowered words leave the line by a share of the size they stand in.
       const at = y + (r.fontSize ?? size) * (r.superscript ? 0.33 : r.subscript ? -0.2 : 0);
-      const w = measure(r) + (extra && i < end && isGap(r) ? extra : 0);
+      const w = measure(r) + (extra && i > start && i < end && isGap(r) ? extra : 0);
       if (r.highlight)
         page.drawRectangle({
           x,
@@ -170,5 +173,5 @@ export function createText(
       x += w;
     });
   };
-  return { runSize, measure, marker, wrap, drawTextLine };
+  return { measure, wrap, drawTextLine };
 }

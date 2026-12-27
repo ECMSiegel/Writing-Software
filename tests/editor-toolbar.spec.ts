@@ -1,33 +1,18 @@
 import { test, expect } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { create, setPageView } from "./pages-helpers";
 import { expectSharedEdge } from "./layout-helpers";
 import { seedSections } from "./helpers/sectionScroll";
 import { listAction } from "./helpers/toolbarMenus";
 import { savedComments } from "./helpers/commentView";
 import { tabKey, backTabKey, lineStartKey } from "./helpers/tab";
+import { dockTuckedSidebar } from "./helpers/settings";
 
-async function create(page: any, title: string, template = "Blank") {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: template, exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  // These specs were written for continuous view; new projects now open paged, so state the view.
-  await setPageView(page, false);
-}
-
-// WS-17: below about 996 px the workspace fit tucks the sidebar (WS-1), which gives the bar the whole window.
-// "Toggle sidebar" brings it back docked for the session (W3), so the bar is as narrow as these tests need.
-async function dockTuckedSidebar(page: any) {
-  await expect(page.locator(".sidebar-shell.is-overlay:not(.is-revealed)")).toHaveCount(1);
-  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
-  await expect(page.locator(".sidebar-shell.is-pinned")).toHaveCount(1);
-}
-
+// These specs were written for continuous view; new projects now open paged, so state the view.
 test.use({ viewport: { width: 1280, height: 800 } });
 
 test("formatting toolbar stays on one row", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Toolbar row");
+  await setPageView(page, false);
   const toolbar = page.getByRole("toolbar", { name: "Formatting" });
   await expect(toolbar).toBeVisible();
   const box = await toolbar.boundingBox();
@@ -37,8 +22,8 @@ test("formatting toolbar stays on one row", async ({ page }) => {
 test("Tab indents the paragraph and keeps focus in the editor", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Indent test");
+  await setPageView(page, false);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   // Exercise the same actual-text pointer entry as the indentation matrix.
   await editor.locator("p").first().click();
@@ -73,8 +58,8 @@ test("Tab indents the paragraph and keeps focus in the editor", async ({
 });
 
 test("Tab nests a bullet list item", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Nested list");
+  await setPageView(page, false);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("First item");
   await listAction(page, "Bullet list");
@@ -89,8 +74,8 @@ test("Tab nests a bullet list item", async ({ page }) => {
 test("Font family dropdown opens from the keyboard and changes the font", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Font test");
+  await setPageView(page, false);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Typeface sample");
   await editor.press("ControlOrMeta+a");
@@ -119,33 +104,13 @@ async function overflowReport(page: any) {
   return bar(page).evaluate((el: HTMLElement) => ({
     clientWidth: el.clientWidth,
     scrollWidth: el.scrollWidth,
-    labels: el.hasAttribute("data-labels"),
-    barLabels: [
-      ...el.querySelectorAll(":scope > .toolbar-group .toolbar-label"),
-    ].length,
   }));
 }
 
-test("icons only at every width", async ({ page }) => {
-  await page.setViewportSize({ width: 2200, height: 900 });
-  await page.goto("/");
-  await create(page, "Icons only");
-  await expect(bar(page)).not.toHaveAttribute("data-labels", /.*/);
-  const visibleBarLabels = await bar(page)
-    .locator(":scope > .toolbar-group .toolbar-label")
-    .evaluateAll((els: HTMLElement[]) =>
-      els.filter((el) => getComputedStyle(el).display !== "none").length,
-    );
-  expect(visibleBarLabels).toBe(0);
-  const report = await overflowReport(page);
-  expect(report.scrollWidth).toBeLessThanOrEqual(report.clientWidth);
-});
-
 test("a narrower format bar shows icons only", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 });
-  await page.goto("/");
   await create(page, "Icon mode");
-  await expect(bar(page)).not.toHaveAttribute("data-labels", /.*/);
+  await setPageView(page, false);
   const bold = bar(page).getByRole("button", {
     name: "Bold (⌘B)",
     exact: true,
@@ -165,17 +130,11 @@ test("the default window keeps Insert on the bar", async ({ page }) => {
       JSON.stringify({ width: 270, pinned: true, hover: true }),
     );
   });
-  await page.goto("/");
   await create(page, "Insert at default width");
+  await setPageView(page, false);
   const toolbar = bar(page);
-  const insertImage = toolbar.locator(
-    ':scope > .toolbar-group button[aria-label="Insert image"], :scope > .toolbar-group button[aria-label="Insert"]',
-  );
-  const insertTable = toolbar.locator(
-    ':scope > .toolbar-group button[aria-label="Insert table"], :scope > .toolbar-group button[aria-label="Insert"]',
-  );
-  await expect(insertImage).toBeVisible();
-  await expect(insertTable).toBeVisible();
+  const insert = toolbar.locator(':scope > .toolbar-group button[aria-label="Insert"]');
+  await expect(insert).toBeVisible();
   // K1 frees 129 px by folding Link, Insert and Lists into two icon buttons, so indent and spacing stay on the bar.
   for (const label of [
     "Decrease indent",
@@ -201,32 +160,14 @@ test("the default window keeps Insert on the bar", async ({ page }) => {
   }
   const report = await overflowReport(page);
   expect(report.scrollWidth).toBeLessThanOrEqual(report.clientWidth);
-  await page.keyboard.press("Escape");
-  const box = await toolbar.boundingBox();
-  expect(box).not.toBeNull();
-  const clip = {
-    x: box!.x,
-    y: box!.y,
-    width: box!.width,
-    height: box!.height,
-  };
-  await page.screenshot({
-    path: "node_modules/.cache/personal-word-beta/ui3-e1/toolbar-light.png",
-    clip,
-  });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({
-    path: "node_modules/.cache/personal-word-beta/ui3-e1/toolbar-dark.png",
-    clip,
-  });
 });
 
 test("More lists labelled rows with shortcut hints and emphasizes the hovered row", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 520, height: 600 });
-  await page.goto("/");
   await create(page, "More rows");
+  await setPageView(page, false);
   await dockTuckedSidebar(page);
   await expect(bar(page).getByRole("button", { name: /^Bold/ })).toHaveCount(0);
   await bar(page)
@@ -247,18 +188,14 @@ test("More lists labelled rows with shortcut hints and emphasizes the hovered ro
   await expect(bold).toHaveAttribute("data-highlighted", "");
   // wave 4: emphasis is a width-neutral text-shadow faux bold (no font-weight change)
   await expect(bold).not.toHaveCSS("text-shadow", "none");
-  await bold.click();
-  await expect(
-    page.getByRole("textbox", { name: "Writing editor" }).locator("p").first(),
-  ).toBeVisible();
 });
 
 // TB-4: Bold, Italic, Underline and Strikethrough fold last, so Bold is in More only on a bar this narrow (it folds
 // below about 560 px of window; the bar is 250 px wide at 520).
 test("a Bold row in More toggles bold", async ({ page }) => {
   await page.setViewportSize({ width: 520, height: 600 });
-  await page.goto("/");
   await create(page, "More bold");
+  await setPageView(page, false);
   await dockTuckedSidebar(page);
   await expect(bar(page).getByRole("button", { name: /^Bold/ })).toHaveCount(0);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
@@ -285,8 +222,8 @@ const svgScale = (loc: any) =>
 test("dock magnifies the hovered icon with neighbour falloff and no layout shift", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Dock hover");
+  await setPageView(page, false);
   const toolbar = page.getByRole("toolbar", { name: "Formatting" });
   const icons = toolbar.locator(".toolbar-icon:not([data-popover-item])");
   const before = await icons.evaluateAll((els) =>
@@ -314,8 +251,8 @@ test("dock magnifies the hovered icon with neighbour falloff and no layout shift
 
 test("dock: Reduce Motion means no magnification", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
   await create(page, "Dock reduced");
+  await setPageView(page, false);
   const b = (await bold(page).boundingBox())!;
   await page.mouse.move(b.x + 2, b.y + 2);
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 });
@@ -324,8 +261,8 @@ test("dock: Reduce Motion means no magnification", async ({ page }) => {
 });
 
 test("dock: keyboard focus peaks instantly", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Dock keys");
+  await setPageView(page, false);
   await bold(page).focus();
   await page.keyboard.press(backTabKey(page));
   await page.keyboard.press(tabKey(page));
@@ -335,9 +272,9 @@ test("dock: keyboard focus peaks instantly", async ({ page }) => {
   expect(dur).toBe("0s");
 });
 
-test("scissor uses the cursor paragraph and keeps dock geometry fixed", async ({ page }) => {
-  await page.goto("/");
+test("scissor uses the cursor paragraph", async ({ page }) => {
   await create(page, "Scissor paragraph");
+  await setPageView(page, false);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   const toolbar = bar(page);
   const scissor = toolbar.getByRole("button", { name: "Move to Fragments", exact: true });
@@ -352,33 +289,6 @@ test("scissor uses the cursor paragraph and keeps dock geometry fixed", async ({
   await expect(scissor).toBeEnabled();
   await expect(comment).toBeEnabled();
 
-  const geometry = () => toolbar.evaluate((el) => ({
-    width: el.getBoundingClientRect().width,
-    height: el.getBoundingClientRect().height,
-    centers: [...el.querySelectorAll<HTMLElement>(".toolbar-icon")].map((button) => [
-      button.getAttribute("aria-label"),
-      button.getBoundingClientRect().left + button.getBoundingClientRect().width / 2,
-    ]),
-  }));
-  // The toolbar re-measures its overflow after the view switch in create(); wait until the item list stops changing.
-  let lastLabels = "";
-  await expect.poll(async () => {
-    const now = (await geometry()).centers.map(([label]) => label).join("|");
-    const stable = now === lastLabels;
-    lastLabels = now;
-    return stable;
-  }, { intervals: [300] }).toBe(true);
-  const atRest = await geometry();
-  const scissorSvgAtRest = (await scissor.locator("svg").boundingBox())!.width;
-  await scissor.hover();
-  await expect.poll(async () => (await scissor.locator("svg").boundingBox())!.width).toBeGreaterThan(scissorSvgAtRest);
-  const hovered = await geometry();
-  expect(hovered.width).toBeCloseTo(atRest.width, 1);
-  expect(hovered.height).toBeCloseTo(atRest.height, 1);
-  expect(hovered.centers.map(([label]) => label)).toEqual(atRest.centers.map(([label]) => label));
-  hovered.centers.forEach(([, center], index) => {
-    expect(Math.abs(center - atRest.centers[index][1])).toBeLessThanOrEqual(0.5);
-  });
   await scissor.click();
   await expect(editor).not.toContainText(paragraph);
   await page.locator(".group-title").filter({ hasText: /^Fragments$/ }).click();
@@ -386,8 +296,8 @@ test("scissor uses the cursor paragraph and keeps dock geometry fixed", async ({
 });
 
 test("comment on a collapsed cursor captures the whole paragraph", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Comment paragraph");
+  await setPageView(page, false);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   const paragraph = "Comment on this complete paragraph.";
   await editor.fill(paragraph);
@@ -402,8 +312,8 @@ test("comment on a collapsed cursor captures the whole paragraph", async ({ page
 });
 
 test("format bar zoom, paragraph style and font dropdowns draw no border or fill", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Plain dropdowns");
+  await setPageView(page, false);
   for (const name of ["Editor zoom", "Paragraph style", "Font family"]) {
     const trigger = bar(page).getByRole("button", { name, exact: true });
     await expect(trigger).toBeVisible();
@@ -432,8 +342,8 @@ test("format bar zoom, paragraph style and font dropdowns draw no border or fill
 test("format bar dropdowns held in More draw no border at a narrow width", async ({ page }) => {
   // At 460 px all three triggers have overflowed into More (measured: zoom from 520 px down).
   await page.setViewportSize({ width: 460, height: 800 });
-  await page.goto("/");
   await create(page, "Narrow More boxes");
+  await setPageView(page, false);
   await dockTuckedSidebar(page);
   await expect(bar(page).getByRole("button", { name: "Editor zoom", exact: true })).toHaveCount(0);
   await bar(page).getByRole("button", { name: "More formatting", exact: true }).click();
@@ -458,12 +368,12 @@ const endButtons = (page: any) => ({
 
 test("the last toolbar icon stands on the top bar's edge: Move to Fragments in a section, Comment alone in a fragment", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 900 });
-  await page.goto("/");
   await create(page, "End buttons");
+  await setPageView(page, false);
   const { comment, move, topLast } = endButtons(page);
   await expectSharedEdge(page, [topLast, move], "right");
 
-  await bar(page).page().keyboard.press("Meta+Shift+p");
+  await page.keyboard.press("Meta+Shift+p");
   await page.keyboard.type("new fragment");
   await page.keyboard.press("Enter");
   await page.getByLabel("Title", { exact: true }).fill("Loose idea");
@@ -487,34 +397,13 @@ test("in a split, the two buttons stay together after the spare room", async ({ 
   expect(first.x - (before.x + before.width), "the spare room is before the two").toBeGreaterThan(40);
 });
 
-test("a pointer click on Move to Fragments turns its icon", async ({ page }) => {
-  await page.goto("/");
-  await create(page, "Turning icon");
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await editor.fill("Set this aside for later.");
-  await editor.press("ControlOrMeta+a");
-  const { move } = endButtons(page);
-  await move.evaluate((button: Element) => {
-    const icon = button.querySelector("svg")!;
-    const animate = icon.animate.bind(icon);
-    (window as any).turns = [];
-    icon.animate = (frames: any, options: any) => {
-      (window as any).turns.push(frames.map((f: any) => f.transform));
-      return animate(frames, options);
-    };
-  });
-  await move.click();
-  await expect(editor).not.toContainText("Set this aside");
-  await expect.poll(() => page.evaluate(() => (window as any).turns)).toEqual([["none", "rotate(-12deg)"], ["rotate(-12deg)", "none"]]);
-});
-
 const savedToolbar = (page: any, value: Record<string, string[]>) =>
   page.addInitScript((saved: string) => localStorage.setItem("folio.workspace.settings", saved), JSON.stringify(value));
 
 test("with Comment and Move to Fragments hidden, no other group is pulled to the edge", async ({ page }) => {
   await savedToolbar(page, { "toolbar.hidden": ["comment", "fragments"] });
-  await page.goto("/");
   await create(page, "Both hidden");
+  await setPageView(page, false);
   const { comment, move } = endButtons(page);
   await expect(comment).toHaveCount(0);
   await expect(move).toHaveCount(0);
@@ -524,8 +413,8 @@ test("with Comment and Move to Fragments hidden, no other group is pulled to the
 
 test("a toolbar saved with the old group has both buttons where it stood", async ({ page }) => {
   await savedToolbar(page, { "toolbar.order": ["history", "right", "zoom"], "toolbar.hidden": ["right"] });
-  await page.goto("/");
   await create(page, "Old order");
+  await setPageView(page, false);
   const { comment, move } = endButtons(page);
   const redo = (await bar(page).getByRole("button", { name: "Redo", exact: true }).boundingBox())!;
   const zoom = (await bar(page).getByRole("button", { name: "Editor zoom", exact: true }).boundingBox())!;

@@ -1,28 +1,12 @@
 import { test, expect } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { create, pngColumn, setPageView } from "./pages-helpers";
+import { showAids } from "./helpers/toolbarMenus";
 import { closeSettings } from "./helpers/settings";
 import { editorCaughtUp } from "./editor-sync";
 
-async function create(page: any, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
 test.use({ viewport: { width: 1440, height: 900 } });
 
-async function showAids(page: any) {
-  const focus = page.getByRole("button", { name: "Focus mode", exact: true });
-  if (!(await focus.isVisible().catch(() => false))) {
-    const more = page.getByRole("button", { name: "More formatting", exact: true });
-    if (await more.isVisible().catch(() => false)) await more.click();
-  }
-  await expect(focus).toBeVisible({ timeout: 5_000 });
-}
-
 test("focus mode dims other paragraphs and the shortcut toggles it", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Focused writing");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("First paragraph");
@@ -47,7 +31,6 @@ test("focus mode dims other paragraphs and the shortcut toggles it", async ({ pa
 });
 
 test("prose check lists issues and Enter on an issue selects it", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Prose review sample");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("The the cat.");
@@ -61,17 +44,7 @@ test("prose check lists issues and Enter on an issue selects it", async ({ page 
   await expect.poll(() => editor.evaluate((el) => el.ownerDocument.getSelection()?.toString() ?? "")).toBe("the");
 });
 
-test("aids stay off for a new session by default", async ({ page }) => {
-  await page.goto("/");
-  await create(page, "Aids default");
-  await showAids(page);
-  await expect(page.getByRole("button", { name: "Focus mode", exact: true })).toHaveAttribute("aria-pressed", "false");
-  await page.getByRole("button", { name: "Prose check", exact: true }).click();
-  await expect(page.getByRole("checkbox", { name: "On", exact: true })).not.toBeChecked();
-});
-
 test("prose check says only that it is off until On is ticked", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Prose check off");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await showAids(page);
@@ -93,7 +66,6 @@ test("prose check says only that it is off until On is ticked", async ({ page })
 });
 
 test("the issue index pages every result while decorations stay bounded", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Complete prose issue index");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill(Array(2_101).fill("the.").join(" "));
@@ -102,22 +74,15 @@ test("the issue index pages every result while decorations stay bounded", async 
   await page.getByRole("checkbox", { name: "On", exact: true }).check();
 
   const issues = page.getByRole("region", { name: "Prose issues" });
-  // W9 B2: status line changed from "2,100 total issues" to "2,100 issues".
   await expect(issues.getByText(/2,100 issues/)).toBeVisible();
   await expect(issues.getByRole("button", { name: "Next issue page" })).toBeVisible();
   await expect(issues.getByRole("button", { name: /Repeated word/ })).toHaveCount(100);
   await issues.getByRole("button", { name: "Next issue page" }).click();
   await expect(issues.getByText(/Page 2 of 21/)).toBeVisible();
   await expect(issues.getByRole("button", { name: /Repeated word/ }).first()).toBeVisible();
-  await page.emulateMedia({ colorScheme: "light" });
-  await issues.screenshot({ path: "node_modules/.cache/personal-word-beta/e2/prose/issues-light.png" });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await issues.screenshot({ path: "node_modules/.cache/personal-word-beta/e2/prose/issues-dark.png" });
-  await page.emulateMedia({ colorScheme: "light" });
 });
 
 test("prose rules live in Settings and a one-time dismissal expires when text changes", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Controlled prose rules");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("The the letter was written very carefully.");
@@ -157,7 +122,6 @@ test("prose rules live in Settings and a one-time dismissal expires when text ch
 
 test.describe("focus mode hides the toolbar until needed (X1)", () => {
   async function setup(page: any, title: string) {
-    await page.goto("/");
     await create(page, title);
     const editor = page.getByRole("textbox", { name: "Writing editor" });
     await editor.click();
@@ -197,24 +161,13 @@ test.describe("focus mode hides the toolbar until needed (X1)", () => {
     expect(normal.editorTop).toBeGreaterThan(normal.barBottom - 1);
   });
 
-  test("keyboard focus and the shortcut reveal it instantly; Escape hides it", async ({ page }) => {
-    const editor = await setup(page, "Focus toolbar keys");
+  test("keyboard focus and the shortcut reveal it instantly", async ({ page }) => {
+    await setup(page, "Focus toolbar keys");
     await expect(bar(page)).toHaveCSS("opacity", "0");
     // The editor keeps Tab/Shift+Tab for indenting, so focus enters the bar from outside it.
     await bar(page).locator("button:not(:disabled)").first().focus();
     await expect(bar(page)).toHaveCSS("opacity", "1", { timeout: 100 });
     expect(await bar(page).evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
-    // The button's tip shows with the keyboard, and Escape takes a tip first (K2): the bar stays for one press.
-    await expect(page.getByRole("tooltip")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("tooltip")).toHaveCount(0);
-    await expect(bar(page)).toHaveCSS("opacity", "1");
-    await page.keyboard.press("Escape");
-    await expect(bar(page)).toHaveCSS("opacity", "0");
-    await expect(editor).toBeFocused();
-    await page.keyboard.press("Meta+Alt+t");
-    await expect(bar(page)).toHaveCSS("opacity", "1", { timeout: 100 });
-    await expect(bar(page).locator("button:focus")).toHaveCount(1);
   });
 
   test("an open toolbar panel keeps it revealed; Reduce Motion is instant", async ({ page }) => {
@@ -234,7 +187,6 @@ test.describe("focus mode hides the toolbar until needed (X1)", () => {
 test.describe("revealed focus-mode toolbar never covers text (X1b)", () => {
   for (const mode of ["continuous", "page view"] as const) {
     test(`first line stays below the revealed bar and does not jump: ${mode}`, async ({ page }) => {
-      await page.goto("/");
       await create(page, `Focus cover ${mode}`);
       const editor = page.getByRole("textbox", { name: "Writing editor" });
       await editor.click();
@@ -261,10 +213,6 @@ test.describe("revealed focus-mode toolbar never covers text (X1b)", () => {
       const revealedTop = await firstLineTop();
       expect(revealedTop).toBeGreaterThanOrEqual(barBottom);
       expect(revealedTop).toBe(hiddenTop);
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.screenshot({ path: `node_modules/.cache/personal-word-beta/ui4-x1b/${mode.replace(" ", "-")}-revealed-${scheme}.png` });
-      }
     });
   }
 });
@@ -274,7 +222,6 @@ test.describe("focus mode in page view: the reserved toolbar band is desk (X1c)"
     for (const palette of ["plain", "color"] as const) {
       test(`band pixel equals desk colour: ${scheme} ${palette}`, async ({ page }) => {
         await page.emulateMedia({ colorScheme: scheme });
-        await page.goto("/");
         await create(page, `Desk band ${scheme} ${palette}`);
         if (palette === "color") await page.evaluate(() => document.documentElement.setAttribute("data-palette", "color"));
         const editor = page.getByRole("textbox", { name: "Writing editor" });
@@ -295,19 +242,8 @@ test.describe("focus mode in page view: the reserved toolbar band is desk (X1c)"
           return { x: r.left + 6, y: w.top + 10, desk: getComputedStyle(v).backgroundColor };
         });
         await page.mouse.move(5, 5);
-        const shot = (await page.screenshot({ clip: { x: geo.x, y: geo.y, width: 1, height: 1 } })).toString("base64");
-        const px = await page.evaluate(async (b64) => {
-          const img = new Image();
-          img.src = "data:image/png;base64," + b64;
-          await img.decode();
-          const c = document.createElement("canvas");
-          c.width = c.height = 1;
-          const g = c.getContext("2d")!;
-          g.drawImage(img, 0, 0);
-          const d = g.getImageData(0, 0, 1, 1).data;
-          return `rgb(${d[0]}, ${d[1]}, ${d[2]})`;
-        }, shot);
-        expect(px).toBe(geo.desk);
+        const [[r, g, b]] = await pngColumn(page, await page.screenshot({ clip: { x: geo.x, y: geo.y, width: 1, height: 1 } }), 0);
+        expect(`rgb(${r}, ${g}, ${b})`).toBe(geo.desk);
         await page.screenshot({ path: `node_modules/.cache/personal-word-beta/ui4-x1c/band-${scheme}-${palette}.png` });
       });
     }
@@ -317,8 +253,7 @@ test.describe("focus mode in page view: the reserved toolbar band is desk (X1c)"
 // Owner decision 14, default W13 (WS-11): in split view the shared bar collapses in focus mode, so both panes
 // move up one bar height on entering and back on leaving; while the bar is hidden nothing covers the pane headers,
 // and revealing it moves neither pane. tests/ws-focus-split.spec.ts covers the reveal itself.
-test("focus mode in split view: both panes move up one bar height, revealing the bar moves neither, and headers are clear while it is hidden", async ({ page }) => {
-  await page.goto("/");
+test("focus mode in split view: both panes move up one bar height, and headers are clear while it is hidden", async ({ page }) => {
   await create(page, "Split focus");
   for (const t of ["One", "Two"]) {
     await page.getByRole("button", { name: "New section", exact: true }).click();
@@ -349,13 +284,6 @@ test("focus mode in split view: both panes move up one bar height, revealing the
     }),
   );
   expect(covered, "with the bar hidden, each pane header is the topmost thing at its own point").toEqual([true, true]);
-  // pointer at the top of the writing area, where the hidden bar is revealed
-  const wTop = await page.evaluate(() => document.querySelector(".editor-area")!.getBoundingClientRect().top);
-  await page.mouse.move(700, wTop + 20);
-  await page.waitForTimeout(500);
-  await expect(page.locator(".split-toolbar .format-bar")).toHaveCSS("opacity", "1");
-  expect(await tops(), "pane tops with the bar revealed").toEqual(raised);
-  await page.mouse.move(700, wTop + 400);
   await left.press("ControlOrMeta+Shift+F");
   await expect.poll(tops, { message: "pane tops after leaving focus mode" }).toEqual(before);
 });

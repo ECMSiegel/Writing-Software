@@ -8,7 +8,6 @@ import { useScrollFade } from "../../components/scrollFade";
 import { changelogHighlights, changelogSection } from "../../updates/changelog";
 import { openExternal } from "../../native/shell";
 
-// The release page of the renamed repository (FP40).
 const CHANGE_LOG_URL = "https://github.com/ECMSiegel/Writing-Software/releases";
 
 function Notes({ text, highlights }: { text: string; highlights: string[] | null }) {

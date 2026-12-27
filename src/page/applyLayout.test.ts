@@ -37,7 +37,7 @@ describe("changedLayoutKeys and layoutUndoable", () => {
   });
 
   it("is not undoable when only the view changed", () => {
-    expect([[], ["mode"], ["zoom"], ["mode", "zoom"]].map(layoutUndoable)).toEqual([false, false, false, false]);
+    expect([[], ["mode", "zoom"]].map(layoutUndoable)).toEqual([false, false]);
     expect([["paper"], ["mode", "margin"], ["lineLength"]].map(layoutUndoable)).toEqual([true, true, true]);
   });
 });

@@ -12,12 +12,11 @@ export function useContents({ project, destination, setDestination, visit }: {
   destination: string;
   setDestination: (to: Destination) => void;
   visit: (id: string, caret: "start" | "keep", after?: (editor: Editor) => void) => boolean;
-}): { items: ContentsItem[]; count: number; goTo(item: ContentsItem): void } {
+}): { items: ContentsItem[]; goTo(item: ContentsItem): void } {
   const items = project ? contentsOf(project) : [];
-  const count = items.length;
   useEffect(() => {
-    if (destination === "contents" && !count) setDestination("manuscript");
-  }, [destination, count]);
+    if (destination === "contents" && !items.length) setDestination("manuscript");
+  }, [destination, items.length]);
   // The writing is not drawn while the page is, so the visit waits for the manuscript, then asks
   // again each frame until the section's editor is there to select the heading in.
   const wanted = useRef<ContentsItem | null>(null);
@@ -45,5 +44,5 @@ export function useContents({ project, destination, setDestination, visit }: {
     setAsked((n) => n + 1);
     setDestination("manuscript");
   };
-  return { items, count, goTo };
+  return { items, goTo };
 }

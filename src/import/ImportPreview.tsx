@@ -1,9 +1,7 @@
 import { Fragment, useState } from "react";
 import { ModalFrame } from "../app/ProjectDialogs";
 import type { ManuscriptPreview } from "./manuscript";
-import type { ImportDraft, ImportDraftCounts } from "./importLimits";
-
-export type { ImportDraft, ImportDraftCounts };
+import type { ImportDraft } from "./importLimits";
 
 export function ImportPreview({
   preview,
@@ -37,7 +35,7 @@ export function ImportPreview({
           // One sentence, so it wraps between counts like any line of text; no count breaks inside.
           <p className="import-counts-bar">
             {([
-              [counts.paragraphs, "paragraphs"],
+              [counts.paragraphs, counts.paragraphs === 1 ? "paragraph" : "paragraphs"],
               [counts.images, counts.images === 1 ? "image" : "images"],
               [counts.tables, counts.tables === 1 ? "table" : "tables"],
               [counts.notes, counts.notes === 1 ? "note" : "notes"],
@@ -47,7 +45,7 @@ export function ImportPreview({
               .map(([count, word], index) => (
                 <Fragment key={word}>
                   {index > 0 && ", "}
-                  <span className="count-pill">{`${count}\u00a0${word}`}</span>
+                  <span className="count-pill">{`${count.toLocaleString()}\u00a0${word}`}</span>
                 </Fragment>
               ))}
           </p>
@@ -64,8 +62,8 @@ export function ImportPreview({
           </ul>
         )}
         <pre className="import-preview-text" aria-label="Writing preview">
-          {preview.project.entries[0]?.text.slice(0, 2400) || "Empty document"}
-          {preview.project.entries[0]?.text.length > 2400
+          {preview.project.entries[0].text.slice(0, 2400) || "Empty document"}
+          {preview.project.entries[0].text.length > 2400
             ? "\n[Preview shortened; all writing will be imported.]"
             : ""}
         </pre>
@@ -89,7 +87,7 @@ export function ImportPreview({
 /**
  * Shown while a writing import is still reading/parsing. The import cannot be
  * previewed yet, so this dialog only offers cancellation; it aborts the parse
- * through the AbortSignal passed to previewWriting (Gate B finding F1 / T032).
+ * through the AbortSignal passed to previewWriting.
  */
 export function ImportBusy({
   filename,

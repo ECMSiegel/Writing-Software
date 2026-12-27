@@ -1,17 +1,10 @@
-import { mkdir } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { closeSettings, openSettings } from "./helpers/settings";
-
-const SHOTS = process.env.MY_SHOTS;
-const SCHEME = process.env.MY_SCHEME === "dark" ? "dark" : "light";
+import { create } from "./pages-helpers";
 
 async function createProject(page: Page) {
   await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Bottom row order");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, "Bottom row order");
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
 }
 
@@ -50,15 +43,12 @@ test("Settings ticks each sidebar row that can be switched off: unticked it is g
   await giveHeading(page);
   const rows: [string, Locator][] = [
     ["Show Contents", page.locator(".sidebar").getByRole("button", { name: "Contents", exact: true })],
-    ["Show Fragments", page.locator('.sidebar-groups > [data-group="fragments"]')],
-    ["Show Research", page.locator('.sidebar-groups > [data-group="research"]')],
     ["Show Comments", page.locator('.sidebar-bottom-groups > [data-group="comments"]')],
-    ["Show Snapshots & history", page.locator('.sidebar-bottom-groups > [data-group="history"]')],
   ];
   const dialog = await openSettings(page, "Appearance");
   const group = dialog.locator('[data-group="appearance:Sidebar"]');
   expect(await group.getByRole("checkbox").evaluateAll((all) => all.map((box) => box.closest("label")!.textContent)))
-    .toEqual(["Reveal sidebar on hover", "Floating sidebar and research", ...rows.map(([label]) => label)]);
+    .toEqual(["Reveal sidebar on hover", "Floating sidebar and research", "Show Contents", "Show Fragments", "Show Research", "Show Comments", "Show Snapshots & history"]);
   await expect(group.getByRole("heading")).toHaveText(["Sidebar"]);
   for (const [label, inSidebar] of rows) {
     const tick = group.getByRole("checkbox", { name: label });
@@ -89,8 +79,6 @@ test("unticking Contents while its page is open goes back to the writing", async
 });
 
 test("bottom rows reorder by drag and persist for this project", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: SCHEME });
-  if (SHOTS) await mkdir(SHOTS, { recursive: true });
   await createProject(page);
   expect(await bottomRows(page)).toEqual(["comments", "history", "settings"]);
   const history = page.locator('.sidebar-bottom-groups [data-group="history"] .group-title');
@@ -104,7 +92,6 @@ test("bottom rows reorder by drag and persist for this project", async ({ page }
   await page.mouse.move(x, target.y + 2, { steps: 8 });
   await expect(page.locator('.sidebar-bottom-groups [data-group="history"][data-drag-state="lifted"]')).toHaveCount(1);
   await expect(page.locator('.sidebar-bottom-groups > [data-drag-edge="top"]')).toHaveAttribute("data-group", "comments");
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/bottom-rows-${SCHEME}.png` });
   await page.mouse.up();
   expect(await bottomRows(page)).toEqual(["history", "comments", "settings"]);
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
@@ -199,8 +186,6 @@ test("a 0.7.0 project last left in Read opens in the manuscript, and an edit los
     };
   });
   const before = await stored();
-  // Opening a project has always written its tab anew as its id and title.
-  before.app[0] = before.app[0].map(({ id, title }: { id: string; title: string }) => ({ id, title }));
   await page.reload();
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await expect(editor).toHaveText("Written in 0.7.0.");

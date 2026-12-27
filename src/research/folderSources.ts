@@ -44,17 +44,15 @@ function sourceDraft(source: Source): SourceDraft {
 
 /** Only sources sourceMerge classifies as new are offered for copying. */
 export function folderSourceCandidates(
-  project: Pick<Project, "id" | "research">,
+  project: Pick<Project, "research">,
   others: FolderSourceProject[],
 ): FolderSourceChoice[] {
   const candidates = others.flatMap((other) =>
-    other.projectId === project.id
-      ? []
-      : other.sources.map((source) => ({
-          projectId: other.projectId,
-          projectTitle: other.projectTitle,
-          source,
-        })),
+    other.sources.map((source) => ({
+      projectId: other.projectId,
+      projectTitle: other.projectTitle,
+      source,
+    })),
   );
   const existing = project.research?.sources ?? [];
   const { newSources } = reviewSourceImport(
@@ -72,12 +70,7 @@ export function copyFolderSource(
   source: Source,
   newId: () => string = () => crypto.randomUUID(),
 ): Source {
-  const copy = Object.fromEntries(
-    Object.entries(source).filter(
-      ([key]) => key !== "id" && key !== "pdf" && key !== "snapshot",
-    ),
-  ) as Omit<Source, "id" | "pdf" | "snapshot">;
-  return { ...copy, id: newId() };
+  return { ...sourceDraft(source), id: newId() };
 }
 
 /** The one status line for projects that could not be read; null when none. */

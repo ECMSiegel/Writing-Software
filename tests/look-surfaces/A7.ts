@@ -3,7 +3,7 @@
 import { expect, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "../helpers/settings";
 import { openProjectWithEntry } from "../layout-helpers";
-import { togglePageView } from "../pages-helpers";
+import { setPageView } from "../pages-helpers";
 import type { LookSurface } from "./types";
 
 async function openPage(page: Page, view: "pages" | "continuous", beside: "research" | "history" | "comments") {
@@ -12,8 +12,7 @@ async function openPage(page: Page, view: "pages" | "continuous", beside: "resea
     localStorage.setItem("folio.workspace.ruler", "true");
   });
   await openProjectWithEntry(page, "Look");
-  await expect(page.locator(".editor-viewport")).toBeVisible();
-  if (((await page.locator(".is-paged").count()) > 0) !== (view === "pages")) await togglePageView(page);
+  await setPageView(page, view === "pages");
   if (beside === "comments") await page.evaluate(() => (window as unknown as { __commentView: { setOn(on: boolean): void } }).__commentView.setOn(true));
   else {
     await showTuckedSidebar(page);

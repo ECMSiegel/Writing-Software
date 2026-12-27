@@ -1,4 +1,4 @@
-/* OB2: the Projects page outline. One grid template, built by Outline.tsx from the visible columns
+/* The Projects page outline. One grid template, built by Outline.tsx from the visible columns
    (--outline-template), is shared by the header and every row, so each column's right edge is the
    same at every depth; the depth indent (.depth, layout.css) only moves the leading slots and the
    name, which takes the rest. Spacing comes only from the layout primitives (.row, .depth, .slot,
@@ -51,7 +51,6 @@
 }
 .outline .outline-icon {
   grid-column: icon;
-  flex: none;
   color: var(--muted);
 }
 .outline .outline-name,
@@ -127,7 +126,6 @@
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--line);
-  border-radius: 0;
   /* .row gives the field no inline padding, so its text starts where the name started; the field
      keeps its own height rather than the row's minimum. */
   --row-height: 0px;
@@ -216,7 +214,6 @@
 }
 .outline .outline-filter-mark {
   color: var(--accent);
-  font-size: var(--type-small);
 }
 /* The resize edge: 8 px centred on the boundary between two headers (owner-approved exception to the
    24 px hit-area rule, 2026-12-01: resizing also has a keyboard path). It reaches 4 px into each
@@ -246,12 +243,10 @@
 }
 .outline .outline-property-input {
   width: 100%;
-  max-width: 100%;
   min-width: 0;
   color: var(--text);
   background: transparent;
   border: 0;
-  border-radius: 0;
   padding: 0;
   font: inherit;
   text-align: start;
@@ -260,28 +255,17 @@
   outline: none;
   box-shadow: inset 0 -1px 0 var(--accent);
 }
-.outline .outline-property-date-input {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  font-family: var(--ui-font);
-  font-size: var(--type-small);
-  text-align: start;
-}
+/* The box has no border until it has the focus, so the red line that stays after that is drawn inside it. */
 .outline .outline-property-date-input[aria-invalid="true"] {
   border-color: var(--danger);
+  box-shadow: inset 0 -1px 0 var(--danger);
 }
 .outline .outline-property-dropdown {
   display: flex;
   width: 100%;
 }
 .outline .outline-property-dropdown .dropdown-button {
-  border: 0;
-  border-radius: 0;
   padding: 0;
-  background: transparent;
-  font-family: var(--ui-font);
-  font-size: var(--type-small);
   text-align: start;
   justify-content: flex-start;
 }
@@ -302,7 +286,7 @@
   }
 }
 
-/* OB5 dragging. The dragged row dims and the 2 px accent drop line is drawn by folders.css and
+/* Dragging. The dragged row dims and the 2 px accent drop line is drawn by folders.css and
    drag-reorder.css ([data-drag-edge]::after, start = top edge, end = bottom edge); here the line
    starts at the target row's depth, so the level the row will land at reads at a glance. The
    line under the last row for a drop on the blank area ("end") is at the top level. "Into" a
@@ -320,7 +304,7 @@
   color: var(--accent);
 }
 
-/* MY58 selection: a selected row is marked in the accent colour only (owner, 2026-12-02: regular
+/* Selection: a selected row is marked in the accent colour only (owner, 2026-12-02: regular
    weight, never bold, never a fill). */
 .outline .outline-row[data-selected] .outline-title,
 .outline .outline-row[data-selected] .outline-icon {

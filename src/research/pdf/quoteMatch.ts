@@ -21,7 +21,6 @@ export type QuoteResult = {
   citedLabel?: string;
   notes: string[];
   score?: number;
-  pdfText?: string;
   diff?: { op: "same" | "added" | "removed" | "changed"; mine?: string; pdf?: string }[];
 };
 
@@ -150,7 +149,11 @@ export function diffAlignment(quote: string[], passage: string[]): Run[] {
   return runs;
 }
 
-type Prepared = { normalised: string; all: Word[]; segments: Word[][]; modified: boolean; notes: string[] };
+/** A word of the quotation as it is compared, with the letters to show for it. */
+type Typed = Word & { typed: string };
+type Prepared = { all: Typed[]; segments: Typed[][]; modified: boolean; ellipsis: boolean; notes: string[] };
+
+const typedWordsOf = (normalised: string): Typed[] => wordsOf(normalised).map((w) => ({ ...w, typed: normalised.slice(w.start, w.end) }));
 
 /** Split a normalised quotation at ellipses and brackets (D10); `[sic]` and `[T]he` are read through. */
 function prepare(normalised: string): Prepared {
@@ -164,6 +167,7 @@ function prepare(normalised: string): Prepared {
     if (!notes.includes(NOTE_BRACKET_LETTER)) notes.push(NOTE_BRACKET_LETTER);
     return letter;
   });
+  const ellipsis = /…|\.{3}|\. \. \./.test(text);
   text = text.replace(/\[[^\]]*\]/g, () => {
     if (!notes.includes(NOTE_BRACKET)) notes.push(NOTE_BRACKET);
     return "…";
@@ -171,16 +175,49 @@ function prepare(normalised: string): Prepared {
   text = text.replace(/\. \. \./g, "…").replace(/\.{3}/g, "…");
   const parts = text.split("…");
   if (parts.length > 1) notes.unshift(NOTE_OMISSION);
-  const segments = parts.map((part) => wordsOf(normaliseText(part).text)).filter((words) => words.length > 0);
-  return { normalised, all: wordsOf(normalised), segments, modified: notes.length > 0, notes };
+  const segments = parts.map((part) => typedWordsOf(normaliseText(part).text)).filter((words) => words.length > 0);
+  return { all: typedWordsOf(normalised), segments, modified: notes.length > 0, ellipsis, notes };
 }
 
-/** The page a locator means, or null when it names none. */
-function citedPage(labels: string[] | null, pageCount: number, locator: string | undefined): number | null {
+type Pages = { from: number; to: number };
+
+/** The pages a locator means ("12", "2-3", "321–28", "2, 4-5"), each range in the order typed; null when it names none. */
+function citedPages(labels: string[] | null, pageCount: number, locator: string | undefined): Pages[] | null {
   const typed = locator?.trim() ?? "";
-  if (typed === "") return null;
-  const found = indexForLabel(labels, typed) ?? indexForLabel(labels, typed.match(/\d+|[ivxlcdm]+/i)?.[0] ?? "");
-  return found !== null && found < pageCount ? found : null;
+  const place = (text: string) => {
+    const found = indexForLabel(labels, text);
+    return found !== null && found < pageCount ? found : null;
+  };
+  const range = (part: string, k: number): Pages | null => {
+    const text = part.trim().replace(/^(?:pages?|pp?)(?:\.\s*| )/i, "");
+    const one = place(text);
+    if (one !== null) return { from: one, to: one };
+    if (/[^\d\s-]/.test(text)) {
+      // Printed labels that are no plain numbers, and may hold a dash themselves ("A-1-A-3").
+      for (let at = text.indexOf("-"); at >= 0; at = text.indexOf("-", at + 1)) {
+        const from = place(text.slice(0, at));
+        const to = place(text.slice(at + 1));
+        if (from !== null && to !== null && to > from) return { from, to };
+      }
+      // After the first part of a list, "n. 4" is a note and no page.
+      if (k > 0) return null;
+    }
+    const [, first = "", last = ""] = text.match(/(\d+|[ivxlcdm]+)(?:\s*-\s*(\d+|[ivxlcdm]+))?/i) ?? [];
+    // "321–28" leaves out the figure its second number shares with the first.
+    const end = /^\d+$/.test(first + last) ? first.slice(0, Math.max(0, first.length - last.length)) + last : last;
+    // A range that begins before the file does (an excerpt) starts at the first printed page inside it.
+    const inside = labels && !labels.includes(first) ? labels.findIndex((label) => Number(label) >= Number(first) && Number(label) <= Number(end)) : -1;
+    const from = inside >= 0 ? inside : place(first);
+    if (from === null) return null;
+    // One that runs past the end of the file takes in the rest of it.
+    const to = place(end) ?? (Number(end) > Number(first) ? pageCount - 1 : from);
+    return { from, to: Math.max(from, to) };
+  };
+  // A printed label may itself hold a dash or a comma, so the whole locator is tried as one page first.
+  const one = place(typed);
+  if (one !== null) return [{ from: one, to: one }];
+  const pages = normaliseText(typed).text.replace(/-+/g, "-").split(/[,;&]|\band\b/i).map(range).filter((r) => r !== null);
+  return pages.length > 0 ? pages : null;
 }
 
 function foundAt(doc: DocumentText, labels: string[] | null, words: StreamWord[], first: number, last: number, variant: Variant): NonNullable<QuoteResult["found"]> {
@@ -198,47 +235,75 @@ export function matchQuotation(doc: DocumentText, quotation: { text: string; loc
   if (prepared.all.length === 0) return { kind: "not-found", notes: [NOTE_NOTHING] };
 
   const labels = usableLabels(doc.labels, doc.pageCount);
-  const cited = citedPage(labels, doc.pageCount, quotation.locator);
+  const cited = citedPages(labels, doc.pageCount, quotation.locator);
   const whole: Scope = { from: 0, to: doc.pageCount - 1, whole: true };
-  const scopes: Scope[] = cited === null ? [whole] : [{ from: Math.max(0, cited - 1), to: Math.min(doc.pageCount - 1, cited + 1), whole: false }, whole];
+  const after = (page: number) => Math.min(doc.pageCount - 1, page + 1);
+  const isCited = (page: number) => cited !== null && cited.some((range) => page >= range.from && page <= range.to);
+  const scopes: Scope[] = [...(cited ?? []).map(({ from, to }) => ({ from: Math.max(0, from - 1), to: after(to), whole: false })), whole];
+  // Words standing as quoted are looked for from the cited page first, so a copy on the page before does not fault a right page.
+  const wordForWord: Scope[] = [...(cited ?? []).map(({ from, to }) => ({ from, to: after(to), whole: false })), ...scopes];
 
   const withPage = (result: QuoteResult): QuoteResult => {
     if (!result.found) return result;
     const typed = quotation.locator?.trim() ?? "";
     if (typed === "") return { ...result, pageNote: "not-cited" };
-    if (cited !== null && result.found.page === cited) return { ...result, pageNote: "same" };
-    return { ...result, pageNote: "differs", citedLabel: cited === null ? typed : labelFor(labels, cited) };
+    if (isCited(result.found.page)) return { ...result, pageNote: "same" };
+    return { ...result, pageNote: "differs", citedLabel: cited === null ? typed : labelFor(labels, cited[0].from) };
   };
 
   const keys = prepared.all.map((w) => w.key);
-  for (const scope of scopes) {
+  // Of a list of pages ("2, 4") each is looked at before a place on an uncited page is taken.
+  let elsewhere: QuoteResult | null = null;
+  for (const scope of wordForWord) {
     for (const variant of VARIANTS) {
       const words = stream(doc, variant, scope);
       const at = findRun(words, keys);
-      if (at >= 0) return withPage({ kind: "exact", notes: [], found: foundAt(doc, labels, words, at, at + keys.length - 1, variant) });
+      if (at < 0) continue;
+      const result = withPage({ kind: "exact", notes: [], found: foundAt(doc, labels, words, at, at + keys.length - 1, variant) });
+      if (result.pageNote !== "differs") return result;
+      elsewhere ??= result;
     }
   }
+  if (elsewhere) return elsewhere;
 
   if (prepared.modified && prepared.segments.length > 0) {
-    for (const scope of scopes) {
+    for (const scope of wordForWord) {
       for (const variant of VARIANTS) {
         const words = stream(doc, variant, scope);
+        const starts: number[] = [];
         let from = 0;
-        let first = -1;
-        let last = -1;
         for (const segment of prepared.segments) {
           const at = findRun(words, segment.map((w) => w.key), from);
-          if (at < 0) {
-            first = -1;
-            break;
-          }
-          if (first < 0) first = at;
-          last = at + segment.length - 1;
-          from = last + 1;
+          if (at < 0) break;
+          starts.push(at);
+          from = at + segment.length;
         }
-        if (first >= 0) return withPage({ kind: "marked", notes: prepared.notes, found: foundAt(doc, labels, words, first, last, variant) });
+        if (starts.length < prepared.segments.length) continue;
+        // The first standing of each piece gave the earliest end. Each earlier piece is now taken where it stands
+        // closest before the next, so a short common one is not picked up on the pages before the passage.
+        const stands = (piece: Word[], at: number) => piece.every((w, k) => words[at + k].key === w.key);
+        let first = starts[starts.length - 1];
+        for (let s = starts.length - 2; s >= 0; s--) {
+          let at = first - prepared.segments[s].length;
+          while (at > starts[s] && !stands(prepared.segments[s], at)) at--;
+          first = at;
+        }
+        // That may have left the cited page for the one after it, where a quotation over the page break ends: a standing
+        // of the first piece on the cited page is kept. On the page it is on, the passage begins at the first standing.
+        let page = words[first].page;
+        for (let at = first - 1; at >= starts[0]; at--) {
+          const here = words[at].page;
+          if (here !== page && (scope.whole || isCited(page) || !isCited(here))) continue;
+          if (!stands(prepared.segments[0], at)) continue;
+          first = at;
+          page = here;
+        }
+        const result = withPage({ kind: "marked", notes: prepared.notes, found: foundAt(doc, labels, words, first, from - 1, variant) });
+        if (result.pageNote !== "differs") return result;
+        elsewhere ??= result;
       }
     }
+    if (elsewhere) return elsewhere;
   }
 
   const close = closest(doc, labels, scopes, prepared);
@@ -246,38 +311,52 @@ export function matchQuotation(doc: DocumentText, quotation: { text: string; loc
   return { kind: "not-found", notes: [NOTE_OUT_OF_ORDER] };
 }
 
-/** The approximate pass: the nearest stretch of the PDF, if it is close enough. Whole-PDF search only for 150 words or fewer. */
+/**
+ * The approximate pass: the nearest stretch of the PDF, if it is close enough. The quotation is tried without [sic] and
+ * the words in brackets, as in the exact pass, and with them, for brackets the source itself prints; fewer differences win.
+ */
 function closest(doc: DocumentText, labels: string[] | null, scopes: Scope[], prepared: Prepared): QuoteResult | null {
-  const mine = prepared.all;
-  const keys = mine.map((w) => w.key);
+  const bare = prepared.segments.flat();
   for (const scope of scopes) {
-    if (scope.whole && keys.length > LONG_QUOTATION) continue;
-    let best: { variant: Variant; words: StreamWord[]; cost: number; start: number; end: number } | null = null;
-    for (const variant of VARIANTS) {
-      const words = stream(doc, variant, scope);
-      const fit = bestAlignment(keys, words.map((w) => w.key));
-      if (!best || fit.cost < best.cost) best = { variant, words, ...fit };
-    }
-    if (!best || best.end <= best.start) continue;
-    const passage = best.words.slice(best.start, best.end);
-    const runs = diffAlignment(keys, passage.map((w) => w.key));
-    const cost = runs.reduce((sum, r) => sum + (r.op === "same" ? 0 : r.count), 0);
-    if (cost * 5 > keys.length) continue; // score below 0.80
-    const shown = (words: Word[], from: number, count: number, source: (w: Word) => string) => words.slice(from, from + count).map(source).join(" ");
-    const pdfShow = (w: Word & { page?: number }) => doc.pages[(w as StreamWord).page].text(best!.variant).text.slice(w.start, w.end);
-    const mineShow = (w: Word) => prepared.normalised.slice(w.start, w.end);
-    return {
+    const without = closestIn(doc, labels, scope, bare, prepared.notes);
+    const withAll = prepared.modified ? closestIn(doc, labels, scope, prepared.all, prepared.notes.filter((n) => n === NOTE_OMISSION && prepared.ellipsis)) : null;
+    const best = without && withAll ? (withAll.cost < without.cost ? withAll : without) : (without ?? withAll);
+    if (best) return best.result;
+  }
+  return null;
+}
+
+/** The nearest stretch of one scope to these words, with its number of differences. Whole-PDF search only for 150 words or fewer. */
+function closestIn(doc: DocumentText, labels: string[] | null, scope: Scope, mine: Typed[], notes: string[]): { cost: number; result: QuoteResult } | null {
+  const keys = mine.map((w) => w.key);
+  if (keys.length === 0 || (scope.whole && keys.length > LONG_QUOTATION)) return null;
+  let best: { variant: Variant; words: StreamWord[]; cost: number; start: number; end: number } | null = null;
+  for (const variant of VARIANTS) {
+    const words = stream(doc, variant, scope);
+    const fit = bestAlignment(keys, words.map((w) => w.key));
+    if (!best || fit.cost < best.cost) best = { variant, words, ...fit };
+  }
+  if (!best || best.end <= best.start) return null;
+  const { variant, words, start, end } = best;
+  const passage = words.slice(start, end);
+  const runs = diffAlignment(keys, passage.map((w) => w.key));
+  const cost = runs.reduce((sum, r) => sum + (r.op === "same" ? 0 : r.count), 0);
+  if (cost * 5 > keys.length) return null; // score below 0.80
+  const shown = <W extends Word>(from: W[], first: number, count: number, source: (w: W) => string) => from.slice(first, first + count).map(source).join(" ");
+  const pdfShow = (w: StreamWord) => doc.pages[w.page].text(variant).text.slice(w.start, w.end);
+  const mineShow = (w: Typed) => w.typed;
+  return {
+    cost,
+    result: {
       kind: "close",
-      notes: prepared.notes,
+      notes,
       score: 1 - cost / keys.length,
-      found: foundAt(doc, labels, best.words, best.start, best.end - 1, best.variant),
-      pdfText: shown(passage, 0, passage.length, pdfShow),
+      found: foundAt(doc, labels, words, start, end - 1, variant),
       diff: runs.map((r) => ({
         op: r.op,
         ...(r.op !== "added" ? { mine: shown(mine, r.mine, r.count, mineShow) } : {}),
         ...(r.op !== "removed" ? { pdf: shown(passage, r.pdf, r.count, pdfShow) } : {}),
       })),
-    };
-  }
-  return null;
+    },
+  };
 }

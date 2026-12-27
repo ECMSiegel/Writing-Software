@@ -1,13 +1,6 @@
 /* Prose check rows ("On" and the four rules) are label.row with the checkbox as the label's last, direct
    child (the shared hover/focus rule in styles.css emphasises a label through `label:has(> input:focus-visible)`),
-   so every checkbox shares the panel's right edge. The browser's default checkbox margin (4px left, 3px right)
-   would push the boxes off that edge. */
-.prose-check-panel input[type="checkbox"] {
-  margin: 0;
-}
-.prose-check-panel .prose-issues-panel .prose-rule-count {
-  color: var(--muted);
-}
+   so every checkbox shares the panel's right edge. */
 /* While analysing (or unavailable) the issues list is empty; it must not add a stack gap. */
 .prose-check-panel .prose-issues:empty {
   display: none;
@@ -18,6 +11,8 @@
 .prose-check-panel .prose-issue-row {
   flex: none;
   align-items: baseline;
+  /* An issue is a flat row (no card): the sidebar row's pitch, and a 1 px line between rows only. */
+  border-bottom: 1px solid var(--line);
 }
 /* Keyboard focus rings sit inside the two issue buttons: the list scrolls, and a ring drawn outside a
    button flush with its edge is clipped. */
@@ -27,11 +22,8 @@
 }
 /* The Views region scrolls inside the popover: the main toolbar's popover does not cap its own height, so a long
    section would run off the window. The cap matches the Checks list so the whole panel stays above the footer. */
-.prose-check-panel .language-views {
-  max-block-size: max(10rem, calc(100dvh - 24rem));
-  overflow-y: auto;
-}
 /* The issue list scrolls inside the popover the same way; its cap also leaves room for the status line above it. */
+.prose-check-panel .language-views,
 .prose-check-panel .prose-issues {
   max-block-size: max(10rem, calc(100dvh - 24rem));
   overflow-y: auto;
@@ -40,18 +32,13 @@
    one constant each in LanguageViews.tsx); the bar is the child span, in the muted token, no fill change on hover
    or focus beyond the shared ring. */
 .prose-check-panel .sentence-strip {
-  display: flex;
   align-items: flex-end;
   flex-wrap: wrap;
 }
 .prose-check-panel .sentence-bar {
   flex: none;
-  display: flex;
   align-items: flex-end;
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
 }
 .prose-check-panel .sentence-fill {
   display: block;
@@ -63,10 +50,6 @@
 }
 .prose-check-panel .language-views-row {
   justify-content: space-between;
-}
-/* An issue is a flat row (no card): the sidebar row's pitch, and a 1 px line between rows only. */
-.prose-check-panel .prose-issue-row {
-  border-bottom: 1px solid var(--line);
 }
 .prose-check-panel .prose-issue-row:last-child {
   border-bottom: 0;

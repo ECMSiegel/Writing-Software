@@ -1,6 +1,6 @@
 import type {
   Dispatch, KeyboardEvent as ReactKeyboardEvent, MutableRefObject,
-  PointerEvent as ReactPointerEvent, RefObject, SetStateAction,
+  PointerEvent as ReactPointerEvent, SetStateAction,
 } from "react";
 import type { PageLayout, paperGeometry } from "./formatting";
 import { marginsLinked, withEdge } from "../page/margins";
@@ -24,11 +24,9 @@ export function rulerDragHandlers(input: {
   rulerPreview: RulerDrag | null;
   setRulerPreview: Dispatch<SetStateAction<RulerDrag | null>>;
   rulerDragRef: MutableRefObject<RulerDrag | null>;
-  rulerRef: RefObject<HTMLDivElement | null>;
-  paper: () => HTMLDivElement | null;
   setLayout: (patch: Partial<PageLayout>) => void;
 }) {
-  const { layout, geometry, fitScale, rulerPreview, setRulerPreview, rulerDragRef, rulerRef, paper, setLayout } = input;
+  const { layout, geometry, fitScale, rulerPreview, setRulerPreview, rulerDragRef, setLayout } = input;
   const linked = marginsLinked(layout);
   const shownMargins =
     rulerPreview?.kind === "margin" && rulerPreview.edge
@@ -42,8 +40,6 @@ export function rulerDragHandlers(input: {
     axis: RulerDrag["axis"] = "x",
   ) => {
     if (event.button !== 0) return;
-    const surface = kind === "margin" ? rulerRef.current : paper();
-    if (!surface) return;
     const drag: RulerDrag = {
       kind,
       edge,
@@ -83,20 +79,12 @@ export function rulerDragHandlers(input: {
     rulerDragRef.current = null;
     setRulerPreview(null);
   };
-  const adjustMarginWithKey = (event: ReactKeyboardEvent<HTMLDivElement>, edge: "left" | "right") => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") return;
+  const adjustMargin = (event: ReactKeyboardEvent<HTMLDivElement>, edge: NonNullable<RulerDrag["edge"]>) => {
+    const [back, forth] = edge === "top" || edge === "bottom" ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+    if (event.key !== back && event.key !== forth && event.key !== "Home" && event.key !== "End") return;
     event.preventDefault();
     const step = event.shiftKey ? 24 : 6;
-    const direction = (event.key === "ArrowRight" ? 1 : -1) * (edge === "left" ? 1 : -1);
-    const next = event.key === "Home" ? 48 : event.key === "End" ? 192 : Math.min(192, Math.max(48, Math.round(geometry.margins[edge]) + direction * step));
-    setLayout({ margins: withEdge(geometry.margins, edge, next, linked) });
-  };
-  // Side ruler: the top marker (edge "left" in the drag maths) grows the margin when dragged down.
-  const adjustMarginWithSideKey = (event: ReactKeyboardEvent<HTMLDivElement>, edge: "top" | "bottom") => {
-    if (event.key !== "ArrowUp" && event.key !== "ArrowDown" && event.key !== "Home" && event.key !== "End") return;
-    event.preventDefault();
-    const step = event.shiftKey ? 24 : 6;
-    const direction = (event.key === "ArrowDown" ? 1 : -1) * (edge === "top" ? 1 : -1);
+    const direction = (event.key === forth ? 1 : -1) * (edge === "left" || edge === "top" ? 1 : -1);
     const next = event.key === "Home" ? 48 : event.key === "End" ? 192 : Math.min(192, Math.max(48, Math.round(geometry.margins[edge]) + direction * step));
     setLayout({ margins: withEdge(geometry.margins, edge, next, linked) });
   };
@@ -109,6 +97,6 @@ export function rulerDragHandlers(input: {
   };
   return {
     shownMargins, shownTopGap, startRulerDrag, updateRulerDrag, finishRulerDrag,
-    cancelRulerDrag, adjustMarginWithKey, adjustMarginWithSideKey, adjustTopGapWithKey,
+    cancelRulerDrag, adjustMarginWithKey: adjustMargin, adjustMarginWithSideKey: adjustMargin, adjustTopGapWithKey,
   };
 }

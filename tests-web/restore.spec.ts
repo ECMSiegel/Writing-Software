@@ -1,6 +1,7 @@
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { dump as readStores } from "./db-pages";
 import { openDoor } from "./door";
 import { choose, dialog, openRestore, pick, row, tidesWithBackup } from "./restore-pages";
 
@@ -8,26 +9,14 @@ import { choose, dialog, openRestore, pick, row, tidesWithBackup } from "./resto
 // Set PW_BROWSER=webkit for the same cases in WebKit.
 
 const OWN = ["projects", "entries", "blobs", "history", "snapshots", "assets"];
-const NO_ROOM = "This browser has no room left to save. Save a copy of your project, then free some space.";
+const NO_ROOM =
+  "This browser has no room left to save. Free some space on this computer, then try again. " +
+  "Until then, export an open project's manuscript as Word or PDF, and copy its unsaved fragments, research notes and comments somewhere safe.";
 
 type Rows = Record<string, any[]>;
 
-/** Every row of every store of a project's own, read without the app's code; a file shows as its length. */
-const dump = (page: Page): Promise<Rows> =>
-  page.evaluate(async (stores) => {
-    const db = await new Promise<IDBDatabase>((resolve) => {
-      const request = indexedDB.open("folio-web");
-      request.onsuccess = () => resolve(request.result);
-    });
-    const t = db.transaction(stores);
-    const rows: any[][] = await Promise.all(stores.map((store) => new Promise<any[]>((resolve) => {
-      const request = t.objectStore(store).getAll();
-      request.onsuccess = () => resolve(request.result);
-    })));
-    db.close();
-    for (const row of rows.flat()) if (row.bytes) row.bytes = row.bytes.length;
-    return Object.fromEntries(stores.map((store, i) => [store, rows[i]]));
-  }, OWN);
+/** Every row of every store of a project's own, read without the app's code. */
+const dump = (page: Page): Promise<Rows> => readStores(page, OWN);
 
 const of = (rows: Rows, id: string): Rows =>
   Object.fromEntries(OWN.map((s) => [s, rows[s].filter((r) => (s === "projects" ? r.id : r.projectId) === id)]));
@@ -80,44 +69,53 @@ test("a folder missing a picture is refused in the dialog's own line, and nothin
 test("a store that fills up half way is left as it was, and the next try works", async ({ page }, info) => {
   // Full at the first PDF, after the pictures have been written inside the same save.
   await page.addInitScript(() => {
-    const w = window as unknown as { full: boolean };
-    w.full = false;
+    const w = window as unknown as { full: string };
+    w.full = "";
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
-      if (w.full && args[0]?.meta?.mime === "application/pdf") throw new DOMException("full", "QuotaExceededError");
+      if (w.full && args[0]?.meta?.mime === "application/pdf") throw new DOMException("internal detail", w.full);
       return put.apply(this, args);
     };
   });
   const backup = await tidesWithBackup(page, info.outputPath());
   const before = await dump(page);
   await openRestore(page);
-  await page.evaluate(() => ((window as unknown as { full: boolean }).full = true));
+  await page.evaluate(() => ((window as unknown as { full: string }).full = "QuotaExceededError"));
   await pick(page, backup.folder);
   await expect(said(page)).toHaveText(NO_ROOM);
   expect(await dump(page)).toEqual(before);
-  await page.evaluate(() => ((window as unknown as { full: boolean }).full = false));
+  await page.evaluate(() => ((window as unknown as { full: string }).full = "DataError"));
+  await pick(page, backup.folder);
+  await expect(said(page)).toHaveText("That did not work.");
+  expect(await dump(page)).toEqual(before);
+  await page.evaluate(() => ((window as unknown as { full: string }).full = ""));
   await pick(page, backup.folder);
   await expect(dialog(page)).toHaveCount(0);
   await expect(editor(page)).toContainText("Keep this.");
 });
 
-test("a failure with no sentence of ours is not shown in the browser's words, and nothing is left", async ({ page }, info) => {
+test("a project restored while the list of projects cannot be read is still said to be there, and why it is not shown", async ({ page }, info) => {
+  const refused: string[] = [];
+  page.on("pageerror", (e) => refused.push(e.message));
+  // The list stops being readable once the restored project is stored.
   await page.addInitScript(() => {
-    const w = window as unknown as { broken: boolean };
-    w.broken = false;
-    const put = IDBObjectStore.prototype.put;
+    let stored = false;
+    const { put, getAll } = IDBObjectStore.prototype;
     IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
-      if (w.broken && args[0]?.meta?.mime === "application/pdf") throw new DOMException("internal detail", "DataError");
+      if (this.name === "projects" && args[0]?.title === "Tides (recovered)") stored = true;
       return put.apply(this, args);
+    };
+    IDBObjectStore.prototype.getAll = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["getAll"]>) {
+      if (stored && this.name === "projects") throw new Error("internal detail");
+      return getAll.apply(this, args);
     };
   });
   const backup = await tidesWithBackup(page, info.outputPath());
-  const before = await dump(page);
   await openRestore(page);
-  await page.evaluate(() => ((window as unknown as { broken: boolean }).broken = true));
   await pick(page, backup.folder);
-  await expect(said(page)).toHaveText("That did not work.");
-  expect(await dump(page)).toEqual(before);
+  await expect(notice(page)).toHaveText('Restored as "Tides (recovered)". It is on the Projects page.', { timeout: 25_000 });
+  await expect(notice(page)).toHaveText("The backup was restored, but the list of projects could not be read: internal detail.", { timeout: 15_000 });
+  expect(refused).toEqual([]);
 });
 
 // A restore is work: the tab that runs it does not hand the project to another tab, and reload, under it.
@@ -143,6 +141,10 @@ test("another tab asking while it reads is told it is busy, and the restore fini
   await openRestore(page);
   await pick(page, backup.folder);
   await expect(said(page)).toHaveText("Restoring…");
+  await expect(choose(page)).toBeDisabled();
+  await expect(dialog(page).getByRole("button", { name: "Close" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeVisible();
   const other = await otherAsks(context);
   await expect(other.getByText(BUSY)).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => (window as unknown as { read(): void }).read());
@@ -161,29 +163,6 @@ test("a folder choice counts from the press, and no longer once it is cancelled"
   await page.locator('input[type="file"][aria-label="Backup folder"]').dispatchEvent("cancel");
   await other.getByRole("button", { name: "Use it here", exact: true }).click();
   await expect(other.locator("main.library")).toHaveAttribute("aria-label", "Projects");
-});
-
-test("while it reads, the dialog says so and its buttons rest", async ({ page }, info) => {
-  await page.addInitScript(() => {
-    const w = window as unknown as { read?: () => void };
-    const read = File.prototype.arrayBuffer;
-    const gate = new Promise<void>((resolve) => (w.read = resolve));
-    File.prototype.arrayBuffer = async function () {
-      await gate;
-      return read.call(this);
-    };
-  });
-  const backup = await tidesWithBackup(page, info.outputPath());
-  await openRestore(page);
-  await pick(page, backup.folder);
-  await expect(said(page)).toHaveText("Restoring…");
-  await expect(choose(page)).toBeDisabled();
-  await expect(dialog(page).getByRole("button", { name: "Close" })).toBeDisabled();
-  await page.keyboard.press("Escape");
-  await expect(dialog(page)).toBeVisible();
-  await page.evaluate(() => (window as unknown as { read: () => void }).read());
-  await expect(dialog(page)).toHaveCount(0);
-  await expect(notice(page)).toContainText('Restored as "Tides (recovered)".', { timeout: 25_000 });
 });
 
 test("deleting a restored project for good leaves no row of it, and every row of the other", async ({ page }, info) => {
@@ -214,11 +193,4 @@ test("deleting a restored project for good leaves no row of it, and every row of
   const after = await dump(page);
   for (const store of OWN) expect(of(after, gone)[store], store).toEqual([]);
   expect(of(after, backup.id)).toEqual(of(before, backup.id));
-
-  // A live project is not erased.
-  await openDoor(page);
-  const refused = await page.evaluate(
-    (id) => window.door.webHome.purgeAside(id).then(() => "erased", (e: Error) => e.message), backup.id);
-  expect(refused).toBe("This project is no longer in Recently deleted, so it was not erased.");
-  expect(of(await dump(page), backup.id)).toEqual(of(before, backup.id));
 });

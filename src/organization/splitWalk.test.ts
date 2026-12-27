@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { getSchema, type JSONContent } from "@tiptap/core";
+import { getSchema } from "@tiptap/core";
 import { GapCursor } from "@tiptap/pm/gapcursor";
 import type { Node as ProseMirrorNode, ResolvedPos } from "@tiptap/pm/model";
 import { createCommentAnchor, resolveCommentAnchor } from "../editor/commentAnchors";
@@ -7,34 +7,12 @@ import { documentExtensions } from "../editor/extensions";
 import { entry, newProject, validateProject, type Annotation, type Project } from "../model";
 import { applyPatch, diffProject } from "../undo/patch";
 import { mergeEntries, splitEntry } from "./splitMerge";
+import { p, td, tr, walkDoc } from "./walkDoc";
 
-// SPLIT1: a split can cut inside a table or an inner list, and a half the save check refuses would stop the whole
+// a split can cut inside a table or an inner list, and a half the save check refuses would stop the whole
 // project from saving. Every place a caret (or a gap cursor) can stand is split here, and the halves merged again.
 const schema = getSchema(documentExtensions());
-const p = (text: string): JSONContent => ({ type: "paragraph", content: [{ type: "text", text }] });
-const list = (type: string, ...content: JSONContent[]): JSONContent => ({ type, content });
-const li = (...content: JSONContent[]): JSONContent => ({ type: "listItem", content });
-const quote = (...content: JSONContent[]): JSONContent => ({ type: "blockquote", content });
-const td = (words: string, attrs = {}, type = "tableCell"): JSONContent => ({ type, attrs, content: [p(words)] });
-const tr = (...content: JSONContent[]): JSONContent => ({ type: "tableRow", content });
-const picture = { type: "image", attrs: { assetId: "a".repeat(64), alt: "Picture" } };
-const DOC = schema.nodeFromJSON({ type: "doc", content: [
-  { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Head" }] },
-  list("bulletList",
-    li(p("Outer"), list("orderedList", li(p("In"), list("bulletList", li(p("Deep")))), li(p("Two")))),
-    li(p("Next"), list("bulletList", li(p("Sub"))), quote(p("Qu")), p("More"))),
-  quote(quote({ type: "paragraph", content: [{ type: "text", text: "No", marks: [{ type: "bold" }] },
-    { type: "footnoteReference", attrs: { id: "n1" } }, { type: "text", text: "te" }] }), p("Out")),
-  picture,
-  { type: "table", content: [
-    tr(td("h1", {}, "tableHeader"), td("h2", { colwidth: [120] }, "tableHeader"), td("h3", {}, "tableHeader")),
-    tr(td("tall", { rowspan: 2 }), td("wide", { colspan: 2, colwidth: [120, 90] })),
-    tr(td("c", { colwidth: [120] }), { type: "tableCell", content: [list("bulletList", li(p("Cl"), list("bulletList", li(p("In cell")))))] }),
-  ] },
-  picture,
-  { type: "horizontalRule" },
-  p("Tail"),
-] });
+const DOC = schema.nodeFromJSON(walkDoc);
 
 // Cells merged across rows, across columns and both ways: one round of the table library's repair is not enough.
 const MERGED = schema.nodeFromJSON({ type: "doc", content: [

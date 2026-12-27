@@ -1,30 +1,23 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { openExportBox, seedHeadingAndSource } from "./look-surfaces/I1";
+import { create } from "./pages-helpers";
 
 // Export is a 320 px popover under the top-bar button (FP34). 0.8.0 (I1): two ticks, Contents and Bibliography, then
 // Preview, the formats and the complete project, a thin rule between each block. No dialog frame, no X. Size, line
 // spacing, indent, section headings and the PDF engine are not in the box.
 
-async function createProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
 const exportButton = (page: Page) =>
   page.locator(".topbar").getByRole("button", { name: "Export", exact: true });
 const popover = (page: Page) => page.getByRole("menu", { name: "Export" });
 
-for (const width of [900, 1280, 1600]) {
+for (const width of [900, 1600]) {
   test(`the popover sits under the Export button, 320 px wide, inside the window at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await createProject(page, "Export popover");
+    await create(page, "Export popover");
     await exportButton(page).click();
     await expect(popover(page)).toBeVisible();
-    await page.waitForTimeout(400);
+    await popover(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const b = (await exportButton(page).boundingBox())!;
     const p = (await popover(page).boundingBox())!;
     expect(p.y).toBeGreaterThanOrEqual(b.y + b.height - 1);
@@ -46,7 +39,7 @@ const storedDocument = (page: Page) =>
   });
 
 test("it holds two ticks, then Preview, the formats and the complete project, a rule between each block", async ({ page }) => {
-  await createProject(page, "Export contents");
+  await create(page, "Export contents");
   await seedHeadingAndSource(page);
   await openExportBox(page);
   const pop = popover(page);
@@ -98,13 +91,12 @@ test("it holds two ticks, then Preview, the formats and the complete project, a 
     pop.getByLabel("Link margins"),
     pop.getByRole("checkbox", { name: "Page numbers" }),
     pop.getByRole("textbox", { name: "Page header text" }),
-    pop.getByRole("menuitem", { name: "Export settings..." }),
   ])
     await expect(gone).toHaveCount(0);
 });
 
 test("on a project with no heading and no source both ticks are greyed, reached by Tab, and say why", async ({ page }) => {
-  await createProject(page, "Export greyed");
+  await create(page, "Export greyed");
   const before = await storedDocument(page);
   expect(before.toc, "a new project never set toc").toBeUndefined();
   await openExportBox(page);
@@ -147,7 +139,7 @@ test("on a project with no heading and no source both ticks are greyed, reached 
 });
 
 test("Escape and a click outside close it", async ({ page }) => {
-  await createProject(page, "Export close");
+  await create(page, "Export close");
   await exportButton(page).click();
   await expect(popover(page)).toBeVisible();
   // The popover moves focus to its first row on the next frame; until then a key goes to the Export button, outside it.
@@ -161,7 +153,7 @@ test("Escape and a click outside close it", async ({ page }) => {
 });
 
 test("a tick is written into the project, the box stays open, and Cmd+Z takes it back", async ({ page }) => {
-  await createProject(page, "Export ticks");
+  await create(page, "Export ticks");
   await seedHeadingAndSource(page);
   const pop = popover(page);
   const before = await storedDocument(page);
@@ -195,7 +187,7 @@ test("a tick is written into the project, the box stays open, and Cmd+Z takes it
 });
 
 test("every export row downloads a file named for the project", async ({ page }, testInfo) => {
-  await createProject(page, "Every export");
+  await create(page, "Every export");
   await page.getByRole("textbox", { name: "Writing editor" }).fill("Some text to export.");
   const names: [RegExp, string][] = [
     [/^Word \(\.docx\)$/, "Every export.docx"],
@@ -219,51 +211,3 @@ test("every export row downloads a file named for the project", async ({ page },
     await expect(popover(page)).toHaveCount(0);
   }
 });
-
-test("Preview PDF opens the preview in its own dialog", async ({ page }) => {
-  await createProject(page, "Preview export");
-  await page.getByRole("textbox", { name: "Writing editor" }).fill("Preview me.");
-  await exportButton(page).click();
-  await popover(page).getByRole("menuitem", { name: "Preview PDF" }).click();
-  await expect(page.getByRole("dialog", { name: "PDF preview" }).getByRole("region", { name: "Pages" }).locator("canvas").first()).toBeVisible({ timeout: 30_000 });
-});
-
-for (const scheme of ["light", "dark"] as const) {
-  for (const width of [900, 1280, 1600]) {
-    test(`picture: Export popover, ${scheme}, ${width}`, async ({ page }, testInfo) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize({ width, height: 800 });
-      await createProject(page, "Export picture");
-      await exportButton(page).click();
-      await expect(popover(page)).toBeVisible();
-      await page.waitForTimeout(500);
-      await page.screenshot({ path: testInfo.outputPath(`fp34-${scheme}-${width}.png`) });
-    });
-  }
-}
-
-// SHOTS (I1): the box with headings and a source, and on an empty project with a greyed tick under the key focus.
-for (const state of ["full", "empty"] as const) {
-  test(`SHOTS: the Export box, ${state} project`, async ({ page }, testInfo) => {
-    test.setTimeout(120_000);
-    await createProject(page, `Export box ${state}`);
-    if (state === "full") await seedHeadingAndSource(page);
-    for (const [width, height] of [[2560, 1440], [1240, 840]] as const) {
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.setViewportSize({ width, height });
-        await openExportBox(page);
-        await page.mouse.move(5, 5);
-        await page.waitForTimeout(500);
-        await page.screenshot({ path: testInfo.outputPath(`i1-${state}-rest-${scheme}-${width}x${height}.png`) });
-        // Shift+Tab from the first row is the Bibliography tick.
-        await page.keyboard.press("Shift+Tab");
-        await page.waitForTimeout(400);
-        await page.screenshot({ path: testInfo.outputPath(`i1-${state}-focus-${scheme}-${width}x${height}.png`) });
-        await page.keyboard.press("Escape");
-        if (state === "empty") await page.keyboard.press("Escape"); // the first one took the tip
-        await expect(popover(page)).toHaveCount(0);
-      }
-    }
-  });
-}

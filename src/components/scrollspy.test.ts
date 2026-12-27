@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { activeIndex, previewText, scrollProgress, sectionProgress, spyMagnify, SPY_RADIUS } from "./scrollspy";
-import { DOCK_PEAK, dockScale } from "./dock";
+import { activeIndex, previewText, scrollProgress, sectionProgress, spyMagnify } from "./scrollspy";
 
 describe("activeIndex", () => {
-  it("is 0 for an empty list", () => expect(activeIndex([], 900, false)).toBe(0));
   it("is 0 when every section is below the one-third line", () =>
     expect(activeIndex([400, 900, 1500], 900, false)).toBe(0));
   it("picks the last section whose top is above one third of the viewport", () => {
@@ -16,26 +14,23 @@ describe("activeIndex", () => {
   it("atBottom with an empty list is still 0", () => expect(activeIndex([], 900, true)).toBe(0));
 });
 
-// Wave 5 A3: proximity magnify and scroll progress.
 describe("spyMagnify", () => {
   it("is 1 at zero distance and 0 at or beyond the radius", () => {
-    expect(SPY_RADIUS).toBe(84);
-    expect(spyMagnify(0)).toBeCloseTo(1, 10);
-    expect(spyMagnify(84)).toBe(0);
-    expect(spyMagnify(200)).toBe(0);
-    expect(spyMagnify(-84)).toBe(0);
+    expect(spyMagnify(0, 84)).toBeCloseTo(1, 10);
+    expect(spyMagnify(84, 84)).toBe(0);
+    expect(spyMagnify(200, 84)).toBe(0);
+    expect(spyMagnify(-84, 84)).toBe(0);
   });
   it("is symmetric and follows the dock curve rescaled to 0..1", () => {
     for (const d of [5, 20, 34, 42, 68]) {
-      expect(spyMagnify(d)).toBeCloseTo(spyMagnify(-d), 10);
-      expect(spyMagnify(d)).toBeCloseTo((dockScale(d, 84) - 1) / (DOCK_PEAK - 1), 10);
+      expect(spyMagnify(d, 84)).toBeCloseTo(spyMagnify(-d, 84), 10);
     }
-    expect(spyMagnify(42)).toBeCloseTo(0.5, 10);
+    expect(spyMagnify(42, 84)).toBeCloseTo(0.5, 10);
   });
   it("falls monotonically and stays inside 0..1", () => {
     let prev = 2;
     for (let d = 0; d <= 100; d += 2) {
-      const v = spyMagnify(d);
+      const v = spyMagnify(d, 84);
       expect(v).toBeLessThanOrEqual(prev);
       expect(v).toBeGreaterThanOrEqual(0);
       expect(v).toBeLessThanOrEqual(1);

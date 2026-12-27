@@ -15,12 +15,10 @@ import { PdfList } from "./panel/PdfList";
 import { SourceList } from "./panel/SourceList";
 import { CitationsAndNotes } from "./panel/CitationsAndNotes";
 import { NotesTab } from "./panel/NotesTab";
+import "../components/tabs.css";
 import "./research.css";
 import "../components/drag-reorder.css";
 import "../components/scroll-fade.css";
-
-export { sourceSummary } from "./citationActions";
-export type { ResearchTab } from "./panel/useResearchPanel";
 
 /** The Research panel's shell: its tabs, the rail, and the body for the chosen tab. The parts read one shared state. */
 export function ResearchPanel(props: ResearchPanelProps) {
@@ -85,17 +83,6 @@ export function ResearchPanel(props: ResearchPanelProps) {
           <AddSource />
           <PdfList />
           <SourceList />
-          {r.capturingQuote && <CaptureQuote
-            sources={r.draft ? [...data.sources, r.draft] : data.sources}
-            initialSourceId={r.captureSourceId}
-            onCancel={() => r.setCapturingQuote(false)}
-            onSave={(quote, insert) => {
-              const note: ResearchNote = { id: crypto.randomUUID(), kind: "quote", text: quote.text, sourceId: quote.sourceId, locator: quote.locator };
-              if (r.draft?.id === quote.sourceId) r.commitDraft();
-              onChange({ ...latest.current, notes: [...latest.current.notes, note] }, { label: "Add quote", discrete: true });
-              r.setCapturingQuote(false); if (insert) r.onCaptureQuote?.(note, true);
-            }}
-          />}
           <hr className="research-rule" />
           <details className="research-bibliography">
             <summary>{listTitle(data)}</summary>
@@ -115,7 +102,7 @@ export function ResearchPanel(props: ResearchPanelProps) {
               </ol>
             ) : (
               <p className="research-hint">
-                Sources cited in footnotes appear here.
+                {props.bibliographyEmpty}
               </p>
             )}
           </details>
@@ -143,6 +130,17 @@ export function ResearchPanel(props: ResearchPanelProps) {
       </div>
       </div>
     </section>
+    {/* Outside the panel, so that none of the panel's styles reach the window. */}
+    {tab === "sources" && r.capturingQuote && <CaptureQuote
+      sources={r.draft ? [...data.sources, r.draft] : data.sources} initialSourceId={r.captureSourceId}
+      onCancel={() => r.setCapturingQuote(false)}
+      onSave={(quote, insert) => {
+        const note: ResearchNote = { id: crypto.randomUUID(), kind: "quote", text: quote.text, sourceId: quote.sourceId, locator: quote.locator };
+        if (r.draft?.id === quote.sourceId) r.commitDraft();
+        onChange({ ...latest.current, notes: [...latest.current.notes, note] }, { label: "Add quote", discrete: true });
+        r.setCapturingQuote(false); if (insert) r.onCaptureQuote?.(note);
+      }}
+    />}
     </ResearchPanelContext.Provider>
   );
 }

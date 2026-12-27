@@ -3,7 +3,7 @@ import { readSetting, type SettingDef } from "../settings/store";
 import { normalizeOrder } from "../organization/groups";
 import type { Entry, Project } from "../model";
 
-/** The id of "Scroll through sections" (master Decision 4). */
+/** The id of "Scroll through sections". */
 export const SCROLL_SETTING_ID = "writing.scrollThroughSections";
 
 /** Whether the project asks for the mode: the only reader of the setting. A withdrawn definition (absent from `defs`) reads false. */
@@ -30,7 +30,7 @@ export function scrollSections(project: Project): Entry[] {
 
 export type ScrollState = "off" | "inactive" | "paused" | "on";
 
-/** Whether the mode shows now. The first matching row wins (PLAN-SC SC-5): not wanted -> off; not writing or a
+/** Whether the mode shows now. The first matching row wins: not wanted -> off; not writing or a
  *  version shown -> inactive; two or more writing panes -> paused; the sole writer holds a fragment -> inactive;
  *  else on. Only "on" renders the mode. */
 export function scrollState(input: {

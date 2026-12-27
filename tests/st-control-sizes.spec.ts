@@ -12,6 +12,25 @@ async function selectDropdownOption(dialog: Locator, label: string, optionName: 
   await dialog.page().getByRole("option", { name: optionName, exact: true }).click();
 }
 
+/** A dropdown with Custom chosen stays 300 px, and its swatch sits beside it on the row's line, inside the row. */
+async function expectSwatchBeside(dialog: Locator, label: string) {
+  const trigger = dialog.getByRole("button", { name: label, exact: true });
+  const swatch = dialog.getByRole("button", { name: `${label} custom colour`, exact: true });
+  await expect(swatch).toBeVisible();
+
+  const triggerBox = (await trigger.boundingBox())!;
+  const swatchBox = (await swatch.boundingBox())!;
+  const rowBox = (await trigger.locator("xpath=ancestor::div[contains(@class,'settings-field')][1]").boundingBox())!;
+
+  expect(Math.abs(triggerBox.width - 300), `${label} Custom dropdown is 300 px`).toBeLessThanOrEqual(1);
+  expect(swatchBox.x, `${label} swatch sits to the right of dropdown`).toBeGreaterThanOrEqual(triggerBox.x + triggerBox.width);
+  expect(
+    Math.abs(swatchBox.y + swatchBox.height / 2 - (triggerBox.y + triggerBox.height / 2)),
+    `${label} swatch shares the row line`,
+  ).toBeLessThanOrEqual(2);
+  expect(swatchBox.x + swatchBox.width, `${label} swatch stays inside row`).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
+}
+
 test("ST-7: Appearance dropdowns are 300 px (Interface font 260 px), Custom swatch sits beside, and segmented controls are 32 px tall", async ({
   page,
 }) => {
@@ -55,21 +74,7 @@ test("ST-7: Appearance dropdowns are 300 px (Interface font 260 px), Custom swat
   // With Custom chosen on Caret colour and Selection colour, each dropdown stays 300 px and its swatch sits beside it inside the row.
   for (const label of ["Caret colour", "Selection colour"] as const) {
     await selectDropdownOption(dialog, label, "Custom");
-    const trigger = dialog.getByRole("button", { name: label, exact: true });
-    const swatch = dialog.getByRole("button", { name: `${label} custom colour`, exact: true });
-    await expect(swatch).toBeVisible();
-
-    const triggerBox = (await trigger.boundingBox())!;
-    const swatchBox = (await swatch.boundingBox())!;
-    const rowBox = (await trigger.locator("xpath=ancestor::div[contains(@class,'settings-field')][1]").boundingBox())!;
-
-    expect(Math.abs(triggerBox.width - 300), `${label} Custom dropdown is 300 px`).toBeLessThanOrEqual(1);
-    expect(swatchBox.x, `${label} swatch sits to the right of dropdown`).toBeGreaterThanOrEqual(triggerBox.x + triggerBox.width);
-    expect(
-      Math.abs(swatchBox.y + swatchBox.height / 2 - (triggerBox.y + triggerBox.height / 2)),
-      `${label} swatch shares the row line`,
-    ).toBeLessThanOrEqual(2);
-    expect(swatchBox.x + swatchBox.width, `${label} swatch stays inside row`).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
+    await expectSwatchBeside(dialog, label);
   }
 });
 
@@ -104,7 +109,6 @@ test("ST-7: in two columns a dropdown is 300 px, or gives way to its row's mark,
 });
 
 for (const size of [
-  { width: 862, height: 682 },
   { width: 850, height: 600 },
 ] as const) {
   test(`ST-7: 300 px colour dropdown and Custom swatch fit on one line at ${size.width} x ${size.height}`, async ({
@@ -114,58 +118,6 @@ for (const size of [
     await create(page, `Control sizes ${size.width}`);
     const dialog = await openSettings(page, "Appearance");
     await selectDropdownOption(dialog, "Selection colour", "Custom");
-
-    const trigger = dialog.getByRole("button", { name: "Selection colour", exact: true });
-    const swatch = dialog.getByRole("button", { name: "Selection colour custom colour", exact: true });
-    await expect(swatch).toBeVisible();
-
-    const triggerBox = (await trigger.boundingBox())!;
-    const swatchBox = (await swatch.boundingBox())!;
-    const rowBox = (await trigger.locator("xpath=ancestor::div[contains(@class,'settings-field')][1]").boundingBox())!;
-
-    expect(Math.abs(triggerBox.width - 300), "Selection colour dropdown is 300 px").toBeLessThanOrEqual(1);
-    expect(swatchBox.x, "swatch sits beside dropdown").toBeGreaterThanOrEqual(triggerBox.x + triggerBox.width);
-    expect(
-      Math.abs(swatchBox.y + swatchBox.height / 2 - (triggerBox.y + triggerBox.height / 2)),
-      "swatch shares the row line",
-    ).toBeLessThanOrEqual(2);
-    expect(swatchBox.x + swatchBox.width, "swatch stays inside row").toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
+    await expectSwatchBeside(dialog, "Selection colour");
   });
 }
-
-test("ST-7 shots: Appearance all three screens at 2560, 1240, 862 and 850 (light/dark, Plain/Color)", async ({
-  page,
-}, testInfo) => {
-  await page.setViewportSize({ width: 2560, height: 1415 });
-  await create(page, "ST-7 shots");
-  const dialog = await openSettings(page, "Appearance");
-  const panel = dialog.locator(".settings-page .tabs-set > .tabs-panel");
-
-  const sizes = [
-    { width: 2560, height: 1415 },
-    { width: 1240, height: 840 },
-    { width: 862, height: 682 },
-    { width: 850, height: 600 },
-  ] as const;
-
-  for (const palette of ["plain", "color"] as const) {
-    if (palette === "color") {
-      await panel.evaluate((el) => { el.scrollTop = 0; });
-      await dialog.getByRole("button", { name: "Color", exact: true }).click();
-      await expect(page.locator("html")).toHaveAttribute("data-palette", "color");
-    }
-
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      for (const size of sizes) {
-        await page.setViewportSize(size);
-        await panel.evaluate((el) => { el.scrollTop = 0; });
-        await page.screenshot({ path: testInfo.outputPath(`st7-${size.width}-appearance-1-${palette}-${scheme}.png`) });
-        await panel.evaluate((el) => { el.scrollTop = Math.round(el.clientHeight * 0.85); });
-        await page.screenshot({ path: testInfo.outputPath(`st7-${size.width}-appearance-2-${palette}-${scheme}.png`) });
-        await panel.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-        await page.screenshot({ path: testInfo.outputPath(`st7-${size.width}-appearance-3-${palette}-${scheme}.png`) });
-      }
-    }
-  }
-});

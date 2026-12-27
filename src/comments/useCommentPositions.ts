@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/react";
-import { drawnSpan } from "../caretScroll";
-import { drawnEdges, reportsUnzoomedRects, totalZoom } from "../components/floating";
+import { drawnBox } from "../components/floating";
 import { drawnIn, lineSpan } from "../editor/restorePlace";
 import type { Annotation } from "../model";
 import { commentHighlightsKey } from "./commentHighlights";
@@ -23,14 +22,6 @@ export type CommentPlaces = {
   /** Where the sheets of each section on the page begin and end. */
   sections: Map<string, { top: number; bottom: number }>;
 };
-
-/** An element's drawn edges on screen, also in an engine that reports a zoomed element unzoomed. */
-function drawn(el: Element) {
-  const r = el.getBoundingClientRect();
-  const zoom = totalZoom(el);
-  const unzoomed = reportsUnzoomedRects();
-  return { ...drawnSpan({ start: r.top, end: r.bottom }, zoom, unzoomed), right: drawnEdges(r, zoom, unzoomed).right };
-}
 
 /**
  * Where the words of `comments` stand (K8.1). Measured in a frame after the words or the page can have moved, never
@@ -64,7 +55,7 @@ export function useCommentPositions({ on, editors, comments, viewportRef, layerR
       if (!paper?.getClientRects().length) return null;
       const down = scroller.scrollTop - scroller.getBoundingClientRect().top;
       // In Scroll through sections the first sheet drawn need not be the first of the manuscript.
-      const top = drawn(viewport.querySelector(".section-scroll") ?? paper).start + down;
+      const top = drawnBox(viewport.querySelector(".section-scroll") ?? paper).top + down;
       const strip = viewport.querySelector(".is-paged > .ruler-strip");
       const tops: CommentPlaces["tops"] = new Map();
       const sections: CommentPlaces["sections"] = new Map();
@@ -76,8 +67,8 @@ export function useCommentPositions({ on, editors, comments, viewportRef, layerR
         if (!editor || editor.isDestroyed || !drawnIn(editor)) continue;
         const sheet = editor.view.dom.closest(".editor-paper");
         if (sheet) {
-          const { start, end } = drawn(sheet);
-          sections.set(entryId, { top: start + down - top, bottom: end + down - top });
+          const box = drawnBox(sheet);
+          sections.set(entryId, { top: box.top + down - top, bottom: box.bottom + down - top });
         }
         // The highlights hold where each comment's words are now, also while they are being typed.
         const marks = new Map(commentHighlightsKey.getState(editor.state)?.map((m) => [m.id, m.from]));
@@ -91,8 +82,8 @@ export function useCommentPositions({ on, editors, comments, viewportRef, layerR
         const { draft } = getCommentView();
         if (draft?.entryId === entryId && draft.anchor) level(editor, draft.id, Math.min(draft.anchor.from, editor.state.doc.content.size));
       }
-      const right = drawn(paper).right - scroller.getBoundingClientRect().left + scroller.scrollLeft;
-      return { top, right, pane: scroller.scrollLeft + scroller.clientWidth, bottom: drawn(viewport).end + down - top, strip: strip ? drawn(strip).end - drawn(strip).start : 0, tops, sections };
+      const right = drawnBox(paper).right - scroller.getBoundingClientRect().left + scroller.scrollLeft;
+      return { top, right, pane: scroller.scrollLeft + scroller.clientWidth, bottom: drawnBox(viewport).bottom + down - top, strip: strip ? drawnBox(strip).bottom - drawnBox(strip).top : 0, tops, sections };
     };
     const pass = () => {
       cancelAnimationFrame(frame);

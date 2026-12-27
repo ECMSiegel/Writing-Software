@@ -13,9 +13,7 @@ export const notePlacement = defineSetting<NotePlacement>({
   label: "Note placement",
   tab: "writing",
   group: "This document",
-  subgroup: "Page numbers and notes",
   order: 40,
-  keywords: ["footnotes", "endnotes", "export"],
   control: {
     kind: "choice",
     options: [
@@ -41,9 +39,7 @@ export const noteNumbering = defineSetting<NoteNumbering>({
   label: "Note numbering",
   tab: "writing",
   group: "This document",
-  subgroup: "Page numbers and notes",
   order: 50,
-  keywords: ["restart", "section", "continuous"],
   control: {
     kind: "choice",
     options: [

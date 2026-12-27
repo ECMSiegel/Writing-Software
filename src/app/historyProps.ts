@@ -17,6 +17,7 @@ export type HistoryPropsInput = {
   setPreviewName: Dispatch<SetStateAction<string>>;
   setPreviewAt: Dispatch<SetStateAction<string | undefined>>;
   restoreVersion: (target?: Project | null, targetName?: string) => void;
+  resolveAsset: (assetId: string) => Promise<string | null>;
 };
 
 export function makeHistoryProps({
@@ -32,6 +33,7 @@ export function makeHistoryProps({
   setPreviewName,
   setPreviewAt,
   restoreVersion,
+  resolveAsset,
 }: HistoryPropsInput): ComponentProps<typeof HistoryAside> {
   return {
     versions, history,
@@ -45,12 +47,13 @@ export function makeHistoryProps({
         const startedIn = project!.id;
         const loaded = await storage.version(startedIn, v.id, history);
         if (current.current?.id !== startedIn) return; // another project opened during the read
-        setPreview(commentsForDisplay(loaded)); // K7.6: a version is converted where it is shown
+        setPreview(commentsForDisplay(loaded)); // a version is converted where it is shown
         setPreviewName(v.name);
         setPreviewAt(v.createdAt);
       }),
     onRestoreLoaded: (p: Project, name: string) => restoreVersion(p, name),
     onCompareLoaded: (state: Project, name: string, createdAt: string) => { setPreview(commentsForDisplay(state)); setPreviewName(name); setPreviewAt(createdAt); },
     loadVersion: (v: Version) => storage.version(project!.id, v.id, true),
+    resolveAsset,
   };
 }

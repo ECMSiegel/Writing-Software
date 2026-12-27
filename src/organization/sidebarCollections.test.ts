@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+// First: the action list and its definitions import each other, and only this way round loads.
+import "../actions/registry";
+import { useSidebarFind } from "../components/sidebar/useSidebarFind";
 import { newProject } from "../model";
 import type { Project } from "../model";
 import { sidebarCollections } from "./sidebarCollections";
@@ -42,10 +45,18 @@ describe("sidebarCollections", () => {
     expect(rows[6].title.startsWith("xxxxxxxx")).toBe(true);
   });
 
-  it("lists no comments and no history rows", () => {
-    const c = sidebarCollections(fixture("chicago"));
-    expect(Object.keys(c)).toEqual(["research", "history"]);
-    expect(c.history).toEqual([]);
+  // Sources, PDFs and the Bibliography have no `detail`, which was read as the word "undefined" (BUG031).
+  it("the sidebar search finds no row by a word the row does not contain", () => {
+    const project = fixture("chicago");
+    const collectionItems = sidebarCollections(project);
+    for (const query of ["fine", "und", "def"]) {
+      const found = useSidebarFind(project, query, { collectionItems });
+      expect(found.shownSources.flatMap((u) => u.rows), query).toEqual([]);
+      expect(found.shownLoose, query).toEqual([]);
+      expect(found.shownNotes, query).toEqual([]);
+      expect(found.shownItem(found.bibliographyRow!), query).toBe(false);
+    }
+    expect(useSidebarFind(project, "quote", { collectionItems }).shownNotes.map((n) => n.id)).toEqual(["n1"]);
   });
 
   it("has no Bibliography row for a non-Chicago project with no sources", () => {

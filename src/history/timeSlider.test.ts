@@ -1,21 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { nearestVersion } from "./TimeSlider";
 
 const v = (id: string, createdAt: string) => ({ id, name: id, createdAt });
-const list = [v("a", "2026-01-01T10:00:00Z"), v("b", "2026-01-01T11:00:00Z"), v("c", "2026-01-01T15:00:00Z")];
-
-describe("nearestVersion", () => {
-  it("picks the closest save in time", () => {
-    expect(nearestVersion(list, "2026-01-01T10:20:00Z").id).toBe("a");
-    expect(nearestVersion(list, "2026-01-01T10:40:00Z").id).toBe("b");
-    expect(nearestVersion(list, new Date("2026-01-01T14:00:00Z")).id).toBe("c");
-  });
-  it("clamps outside the range and works with one save", () => {
-    expect(nearestVersion(list, "2025-01-01T00:00:00Z").id).toBe("a");
-    expect(nearestVersion(list, "2030-01-01T00:00:00Z").id).toBe("c");
-    expect(nearestVersion([list[1]], 0).id).toBe("b");
-  });
-});
 
 import { indexFromPointer, oldestFirst, stepIndex } from "./TimeSlider";
 

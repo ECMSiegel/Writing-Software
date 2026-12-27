@@ -17,9 +17,7 @@ export const citationStyleSetting = defineSetting<CitationStyleId>({
   label: "Citation style",
   tab: "writing",
   group: "This document",
-  subgroup: "Page numbers and notes",
   order: 35,
-  keywords: ["APA", "Chicago", "references", "bibliography"],
   control: {
     kind: "choice",
     options: [

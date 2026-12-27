@@ -3,17 +3,10 @@ import { create } from "./pages-helpers";
 import { chooseSetup, closeDocumentSetup, openDocumentSetup, setupRow } from "./helpers/documentSetup";
 import { openSettings } from "./helpers/settings";
 import { inCitations } from "./helpers/research";
+import { storedProjects } from "./helpers/sectionScroll";
 import { openExportBox } from "./look-surfaces/I1";
 
-async function savedProject(page: Page, title: string) {
-  return page.evaluate((name) => {
-    const project = Object.keys(localStorage)
-      .filter((key) => key.startsWith("folio.preview.project."))
-      .map((key) => JSON.parse(localStorage.getItem(key)!))
-      .find((item) => item.title === name);
-    return project;
-  }, title);
-}
+const savedProject = async (page: Page, title: string): Promise<any> => (await storedProjects(page)).find((p) => p.title === title);
 
 const pageVar = (page: Page, name: string) =>
   page.locator(".editor-paper").first().evaluate((el, n) => getComputedStyle(el).getPropertyValue(n).trim(), name);
@@ -56,6 +49,21 @@ test("the Margins menu sets all four sides and links them", async ({ page }) => 
   for (const side of ["top", "right", "bottom", "left"])
     await expect.poll(() => pageVar(page, `--page-margin-${side}`)).toBe("144px");
   await expect(same).toBeChecked();
+});
+
+test("Escape takes back a typed number in Document setup first, and closes the panel on the next", async ({ page }) => {
+  await create(page, "Escape in setup");
+  const panel = await openDocumentSetup(page, "paper");
+  await setupRow(page, "marginsLinked").getByRole("checkbox").uncheck();
+  const number = setupRow(page, "marginLeft").getByRole("spinbutton");
+  await number.click();
+  await number.fill("2");
+  await page.keyboard.press("Escape");
+  await expect(number).toHaveValue("1");
+  await expect(number).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect.poll(() => pageVar(page, "--page-margin-left")).toBe("96px");
 });
 
 /** What makes a row look like its neighbours: the name's size and colour, the box, and the list's way to the next one. */

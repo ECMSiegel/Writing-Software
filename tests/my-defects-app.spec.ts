@@ -1,20 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-
-async function createProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
-}
-
-async function snapshot(page: Page, name: string) {
-  await page.getByRole("button", { name: "Snapshot", exact: true }).click();
-  await page.getByLabel("Snapshot name").fill(name);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
+import { snapshot } from "./helpers/snapshot";
+import { create } from "./pages-helpers";
 
 async function openSnapshot(page: Page, name: string) {
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
@@ -36,14 +22,11 @@ async function typeDuringNextProjectSave(page: Page, text: string) {
         document.execCommand("insertText", false, typed);
       }
     };
-    (window as unknown as { __disarm: () => void }).__disarm = () => {
-      armed = false;
-    };
   }, text);
 }
 
 test("restoring a whole version is not overwritten by an old editor typing during the save", async ({ page }) => {
-  await createProject(page, "Restore race version");
+  await create(page, "Restore race version");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Original words");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
@@ -64,7 +47,7 @@ test("restoring a whole version is not overwritten by an old editor typing durin
 });
 
 test("restoring a passage is not overwritten by an old editor typing during the save", async ({ page }) => {
-  await createProject(page, "Restore race passage");
+  await create(page, "Restore race passage");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Opening\nOld passage\nClosing");
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
@@ -85,7 +68,7 @@ test("restoring a passage is not overwritten by an old editor typing during the 
 });
 
 test("a footnote inserted with the caret at the end of a block quotation stays inside the quote", async ({ page }) => {
-  await createProject(page, "Quote footnote");
+  await create(page, "Quote footnote");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.click();
   await page.keyboard.type("> A quoted line");
@@ -93,5 +76,5 @@ test("a footnote inserted with the caret at the end of a block quotation stays i
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
-  await expect(editor.locator("blockquote [data-footnote-id], blockquote .footnote-ref, blockquote sup")).toHaveCount(1);
+  await expect(editor.locator("blockquote [data-footnote-id]")).toHaveCount(1);
 });

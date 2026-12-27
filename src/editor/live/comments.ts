@@ -1,4 +1,4 @@
 import { CommentHighlights } from "../../comments/commentHighlights";
 import type { LivePart } from "./index";
 
-export const part: LivePart = { order: 0, build: (ports) => CommentHighlights.configure({ ports }) };
+export const part: LivePart = { build: (ports) => CommentHighlights.configure({ ports }) };

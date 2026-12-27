@@ -11,6 +11,7 @@ import { paperGeometry, type PageLayout } from "../editor/formatting";
 import { PageLabels } from "../editor/PageLabels";
 import type { LayoutTraits } from "../layoutTraits";
 import { paginateStatic } from "../editor/staticPagination";
+import { onFacesChange } from "../fonts/registry";
 import type { DocumentSettings } from "../research/types";
 import "./paged-sheet.css";
 
@@ -77,6 +78,7 @@ export function PagedSheet({
   useEffect(() => {
     let alive = true;
     document.fonts?.ready.then(() => alive && run());
+    const stopFaces = onFacesChange(run);
     // An image that finishes loading changes its block's height.
     const el = viewport.current;
     const loaded = (event: Event) => {
@@ -85,6 +87,7 @@ export function PagedSheet({
     el?.addEventListener("load", loaded, true);
     return () => {
       alive = false;
+      stopFaces();
       el?.removeEventListener("load", loaded, true);
     };
   }, [run]);

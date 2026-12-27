@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Bold, Check, Italic, Scissors } from "lucide-react";
 import { describe, expect, it } from "vitest";
-import { ContextMenuIcons, ContextMenuRow, stripMove, type ContextMenuItem } from "./ContextMenu";
+import { ContextMenuIcons, ContextMenuRow, type ContextMenuItem } from "./ContextMenu";
+import { stripMove } from "./stripMove";
 
 type Plain = Extract<ContextMenuItem, { kind?: undefined }>;
 const item = (patch: Partial<Plain> & { label: string }): Plain => ({ run: () => {}, ...patch });

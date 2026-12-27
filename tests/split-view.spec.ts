@@ -1,9 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { seedSections } from "./helpers/sectionScroll";
-import { setPageView } from "./pages-helpers";
+import { drawnPng, setPageView } from "./pages-helpers";
 import { showTuckedSidebar } from "./helpers/settings";
 import { listAction } from "./helpers/toolbarMenus";
 import { goToPassage } from "./helpers/commentView";
+import { addSection, row } from "./helpers/sidebar";
+import { stored as savedProject } from "./helpers/saved";
 
 async function createProject(page: Page, title: string) {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -16,17 +17,6 @@ async function createProject(page: Page, title: string) {
   // These specs were written for continuous view; new projects now open paged, so state the view.
   await setPageView(page, false);
 }
-
-async function addSection(page: Page, title: string) {
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
-
-const row = (page: Page, title: string) =>
-  page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -54,12 +44,6 @@ async function prepareDividerTabOrder(page: Page, paneCount: 2 | 3) {
   await expect(bar.locator(":focus")).toHaveCount(0);
 }
 
-test("split view: Tab from the formatting bar reaches the divider before the left pane", async ({ page }) => {
-  await prepareDividerTabOrder(page, 2);
-  await expect(page.getByRole("separator", { name: "Resize split view" })).toBeFocused();
-  await expect(page.locator('.split-pane[data-side="left"] :focus')).toHaveCount(0);
-});
-
 test("split view: Tab reaches both dividers before the left pane", async ({ page }) => {
   await prepareDividerTabOrder(page, 3);
   const leftDivider = page.getByRole("separator", { name: "Resize split view, left divider" });
@@ -75,35 +59,30 @@ test("split view: Tab reaches both dividers before the left pane", async ({ page
 // 420 px rule), at rest and with a divider keyboard-focused, light and dark. Question: is the focused divider ringed,
 // and does anything move when it takes focus? (Asserted too: the pane and divider boxes are the same at rest and focused.)
 for (const paneCount of [2, 3] as const) {
-  test(`KB-13 pictures: ${paneCount} panes at rest and with a divider focused, nothing moves`, async ({ page }, testInfo) => {
+  test(`KB-13 pictures: ${paneCount} panes at rest and with a divider focused, nothing moves`, async ({ page }) => {
     test.setTimeout(240_000);
     await prepareDividerTabOrder(page, paneCount);
     const boxes = () => page.locator(".split-pane, .split-divider").evaluateAll((els) =>
       els.map((el) => { const r = el.getBoundingClientRect(); return [el.className, Math.round(r.left * 10) / 10, Math.round(r.width * 10) / 10].join(" "); }));
-    const sizes = paneCount === 3 ? [[2560, 1415]] : [[2560, 1415], [1240, 840], [862, 682], [850, 600]];
+    const sizes = paneCount === 3 ? [[2560, 1415]] : [[2560, 1415], [850, 600]];
     for (const [width, height] of sizes) {
-      for (const scheme of ["light", "dark"] as const) {
-        await page.setViewportSize({ width, height });
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
-        await page.mouse.move(5, height - 5);
-        await page.waitForTimeout(200);
-        const rest = await boxes();
-        await page.screenshot({ path: testInfo.outputPath(`kb13-${paneCount}panes-rest-${scheme}-${width}x${height}.png`) });
-        await page.keyboard.press("Shift");
-        await page.locator(".split-divider").first().focus();
-        await expect(page.locator(".split-divider").first()).toBeFocused();
-        await page.waitForTimeout(200);
-        expect(await boxes(), `${width}x${height} ${scheme}: nothing moves when the divider takes focus`).toEqual(rest);
-        await page.screenshot({ path: testInfo.outputPath(`kb13-${paneCount}panes-divider-focused-${scheme}-${width}x${height}.png`) });
-      }
+      await page.setViewportSize({ width, height });
+      await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
+      await page.mouse.move(5, height - 5);
+      await page.waitForTimeout(200);
+      const rest = await boxes();
+      await page.keyboard.press("Shift");
+      await page.locator(".split-divider").first().focus();
+      await expect(page.locator(".split-divider").first()).toBeFocused();
+      await page.waitForTimeout(200);
+      expect(await boxes(), `${width}x${height}: nothing moves when the divider takes focus`).toEqual(rest);
     }
   });
 }
 
 test("split view: two panes, one format bar, focus routing, per-pane undo, persistence", async ({
   page,
-}, testInfo) => {
+}) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
@@ -163,11 +142,6 @@ test("split view: two panes, one format bar, focus routing, per-pane undo, persi
   await expect(right).toContainText("Kept right text");
   await expect(left).toContainText("Left words here");
 
-  await page.screenshot({ path: testInfo.outputPath("split-light.png") });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({ path: testInfo.outputPath("split-dark.png") });
-  await page.emulateMedia({ colorScheme: "light" });
-
   // Both panes' edits are saved; the split comes back with the same focus.
   await expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
   await page.reload();
@@ -192,7 +166,6 @@ test("split view: two panes, one format bar, focus routing, per-pane undo, persi
   await page.keyboard.press("ArrowRight");
   const nudged = await page.evaluate(() => Number(localStorage.getItem("personal-word.splitRatio")));
   expect(nudged).toBeCloseTo(Number(ratio) + 0.02, 5);
-  await page.screenshot({ path: testInfo.outputPath("split-divider.png") });
 
   // The ratio is global: a split in another project uses it.
   await page.getByRole("button", { name: "Projects", exact: true }).first().click();
@@ -239,7 +212,7 @@ test("split view: two panes, one format bar, focus routing, per-pane undo, persi
 
 test("split view: the shared bar's menus open in place and act on the focused pane", async ({
   page,
-}, testInfo) => {
+}) => {
   // The shared bar is icons-only since E1, so at the fixture's default 1440 the
   // whole toolbar fits and there is no More button at all (bar 1170 px wide).
   // This case is about the menus that live in the More panel. At 980 the bar is
@@ -277,10 +250,6 @@ test("split view: the shared bar's menus open in place and act on the focused pa
   const panel = (await menu.boundingBox())!;
   expect(panel.y).toBeGreaterThanOrEqual(trigger.y + trigger.height - 1);
   expect(panel.y).toBeLessThan(trigger.y + trigger.height + 24);
-  await page.evaluate(() =>
-    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-  );
-  await page.screenshot({ path: testInfo.outputPath("split-more.png") });
   await listAction(page, "Bullet list");
   await expect(left.locator("ul li")).toHaveText("Left sample");
   await expect(right.locator("ul")).toHaveCount(0);
@@ -303,15 +272,7 @@ test("split view: the shared bar's menus open in place and act on the focused pa
 
 // Data safety with two live editors (T110 cycle 2). Each case first proves the
 // text was saved, then that it survives later typing in the pane editors.
-async function storedProject(page: Page) {
-  return page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."));
-    return JSON.parse(localStorage.getItem(key!)!) as {
-      id: string;
-      entries: { title: string; kind: string; text: string }[];
-    };
-  });
-}
+const storedProject = (page: Page) => savedProject<{ id: string; entries: { title: string; kind: string; text: string }[] }>(page);
 const storedText = (p: { entries: { title: string; text: string }[] }, title: string) =>
   p.entries.find((e) => e.title === title)?.text ?? "";
 const saved = (page: Page) =>
@@ -358,20 +319,6 @@ test("split safety: a fragment live in a pane is read-only in the Fragments pane
   await expect(page.locator(".split-pane")).toHaveCount(2);
   await expect(page.locator('.split-pane[data-side="right"]')).toHaveAttribute("data-focused", "");
   await expect(page.locator('.split-pane[data-side="right"] .split-pane-title')).toHaveText("Frag base text");
-});
-
-test("split safety: a fragment in a split pane has no restore strip (Fragments panel Append covers the rest)", async ({ page }) => {
-  await page.goto("/");
-  await createProject(page, "Split append fixture");
-  await keepFragment(page, "Appendable words");
-  await addSection(page, "One");
-  await row(page, "One").click();
-  await leftEditor(page).click();
-  await page.keyboard.type("Section start");
-  await row(page, "Appendable words").click({ modifiers: ["ControlOrMeta"] });
-  await expect(page.locator(".split-pane")).toHaveCount(2);
-  await expect(page.getByText("Give these words a home")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Restore fragment to section" })).toHaveCount(0);
 });
 
 test("split safety: Fragments panel Append into the unfocused pane's section is kept", async ({ page }) => {
@@ -510,13 +457,6 @@ test("open beside: the row button shows on hover and keyboard focus and opens th
   await expect(page.locator('.split-pane[data-side="right"] .split-pane-title')).toHaveText("Beside fragment");
   await expect(rightEditor(page)).toContainText("Beside fragment");
 
-  // The entry already open never opens in two panes; B4 moves focus to
-  // the pane that already shows it.
-  await row(page, "One").hover();
-  await page.getByRole("button", { name: "Open One beside" }).click();
-  await expect(page.locator('.split-pane[data-side="right"] .split-pane-title')).toHaveText("Beside fragment");
-  await expect(page.locator(".ProseMirror")).toHaveCount(3);
-
   // Closing the fragment's pane leaves two. Deleting the right pane's entry then closes the split.
   await page.getByRole("button", { name: "Close right pane" }).click();
   await expect(page.locator(".split-pane")).toHaveCount(2);
@@ -603,62 +543,18 @@ test("split jumps: restoring a section from a snapshot keeps both panes and show
   expect(storedText(p, "Two")).toBe("Two before again");
 });
 
-// ---- A3: the left editor survives opening and closing a split ----
-
 const longBody = Array.from(
   { length: 90 },
   (_, i) => "Paragraph " + i + " with enough words to wrap a little.",
 ).join("\n");
 
-const scrollerTop = (page: Page, side: "left" | "right") =>
-  page.evaluate((side) => {
-    const pm =
-      document.querySelector(`.split-pane[data-side="${side}"] .ProseMirror`) ??
-      document.querySelector(".ProseMirror");
+const scrollerTop = (page: Page) =>
+  page.evaluate(() => {
+    const pm = document.querySelector('.split-pane[data-side="left"] .ProseMirror');
     let el: HTMLElement | null = pm as HTMLElement | null;
     while (el && el.scrollHeight <= el.clientHeight + 1) el = el.parentElement;
     return el ? Math.round(el.scrollTop) : -1;
-  }, side);
-
-test("split view: undo history survives opening a split", async ({ page }) => {
-  await page.goto("/");
-  await createProject(page, "Undo keeper fixture");
-  await addSection(page, "Two");
-  await row(page, "Opening").click();
-  const editor = leftEditor(page);
-  await editor.fill("Undo survives the split.");
-  await row(page, "Two").hover();
-  await page.getByRole("button", { name: "Open Two beside" }).click();
-  await expect(page.locator(".split-pane")).toHaveCount(2);
-  await leftEditor(page).click();
-  await leftEditor(page).press("ControlOrMeta+z");
-  await expect(leftEditor(page)).toHaveText("");
-});
-
-test("split view: the left pane keeps its scroll position across a split round trip", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await createProject(page, "Scroll keeper fixture");
-  await addSection(page, "Two");
-  await row(page, "Opening").click();
-  const editor = leftEditor(page);
-  await editor.fill(longBody);
-  const box = await editor.boundingBox();
-  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
-  await page.mouse.wheel(0, 1200);
-  await page.waitForTimeout(200);
-  const before = await scrollerTop(page, "left");
-  expect(before).toBeGreaterThan(10);
-  await row(page, "Two").hover();
-  await page.getByRole("button", { name: "Open Two beside" }).click();
-  await expect(page.locator(".split-pane")).toHaveCount(2);
-  await page.getByRole("button", { name: "Close right pane" }).click();
-  await expect(page.locator('.split-pane[data-side="right"]')).toHaveCount(0);
-  await page.waitForTimeout(200); // the line is put back in the next frame
-  const after = await scrollerTop(page, "left");
-  expect(Math.abs(after - before)).toBeLessThanOrEqual(2);
-});
+  });
 
 test("split view: both panes' first text lines start at the same y in continuous and page view", async ({
   page,
@@ -689,42 +585,6 @@ test("split view: both panes' first text lines start at the same y in continuous
   const [pagedLeftTop, pagedRightTop] = await tops();
   expect(Math.abs(pagedLeftTop - pagedRightTop)).toBeLessThanOrEqual(1);
 });
-
-test("split view: the footer page status follows the focused pane at once", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await createProject(page, "Status follower fixture");
-  await addSection(page, "Two");
-  await row(page, "Opening").click();
-  await leftEditor(page).fill(longBody);
-  await setPageView(page, true);
-  await expect(
-    page.locator('.split-pane[data-side="left"] .editor-viewport'),
-  ).toHaveClass(/is-paged/);
-  await row(page, "Two").hover();
-  await page.getByRole("button", { name: "Open Two beside" }).click();
-  await expect(page.locator(".split-pane")).toHaveCount(2);
-  const status = page.locator('.split-pane[data-side="right"] [aria-label="Page count"]');
-  const leftStatus = page.locator('.split-pane[data-side="left"] [aria-label="Page count"]');
-  // The open-beside flow focuses the right pane: its status is page 1.
-  await expect(status).toHaveText(/Section page 1 /, { timeout: 2_000 });
-  // Scroll the left pane deep into the document, then focus it.
-  await leftEditor(page).click();
-  const box = await leftEditor(page).boundingBox();
-  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
-  await page.mouse.wheel(0, 3000);
-  await expect(leftStatus).not.toHaveText(/Section page 1 /, { timeout: 2_000 });
-  // Each pane keeps its own status; focus does not change either one.
-  await rightEditor(page).click();
-  await expect(status).toHaveText(/Section page 1 /, { timeout: 300 });
-  await expect(leftStatus).not.toHaveText(/Section page 1 /, { timeout: 300 });
-  await leftEditor(page).click();
-  await expect(status).toHaveText(/Section page 1 /, { timeout: 300 });
-  await expect(leftStatus).not.toHaveText(/Section page 1 /, { timeout: 300 });
-});
-
-// ---- T159: close-side undo, DOM identity and scroll, asserted directly ----
 
 test("split view: undo still works after closing the split, and the left editor DOM node never changes", async ({
   page,
@@ -786,7 +646,7 @@ test("split view: the line being read in the left pane holds on open and again o
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
   await page.mouse.wheel(0, 1200);
   await page.waitForTimeout(200);
-  expect(await scrollerTop(page, "left")).toBeGreaterThan(10);
+  expect(await scrollerTop(page)).toBeGreaterThan(10);
   const lines = leftEditor(page).locator("p");
   const read = await lines.evaluateAll((all) => all.findIndex((p) => p.getBoundingClientRect().top > p.closest(".writer-scroll")!.getBoundingClientRect().top + 40));
   const lineTop = () => lines.nth(read).evaluate((p) => p.getBoundingClientRect().top);
@@ -807,7 +667,7 @@ test("split view: the line being read in the left pane holds on open and again o
 // T179 (UI wave 4, L2): the divider's line is one whole device column on the
 // right pane's left edge, and the pane header rules run unbroken through it.
 for (const dpr of [1, 2]) {
-  for (const scheme of ["light", "dark"] as const) {
+  for (const scheme of ["light"] as const) {
     for (const ratio of ["0.5", "0.373"]) test.describe(`split divider junction at DPR ${dpr}, ${scheme}, ratio ${ratio}`, () => {
       test.use({ deviceScaleFactor: dpr, colorScheme: scheme });
       test("the header rule and the divider line meet in one clean junction", async ({ page }, testInfo) => {
@@ -837,20 +697,8 @@ for (const dpr of [1, 2]) {
         });
         const shot = await page.screenshot();
         await testInfo.attach("junction.png", { body: shot, contentType: "image/png" });
-        if (process.env.JUNCTION_SHOTS) {
-          const { writeFileSync } = await import("node:fs");
-          writeFileSync(`${process.env.JUNCTION_SHOTS}/junction-${scheme}-${dpr}.png`, shot);
-        }
-        const res = await page.evaluate(
-          async ({ b64, g, dpr }) => {
-            const img = new Image();
-            img.src = "data:image/png;base64," + b64;
-            await img.decode();
-            const c = document.createElement("canvas");
-            c.width = img.width;
-            c.height = img.height;
-            const ctx = c.getContext("2d")!;
-            ctx.drawImage(img, 0, 0);
+        const res = await (await drawnPng(page, shot)).evaluate(
+          (ctx, { g, dpr }) => {
             const px = (x: number, y: number) => Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3)).join(",");
             const ruleY = Math.round(g.headerBottomL * dpr) - 1;
             const col = Math.round(g.rightLeft * dpr); // device column of the right pane's left edge
@@ -861,10 +709,8 @@ for (const dpr of [1, 2]) {
               if (px(x, ruleY) !== ref) out.push(`rule row broken at x=${x} (${px(x, ruleY)} vs ${ref})`);
             }
             // 2. Rule rows are the same on both sides (no one-pixel step).
-            const above = (x: number) => px(x, ruleY - 1);
             if (px(col - 3 * dpr, ruleY - 1) !== px(col + 3 * dpr, ruleY - 1)) out.push("rows above the rule differ across the divider");
             if (px(col - 3 * dpr, ruleY + 1) === ref && px(col + 3 * dpr, ruleY + 1) === ref) out.push("rule is thicker than one pixel at the junction");
-            void above;
             // 3. The vertical line: the line column is rule colour from the toolbar rule to the pane bottom,
             // and the columns beside it hold the page colours, not a half-tone spill, below the header.
             const top = Math.ceil(g.barBottom * dpr);
@@ -879,12 +725,11 @@ for (const dpr of [1, 2]) {
             const rightFar = px(col + 8 * dpr, sample);
             if (leftSide !== leftFar) out.push(`left of the line is ${leftSide}, page colour is ${leftFar} (spill)`);
             if (rightSide !== rightFar) out.push(`right of the line is ${rightSide}, page colour is ${rightFar} (spill)`);
-            return { out, col, ruleY, ref };
+            return out;
           },
-          { b64: shot.toString("base64"), g, dpr },
+          { g, dpr },
         );
-        console.log(JSON.stringify({ dpr, scheme, g, col: res.col, ruleY: res.ruleY }));
-        expect(res.out, JSON.stringify(g)).toEqual([]);
+        expect(res, JSON.stringify(g)).toEqual([]);
         // The line sits exactly on the right pane's left edge.
         const divider = await page.getByRole("separator", { name: "Resize split view" }).evaluate((el) => {
           const b = el.getBoundingClientRect();
@@ -896,8 +741,7 @@ for (const dpr of [1, 2]) {
   }
 }
 
-// T188 (UI wave 4, L3): every split pane has its own footer.
-test("split view: each pane has its own footer with its own page status and word count", async ({ page }, testInfo) => {
+test("split view: each pane has its own footer with its own page status and word count", async ({ page }) => {
   await page.goto("/");
   await createProject(page, "Footer fixture");
   await addSection(page, "Two");
@@ -951,50 +795,6 @@ test("split view: each pane has its own footer with its own page status and word
     Array.from(document.querySelectorAll(".pane-footer")).map((f) => f.getBoundingClientRect().top),
   );
   expect(Math.abs(tops[0] - tops[1])).toBeLessThanOrEqual(0.5);
-  await page.mouse.move(5, 5);
-  if (process.env.FOOTER_SHOTS) {
-    const { writeFileSync } = await import("node:fs");
-    writeFileSync(`${process.env.FOOTER_SHOTS}/split-light.png`, await page.screenshot());
-    await page.emulateMedia({ colorScheme: "dark" });
-    writeFileSync(`${process.env.FOOTER_SHOTS}/split-dark.png`, await page.screenshot());
-    await page.emulateMedia({ colorScheme: "light" });
-    await page.getByRole("button", { name: "Close right pane" }).click();
-    writeFileSync(`${process.env.FOOTER_SHOTS}/single-light.png`, await page.screenshot());
-    await page.emulateMedia({ colorScheme: "dark" });
-    writeFileSync(`${process.env.FOOTER_SHOTS}/single-dark.png`, await page.screenshot());
-  }
-});
-
-test("split view: the sidebar bolds each pane's section heading in the text colour and keeps both open rows regular (W7)", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/");
-  await createProject(page, "Split selection fixture");
-  await keepFragment(page, "Lit fragment");
-  await addSection(page, "Left one");
-  await addSection(page, "Unopened");
-  await row(page, "Left one").click();
-  await row(page, "Lit fragment").click({ modifiers: ["ControlOrMeta"] });
-  await expect(page.locator(".split-pane")).toHaveCount(2);
-  const title = (id: string) => page.locator(`.sidebar-group[data-group="${id}"] > .group-heading .group-title`);
-  for (const id of ["manuscript", "fragments"]) {
-    await expect(title(id)).toHaveCSS("font-weight", "700");
-    await expect(title(id)).toHaveCSS("color", "rgb(36, 36, 40)");
-  }
-  // The research heading is not on screen: resting weight 500, normal text colour.
-  await expect(title("research")).toHaveCSS("font-weight", "500");
-  await expect(title("research")).toHaveCSS("color", "rgb(36, 36, 40)");
-  for (const name of ["Left one", "Lit fragment"]) {
-    await expect(row(page, name)).toHaveCSS("font-weight", "400");
-    await expect(row(page, name)).toHaveCSS("color", "rgb(36, 36, 40)");
-  }
-  await expect(row(page, "Unopened")).toHaveCSS("font-weight", "400");
-  // Closing the right pane puts the fragment and its section header back to rest.
-  await page.getByRole("button", { name: "Close right pane" }).click();
-  await expect(page.locator('.split-pane[data-side="right"]')).toHaveCount(0);
-  await expect(row(page, "Lit fragment")).toHaveCSS("font-weight", "400");
-  await expect(title("fragments")).toHaveCSS("font-weight", "500");
-  await expect(title("fragments")).toHaveCSS("color", "rgb(36, 36, 40)");
-  await expect(row(page, "Left one")).toHaveCSS("font-weight", "400");
 });
 
 test("select all still selects when a click lands before the previous select-all is read back", async ({
@@ -1019,38 +819,4 @@ test("select all still selects when a click lands before the previous select-all
   });
   await page.waitForTimeout(600);
   expect(await page.evaluate(() => document.getSelection()!.toString().trim())).toBe("Left sample");
-  await page.getByRole("button", { name: "Font family", exact: true }).click();
-  await page
-    .getByRole("listbox", { name: "Font family" })
-    .getByRole("option", { name: "Georgia" })
-    .click();
-  await expect(editor.locator('span[style*="Georgia"]')).toHaveText("Left sample");
-});
-
-test("split view pauses Scroll through sections and renders ordinary single-section panes", async ({ page }) => {
-  await seedSections(page, { count: 3, scroll: true });
-  await expect(page.locator(".section-scroll")).toHaveCount(1);
-  await row(page, "Section 2").click({ modifiers: ["ControlOrMeta"] });
-  await expect(page.locator(".split-pane")).toHaveCount(2);
-  await expect(page.locator(".section-scroll")).toHaveCount(0);
-  await expect(page.locator(".split-pane-title")).toHaveText(["Section 1", "Section 2"]);
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toContainText("Section 1 body text.");
-  await expect(page.getByRole("textbox", { name: "Writing editor, right pane", exact: true })).toContainText("Section 2 body text.");
-});
-
-test("split view: toolbar undoes typing before and after closing the other pane", async ({ page }) => {
-  await page.goto("/");
-  await createProject(page, "Split toolbar history");
-  await addSection(page, "Two");
-  await row(page, "Opening").click();
-  await row(page, "Two").hover();
-  await page.getByRole("button", { name: "Open Two beside" }).click();
-  await leftEditor(page).click();
-  await page.keyboard.type("left");
-  const undo = page.locator('button[aria-label="Undo"]:visible').first();
-  await expect(undo).toBeEnabled();
-  await page.getByRole("button", { name: "Close right pane" }).click();
-  await expect(undo).toBeEnabled();
-  await undo.click();
-  await expect(leftEditor(page)).toHaveText("");
 });

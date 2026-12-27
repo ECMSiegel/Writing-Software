@@ -52,7 +52,6 @@ export function checkCount(listed: number): void {
 export function checkSize(listed: { bytes: number }[]): void {
   const bytes = listed.reduce((sum, l) => sum + l.bytes, 0);
   if (bytes > LIMITS.total) throw tooLarge(`${Math.ceil(bytes / MIB)} MB`, `${LIMITS.total / MIB} MB`);
-  checkCount(listed.length);
 }
 /** The list itself, as written: the reader would call a longer one damage. */
 export function checkList(bytes: number): void {

@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { onScreenFace } from "../editor/documentFont";
-import { defaultPageLayout, screenplayStyles, type PageLayout } from "../editor/formatting";
+import { defaultPageLayout, LINE_PRESETS, screenplayStyles, type PageLayout } from "../editor/formatting";
 import { layoutTraits } from "../layoutTraits";
 import type { Project } from "../model";
 import { formatMargin, type MarginUnit } from "../page/margins";
@@ -61,12 +61,7 @@ export const marginPresets = (unit: MarginUnit): { value: string; label: string 
   [48, 72, 96, 120, 144, 168, 192].map((px) => ({ value: String(px), label: formatMargin(px, unit) }));
 
 export function lineSpacingOptions(current: number): { value: string; label: string }[] {
-  const options = [
-    { value: "1", label: "Single" },
-    { value: "1.15", label: "1.15" },
-    { value: "1.5", label: "1.5" },
-    { value: "2", label: "Double" },
-  ];
+  const options = LINE_PRESETS.map(({ value, label }) => ({ value: String(value), label }));
   return options.some((o) => o.value === String(current))
     ? options
     : [...options, { value: String(current), label: String(current) }];

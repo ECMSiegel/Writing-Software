@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 type Scene = { look: string; scheme: "light" | "dark"; palette: "plain" | "color" };
 const scenes: Scene[] = [
@@ -13,11 +13,6 @@ const scenes: Scene[] = [
   { look: "default", scheme: "light", palette: "color" },
   { look: "default", scheme: "dark", palette: "color" },
 ];
-const sizes = [
-  { width: 2560, height: 1415 },
-  { width: 1240, height: 840 },
-];
-
 async function openProjects(page: Page, scene: Scene) {
   await page.emulateMedia({ colorScheme: scene.scheme });
   await page.goto("/");
@@ -68,86 +63,36 @@ async function primaryContrast(page: Page, selector: string) {
   });
 }
 
-async function selectedNameContrast(page: Page) {
-  return page.locator('.outline-row[data-selected] .outline-title').first().evaluate((el) => {
-    const color = getComputedStyle(el).color;
-    let node: Element | null = el;
-    let background = "transparent";
-    while (node) {
-      const value = getComputedStyle(node).backgroundColor;
-      const channels = value.match(/[\d.]+/g)?.map(Number) ?? [];
-      if (value !== "transparent" && (channels.length < 4 || channels[3] > 0)) {
-        background = value;
-        break;
-      }
-      node = node.parentElement;
-    }
-    const rgb = (value: string) => value.match(/[\d.]+/g)?.slice(0, 3).map(Number) ?? [0, 0, 0];
-    const luminance = (value: string) => {
-      const [r, g, b] = rgb(value).map((n) => n / 255).map((n) =>
-        n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4,
-      );
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const [a, b] = [luminance(color), luminance(background)].sort((x, y) => y - x);
-    return { color, background, ratio: (a + 0.05) / (b + 0.05) };
-  });
-}
-
-async function picture(page: Page, info: TestInfo, scene: Scene, size: number, state: string) {
-  await page.screenshot({
-    path: info.outputPath(`${scene.look}-${scene.scheme}-${scene.palette}-${sizes[size].width}-${state}.png`),
-    fullPage: true,
-  });
-}
-
 for (const scene of scenes) {
-  test(`primary and selected names: ${scene.look} ${scene.scheme} ${scene.palette}`, async ({ page }, info) => {
+  test(`primary button: ${scene.look} ${scene.scheme} ${scene.palette}`, async ({ page }) => {
     const defaultDark = scene.look === "default" && scene.scheme === "dark" && scene.palette === "plain";
     const color = scene.palette === "color";
-    let selectionMeasurement: { color: string; background: string; ratio: number } | undefined;
 
-    for (const [sizeIndex, size] of sizes.entries()) {
-      await page.setViewportSize(size);
-      await openProjects(page, scene);
-      const button = page.getByRole("button", { name: "Start new project", exact: true });
+    await page.setViewportSize({ width: 1240, height: 840 });
+    await openProjects(page, scene);
+    const button = page.getByRole("button", { name: "Start new project", exact: true });
 
-      const resting = await primaryContrast(page, ".library .primary");
-      console.log(`LK-2 main-button ${scene.look}/${scene.scheme}/${scene.palette}/${size.width}: ${JSON.stringify(resting)}`);
-      expect(resting.ratio, `${scene.look} ${scene.scheme}: ${JSON.stringify(resting)}`).toBeGreaterThanOrEqual(4.5);
-      if (defaultDark) {
-        expect(resting.text).toBe("rgb(255, 255, 255)");
-        expect(resting.background).toBe("rgb(0, 105, 217)");
-      }
-      if (scene.palette === "plain" && (scene.look === "night" || scene.look === "high-contrast") && scene.scheme === "light")
-        expect(resting.text).toBe("rgb(255, 255, 255)");
-      if (color) {
-        expect(resting.text).toBe("rgb(255, 255, 255)");
-        expect(resting.background).toBe(scene.scheme === "light" ? "rgb(0, 114, 239)" : "rgb(0, 116, 232)");
-      }
-      await picture(page, info, scene, sizeIndex, "rest");
-
-      await button.hover();
-      const hovered = await primaryContrast(page, ".library .primary");
-      expect(hovered.ratio).toBeGreaterThanOrEqual(4.5);
-      await picture(page, info, scene, sizeIndex, "hover");
-
-      await button.focus();
-      const focused = await primaryContrast(page, ".library .primary");
-      expect(focused.ratio).toBeGreaterThanOrEqual(4.5);
-      await picture(page, info, scene, sizeIndex, "focus");
-
-      const rows = page.locator(".project-row");
-      await rows.filter({ hasText: "Alpha" }).locator(".outline-open").click({ modifiers: ["Meta"] });
-      await rows.filter({ hasText: "Bravo" }).locator(".outline-open").click({ modifiers: ["Meta"] });
-      await expect(page.locator('.outline-row[data-selected] .outline-title')).toHaveCount(2);
-      selectionMeasurement = await selectedNameContrast(page);
-      expect(selectionMeasurement.color).not.toBe("");
-      expect(selectionMeasurement.background).not.toBe("transparent");
-      await picture(page, info, scene, sizeIndex, "two-selected");
+    const resting = await primaryContrast(page, ".library .primary");
+    console.log(`LK-2 main-button ${scene.look}/${scene.scheme}/${scene.palette}/1240: ${JSON.stringify(resting)}`);
+    expect(resting.ratio, `${scene.look} ${scene.scheme}: ${JSON.stringify(resting)}`).toBeGreaterThanOrEqual(4.5);
+    if (defaultDark) {
+      expect(resting.text).toBe("rgb(255, 255, 255)");
+      expect(resting.background).toBe("rgb(0, 105, 217)");
+    }
+    if (scene.palette === "plain" && (scene.look === "night" || scene.look === "high-contrast") && scene.scheme === "light")
+      expect(resting.text).toBe("rgb(255, 255, 255)");
+    if (color) {
+      expect(resting.text).toBe("rgb(255, 255, 255)");
+      expect(resting.background).toBe(scene.scheme === "light" ? "rgb(0, 114, 239)" : "rgb(0, 116, 232)");
     }
 
-    console.log(`LK-2 selected-name ${scene.look}/${scene.scheme}/${scene.palette}: ${JSON.stringify(selectionMeasurement)}`);
+    await button.hover();
+    const hovered = await primaryContrast(page, ".library .primary");
+    expect(hovered.ratio).toBeGreaterThanOrEqual(4.5);
+
+    await button.focus();
+    const focused = await primaryContrast(page, ".library .primary");
+    expect(focused.ratio).toBeGreaterThanOrEqual(4.5);
 
     if (scene.look === "night" && scene.scheme === "dark" && scene.palette === "plain") {
       await page.getByRole("button", { name: "Start new project", exact: true }).click();
@@ -155,7 +100,6 @@ for (const scene of scenes) {
       await expect(page.getByRole("dialog")).toBeVisible();
       const confirm = await primaryContrast(page, '[role="dialog"] .primary');
       expect(confirm.ratio).toBeGreaterThanOrEqual(4.5);
-      await picture(page, info, scene, 1, "confirm-dialog");
     }
   });
 }

@@ -1,7 +1,6 @@
 import { createElement, forwardRef, useRef, type InputHTMLAttributes } from "react";
 import { Dropdown } from "../Dropdown";
-
-const HEX = /^#[0-9a-f]{6}$/i;
+import { HEX } from "../../looks/controls";
 
 /** The native colour input, drawn here only so nothing else in the app has to. */
 export const ColourInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, "type">>((props, ref) =>

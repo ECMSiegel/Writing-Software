@@ -3,8 +3,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { Editor } from "@tiptap/react";
 import type { Transaction } from "@tiptap/pm/state";
-import { drawnSpan } from "../caretScroll";
-import { reportsUnzoomedRects, totalZoom } from "../components/floating";
+import { drawnBox, totalZoom } from "../components/floating";
 import { paginationKey } from "./pageState";
 import { drawnIn, inFirstLine, lineSpan, topLine } from "./restorePlace";
 
@@ -13,18 +12,12 @@ const FRAMES = 30;
 /** The keys that move the view and leave the caret where it is. */
 const VIEW_KEYS = ["PageUp", "PageDown", "Home", "End"];
 
-/** An element's top and bottom in drawn pixels (WebKit reports a zoomed element's own space). */
-const drawnBox = (el: Element) => {
-  const r = el.getBoundingClientRect();
-  return drawnSpan({ start: r.top, end: r.bottom }, totalZoom(el), reportsUnzoomedRects());
-};
-
 /** The top of the visible text: the scroller's top, or the bottom of the ruler strip pinned over it. */
 function viewTop(scroller: HTMLElement, viewport: HTMLElement) {
   const top = scroller.getBoundingClientRect().top;
   const strip = viewport.querySelector(".ruler-strip");
   const r = strip ? drawnBox(strip) : null;
-  return r && r.end > r.start ? Math.max(top, r.end) : top;
+  return r && r.bottom > r.top ? Math.max(top, r.bottom) : top;
 }
 
 /**
@@ -35,7 +28,7 @@ function viewTop(scroller: HTMLElement, viewport: HTMLElement) {
 export function holdLine(
   editor: Editor,
   line: { pos: number; y: number } | null,
-  scrollBy?: (dy: number) => void,
+  scrollBy?: (dy: number, of?: string) => void,
   done?: () => void,
 ): () => void {
   const scroller = drawnIn(editor) ? editor.view.dom.closest<HTMLElement>(".writer-scroll") : null;
@@ -64,7 +57,7 @@ export function holdLine(
     if (!span) return stop();
     const dy = (span.start + span.end) / 2 - scroller.getBoundingClientRect().top - line.y;
     if (Math.abs(dy) >= 1) {
-      by(dy);
+      by(dy, editor.view.dom.closest<HTMLElement>(".section-slot")?.dataset.entry);
       still = 0;
     } else still++;
     if (++frames < FRAMES && still < 2) frame = requestAnimationFrame(step);
@@ -111,11 +104,11 @@ function readAnchor(editor: Editor, scroller: HTMLElement, viewport: HTMLElement
     // re-wrap would start it elsewhere, and each such step would walk further from the place.
     const at = before ? middle(editor, before.pos) : null;
     if (before && at != null && Math.abs(at - before.at) < 1) return before;
-    if (text.end <= top || text.start >= box.bottom) return null;
+    if (text.bottom <= top || text.top >= box.bottom) return null;
     pos = topLine(editor, scroller, (top - box.top) / box.height);
     line = lineSpan(editor, pos);
     // Off screen itself only under something taller than the view (a picture), which this editor then spans.
-    if (!seen(line) && (text.start > top || text.end < box.bottom)) return null;
+    if (!seen(line) && (text.top > top || text.bottom < box.bottom)) return null;
   }
   if (!line) return null;
   const y = (line.start + line.end) / 2;
@@ -129,7 +122,7 @@ function readAnchor(editor: Editor, scroller: HTMLElement, viewport: HTMLElement
 export function useLineHold({ editor, viewport, scrollBy, deps }: {
   editor: Editor | null;
   viewport: RefObject<HTMLElement | null>;
-  scrollBy?: (dy: number) => void;
+  scrollBy?: (dy: number, of?: string) => void;
   deps: unknown[];
 }): void {
   const scrollByRef = useRef(scrollBy);
@@ -161,8 +154,8 @@ export function useLineHold({ editor, viewport, scrollBy, deps }: {
       seen = size();
       anchor = readAnchor(editor, scroller, view, caretMoved() ? null : anchor);
     };
-    const by = (dy: number) => {
-      if (scrollByRef.current) scrollByRef.current(dy);
+    const by = (dy: number, of?: string) => {
+      if (scrollByRef.current) scrollByRef.current(dy, of);
       else scroller.scrollTop += dy;
       own = scroller.scrollTop;
     };

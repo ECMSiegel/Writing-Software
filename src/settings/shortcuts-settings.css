@@ -35,9 +35,6 @@
   font-size: var(--type-small);
   color: var(--muted);
 }
-.shortcut-file {
-  display: none;
-}
 .shortcut-clash {
   grid-column: 1 / -1;
   color: var(--danger);

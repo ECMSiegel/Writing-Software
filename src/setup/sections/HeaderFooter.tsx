@@ -32,7 +32,6 @@ export function HeaderFooterSection({ project, write }: SectionProps) {
         value={settings.pageFooterText ?? ""}
         set={(typed) =>
           write.typing("Page footer text", (p) => {
-            // As Settings stored it: cut to length, and an empty footer leaves no key.
             const pageFooterText = wholeText(typed.slice(0, FOOTER_TEXT_MAX));
             return pageFooterText ? withDocumentSettings(p, { pageFooterText }) : withDocumentSettings(p, {}, ["pageFooterText"]);
           })}

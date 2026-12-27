@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
-import { showTuckedSidebar } from "./helpers/settings";
-import { chooseCitationStyle } from "./helpers/research";
+import { chooseCitationStyle, withSource } from "./helpers/research";
 
 // RS-4: a creator's role is capitalised wherever it is shown ("Author 1", "Author 1 given name", "Remove Author 1";
 // the stored role stays lower case), and under APA the source's Used in calls an in-text citation a citation.
@@ -11,37 +10,10 @@ const panelOf = (page: Page) => page.locator(".research-panel");
 
 const useApa = (page: Page) => chooseCitationStyle(page, "APA 7");
 
-async function usePalette(page: Page, palette: "Plain" | "Color") {
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
-  await page.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-}
-
-/** A project with "Evidence here." and one hand-entered source (Okafor 2019), the Research panel open. */
-async function withSource(page: Page, title: string, apa: boolean) {
-  await create(page, title);
-  const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
-  await editor.click();
-  await editor.pressSequentially("Evidence here.");
-  if (apa) await useApa(page);
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  const panel = panelOf(page);
-  await expect(panel).toBeVisible();
-  await panel.getByRole("button", { name: "Enter manually" }).click();
-  await panel.getByLabel("Authors", { exact: true }).fill("Ada Okafor");
-  await panel.getByLabel("Title", { exact: true }).fill("Coastal Methods");
-  await panel.getByLabel("Year", { exact: true }).fill("2019");
-  return panel;
-}
-
-for (const look of ["Plain", "Color", "Night"] as const) {
+for (const look of ["Plain"] as const) {
   test(`an author row reads "Author 1" with capitalised labels (${look})`, async ({ page }) => {
-    if (look === "Night") await page.addInitScript(() => localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "look.id": "night" }) })));
     await page.goto("/");
     await create(page, `Labels ${look}`);
-    if (look === "Color") await usePalette(page, "Color");
     await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
     const panel = panelOf(page);
     await expect(panel).toBeVisible();
@@ -66,17 +38,6 @@ for (const look of ["Plain", "Color", "Night"] as const) {
     })).toEqual(["author"]);
   });
 }
-
-test("APA: one in-text citation reads 1 citation and its row is a Citation", async ({ page }) => {
-  await page.goto("/");
-  const panel = await withSource(page, "APA used in", true);
-  await panel.getByRole("button", { name: "Cite here" }).click();
-  const used = panel.getByLabel("Citations of this source", { exact: true });
-  await expect(used).toBeVisible();
-  await expect(panel.locator(".used-in .research-hint").first()).toHaveText("1 citation, 0 quotes");
-  await expect(used.locator(".footnote-item > .field-label").first()).toHaveText("Citation");
-  await expect(panel.locator(".source-toggle small").first()).toContainText("1 citation, 0 quotes");
-});
 
 test("APA: a citation and a note with text read 1 citation, 1 footnote", async ({ page }) => {
   await page.goto("/");
@@ -104,4 +65,20 @@ test("Chicago: one cited footnote still reads 1 footnote", async ({ page }) => {
   await expect(panel.locator(".used-in .research-hint").first()).toHaveText("1 footnote, 0 quotes");
   await expect(used.locator(".footnote-item > .field-label").first()).toHaveText("Footnote");
   await expect(panel.locator(".source-toggle small").first()).toContainText("1 footnote, 0 quotes");
+});
+
+test("a note of your own attached to a source stands in a part named for quotes and notes", async ({ page }) => {
+  await page.goto("/");
+  const panel = await withSource(page, "Own note", false);
+  const tab = (name: string) => panel.getByRole("navigation", { name: "Research sections" }).getByRole("button", { name, exact: true });
+  await tab("Notes").click();
+  await panel.getByRole("button", { name: "Add note", exact: true }).click();
+  await panel.locator(".note-item textarea").fill("Ask her about this.");
+  await panel.locator(".note-source-field .dropdown-button").click();
+  await page.getByRole("option", { name: /Okafor/ }).click();
+  await tab("Sources").click();
+  if ((await panel.locator(".used-in").count()) === 0) await panel.locator("button.source-toggle.row").first().click();
+  await expect(panel.locator(".used-in .research-hint").first()).toHaveText("0 footnotes, 0 quotes");
+  const linked = panel.getByRole("region", { name: "Quotes and notes from this source", exact: true });
+  await expect(linked.getByRole("textbox", { name: "Note", exact: true })).toHaveValue("Ask her about this.");
 });

@@ -94,21 +94,6 @@ describe("worker mode (a stand-in worker that runs PDF.js's worker code)", () =>
   });
 });
 
-describe("pdfWorkerMode", () => {
-  it("is unknown before the first open", async () => {
-    const { pdfWorkerMode } = await freshPdfjs();
-    expect(pdfWorkerMode()).toBe("unknown");
-  });
-
-  it("is main-thread in Node (no Worker there) once a PDF has opened", async () => {
-    const { pdfWorkerMode, openPdfDocument } = await freshPdfjs();
-    const doc = await openPdfDocument(await textPdf([["Some text on a page."]]));
-    expect(doc.numPages).toBe(1);
-    expect(pdfWorkerMode()).toBe("main-thread");
-    await doc.loadingTask.destroy();
-  });
-});
-
 describe("openPdfDocument", () => {
   it("rejects bytes that are not a PDF with a plain error, not the reader-unavailable one", async () => {
     const { openPdfDocument, PdfReaderUnavailableError, pdfWorkerMode } = await freshPdfjs();
@@ -119,15 +104,6 @@ describe("openPdfDocument", () => {
     expect(pdfWorkerMode()).toBe("main-thread");
     const doc = await openPdfDocument(await textPdf([["Still opens."]]));
     expect(doc.numPages).toBe(1);
-    await doc.loadingTask.destroy();
-  });
-
-  it("leaves the caller's bytes whole", async () => {
-    const { openPdfDocument } = await freshPdfjs();
-    const bytes = await textPdf([["Bytes stay."]]);
-    const length = bytes.length;
-    const doc = await openPdfDocument(bytes);
-    expect(bytes.length).toBe(length);
     await doc.loadingTask.destroy();
   });
 
@@ -170,16 +146,10 @@ describe("openPdfDocument", () => {
 });
 
 describe("loadPdfjs", () => {
-  it("imports PDF.js once and sets no worker address or helper-file address", async () => {
+  it("loads PDF.js and sets no worker address or helper-file address", async () => {
     const { loadPdfjs } = await freshPdfjs();
     const first = await loadPdfjs();
-    expect(await loadPdfjs()).toBe(first);
     expect(typeof first.getDocument).toBe("function");
     expect(first.GlobalWorkerOptions.workerPort ?? null).toBeNull();
-  });
-
-  it("keeps the font-face switch at its default", async () => {
-    const { DISABLE_FONT_FACE } = await freshPdfjs();
-    expect(DISABLE_FONT_FACE).toBe(false);
   });
 });

@@ -1,15 +1,12 @@
 import { test, expect } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
 test("line spacing popover: three equal right-aligned boxes and no pt text", async ({
   page,
 }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("HS2 spacing");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, "HS2 spacing");
   const trigger = page.getByRole("button", {
     name: "Line and paragraph spacing",
     exact: true,

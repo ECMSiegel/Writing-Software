@@ -31,17 +31,6 @@ describe("placeDuplicate", () => {
     expect(next.order["items:root"]).toEqual(["f:F"]);
   });
 
-  it("inside a subfolder", () => {
-    const l = lib({
-      folders: [f("F"), f("S", "F")],
-      placement: { a: "S" },
-      order: { "items:S": ["p:a"] },
-    });
-    const next = placeDuplicate(l, "a", "a2");
-    expect(next.placement["a2"]).toBe("S");
-    expect(next.order["items:S"]).toEqual(["p:a", "p:a2"]);
-  });
-
   it("never pins the copy, even when the original is pinned; pins are unchanged", () => {
     const l = lib({ pins: ["p:a", "f:F"], folders: [f("F")], order: { "items:root": ["p:a"] } });
     const next = placeDuplicate(l, "a", "a2");

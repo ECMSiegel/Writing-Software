@@ -1,7 +1,5 @@
 /* The sidebar: its shell, groups, rows and resize handle. Loaded straight after styles.css (main.tsx). */
 .sidebar {
-  width: 254px;
-  flex-shrink: 0;
   background: var(--surface);
   border-right: 1px solid var(--line);
   display: flex;
@@ -27,10 +25,6 @@
   font-weight: 600;
   margin-bottom: var(--space-1);
 }
-.entry-list {
-  overflow: auto;
-  max-height: 35vh;
-}
 .entry-row {
   display: flex;
   align-items: center;
@@ -41,7 +35,7 @@
   padding-inline-start: calc(var(--edge) + var(--space-4));
 }
 /* The row's action slots (.entry-trail) sit over the row's end, under the heading's
-   [view][+] columns; while they show, the label leaves room for two slots. */
+   [+][chevron] columns; while they show, the label leaves room for two slots. */
 .entry-list .entry-row.has-beside .entry-main,
 .entry-list .entry-row:has(.reorder):is(:hover, :focus-within) .entry-main {
   padding-inline-end: calc(2 * var(--slot));
@@ -60,7 +54,6 @@
   width: 100%;
   justify-content: flex-start;
   text-align: left;
-  font-size: var(--type-small);
   min-width: 0;
 }
 .entry-main span {
@@ -77,9 +70,6 @@
 .entry-row:focus-within .reorder {
   opacity: 1;
 }
-.focus .sidebar {
-  display: none;
-}
 .sidebar-shell {
   flex: 0 0 var(--sidebar-width);
   min-width: 0;
@@ -95,7 +85,6 @@
   height: 100%;
   padding-top: var(--space-4);
   position: relative;
-  background: var(--surface);
   container-type: inline-size;
 }
 .sidebar-shell.is-overlay .sidebar {
@@ -105,8 +94,6 @@
   left: 0;
   transform: translateX(-100%);
   visibility: hidden;
-  background: var(--surface);
-  border-right: 1px solid var(--line);
   box-shadow: 5px 0 15px var(--shadow);
   transition:
     transform var(--duration-base) var(--ease-out),
@@ -128,13 +115,8 @@
   width: 8px;
   z-index: 5;
   padding: 0;
-  background: transparent;
-}
-.sidebar-edge:hover {
-  background: transparent;
 }
 .sidebar-edge:focus-visible {
-  outline: var(--focus-ring);
   outline-offset: calc(var(--focus-offset) * -1);
 }
 /* Title row and search row are .bar (layout.css), docked and floating alike: the title
@@ -180,20 +162,14 @@
 }
 /* The label truncates at every width (wave 6 T6): room is reserved for the
    heading's in-flow action buttons, so a long label ellipsizes before the
-   chevron, the buttons or the entries' word counts move or wrap. */
+   chevron or the buttons move or wrap. */
 .group-label {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
 }
-.group-title.selected {
-  background: transparent;
-  color: var(--accent);
-  font-weight: 600;
-}
-.sidebar .selected,
-.sidebar .group-title.selected {
+.sidebar .selected {
   color: var(--text);
   font-weight: 600;
 }
@@ -207,15 +183,12 @@
 .sidebar-groups .entry-row.selected {
   font-weight: 400;
 }
-/* A row of this look outside the groups is .entry-row.sidebar-entry (H2). */
-.sidebar-groups .entry-main,
-.sidebar-entry .entry-main {
+.sidebar-groups .entry-main {
   font-size: var(--type-body);
   font-weight: 400;
   color: var(--muted);
 }
-.sidebar-groups .entry-row:is(:hover, :has(:focus-visible), [data-open]) .entry-main,
-.sidebar-entry.entry-row:is(:hover, :has(:focus-visible), [data-open]) .entry-main {
+.sidebar-groups .entry-row:is(:hover, :has(:focus-visible), [data-open]) .entry-main {
   color: var(--text);
 }
 .group-actions {
@@ -229,11 +202,6 @@
 .sidebar-group[data-group-kind="manuscript"] > .group-heading .group-actions {
   opacity: 1;
 }
-.entry-list {
-  max-height: none;
-  padding: 0;
-  overflow: visible;
-}
 .entry-row {
   margin: 1px 0;
 }
@@ -245,15 +213,11 @@
 }
 .entry-main {
   padding-block: 0;
-  font-size: var(--type-small);
 }
 /* List rows end at the rail gutter (scrollspy.css), so their trail sits under the heading's
-   [view][+] slots; the gutter, not the row, holds the right --edge. */
+   [+][chevron] slots; the gutter, not the row, holds the right --edge. */
 .list-view .entry-list .entry-main {
   padding-inline-end: 0;
-}
-.entry-row.selected::before {
-  content: none;
 }
 .sidebar-resize {
   position: absolute;
@@ -265,17 +229,9 @@
   touch-action: none;
   z-index: 6;
 }
-.sidebar-resize:hover,
-.sidebar-resize:active {
-  background: transparent;
-}
 .sidebar-resize:focus-visible {
-  background: transparent;
   outline: var(--focus-ring);
   outline-offset: calc(var(--focus-offset) * -1);
-}
-.focus .sidebar-shell {
-  display: none;
 }
 .sidebar-pin {
   opacity: 0;
@@ -294,35 +250,19 @@
 .sidebar-groups .group-title:focus-visible {
   outline-offset: calc(var(--focus-offset) * 2);
 }
-.sidebar .group-title:hover,
-.sidebar .entry-main:hover,
-.sidebar .project-switch:hover {
-  text-decoration: none;
-}
 :root .sidebar-groups .group-title:active:not(:disabled),
-:root .sidebar-groups .entry-main:active:not(:disabled),
-:root .sidebar-entry .entry-main:active:not(:disabled) {
+:root .sidebar-groups .entry-main:active:not(:disabled) {
   color: var(--text);
 }
-:root:not([data-palette="color"]) .sidebar .group-title.selected:active:not(:disabled),
-.sidebar .entry-row[data-open] .entry-main:active:not(:disabled) {
-  color: var(--text);
-}
-/* Primary sidebar selection stays normal-colour while pressed in either palette. */
-.sidebar .sidebar-group[data-open] > .group-heading .group-title:active:not(:disabled) {
+:root:not([data-palette="color"]) .sidebar .group-title.selected:active:not(:disabled) {
   color: var(--text);
 }
 
 /* Group titles carry a collapse chevron for list groups. */
 .group-title {
-  align-items: center;
-  gap: var(--space-2);
   line-height: var(--icon-size);
 }
-.group-title svg {
-  flex-shrink: 0;
-}
-/* The chevron is the header's last item (after the view and add buttons), so every
+/* The chevron is the header's last item ([+][chevron]), so every
    section's chevron shares one right edge. Its box is always rendered, so toggles that
    reveal on hover never move it. */
 .group-chevron {
@@ -332,28 +272,16 @@
 .group-chevron[data-collapsed="true"] {
   transform: rotate(-90deg);
 }
-.sidebar-bottom-groups .group-chevron,
-.group-chevron {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.sidebar-bottom-groups {
-  margin-top: auto;
-}
 .sidebar-bottom-groups .sidebar-group + .sidebar-group,
 .sidebar-bottom-groups .sidebar-group:first-child:not(:last-child) {
   border-top: 1px solid var(--line);
 }
 /* Bottom rows: every heading is one control tall with its label centred, the same as the
-   Settings row below, so the gap above a divider equals the gap below it at every line.
-   On the heading, not the group: a group's own list (comments, snapshots) stacks below it. */
+   last row below, so the gap above a divider equals the gap below it at every line. */
 .sidebar-bottom-groups .sidebar-group {
   margin-bottom: 0;
 }
 .sidebar-bottom-groups .group-heading {
-  box-sizing: border-box;
   margin-bottom: 0;
 }
 /* A row's count (Comments): quiet, not the heading's weight. */
@@ -368,12 +296,11 @@
 .sidebar-bottom-groups .sidebar-group:not(:last-child) > .group-heading {
   padding-inline: 0;
 }
-/* The last row (Settings) is the sidebar half of the bottom band: it runs to the
+/* The last row is the sidebar half of the bottom band: it runs to the
    window edge and matches .pane-footer (1px rule on top, --control-height in all),
    so its separator is level with the footer's rule (and runs edge to edge, so
-   the rule reads as continuous) and the two texts share a centre line. The sidebar's own bottom padding is dropped below for this. */
+   the rule reads as continuous) and the two texts share a centre line. */
 .sidebar-bottom-groups .sidebar-group:last-child {
-  box-sizing: border-box;
   min-height: var(--control-height);
   display: flex;
   align-items: center;
@@ -381,7 +308,6 @@
 .sidebar-bottom-groups .sidebar-group:last-child > .group-heading {
   flex: 1;
   min-height: 0;
-  margin: 0;
 }
 :root[data-palette="color"] .sidebar-group {
   --tint: var(--accent);

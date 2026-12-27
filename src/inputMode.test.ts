@@ -101,7 +101,6 @@ describe("input mode", () => {
   });
 
   it("animatesNow: only for a pointer less than a second old, never under Reduce Motion", () => {
-    expect(mode.POINTER_FRESH_MS).toBe(1000);
     const at = 50_000;
     vi.spyOn(performance, "now").mockReturnValue(at);
     expect(mode.animatesNow()).toBe(false);

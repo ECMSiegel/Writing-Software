@@ -5,8 +5,6 @@ export type ProseIssue = {
   message: string;
   id?: string;
   blockId?: string;
-  localFrom?: number;
-  localTo?: number;
 };
 
 export const PROSE_RULES = ["repeat", "passive", "filler", "long", "adverbs", "cliches", "openers"] as const;
@@ -29,7 +27,8 @@ const STOP_WORDS = new Set("a an and are as at be been but by for from had has h
 const BE = new Set(["am", "is", "are", "was", "were", "be", "been", "being"]);
 const IRREGULAR = new Set("been born built bought caught chosen come done drawn driven eaten fallen felt found given gone grown heard held kept known left lost made meant met paid read run said seen sent shown sold spoken spent stood taken taught told thought understood worn won written".split(" "));
 const FILLERS = ["very", "really", "just", "quite", "basically", "actually", "simply", "somewhat", "rather", "totally", "literally", "definitely", "certainly", "extremely"];
-const ABBREVIATIONS = new Set(["e.g", "i.e", "et al", "mr", "dr", "ms", "st"]);
+/** A whole word only: "first", "rooms" and "1st" end a sentence, "St." does not. */
+const ABBREVIATION_END = /(?<![\p{L}\p{N}\p{M}])(?:e\.g|i\.e|et al|mr|dr|ms|st)$/u;
 const ADVERB_EXCEPTIONS = new Set("early only family lovely lonely likely daily weekly monthly yearly friendly silly ugly holy costly deadly orderly worldly elderly manly womanly scholarly masterly cowardly leisurely nightly quarterly".split(" "));
 const CLICHES = [
   "a blessing in disguise", "a dime a dozen", "at the end of the day", "beat around the bush",
@@ -66,7 +65,7 @@ function sentenceRanges(text: string): Array<[number, number]> {
     if (text[i] === "." && /\d/.test(text[i - 1] ?? "") && /\d/.test(text[i + 1] ?? "")) continue;
     if (text[i] === ".") {
       const prefix = text.slice(Math.max(start, i - 10), i).toLowerCase().replace(/\s+/g, " ").trim();
-      if ([...ABBREVIATIONS].some((abbr) => prefix.endsWith(abbr))) continue;
+      if (ABBREVIATION_END.test(prefix)) continue;
     }
     if (i + 1 < text.length && !/\s/.test(text[i + 1])) continue;
     const end = i + 1;

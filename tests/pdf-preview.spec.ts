@@ -249,7 +249,6 @@ test("while the PDF is made the window says so, and closing it any way stops the
   await seed(page, sheets(3));
   const ways: [string, (win: Locator) => Promise<unknown>][] = [
     ["the X", (win) => button(win, "Close").click()],
-    ["Escape", () => page.keyboard.press("Escape")],
     ["Back", (win) => button(win, "Back").click()],
     ["Document setup", (win) => button(win, "Document setup").click()],
     // The project closing under the window, as a command of the Mac's menu bar can do it.
@@ -286,9 +285,13 @@ test("a change of the project while the window is open is said", async ({ page }
   const win = await ready(previewWindow(page));
   const stale = win.getByRole("status").filter({ hasText: "You have changed the project since this preview was made." });
   await expect(stale).toHaveCount(0);
-  // Cmd+Z with the keyboard in the window does not reach the project. Sent to the page itself it does, which stands
-  // in for a change made from outside the window: the tick is taken back.
+  // No key reaches the project behind the window, also one sent to the page itself (AR6)...
   await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: true, bubbles: true })));
+  await page.waitForTimeout(600);
+  await expect(stale).toHaveCount(0);
+  // ...so the editor stands in for a change made from outside the window.
+  await page.locator(".writing-surface").first().evaluate((el) =>
+    (el as unknown as { editor: { commands: { insertContentAt(at: number, text: string): void } } }).editor.commands.insertContentAt(1, "New "));
   await expect(stale).toBeVisible();
 });
 
@@ -305,7 +308,7 @@ test("the window moves from the Export box by pointer, and not by key", async ({
   const [top, , , left] = [...String(opened[0].frames[0].clipPath).matchAll(/(-?[\d.]+)px/g)].map((m) => Number(m[1]));
   expect(Math.abs(at.y + top - box.y)).toBeLessThan(3);
   expect(String(opened[0].frames[0].clipPath)).toContain("inset(");
-  expect(left).toBeDefined();
+  expect(Math.abs(at.x + left - box.x)).toBeLessThan(3);
   await button(win, "Back").click();
   await expect(win).toHaveCount(0);
   await expect(exportBox(page)).toBeVisible();

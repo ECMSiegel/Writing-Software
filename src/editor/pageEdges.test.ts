@@ -13,20 +13,16 @@ describe("edgeEditability (F8)", () => {
   const first = { ...defaultDocumentSettings, pageFirstDifferent: true };
 
   it("is off on page 1 with Different first page on, and on from page 2", () => {
-    for (const side of ["header", "footer"] as const) {
-      expect(edgeEditability(first, "blank", side, 0)).toBe("first-page-off");
-      expect(edgeEditability(first, "blank", side, 1)).toBe("edit");
-      expect(edgeEditability({ ...first, pageFirstDifferent: false }, "blank", side, 0)).toBe("edit");
-    }
+    expect(edgeEditability(first, "blank", 0)).toBe(false);
+    expect(edgeEditability(first, "blank", 1)).toBe(true);
+    expect(edgeEditability({ ...first, pageFirstDifferent: false }, "blank", 0)).toBe(true);
   });
 
   it("is off on page 1 of a template with a bare title page, whatever the setting", () => {
     const chicago = layoutTraits("chicago");
     expect(chicago.titlePageUnnumbered).toBe(true);
-    for (const side of ["header", "footer"] as const) {
-      expect(edgeEditability(defaultDocumentSettings, chicago, side, 0)).toBe("first-page-off");
-      expect(edgeEditability(defaultDocumentSettings, chicago, side, 1)).toBe("edit");
-    }
+    expect(edgeEditability(defaultDocumentSettings, chicago, 0)).toBe(false);
+    expect(edgeEditability(defaultDocumentSettings, chicago, 1)).toBe(true);
   });
 });
 

@@ -1,36 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pickKind, savedSource, start } from "./helpers/research";
 
-async function start(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Source boxes B");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("A work");
-}
-async function pickKind(page: Page, kind: string) {
-  await page.getByRole("button", { name: "Source type", exact: true }).click();
-  await page.getByRole("option", { name: kind, exact: true }).click();
-}
 async function pick(page: Page, control: string, option: string) {
   await page.getByRole("button", { name: control, exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
 }
-async function savedSource(page: Page) {
-  await expect(page.locator(".save-status")).toHaveText("Saved");
-  const stored = await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((key) => key.startsWith("folio.preview.project."))!;
-    return localStorage.getItem(key)!;
-  });
-  return JSON.parse(stored).research.sources[0];
-}
-const hint = "This source type retains its imported fields";
 const texts = async (page: Page, boxes: [string, string, string][]) => {
   for (const [label, value] of boxes) await page.getByLabel(label, { exact: true }).fill(value);
-  await expect(page.getByText(hint)).toHaveCount(0);
   const source = await savedSource(page);
   for (const [, value, key] of boxes) expect(source[key]).toBe(value);
   return source;
@@ -80,39 +56,11 @@ test("Other: boxes show and save, with Not published", async ({ page }) => {
   expect((await savedSource(page)).unpublished).toBe(true);
 });
 
-async function shootForm(page: Page, path: string) {
-  await expect(page.locator(".dropdown-menu")).toHaveCount(0); // the closing menu is not in the shot
-  const form = page.locator(".source-body").first();
-  await form.scrollIntoViewIfNeeded();
-  await form.screenshot({ path });
-}
-
-test("each later kind's form in light and dark, at three widths, with keyboard focus", async ({ page }, testInfo) => {
-  test.setTimeout(180_000);
+test("Interview: the Medium button opens its list from the keyboard", async ({ page }) => {
   await start(page);
-  const kinds = ["Newspaper article", "Interview", "Media", "Other"];
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: scheme === "dark" ? "reduce" : "no-preference" });
-    for (const width of [900, 1280, 1600]) {
-      // Tall enough that the whole source form is on screen; the shot is the form itself, every box of the kind.
-      await page.setViewportSize({ width, height: 1800 });
-      for (const kind of kinds) {
-        await pickKind(page, kind);
-        await shootForm(page, testInfo.outputPath(`${kind.split(" ")[0].toLowerCase()}-${scheme}-${width}.png`));
-      }
-    }
-  }
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: scheme === "dark" ? "reduce" : "no-preference" });
-    await page.setViewportSize({ width: 1280, height: 1800 });
-    await pickKind(page, "Media");
-    await pick(page, "Medium", "Podcast");
-    await shootForm(page, testInfo.outputPath(`media-podcast-${scheme}-1280.png`));
-  }
   await pickKind(page, "Interview");
   await page.getByRole("button", { name: "Medium", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("option", { name: "Audio", exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("interview-keyboard-focus.png") });
   await page.keyboard.press("Escape");
 });

@@ -39,7 +39,7 @@ async function openSortMenu(page: Page) {
   await page.getByRole("button", { name: "Sort projects" }).click();
   const menu = page.getByRole("menu", { name: "Sort projects" });
   await expect(menu).toBeVisible();
-  await page.waitForTimeout(400);
+  await menu.evaluate((m) => Promise.all(m.getAnimations({ subtree: true }).map((a) => a.finished)));
   return menu;
 }
 
@@ -92,21 +92,3 @@ test("sort menu shows all four groups without scrolling at 1240x900 and scrolls 
   expect(shortDims.left).toBeGreaterThanOrEqual(0);
   expect(shortDims.right).toBeLessThanOrEqual(1100);
 });
-
-for (const size of [
-  { width: 2560, height: 1415 },
-  { width: 1240, height: 900 },
-  { width: 1240, height: 840 },
-  { width: 862, height: 682 },
-  { width: 850, height: 600 },
-] as const) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`sort menu open screenshot ${size.width}x${size.height} ${scheme}`, async ({ page }, testInfo) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize(size);
-      await seedTwo(page);
-      await openSortMenu(page);
-      await page.screenshot({ path: testInfo.outputPath(`pj5-sort-menu-${size.width}x${size.height}-${scheme}.png`) });
-    });
-  }
-}

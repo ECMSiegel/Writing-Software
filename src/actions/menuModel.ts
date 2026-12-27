@@ -2,8 +2,9 @@ import { formatChord, type Chord } from "../shortcuts/chords";
 import type { Editor } from "@tiptap/core";
 import type { ActionDef, ActionGroup } from "./core";
 import { chordFor, getShortcutOverrides } from "../shortcuts/store";
-import { getAction } from "./registry";
+import { behindDialog, getAction, GROUP_ORDER } from "./registry";
 import type { AppContext } from "./context";
+import { dialogsUp } from "../app/dialogUp";
 import { recentProjects, type RecentProject } from "../app/recent";
 
 export type MenuItem = {
@@ -27,17 +28,6 @@ export function observeMenuEditor(
   editor.on("transaction", update);
   return () => editor.off("transaction", update);
 }
-
-const GROUPS: ActionGroup[] = [
-  "File",
-  "Edit",
-  "View",
-  "Insert",
-  "Format",
-  "Go",
-  "Window",
-  "Help",
-];
 
 /** Key names the native menu (muda) can read. Anything else would be dropped silently. */
 const NAMED_KEYS = new Set([
@@ -87,7 +77,7 @@ export function createMenuSender(
   };
 }
 
-function item(action: ActionDef, ctx: AppContext): MenuItem {
+function itemOver(dialogs: Element[], action: ActionDef, ctx: AppContext): MenuItem {
   // The store's rule, so a key the person saved for another action is never also shown on a
   // default that yields it (Format and Find). Actions not in the registry (tests) keep their own.
   const overrides = getShortcutOverrides();
@@ -101,7 +91,7 @@ function item(action: ActionDef, ctx: AppContext): MenuItem {
     // in the label instead, so every shortcut appears one way or the other, never both.
     label: !key && chord ? `${label}  ${formatChord(chord)}` : label,
     ...(key ? { accelerator: key } : {}),
-    enabled: action.enabled ? action.enabled(ctx) : true,
+    enabled: !behindDialog(action.id, dialogs) && (action.enabled?.(ctx) ?? true),
     ...(action.checked ? { checked: action.checked(ctx) } : {}),
   };
 }
@@ -113,9 +103,9 @@ export const MENU_REFRESH = "personal-word:menu-refresh";
 export const RECENT_PREFIX = "recent:";
 export const RECENT_CLEAR_ID = "recent.clear";
 
-/** File > Open Recent. Rows are dimmed until the app can open a project from a link. */
-function openRecent(recent: RecentProject[], ctx: AppContext): MenuItem {
-  const canOpen = !!ctx.app?.openProjectLink;
+/** File > Open Recent. Rows are dimmed until the app can open a project from a link, and behind a dialog. */
+function openRecent(recent: RecentProject[], ctx: AppContext, covered: boolean): MenuItem {
+  const canOpen = !!ctx.app?.openProjectLink && !covered;
   return {
     id: "recent",
     label: "Open Recent",
@@ -131,22 +121,12 @@ function openRecent(recent: RecentProject[], ctx: AppContext): MenuItem {
   };
 }
 
-const FIND_BAR_ONLY = [
-  "edit.findMatchCase", "edit.findWholeWord", "edit.findShowReplace",
-  "edit.replaceOne", "edit.replaceAll", "edit.findClose",
-];
-
-/** Actions that work on a clicked target (a row's own menu): their menu-bar item would sit greyed beside the real one. */
-const TARGET_ONLY = [
-  "project.copyLink", "section.copyLink", "section.duplicate",
-  "fragment.duplicate", "project.duplicate", "project.delete",
-];
-
 /** The Find items as one block at the end of Edit, in this order. */
 const EDIT_FIND_BLOCK = ["edit.find", "edit.findNext", "edit.findPrevious", "edit.replace", "edit.replaceInProject", "findInProject"];
 
-/** MN-11: menu-bar group for an action shown away from its own group (the palette and Settings keep the action's group). */
-const MENU_GROUP_OVERRIDE: Record<string, ActionGroup> = { commentOnSelection: "Insert" };
+/** MN-11: menu-bar group for an action shown away from its own group (the palette and Settings keep the action's group).
+ *  Find lives in Edit in a conventional Mac menu, even though the action belongs to Go. */
+const MENU_GROUP_OVERRIDE: Record<string, ActionGroup> = { commentOnSelection: "Insert", findInProject: "Edit" };
 
 /** The native menu is rebuilt from the same action definitions and current app context. */
 export function buildMenuModel(
@@ -154,30 +134,23 @@ export function buildMenuModel(
   ctx: AppContext,
   recent: RecentProject[] = recentProjects(),
 ): MenuModel {
+  const dialogs = dialogsUp(); // asked once: the menu is built again while the writer types
+  const item = (action: ActionDef) => itemOver(dialogs, action, ctx);
   const byGroup = new Map<ActionGroup, MenuItem[]>(
-    GROUPS.map((group) => [group, []]),
+    GROUP_ORDER.map((group) => [group, []]),
   );
   // Redirected items go at the end of their new group, after its own actions.
   const moved: [ActionGroup, MenuItem][] = [];
   for (const action of actions) {
-    // These are pinned at the top of Edit; History is routed by MenuBridge.
+    // These are placed by hand further down; MenuBridge runs Undo and Redo.
     if (["edit.undo", "redo", "openSettings", "pasteWithoutFormatting"].includes(action.id)) continue;
-    // The find bar's own buttons stay off the menu bar (owner, 2026-12-02, decision 33).
-    if (FIND_BAR_ONLY.includes(action.id)) continue;
-    // Actions that need a clicked row stay in that row's menu, not in the menu bar.
-    if (TARGET_ONLY.includes(action.id)) continue;
     if (action.menuBar === false) continue;
-    // Find lives in Edit in a conventional Mac menu, even though the action belongs to Go.
-    if (action.id === "findInProject") {
-      byGroup.get("Edit")!.push(item(action, ctx));
-      continue;
-    }
     const group = MENU_GROUP_OVERRIDE[action.id];
     if (group) {
-      moved.push([group, item(action, ctx)]);
+      moved.push([group, item(action)]);
       continue;
     }
-    byGroup.get(action.group)?.push(item(action, ctx));
+    byGroup.get(action.group)?.push(item(action));
   }
   for (const [group, menuItem] of moved) byGroup.get(group)?.push(menuItem);
   // Edit: the other actions first, then the Find items together after a separator.
@@ -224,7 +197,7 @@ export function buildMenuModel(
       { id: "separator.about", label: "", enabled: true, separator: true },
       ...(settings
         ? [
-            item(settings, ctx),
+            item(settings),
             { id: "separator.settings", label: "", enabled: true, separator: true },
           ]
         : []),
@@ -242,47 +215,40 @@ export function buildMenuModel(
       },
     ],
   };
-  const groups = GROUPS.map((title) => ({ title, items: byGroup.get(title)! }));
-  groups
-    .find((group) => group.title === "File")!
-    .items.unshift(
-      openRecent(recent, ctx),
-      { id: "separator.recent", label: "", enabled: true, separator: true },
-    );
-  groups
-    .find((group) => group.title === "Edit")!
-    .items.unshift(
-      ...["edit.undo", "redo"].flatMap((id) => {
-        const action = actions.find((candidate) => candidate.id === id);
-        // Input fields have their own history even when no writer is open.
-        return action ? [{ ...item(action, ctx), enabled: true }] : [];
-      }),
-      { id: "separator.edit", label: "", enabled: true, separator: true },
-      { id: "system.cut", label: "Cut", accelerator: "Cmd+X", enabled: true },
-      { id: "system.copy", label: "Copy", accelerator: "Cmd+C", enabled: true },
-      {
-        id: "system.paste",
-        label: "Paste",
-        accelerator: "Cmd+V",
-        enabled: true,
-      },
-      ...actions.filter((action) => action.id === "pasteWithoutFormatting").map((action) => item(action, ctx)),
-      {
-        id: "system.selectAll",
-        label: "Select All",
-        accelerator: "Cmd+A",
-        enabled: true,
-      },
-      ...(byGroup.get("Edit")!.length ? [{ id: "separator.edit.actions", label: "", enabled: true, separator: true }] : []),
-    );
-  groups
-    .find((group) => group.title === "Window")!
-    .items.unshift(
-      { id: "system.minimize", label: "Minimize", enabled: true },
-      { id: "system.zoom", label: "Zoom", enabled: true },
-      { id: "system.closeWindow", label: "Close Window", enabled: true },
-      { id: "separator.window", label: "", enabled: true, separator: true },
-      { id: "system.fullscreen", label: "Enter Full Screen", enabled: true },
-    );
-  return [app, ...groups];
+  byGroup.get("File")!.unshift(
+    openRecent(recent, ctx, dialogs.length > 0),
+    { id: "separator.recent", label: "", enabled: true, separator: true },
+  );
+  byGroup.get("Edit")!.unshift(
+    ...["edit.undo", "redo"].flatMap((id) => {
+      const action = actions.find((candidate) => candidate.id === id);
+      // Input fields have their own history even when no writer is open.
+      return action ? [{ ...item(action), enabled: true }] : [];
+    }),
+    { id: "separator.edit", label: "", enabled: true, separator: true },
+    { id: "system.cut", label: "Cut", accelerator: "Cmd+X", enabled: true },
+    { id: "system.copy", label: "Copy", accelerator: "Cmd+C", enabled: true },
+    {
+      id: "system.paste",
+      label: "Paste",
+      accelerator: "Cmd+V",
+      enabled: true,
+    },
+    ...actions.filter((action) => action.id === "pasteWithoutFormatting").map(item),
+    {
+      id: "system.selectAll",
+      label: "Select All",
+      accelerator: "Cmd+A",
+      enabled: true,
+    },
+    ...(byGroup.get("Edit")!.length ? [{ id: "separator.edit.actions", label: "", enabled: true, separator: true }] : []),
+  );
+  byGroup.get("Window")!.unshift(
+    { id: "system.minimize", label: "Minimize", enabled: true },
+    { id: "system.zoom", label: "Zoom", enabled: true },
+    { id: "system.closeWindow", label: "Close Window", enabled: true },
+    { id: "separator.window", label: "", enabled: true, separator: true },
+    { id: "system.fullscreen", label: "Enter Full Screen", enabled: true },
+  );
+  return [app, ...GROUP_ORDER.map((title) => ({ title, items: byGroup.get(title)! }))];
 }

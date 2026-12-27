@@ -13,7 +13,7 @@ async function start(page: Page, title: string) {
   await editor.fill("First paragraph.");
   await editor.press("Enter");
   await editor.pressSequentially("Second paragraph here.");
-  await page.waitForTimeout(250);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   return editor;
 }
 
@@ -48,13 +48,6 @@ test("caret colour, selection colour, current line and blink follow their settin
   await expect(editor.locator(".current-line")).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(page.locator(".editor-viewport")).toHaveClass(/caret-steady/);
 });
-
-// Settings > tab name, then the choice in the named dropdown (or the tick box / colour row by label).
-async function openSettingsTab(page: Page, tab: string) {
-  if (await page.getByRole("dialog", { name: "Settings" }).count()) await page.getByRole("tab", { name: tab, exact: true }).click();
-  else await openSettings(page, tab);
-  return page;
-}
 
 // Escape only closes a picker; the X closes Settings.
 async function closeSettings(page: Page) {
@@ -91,7 +84,7 @@ const storedPageLayout = (page: Page) =>
 
 // MY56 owner answer 41: the line length choice sets the continuous column's width in characters.
 test("line length sets the continuous column width, and the paper follows it", async ({ page }) => {
-  const editor = await start(page, "Surface line length");
+  await start(page, "Surface line length");
   await setPageView(page, false);
   await pickLineLength(page, "50 characters");
   await expect.poll(() => viewportStyle(page, "--line-paper-width")).not.toBe("");
@@ -102,7 +95,6 @@ test("line length sets the continuous column width, and the paper follows it", a
     probe.style.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     probe.style.width = "50ch";
     probe.style.position = "absolute";
-    probe.textContent = "";
     paper.appendChild(probe);
     const ch = probe.getBoundingClientRect().width;
     probe.remove();
@@ -230,7 +222,7 @@ test("hyphenate words switches on hyphens: auto in the editor", async ({ page })
 
 test("selected text is painted in the selection colour with readable text", async ({ page }) => {
   const editor = await start(page, "Surface selection paint");
-  const dialog = await openSettingsTab(page, "Appearance");
+  const dialog = await openSettings(page, "Appearance");
   await dialog.getByRole("button", { name: "Selection colour", exact: true }).click();
   await page.getByRole("option", { name: "Custom", exact: true }).click();
   await dialog.getByLabel("Selection colour custom colour value").evaluate((el) => {
@@ -250,7 +242,7 @@ test("selected text is painted in the selection colour with readable text", asyn
 
 test("a colour row at its default says Default; choosing Custom starts from the colour in use, not black", async ({ page }) => {
   await start(page, "Surface swatch");
-  const dialog = await openSettingsTab(page, "Appearance");
+  const dialog = await openSettings(page, "Appearance");
   for (const name of ["Caret colour", "Selection colour"]) {
     const row = dialog.getByRole("button", { name, exact: true });
     await expect(row).toContainText("Default");
@@ -259,45 +251,3 @@ test("a colour row at its default says Default; choosing Custom starts from the 
     await expect(dialog.getByLabel(`${name} custom colour value`)).not.toHaveValue("#000000");
   }
 });
-
-// Ruler shots at line length 50 and 110, continuous view, light and dark (MY_SHOTS).
-for (const scheme of ["light", "dark"] as const) {
-  for (const length of [50, 110]) {
-    test(`ruler at line length ${length}, ${scheme}`, async ({ page }) => {
-      test.skip(!process.env.MY_SHOTS, "MY_SHOTS not set");
-      await page.emulateMedia({ colorScheme: scheme });
-      await start(page, `Surface ruler ${length} ${scheme}`);
-      await setPageView(page, false);
-      await setRuler(page, true);
-      await pickLineLength(page, `${length} characters`);
-      await pickSerif(page);
-      await expect.poll(() => viewportStyle(page, "--line-paper-width")).not.toBe("");
-      await page.screenshot({ path: `${process.env.MY_SHOTS}/T408-ruler-${length}-${scheme}.png` });
-    });
-  }
-}
-
-// Screenshots for the notes: set MY_SHOTS to a folder to save light and dark pictures of the tint and caret colour.
-for (const scheme of ["light", "dark"] as const) {
-  test(`writing surface with the settings on, ${scheme}`, async ({ page }) => {
-    test.skip(!process.env.MY_SHOTS, "MY_SHOTS not set");
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.addInitScript(() => {
-      localStorage.setItem(
-        "folio.workspace.settings",
-        JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...({ "caret.colour": "#e0457b", "selection.colour": "#ffd54f", currentLine: true }) }),
-      );
-    });
-    const editor = await start(page, `Surface shots ${scheme}`);
-    await editor.click();
-    await page.screenshot({ path: `${process.env.MY_SHOTS}/T408-${scheme}.png` });
-    const dialog = await openSettingsTab(page, "Appearance");
-    await dialog.getByRole("button", { name: "Caret colour", exact: true }).waitFor();
-    await page.screenshot({ path: `${process.env.MY_SHOTS}/T408-settings-writing-${scheme}.png` });
-    await closeSettings(page);
-    await setPageView(page, false);
-    await openDocumentSetup(page, "writing-view");
-    await expect(setupRow(page, "lineLength")).toBeVisible();
-    await page.screenshot({ path: `${process.env.MY_SHOTS}/T408-setup-view-${scheme}.png` });
-  });
-}

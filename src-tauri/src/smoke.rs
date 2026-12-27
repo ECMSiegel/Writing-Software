@@ -1,5 +1,5 @@
 //! Opt-in native WebView integration harness. Never included in release builds by default.
-use crate::store::{Change, Header, Project};
+use crate::store::Change;
 use serde_json::{json, Value};
 use std::{
     fs::{self, OpenOptions},
@@ -23,8 +23,6 @@ pub enum Fault {
     BypassCloseGuard,
     FullFsyncOff,
     SqlRollback,
-    SqlDiskFull,
-    SqlPermissionDenied,
 }
 impl Fault {
     fn parse(value: &str) -> Option<Self> {
@@ -37,8 +35,6 @@ impl Fault {
             "bypass-close-guard" => Self::BypassCloseGuard,
             "fullfsync-off" => Self::FullFsyncOff,
             "sql-rollback" => Self::SqlRollback,
-            "sql-disk-full" => Self::SqlDiskFull,
-            "sql-permission-denied" => Self::SqlPermissionDenied,
             _ => return None,
         })
     }
@@ -52,8 +48,6 @@ impl Fault {
             Self::BypassCloseGuard => "bypass-close-guard",
             Self::FullFsyncOff => "fullfsync-off",
             Self::SqlRollback => "sql-rollback",
-            Self::SqlDiskFull => "sql-disk-full",
-            Self::SqlPermissionDenied => "sql-permission-denied",
         }
     }
 }
@@ -143,6 +137,17 @@ pub fn take_fault(fault: Fault) -> bool {
         .is_ok()
 }
 
+/// The close-flush fault is a disk that refuses the portable copies. The backup made on quit writes them
+/// before the close does, so every pass fails, and only the close itself uses the fault up.
+pub fn close_flush_fails(closing: bool) -> bool {
+    if closing {
+        return take_fault(Fault::CloseFlush);
+    }
+    work_dir().is_ok_and(|dir| {
+        dir.join("fault-armed-close-flush").is_file() && !dir.join("fault-used-close-flush").exists()
+    })
+}
+
 /// Requests a checkpoint at a named persistence boundary. The harness kills only its
 /// own process after reading the checkpoint file.
 #[tauri::command]
@@ -187,9 +192,6 @@ pub fn checkpoint(point: &str, revision: i64) -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
     loop {
-        if dir.join(format!("checkpoint-resume-{point}")).exists() {
-            return Ok(());
-        }
         thread::sleep(Duration::from_millis(20));
     }
 }
@@ -203,19 +205,6 @@ pub fn record_window_close() {
         .and_then(|mut file| writeln!(file, "{}", std::process::id()));
     if let Err(error) = result {
         eprintln!("Could not record native close event: {error}");
-    }
-}
-
-fn header(project: &Project) -> Header {
-    Header {
-        id: project.id.clone(),
-        title: project.title.clone(),
-        created_at: project.created_at.clone(),
-        updated_at: project.updated_at.clone(),
-        revision: project.revision,
-        order: project.order.clone(),
-        entry_ids: project.entries.iter().map(|entry| entry.id.clone()).collect(),
-        extra: project.extra.clone(),
     }
 }
 
@@ -241,7 +230,7 @@ pub fn seed_durability_metadata(
     unchanged.text = "Unchanged native entry content.".into();
     unchanged.content = json!({
         "type":"doc",
-        "content":[{"type":"paragraph","content":[{"type":"text","text":unchanged.text.clone()}]}]
+        "content":[{"type":"paragraph","content":[{"type":"text","text":unchanged.text}]}]
     });
     unchanged.updated_at = chrono::Utc::now().to_rfc3339();
     unchanged.origin = None;
@@ -292,7 +281,7 @@ pub fn seed_durability_metadata(
     let first_sparse_revision = project.revision;
     let changed = project.entries[0].clone();
     store.save_changes(&Change {
-        header: header(&project),
+        header: project.header(),
         entries: vec![changed, unchanged],
         base_revision: Some(base_revision),
     })?;
@@ -304,7 +293,7 @@ pub fn seed_durability_metadata(
         .insert("tags".into(), json!(["d1","source-alpha","revised"]));
     let changed = project.entries[0].clone();
     store.save_changes(&Change {
-        header: header(&project),
+        header: project.header(),
         entries: vec![changed],
         base_revision: Some(first_sparse_revision),
     })?;
@@ -349,7 +338,7 @@ pub fn mark_mirrors_pending(app: tauri::AppHandle, project_id: String) -> Result
     let mut store = state.0.lock().map_err(|e| e.to_string())?;
     let project = store.read(&project_id)?;
     store.save_changes(&Change {
-        header: header(&project),
+        header: project.header(),
         entries: project.entries.clone(),
         base_revision: Some(project.revision),
     })
@@ -488,14 +477,16 @@ pub fn configure<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
                 std::thread::sleep(std::time::Duration::from_secs(1));
             });
         }
+        // The helpers the three drivers share go in front of each of them.
+        let common = include_str!("../../tests/native-common.js");
         let script = match std::env::var("FOLIO_SMOKE_SCRIPT").unwrap_or_default().as_str() {
-            "native-reliability" => include_str!("../../tests/native-reliability.js").to_string(),
+            "native-reliability" => format!("{common}{}", include_str!("../../tests/native-reliability.js")),
             // The screens harness receives its palette as a JSON string, same
             // env-to-script pattern as the print fixtures below.
             "native-screens" => format!(
-                "window.__SMOKE_PALETTE__={};{}",
+                "window.__SMOKE_PALETTE__={};{common}{}",
                 std::env::var("FOLIO_SMOKE_PALETTE").unwrap_or_else(|_| "\"plain\"".into()),
-                include_str!("../../tests/native-screens.js").to_string()
+                include_str!("../../tests/native-screens.js")
             ),
             // The print probe's schema-generated fixtures are written by the harness as JSON.
             "native-print" => format!(
@@ -506,7 +497,7 @@ pub fn configure<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
                     .unwrap_or_else(|| "null".into()),
                 include_str!("../../tests/native-print.js")
             ),
-            _ => include_str!("../../tests/native-smoke.js").to_string(),
+            _ => format!("{common}{}", include_str!("../../tests/native-smoke.js")),
         };
         let script = format!(
             "window.__SMOKE_PHASE__={};window.__SMOKE_SCENARIO__={};window.__SMOKE_RUN__={};window.__SMOKE_INVOCATION__={};window.__SMOKE_DATA_STORE_ID__={};{}",

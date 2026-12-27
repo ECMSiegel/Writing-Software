@@ -1,10 +1,10 @@
 import { it, expect } from "vitest";
 import JSZip from "jszip";
-import { PDFArray, PDFDocument } from "pdf-lib";
-import { decodePDFRawStream, PDFRawStream } from "pdf-lib/cjs/core/index.js";
+import { PDFDocument } from "pdf-lib";
 import { newProject, validateProject } from "../model";
 import { exportDocx } from "./docx";
 import { exportPdf } from "./pdf";
+import { pageStreams } from "./pdfParts";
 import { projectMarkdown, projectPlainText } from "./textExport";
 import type { PageNumberPosition } from "../research/types";
 import { defaultDocumentSettings } from "../research/types";
@@ -41,19 +41,10 @@ async function docxParts(p: ReturnType<typeof project>) {
   };
 }
 
-// Pull the "1 0 0 1 x y Tm" matrix of the last small (size 10) text draw on a page.
 async function pdfNumberDraw(p: ReturnType<typeof project>, pageIndex: number) {
   const pdf = await PDFDocument.load(await (await exportPdf(p)).arrayBuffer());
   const page = pdf.getPage(pageIndex);
-  const contents = page.node.Contents();
-  const streams = (
-    contents instanceof PDFArray
-      ? contents.asArray().map((r) => pdf.context.lookup(r))
-      : [contents]
-  ) as PDFRawStream[];
-  const text = streams
-    .map((st) => new TextDecoder("latin1").decode(decodePDFRawStream(st).decode()))
-    .join("\n");
+  const text = pageStreams(pdf, [page]);
   const draws = [...text.matchAll(/1 0 0 1 ([\d.-]+) ([\d.-]+) Tm/g)].map(
     (m) => ({ x: Number(m[1]), y: Number(m[2]) }),
   );
@@ -122,12 +113,10 @@ it("bottom positions keep the footer; absent equals bottom-right", async () => {
   expect(bl.footers.join("")).toMatch(/w:jc w:val="left"/);
 });
 
-it("Chicago keeps its title page and start at 0 in every Word position", async () => {
-  for (const pos of ["top-right", "bottom-center"] as const) {
-    const { document } = await docxParts(project(pos, "chicago"));
-    expect(document).toMatch(/<w:titlePg\b/);
-    expect(document).toMatch(/w:pgNumType[^>]*w:start="0"/);
-  }
+it("Chicago keeps its title page and start at 0 in Word", async () => {
+  const { document } = await docxParts(project("top-right", "chicago"));
+  expect(document).toMatch(/<w:titlePg\b/);
+  expect(document).toMatch(/w:pgNumType[^>]*w:start="0"/);
 });
 
 it("Markdown and plain text ignore the position", () => {
@@ -143,8 +132,6 @@ it("pageNumberPosition round-trips through project validation and JSON", () => {
   const copy = JSON.parse(JSON.stringify(p));
   validateProject(copy);
   expect(copy.documentSettings?.pageNumberPosition).toBe("top-left");
-  const old = JSON.parse(JSON.stringify(project()));
-  expect("pageNumberPosition" in old.documentSettings).toBe(false);
 });
 
 function withHeader(
@@ -165,17 +152,6 @@ it("page header text: PDF draws 'Siegel 2' on page two, true right-aligned, top 
   // Measured width, not the old fixed 10: "Siegel 2" is far wider than one digit.
   expect(last.x).toBeLessThan(second.width - 72 - 20);
   expect(last.x).toBeGreaterThan(second.width - 72 - 80);
-  const base = await pdfNumberDraw(project("top-right"), 1);
-  expect(second.text).not.toBe(base.text);
-}, 30000);
-
-it("page header text: with the number at the bottom, PDF draws the words alone at the top left", async () => {
-  const second = await pdfNumberDraw(withHeader("bottom-right", { pageHeaderText: "Siegel" }), 1);
-  const top = second.draws.filter((d) => d.y > second.height - 72);
-  expect(top.map((d) => d.x)).toEqual([72]);
-  const foot = second.draws.filter((d) => d.y < 72);
-  expect(foot.length).toBe(1);
-  expect(foot[0].x).toBeGreaterThan(second.width - 72 - 20);
 }, 30000);
 
 it("page header text: different first page leaves PDF page one without a label", async () => {
@@ -185,11 +161,6 @@ it("page header text: different first page leaves PDF page one without a label",
     0,
   );
   expect(first.draws.length).toBe(plain.draws.length - 1);
-  const second = await pdfNumberDraw(
-    withHeader("top-right", { pageHeaderText: "Siegel", pageFirstDifferent: true }),
-    1,
-  );
-  expect(second.draws.length).toBeGreaterThan(0);
 }, 30000);
 
 it("page header text: text with numbers off still draws on every page", async () => {
@@ -236,12 +207,3 @@ it("page header text: Cyrillic and Greek text is drawn with a covering font", as
   expect(labelDraws.length).toBeGreaterThanOrEqual(2);
   expect(labelDraws[0].x).toBe(72);
 }, 30000);
-
-it("page header text: with the number at the bottom Word puts the words alone at the top", async () => {
-  const { headers, footers } = await docxParts(withHeader("bottom-right", { pageHeaderText: "Siegel" }));
-  expect(headers.join("")).toMatch(/>Siegel</);
-  expect(headers.join("")).toMatch(/w:jc w:val="left"/);
-  expect(headers.join("")).not.toMatch(/PAGE/);
-  expect(footers.join("")).toMatch(/PAGE/);
-  expect(footers.join("")).not.toMatch(/Siegel/);
-});

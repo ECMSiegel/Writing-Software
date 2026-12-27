@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { create } from "./pages-helpers";
 
-// W7: the Mac's file commands refuse a write with plain text, not an Error. The words shown for it stay as they were.
+// W7: the Mac's file commands refuse a write with plain text, not an Error. Every place says that reason.
 const REFUSAL = "Permission denied (os error 13)";
 
-test("a file that cannot be written says so in the same words as before", async ({ page }) => {
+test("a file that cannot be written says why", async ({ page }) => {
   await create(page, "Refused");
   await page.evaluate((refusal) => {
     HTMLAnchorElement.prototype.click = () => { throw refusal; };
@@ -25,8 +25,8 @@ test("a file that cannot be written says so in the same words as before", async 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Save..." }).click();
-  await expect.soft(page.getByText("That did not work.", { exact: true })).toBeVisible();
+  await expect.soft(page.getByText(`That did not work: ${REFUSAL}.`, { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
   await page.getByRole("button", { name: "Save key set..." }).click();
-  await expect.soft(page.getByText("Could not save the key set.", { exact: true })).toBeVisible();
+  await expect.soft(page.getByText(`Could not save the key set: ${REFUSAL}.`, { exact: true })).toBeVisible();
 });

@@ -11,8 +11,7 @@ export const interfaceFont = defineSetting<string>({
   label: "Interface font",
   tab: "appearance",
   group: "Fonts",
-  keywords: ["font", "typeface"],
-  control: { kind: "text" },
+  control: { kind: "custom", render: () => null },
   legacy: {
     key: "folio.workspace.interfaceFont",
     read: (raw) => raw ?? undefined,

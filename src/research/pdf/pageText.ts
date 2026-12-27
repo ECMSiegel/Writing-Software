@@ -91,7 +91,7 @@ function variantOf(raw: string, joinHyphens: boolean): Mapped {
   return { text: normalised.text, map };
 }
 
-const round4 = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
+export const round4 = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
 
 // PDF.js names a text item's font by a generic family (its fallbackName) and the text layer uses it
 // unquoted; a quoted generic would be a family name, which the canvas would not find.

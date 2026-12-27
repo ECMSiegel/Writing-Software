@@ -8,13 +8,6 @@ export type Peek = {
   opening: string;
 };
 
-// Browser preview stand-in: peeks come from what a spec or the preview supplies.
-const preview = new Map<string, Peek>();
-/** Preview and tests only. */
-export function seedPreviewPeek(id: string, peek: Peek) {
-  preview.set(id, peek);
-}
-
 /** True when every non-empty line is the project's title or a whole bracketed placeholder, like `[Your name]`. */
 export function isPlaceholderPage(text: string, title: string): boolean {
   return text
@@ -42,7 +35,5 @@ export function peekFromProject(project: Project): Peek {
 
 export async function peekProject(id: string): Promise<Peek> {
   if (desktop) return invoke<Peek>("peek_project", { id });
-  const seeded = preview.get(id);
-  if (seeded) return seeded;
   return peekFromProject(await storage.load(id));
 }

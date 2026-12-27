@@ -3,14 +3,18 @@ import type { CSSProperties } from "react";
 import { ChevronDown, Columns2, FileText, MoreHorizontal, Plus } from "lucide-react";
 import type { Entry } from "../../model";
 import { tintPaint } from "../../looks/controls";
+import { lookWindowTheme, resolveLook } from "../../looks/looks";
+import { appearance as appearanceSetting } from "../../settings/defs/appearance";
+import { lookId } from "../../settings/defs/look";
+import { useSetting } from "../../settings/store";
 import { setCommentView, useCommentView } from "../../comments/commentViewStore";
 import { reorderSelection } from "../../organization/selection";
-import { groupOf, groupTitle, isManuscriptGroup } from "../../organization/groups";
+import { groupOf, groupTitle, isBuiltIn, isManuscriptGroup } from "../../organization/groups";
 import { SWATCHES, type SectionColours, type Swatch } from "../../appearance";
 import type { ContextMenuSwatches, ContextMenuItem } from "../ContextMenu";
 import { OverflowTip } from "../OverflowTip";
 import { SpyRail, type RailItem } from "../SpyRail";
-import { collectionRow, ResearchList } from "./ResearchList";
+import { ResearchList } from "./ResearchList";
 import { rowById, type SidebarCtx } from "./types";
 import { onRow } from "./useSidebarMenu";
 
@@ -38,7 +42,7 @@ function headerColourRow(
   own?: Swatch,
   onCustom?: (id: string, current: string) => void,
 ): ContextMenuSwatches {
-  const builtIn = id === "manuscript" || id === "fragments" || id === "research";
+  const builtIn = isBuiltIn(id);
   const value = builtIn ? colours[id] : (own ?? colours.manuscript);
   return {
     kind: "swatches",
@@ -50,7 +54,7 @@ function headerColourRow(
   };
 }
 
-/** One top-level section (or a bottom row): its heading, its rows, and its research or comment list. */
+/** One top-level section (or a bottom row): its heading, its rows, and its research list. */
 export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ctx: SidebarCtx }) {
   const {
     props,
@@ -85,13 +89,17 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
   const row = rowById.get(id);
   const commentView = useCommentView();
   const customTint = custom ? project.groups?.find((g) => g.id === id)?.colour : undefined;
+  // The mode for that colour comes from the settings: the document is repainted only after this is drawn.
+  const [appearance] = useSetting(appearanceSetting);
+  const [look] = useSetting(lookId);
+  const mode = lookWindowTheme(resolveLook(look), appearance.theme) ?? "system";
   // Settings opens a popover and Comments is a switch: neither lists anything under itself.
   const collection = ms || (!!row && !row.toggles && id !== "settings");
   const RowIcon = ms ? FileText : row?.icon;
   const press = () => {
     if (!row?.toggles) return selectDestination(ms ? "manuscript" : id);
-    // From Bibliography, Contents or History, the click comes back to the manuscript with the view on.
-    const away = ["bibliography", "contents", "history"].includes(props.activeDestination ?? "");
+    // From Bibliography, Contents, History or a saved version, the click comes back to the manuscript with the view on.
+    const away = props.versionShown || ["bibliography", "contents", "history"].includes(props.activeDestination ?? "");
     setCommentView(away || !commentView.on);
     if (away) selectDestination("manuscript");
   };
@@ -107,7 +115,8 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
       : id === "fragments"
         ? fragmentEntries
         : [];
-  const groupAll = ms ? allIn(id).map((x) => x.id) : [];
+  const groupAll = (ms ? allIn(id) : allFragments).map((x) => x.id);
+  const move = ms ? onReorder : props.onReorderFragment;
   const dragGroup = isTop(id)
     ? groupDrag.rowProps(index)
     : bottomDrag.rowProps(bottomOrder.indexOf(id));
@@ -153,28 +162,16 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
   /** One section or fragment row's menu (right-click, Shift+F10, and the row's More button). */
   const rowItemsFor = (e: Entry) => (): ContextMenuItem[] => [
     { label: "Open", run: () => onSelect(e.id) },
-    ...(props.onOpenBeside
-      ? [openBesideItem({ kind: "entry", id: e.id }, () => props.onOpenBeside?.({ kind: "entry", id: e.id }), onlyOpen(e.id))]
-      : []),
+    openBesideItem({ kind: "entry", id: e.id }, () => props.onOpenBeside({ kind: "entry", id: e.id }), onlyOpen(e.id)),
     { label: "Rename", run: () => onRename(e) },
-    ...(ms
-      ? moveItems(e.id, e.title, entries.map((x) => x.id), groupAll, onReorder)
-      : moveItems(
-          e.id,
-          e.title,
-          fragmentEntries.map((x) => x.id),
-          allFragments.map((x) => x.id),
-          props.onReorderFragment,
-        )),
+    ...moveItems(e.id, e.title, entries.map((x) => x.id), groupAll, move),
     ...(ms ? [{ label: "New section below", run: () => onAdd("section", id, e.id) }] : []),
-    ...(ms && props.onMoveToGroup
+    ...(ms
       ? msGroups
           .filter((g) => g !== id)
-          .map((g) => ({ label: "Move to " + groupTitle(project, g), run: () => props.onMoveToGroup?.(e.id, g) }))
+          .map((g) => ({ label: "Move to " + groupTitle(project, g), run: () => props.onMoveToGroup(e.id, g) }))
       : []),
-    ...(props.onDelete
-      ? [{ label: "Delete", danger: true, run: () => props.onDelete?.(e) }]
-      : []),
+    { label: "Delete", danger: true, run: () => props.onDelete(e) },
   ];
   const selectedSections = sections.filter((entry) => selectedIds.includes(entry.id));
   /** The menu for a picked range; [] when the row is not in one or nothing applies to it. */
@@ -185,27 +182,25 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
     if (!chosen.length) return [];
     const alreadyIn = (groupId: string) => chosen.every((entry) => groupOf(project, entry) === groupId);
     return [
-      ...(props.onMoveToGroup ? msGroups : [])
+      ...msGroups
         .filter((groupId) => !alreadyIn(groupId))
         .map((groupId) => ({
           label: "Move to " + groupTitle(project, groupId),
           run: () => {
-            for (const entry of chosen) props.onMoveToGroup?.(entry.id, groupId);
+            for (const entry of chosen) props.onMoveToGroup(entry.id, groupId);
             setSelectedIds([]);
             selectionAnchor.current = null;
           },
         })),
-      ...(props.onDeleteMany
-        ? [{
-            label: `Delete ${chosen.length} sections`,
-            danger: true,
-            run: () => {
-              props.onDeleteMany?.(chosen);
-              setSelectedIds([]);
-              selectionAnchor.current = null;
-            },
-          }]
-        : []),
+      {
+        label: `Delete ${chosen.length} sections`,
+        danger: true,
+        run: () => {
+          props.onDeleteMany(chosen);
+          setSelectedIds([]);
+          selectionAnchor.current = null;
+        },
+      },
     ];
   };
   const entryRow = (e: Entry, i: number, drag: { rowProps: typeof fragmentDrag.rowProps }) => {
@@ -260,16 +255,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
                   (event) =>
                     keyPick(event, e.id, entries.map((x) => x.id), ms)
                       ? undefined
-                    : ms
-                      ? chord(event, e.id, e.title, entries.map((x) => x.id), groupAll, onReorder)
-                      : chord(
-                          event,
-                          e.id,
-                          e.title,
-                          fragmentEntries.map((x) => x.id),
-                          allFragments.map((x) => x.id),
-                          props.onReorderFragment,
-                        ),
+                      : chord(event, e.id, e.title, entries.map((x) => x.id), groupAll, move),
                   menuTarget,
                 )}
               >
@@ -291,19 +277,17 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
                 >
                   <MoreHorizontal size={16} />
                 </button>
-                {props.onOpenBeside && (
-                  <button
-                    className="open-beside slot"
-                    aria-label={"Open " + e.title + " beside"}
-                    title="Open beside"
-                    disabled={onlyOpen(e.id)}
-                    onClick={() =>
-                      props.onOpenBeside?.({ kind: "entry", id: e.id })
-                    }
-                  >
-                    <Columns2 size={16} />
-                  </button>
-                )}
+                <button
+                  className="open-beside slot"
+                  aria-label={"Open " + e.title + " beside"}
+                  title="Open beside"
+                  disabled={onlyOpen(e.id)}
+                  onClick={() =>
+                    props.onOpenBeside({ kind: "entry", id: e.id })
+                  }
+                >
+                  <Columns2 size={16} />
+                </button>
               </div>
             </div>
     );
@@ -319,22 +303,17 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
       data-group-kind={ms ? "manuscript" : undefined}
       data-tint={customTint}
       data-open={open ? "" : undefined}
-      key={id}
       {...dragGroup}
-      style={customTint?.startsWith("#") ? { ...dragGroup.style, "--tint": tintPaint(customTint, document.documentElement.dataset.theme) } as CSSProperties : dragGroup.style}
-      onPointerDown={
-        dragGroup
-          ? (e) => {
-          // Only the heading lifts a group; its entries and buttons keep their own presses.
-          if (
-            e.target instanceof Element &&
-            e.target.closest(".group-heading") &&
-            !e.target.closest(".group-actions")
-          )
-            dragGroup.onPointerDown(e);
-        }
-          : undefined
-      }
+      style={customTint?.startsWith("#") ? { ...dragGroup.style, "--tint": tintPaint(customTint, mode) } as CSSProperties : dragGroup.style}
+      onPointerDown={(e) => {
+        // Only the heading lifts a group; its entries and buttons keep their own presses.
+        if (
+          e.target instanceof Element &&
+          e.target.closest(".group-heading") &&
+          !e.target.closest(".group-actions")
+        )
+          dragGroup.onPointerDown(e);
+      }}
     >
       <div className="group-heading row gap-0">
         <OverflowTip
@@ -362,13 +341,13 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
                   ...moveItems(id, labelOf(id), reorderRows, reorderRows, reorder),
                   ...(isTop(id) ? [
                   ...(ms ? [{ label: "New section", run: () => onAdd("section", id) }] : []),
-                  ...(props.onAddGroup ? [{ label: "Add header", run: props.onAddGroup }] : []),
-                  ...(props.onRenameGroup ? [{ label: "Rename header", run: () => props.onRenameGroup?.(id) }] : []),
-                  ...(props.onResetGroupName && !custom && project.groupTitles?.[id] !== undefined
-                    ? [{ label: "Reset name", run: () => props.onResetGroupName?.(id) }]
+                  { label: "Add header", run: props.onAddGroup },
+                  { label: "Rename header", run: () => props.onRenameGroup(id) },
+                  ...(!custom && project.groupTitles?.[id] !== undefined
+                    ? [{ label: "Reset name", run: () => props.onResetGroupName(id) }]
                     : []),
-                  ...(custom && props.onDeleteGroup
-                    ? [{ label: "Delete header", danger: true, run: () => props.onDeleteGroup?.(id) }]
+                  ...(custom
+                    ? [{ label: "Delete header", danger: true, run: () => props.onDeleteGroup(id) }]
                     : []),
                   ...(props.headerColours && props.onHeaderColour
                     ? [headerColourRow(id, props.headerColours, props.onHeaderColour, project.groups?.find((g) => g.id === id)?.colour, openCustomColour)]
@@ -403,15 +382,12 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
                     ? "section"
                     : id === "fragments"
                       ? "fragment"
-                      : id === "history"
-                        ? "snapshot"
-                        : "research note")
+                      : "research note")
                 }
                 onClick={() => {
                   if (ms) onAdd("section", id);
                   else if (id === "fragments") onAdd("fragment");
-                  else if (props.onCollectionAdd) props.onCollectionAdd(id);
-                  else selectDestination(id);
+                  else props.onCollectionAdd(id);
                 }}
               >
                 <Plus size={16} />
@@ -434,16 +410,9 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
       </div>
       {collection && !collapsed[id] && (
         <div className="entry-list">
-          {id === "research" ? (
-            <ResearchList ctx={ctx} />
-          ) : (
-            (props.collectionItems?.[id] ?? [])
-              .filter(shownItem)
-              .map((item) => collectionRow(ctx, id, item))
-          )}
+          {id === "research" && <ResearchList ctx={ctx} />}
           {ms ? (
             <DragScope
-              key={"drag:" + id}
               items={entries}
               onReorder={(from, to) => {
                 const visibleIds = entries.map((entry) => entry.id);
@@ -455,10 +424,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
                 const crossHeader = selectedSections.filter((entry) => groupOf(project, entry) !== id);
                 const before = [...groupAll, ...crossHeader.map((entry) => entry.id)];
                 const next = reorderSelection(before, selected, visibleIds, from, to);
-                for (const entry of crossHeader) props.onMoveToGroup?.(entry.id, id);
-                next.forEach((entryId, index) => {
-                  if (before[index] !== entryId) onReorder(entryId, index);
-                });
+                if (crossHeader.length || next.some((entryId, index) => before[index] !== entryId)) props.onArrange(id, next);
               }}
             >
               {(drag) => entries.map((e, i) => entryRow(e, i, drag))}

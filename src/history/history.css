@@ -2,7 +2,6 @@
    strip, a 1 px rule for the track, a square thumb. Sizes come from tokens; no spacing rules. */
 .time-slider-control {
   --edge: var(--space-3);
-  position: relative;
   inline-size: 100%;
   touch-action: none;
   cursor: pointer;
@@ -46,10 +45,6 @@
   border-bottom: 1px solid var(--line);
 }
 /* A version page's bar: its name, date, Back and Restore stay at the top of the scrolling page. */
-/* The read pane's top padding would leave a gap above the stuck bar, so a version page has none. */
-.version-pages.manuscript-read {
-  padding-top: 0;
-}
 .version-pages-bar {
   --edge: 0px;
   border-bottom: 1px solid var(--line);

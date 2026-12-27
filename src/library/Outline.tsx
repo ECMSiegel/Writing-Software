@@ -1,18 +1,20 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronRight, Folder as FolderIcon, Pin, Trash2 } from "lucide-react";
 import { formatCount as count, formatDate as date, type OutlineRow } from "./outline";
 import { keyboardMove } from "../components/dragReorder";
 import { OverflowTip } from "../components/OverflowTip";
 import { useRovingLists } from "../components/rovingList";
+import { useAnnouncer } from "../components/useAnnouncer";
 import type { LibraryColumn, LibrarySort } from "../libraryPreferences";
 import { PropertyCell } from "./PropertyCell";
 import type { PropertyDef, PropertyValue } from "./properties";
 import { FolderNameInput } from "./LibraryFolders";
+import { COLUMN_LABELS } from "./columnMenu";
 import "./outline.css";
 
-/** What `ProjectLibrary` wires onto one row (OB2 contract; OB5 and OB6 add to `attrs`). */
+/** What `ProjectLibrary` wires onto one row. */
 export type OutlineRowWiring = {
-  /** Spread on the row element: context menu, Option+arrows, Shift+F10, later drag state. */
+  /** Spread on the row element: context menu, Option+arrows, Shift+F10, drag state. */
   attrs: HTMLAttributes<HTMLDivElement> & { [data: `data-${string}`]: string | undefined };
   /** Project: open it. Folder: expand or collapse it. */
   onActivate: () => void;
@@ -24,13 +26,7 @@ export type OutlineRowWiring = {
   rename?: (name: string | null, viaKey: boolean) => void;
 };
 
-const LABELS: Record<"name" | Exclude<LibraryColumn, `prop:${string}`>, string> = {
-  name: "Name",
-  edited: "Edited",
-  words: "Words",
-  sections: "Sections",
-  added: "Added",
-};
+const LABELS = { name: "Name", ...COLUMN_LABELS };
 
 const plural = (n: number, one: string) => `${count(n)} ${n === 1 ? one : one + "s"}`;
 
@@ -84,11 +80,11 @@ function cells(
   });
 }
 
-/** The sort each header column stands for; Name and Edited read A to Z / newest first at rest. */
+/** Name and custom columns read ascending at rest; the others read newest or most first. */
 const ascendingAtRest = (sort: LibrarySort) => sort === "name" || sort.startsWith("prop:");
 
 /**
- * The Projects page outline (OB2): a header row, then `pinned` and `rows` drawn alike, every row on
+ * The Projects page outline: a header row, then `pinned` and `rows` drawn alike, every row on
  * one grid template shared with the header, so names and columns line up at every depth.
  * Row skeleton, left to right: depth indent (`.depth`, one `--slot` per level), arrow slot (only
  * when the library has folders), icon slot, name, the visible columns, trash slot.
@@ -97,17 +93,17 @@ export function Outline({
   pinned,
   rows,
   columns,
-  properties = [],
-  columnWidths = {},
+  properties,
+  columnWidths,
   sort,
   reverse,
-  filters = {},
-  filterLabels = [],
+  filters,
+  filterLabels,
   onClearFilters,
-  clearFiltersLabel = "Clear all filters",
-  dateStyle = "exact",
+  clearFiltersLabel,
+  dateStyle,
   hasFolders,
-  showPaths = false,
+  showPaths,
   onSort,
   onResizeColumn,
   onReorderColumn,
@@ -121,19 +117,19 @@ export function Outline({
   pinned: OutlineRow[];
   rows: OutlineRow[];
   columns: LibraryColumn[];
-  properties?: PropertyDef[];
-  columnWidths?: Record<string, number>;
-  dateStyle?: "exact" | "relative";
+  properties: PropertyDef[];
+  columnWidths: Record<string, number>;
+  dateStyle: "exact" | "relative";
   sort: LibrarySort;
   reverse: boolean;
-  filters?: Record<string, string>;
+  filters: Record<string, string>;
   /** Names of the columns that have a filter on, hidden ones too: shown above the list. */
-  filterLabels?: string[];
+  filterLabels: string[];
   onClearFilters?: () => void;
-  clearFiltersLabel?: string;
+  clearFiltersLabel: string;
   hasFolders: boolean;
   /** Search results: show each project's folder path ("-- Essays / Drafts") after its name. */
-  showPaths?: boolean;
+  showPaths: boolean;
   onSort: (column: "name" | LibraryColumn) => void;
   onResizeColumn?: (column: LibraryColumn, width: number) => void;
   onReorderColumn?: (from: LibraryColumn, to: LibraryColumn) => void;
@@ -141,7 +137,7 @@ export function Outline({
   onHeaderMenu: (at: { x: number; y: number; viaKeyboard: boolean }, column: "name" | LibraryColumn) => void;
   renderRowProps: (row: OutlineRow) => OutlineRowWiring;
   /** The list root (`.outline.library-tree`): measured by drag and used to restore focus. */
-  rootRef?: Ref<HTMLDivElement>;
+  rootRef: RefObject<HTMLDivElement | null>;
   rootAttrs?: HTMLAttributes<HTMLDivElement> & { [data: `data-${string}`]: string | undefined };
   /** Drawn under the list: the empty state, "No matching projects.", the context menu. */
   children?: ReactNode;
@@ -154,25 +150,16 @@ export function Outline({
   const roving = useRovingLists(ownRoot, { lists: ".outline-body", rows: ".outline-row" });
   const setRoot = useCallback((el: HTMLDivElement | null) => {
     ownRoot.current = el;
-    if (typeof rootRef === "function") rootRef(el);
-    else if (rootRef) (rootRef as { current: HTMLDivElement | null }).current = el;
+    rootRef.current = el;
   }, [rootRef]);
-  // OW-3: the header row is one Tab stop (sort buttons and resize handles in DOM order).
+  // The header row is one Tab stop (sort buttons and resize handles in DOM order).
   const headerRoving = useRovingLists(headerRef, { lists: ".outline-header", rows: ".outline-header", line: true });
   const helpId = useId();
   // Keyboard resizing (Enter or Space on a handle starts it), one run at a time: the width it began at and,
   // once an arrow is pressed, the width being tried. The tried width is shown at once and saved only when it
   // is kept (Enter, leaving the handle, or a mouse press on any handle), so Escape leaves the saved widths as they were.
   const [keyRun, setKeyRun] = useState<{ column: string; start: number; width?: number } | null>(null);
-  const [announcement, setAnnouncement] = useState("");
-  const announceFrame = useRef(0);
-  // Clear, then write on the next frame, so the same text twice is read again (as ProjectLibrary does).
-  const announce = (text: string) => {
-    cancelAnimationFrame(announceFrame.current);
-    setAnnouncement("");
-    announceFrame.current = requestAnimationFrame(() => setAnnouncement(text));
-  };
-  useEffect(() => () => cancelAnimationFrame(announceFrame.current), []);
+  const [announcement, announce] = useAnnouncer();
   const endKeyResize = (keep: boolean) => {
     setKeyRun(null);
     if (keep && keyRun?.width !== undefined && keyRun.width !== keyRun.start)
@@ -190,7 +177,7 @@ export function Outline({
   useLayoutEffect(measure);
   useEffect(() => {
     const header = headerRef.current;
-    if (!header || typeof ResizeObserver === "undefined") return;
+    if (!header) return;
     const watch = new ResizeObserver(measure);
     watch.observe(header);
     return () => watch.disconnect();
@@ -213,7 +200,7 @@ export function Outline({
     ...widthVars,
   } as CSSProperties;
   const all = [...pinned, ...rows];
-  // The band's own rows (OB6). Every pinned row in the band wears the pin mark in its icon slot (a
+  // The band's own rows. Every pinned row in the band wears the pin mark in its icon slot (a
   // pinned item inside a pinned folder uses a slot too; on a folder it stands in for the folder
   // icon); only the lifted top rows (depth 0) also show the folder path.
   const bandTop = new Set(pinned.filter((r) => r.depth === 0).map((r) => r.key));
@@ -404,7 +391,6 @@ export function Outline({
         data-folder-id={f.id}
         data-folder-heading={f.id}
         data-pinned={row.pinned ? "" : undefined}
-        data-path={row.path}
         onClick={wiring.rename ? undefined : wiring.onActivate}
       >
         <button
@@ -445,7 +431,6 @@ export function Outline({
         data-container={row.container}
         data-project-id={p.id}
         data-pinned={row.pinned ? "" : undefined}
-        data-path={row.path}
       >
         <button type="button" className="outline-open emph-row row-label" onClick={wiring.onActivate}>
           {bandPinned.has(row.key) && pinMark()}

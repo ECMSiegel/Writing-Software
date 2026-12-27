@@ -2,26 +2,14 @@ import { expect, test, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
 import { editorCaughtUp } from "./editor-sync";
 import { tabKey } from "./helpers/tab";
+import { frames } from "./pages-helpers";
+import { addSources } from "./helpers/research";
 
 // WS-18 (0.7.0): the narrowest single writer. At 850 x 600 (the window's smallest) and 862 x 682 the
 // Research panel's "Close research" stays in view and reachable, one press gives the page back, and
 // opening Research again the way a person would (the Research heading, the tucked sidebar shown by its
 // edge strip) shows the same source at the same place, with the writer's caret and text untouched.
 // Nothing about it is saved: a fresh load opens Research as before.
-
-const LETTER = 816;
-
-async function frames(page: Page, n: number) {
-  await page.evaluate(
-    (count) =>
-      new Promise<void>((resolve) => {
-        let left = count;
-        const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step));
-        requestAnimationFrame(step);
-      }),
-    n,
-  );
-}
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 
@@ -65,31 +53,9 @@ async function openResearchByHeading(page: Page) {
   await expect.poll(() => aside.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length)).toBe(0);
 }
 
-/** Adds `count` sources the way a user would: through the CSL JSON import (as tests/fp-research-rail.spec.ts). */
-async function addSources(page: Page, count: number) {
-  const items = Array.from({ length: count }, (_, i) => ({
-    id: `s${i}`,
-    type: "book",
-    title: `Source number ${i + 1}`,
-    author: [{ family: `Author${i + 1}`, given: "A." }],
-    publisher: "Press",
-    "publisher-place": "Place",
-    issued: { "date-parts": [[2000 + (i % 20)]] },
-  }));
-  await page.getByRole("button", { name: "Import file", exact: true }).click();
-  await page.locator('input[aria-label^="Zotero"]').setInputFiles({
-    name: "many.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(items)),
-  });
-  await page.getByRole("button", { name: "Add sources" }).click();
-  await expect(page.locator("[data-research-row]")).toHaveCount(count);
-  await page.getByRole("button", { name: "Dismiss notification" }).click(); // "Selected sources added."
-}
-
-/** The writer's caret (the editor's own selection), its scroll, its text, the drawn scale and the clipping. */
+/** The writer's caret (the editor's own selection), its text, the drawn width and the clipping. */
 const writer = (page: Page) =>
-  page.evaluate((letter) => {
+  page.evaluate(() => {
     const el = document.querySelector<HTMLElement & { editor: any }>('[aria-label="Writing editor"]')!;
     const view = el.editor.view;
     const scroller = document.querySelector<HTMLElement>(".writer-scroll")!;
@@ -99,14 +65,12 @@ const writer = (page: Page) =>
     return {
       caret: `${view.state.selection.anchor}-${view.state.selection.head}`,
       paragraph: $from.index(0) + 1,
-      scrollTop: scroller.scrollTop,
       caretTop: Math.round(view.coordsAtPos(view.state.selection.head).top - box.top),
       text: el.editor.getText() as string,
       paper: Math.round(paper.width * 10) / 10,
-      scale: Math.round((paper.width / letter) * 1000) / 1000,
       clipped: paper.right > box.right + 0.5 || paper.left < box.left - 0.5,
     };
-  }, LETTER);
+  });
 
 /** The Research panel: which source is open, the body's scroll, and where its header and rail sit. */
 const panel = (page: Page) =>
@@ -140,10 +104,6 @@ async function storage(page: Page) {
 const changedKeys = (a: Record<string, string | null>, b: Record<string, string | null>) =>
   [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]).sort();
 
-/** Keys the app already writes when the panel is opened or closed: none, measured on the tree before WS-18
- *  (the fail-first run logged "keys changed by Close: []" and "keys changed by the round trip: []" at every size). */
-const ALLOWED: string[] = [];
-
 /** "Close research" can be reached by Tab from the control before it (the panel's resize separator). */
 async function closeReachableByTab(page: Page) {
   await page.getByRole("separator", { name: "Resize side panel" }).focus();
@@ -169,6 +129,7 @@ test("850 x 600: a source chosen in the sidebar is not overridden by the remembe
   await longProject(page, "Narrow explicit");
   await openResearchByHeading(page);
   await addSources(page, 30);
+  await page.getByRole("button", { name: "Dismiss notification" }).click(); // "Selected sources added."
   const twentieth = page.locator("[data-research-row]").nth(19);
   await twentieth.locator("button.source-toggle").click();
   await page.locator(".research-body").evaluate((el) => { el.scrollTop = 400; });
@@ -191,6 +152,7 @@ for (const { width, height, scheme } of sizes) {
     await longProject(page, `Narrow ${width} ${scheme}`);
     await openResearchByHeading(page);
     await addSources(page, 30);
+    await page.getByRole("button", { name: "Dismiss notification" }).click(); // "Selected sources added."
 
     // The 20th source opened, the body scrolled to 400, the caret in the section's third paragraph.
     const twentieth = page.locator("[data-research-row]").nth(19);
@@ -206,7 +168,6 @@ for (const { width, height, scheme } of sizes) {
     const before = await writer(page);
     const beforePanel = (await panel(page))!;
     const storeBefore = await storage(page);
-    console.log(`${width}x${height} open: ${JSON.stringify({ ...before, text: before.text.length, panel: beforePanel, sourceId })}`);
     expect(before.paragraph).toBe(3);
     expect(beforePanel.open).toBe(sourceId);
     expect(Math.abs(beforePanel.scrollTop - 400)).toBeLessThanOrEqual(2);
@@ -234,8 +195,6 @@ for (const { width, height, scheme } of sizes) {
     await frames(page, 3);
     const middle = await writer(page);
     const storeMiddle = await storage(page);
-    console.log(`${width}x${height} closed: ${JSON.stringify({ ...middle, text: middle.text.length })}`);
-    console.log(`${width}x${height} keys changed by Close: ${JSON.stringify(changedKeys(storeBefore, storeMiddle))}`);
     expect.soft(middle.paper, "(b) the page is at least 814 px wide").toBeGreaterThanOrEqual(814);
     expect.soft(middle.clipped, "(b) the page is not clipped").toBe(false);
     expect.soft(middle.caret, "(b) the caret is unchanged").toBe(before.caret);
@@ -249,7 +208,6 @@ for (const { width, height, scheme } of sizes) {
     await frames(page, 4);
     const again = (await panel(page))!;
     const end = await writer(page);
-    console.log(`${width}x${height} reopened: ${JSON.stringify({ ...end, text: end.text.length, panel: again })}`);
     expect.soft(again.open, "(c) the same source is open").toBe(sourceId);
     expect.soft(Math.abs(again.scrollTop - 400), "(c) the body is at 400 (within 2 px)").toBeLessThanOrEqual(2);
     expect.soft(again.headTop, "(c) the header has not moved").toBe(atClose.headTop);
@@ -263,11 +221,8 @@ for (const { width, height, scheme } of sizes) {
 
     // (d) Nothing is saved by the round trip beyond what opening and closing the panel wrote before.
     const storeEnd = await storage(page);
-    const middleKeys = changedKeys(storeBefore, storeMiddle).filter((k) => !ALLOWED.includes(k));
-    const endKeys = changedKeys(storeBefore, storeEnd).filter((k) => !ALLOWED.includes(k));
-    console.log(`${width}x${height} keys changed by the round trip: ${JSON.stringify(changedKeys(storeBefore, storeEnd))}`);
-    expect.soft(middleKeys, "(d) localStorage in the middle").toEqual([]);
-    expect.soft(endKeys, "(d) localStorage at the end").toEqual([]);
+    expect.soft(changedKeys(storeBefore, storeMiddle), "(d) localStorage in the middle").toEqual([]);
+    expect.soft(changedKeys(storeBefore, storeEnd), "(d) localStorage at the end").toEqual([]);
 
     // (e) A fresh load opens Research as today: no source open, the body at its top.
     await page.reload();
@@ -276,7 +231,6 @@ for (const { width, height, scheme } of sizes) {
     await expect(page.locator("[data-research-row]")).toHaveCount(30);
     await frames(page, 4);
     const fresh = (await panel(page))!;
-    console.log(`${width}x${height} after reload: ${JSON.stringify(fresh)}`);
     expect.soft(fresh.open, "(e) no source is open after a fresh load").toBeNull();
     expect.soft(fresh.scrollTop, "(e) the body is at its top after a fresh load").toBe(0);
   });

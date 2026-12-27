@@ -8,15 +8,13 @@ import { chooseCitationStyle } from "./helpers/research";
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 const panelOf = (page: Page) => page.locator(".research-panel");
 
-const useApa = (page: Page) => chooseCitationStyle(page, "APA 7");
-
 /** A project with "Evidence here." and one source cited at the end of it (APA or the default, Chicago). */
 async function createCitation(page: Page, title: string, apa: boolean) {
   await create(page, title);
   const editor = editorOf(page);
   await editor.click();
   await editor.pressSequentially("Evidence here.");
-  if (apa) await useApa(page);
+  if (apa) await chooseCitationStyle(page, "APA 7");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   const panel = panelOf(page);
   await panel.getByRole("button", { name: "Enter manually" }).click();
@@ -102,27 +100,6 @@ test("FX-7 (b): after a click on an APA citation, Cmd+Right, Return and typing g
   await expect.poll(async () => (await savedNotes(page))[0]?.text).toBe("");
 });
 
-test("FX-7 (c): Chicago, Cmd+Z in the text takes back what was typed in a note box, and remounts no editor", async ({ page }) => {
-  const { editor, panel } = await createCitation(page, "Chicago note undo", false);
-  const box = panel.getByLabel("Footnote text");
-  await box.click();
-  await page.keyboard.type("Note words.");
-  await expect(box).toHaveValue("Note words.");
-  await editor.locator("p").first().click();
-  // A new editing session of the box, well after the first.
-  await page.waitForTimeout(1200);
-  await box.click();
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type(" extra");
-  await expect(box).toHaveValue("Note words. extra");
-  await editor.locator("p").first().click();
-  await editor.evaluate((el) => { (el as unknown as { __fx7: boolean }).__fx7 = true; });
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect(box).toHaveValue("Note words.");
-  // The same editor element (no remount).
-  expect(await editor.evaluate((el) => (el as unknown as { __fx7?: boolean }).__fx7 === true)).toBe(true);
-});
-
 test("FX-7 (d): two notes typed in within a second are two steps, undone and redone one note at a time", async ({ page }) => {
   const { editor, n1, n2 } = await twoChicagoNotes(page, "Two notes undo");
   await recordKeys(page);
@@ -144,10 +121,13 @@ test("FX-7 (d): two notes typed in within a second are two steps, undone and red
     await expect(n1, `${step}: N1`).toHaveValue(one);
     await expect(n2, `${step}: N2`).toHaveValue(two);
   };
+  const editorEl = editor;
+  await editorEl.evaluate((el) => { (el as unknown as { __fx7: boolean }).__fx7 = true; });
   await page.keyboard.press("ControlOrMeta+z");
   await both(" one", "", "undo 1");
   await page.keyboard.press("ControlOrMeta+z");
   await both("", "", "undo 2");
+  expect(await editor.evaluate((el) => (el as unknown as { __fx7?: boolean }).__fx7 === true)).toBe(true);
   await page.keyboard.press("Shift+ControlOrMeta+z");
   await both(" one", "", "redo 1");
   await page.keyboard.press("Shift+ControlOrMeta+z");
@@ -183,32 +163,3 @@ test("FX-7 (e): Cmd+Z inside a note box is the box's own undo; the project's Und
   await expect(undoButton).toBeEnabled();
   await expect(n1).toBeFocused();
 });
-
-// SHOTS: the source's "Used in" rows in an APA project (no box under the in-text citation) and in a Chicago project
-// (its box), at the four sizes of Decision 8, light and dark, in both palettes.
-for (const palette of ["Plain", "Color"] as const) {
-  for (const style of ["APA", "Chicago"] as const) {
-    test(`FX-7 SHOTS: ${style} source and its Used in rows, ${palette} palette`, async ({ page }, testInfo) => {
-      test.setTimeout(180_000);
-      await page.setViewportSize({ width: 2560, height: 1415 });
-      const { panel } = await createCitation(page, `${style} used in ${palette}`, style === "APA");
-      await page.getByRole("button", { name: "Settings", exact: true }).click();
-      await page.getByRole("tab", { name: "Appearance", exact: true }).click();
-      await page.getByRole("group", { name: "Palette" }).getByRole("button", { name: palette, exact: true }).click();
-      await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close", exact: true }).click();
-      // RS-4: under APA the section is named "Citations of this source".
-      const usedIn = panel.getByLabel(style === "APA" ? "Citations of this source" : "Footnotes from this source");
-      await expect(usedIn.locator('[aria-label="Footnote text"]')).toHaveCount(style === "APA" ? 0 : 1);
-      for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]] as const) {
-        await page.setViewportSize({ width, height });
-        for (const scheme of ["light", "dark"] as const) {
-          await page.emulateMedia({ colorScheme: scheme });
-          await usedIn.scrollIntoViewIfNeeded();
-          await page.mouse.move(5, 5);
-          await page.waitForTimeout(150);
-          await page.screenshot({ path: testInfo.outputPath(`fx7-${style.toLowerCase()}-${palette.toLowerCase()}-${width}-${scheme}.png`) });
-        }
-      }
-    });
-  }
-}

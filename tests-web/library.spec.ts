@@ -1,9 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
+import { dump as readStores } from "./db-pages";
 import { openDoor } from "./door";
 
 // O5: folders, search and Recently deleted in the browser's own database. Every test has a fresh browser profile.
 // The first part drives the app as built; the second calls the store itself (tests-web/door.ts).
-// Set PW_BROWSER=webkit for the same cases in WebKit; O5_SHOTS=<folder> keeps a picture of each new sight.
+// Set PW_BROWSER=webkit for the same cases in WebKit.
 
 const OWN = ["projects", "entries", "blobs", "history", "snapshots", "assets"];
 const STORES = [...OWN, "library", "meta", "setAsideJournals"];
@@ -15,31 +16,13 @@ const ASIDE = "This project is in Recently deleted, so nothing was saved to it. 
 
 type Rows = Record<string, any[]>;
 
-/** Every row of every store as it is, read without the app's code. A file shows as the sha-256 of its bytes. */
-const dump = (page: Page): Promise<Rows> =>
-  page.evaluate(async (stores) => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const r = indexedDB.open("folio-web");
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-    });
-    const t = db.transaction(stores);
-    const rows: any[][] = await Promise.all(stores.map((store) => new Promise<any[]>((resolve, reject) => {
-      const r = t.objectStore(store).getAll();
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-    })));
-    db.close();
-    for (const row of rows.flat())
-      if (row.bytes) {
-        const hash = await crypto.subtle.digest("SHA-256", row.bytes);
-        row.bytes = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
-      }
-    // The browser's answer to "keep this writing" (web/persist.ts) arrives on its own after the first good save, and is
-    // no project's: it is left out, so that two readings around it still compare.
-    const own = (row: unknown) => row !== "granted" && row !== "denied";
-    return Object.fromEntries(stores.map((store, i) => [store, rows[i].filter(own)]));
-  }, STORES);
+/** Every row of every store, a file as the sha-256 of its bytes. */
+const dump = async (page: Page): Promise<Rows> => {
+  const all = await readStores(page, STORES);
+  // The browser's answer to "keep this writing" (web/persist.ts) arrives on its own after the first good save, and is
+  // no project's: it is left out, so that two readings around it still compare.
+  return { ...all, meta: all.meta.filter((row) => row !== "granted" && row !== "denied") };
+};
 
 /**
  * Changes rows behind the app's back. `edit` is code over (store, rows). It is sent as a string, which the app
@@ -115,8 +98,6 @@ async function tab(page: Page) {
 const run = <T>(page: Page, body: string): Promise<T> =>
   page.evaluate((code) => new Function(`return (async (w) => { ${code} })(window)`)(), body) as Promise<T>;
 
-// ---------------------------------------------------------------------------------------------------------------------
-
 test.describe("the app", () => {
   const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor" }).first();
   const row = (page: Page, title: string) => page.locator("[data-key]", { hasText: title }).first();
@@ -124,17 +105,6 @@ test.describe("the app", () => {
   const nameField = (page: Page) => page.getByRole("textbox", { name: "Folder name" });
   const newFolder = (page: Page) => page.getByRole("button", { name: "New folder", exact: true });
   const trashLine = (page: Page) => page.getByRole("button", { name: /Recently deleted \(\d+\)/ });
-
-  async function shot(page: Page, name: string) {
-    const folder = process.env.O5_SHOTS;
-    if (!folder) return;
-    const was = page.viewportSize()!;
-    for (const [width, height] of [[1440, 900], [2560, 1440]]) {
-      await page.setViewportSize({ width, height });
-      await page.screenshot({ path: `${folder}/${name}-${width}-${test.info().project.name || process.env.PW_BROWSER || "chromium"}.png` });
-    }
-    await page.setViewportSize(was);
-  }
 
   /** Projects made through the store, then the app opened on them. */
   async function projects(page: Page, ...titles: string[]) {
@@ -168,7 +138,6 @@ test.describe("the app", () => {
     await expect(row(page, "In a folder")).toBeVisible();
     await expect(row(page, "In a folder")).toHaveAttribute("data-depth", "1");
     await expect(page.getByText("Folders could not be")).toHaveCount(0);
-    await shot(page, "folder");
   });
 
   test("a deleted project shows in Recently deleted and comes back with its sections and picture", async ({ page }) => {
@@ -182,15 +151,34 @@ test.describe("the app", () => {
     await trashLine(page).click();
     const dialog = page.getByRole("dialog", { name: "Recently deleted" });
     await expect(dialog.getByRole("listitem")).toContainText("Goner");
-    await shot(page, "recently-deleted");
     await dialog.getByRole("button", { name: "Restore" }).click();
     await expect(dialog.getByText("Nothing is in Recently deleted.")).toBeVisible();
+    // The window stays until the list behind it is read again, and takes no Escape before that.
+    await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeEnabled();
     await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
     await row(page, "Goner").click();
     await expect(editor(page)).toContainText("three 0");
     for (const part of ["Part 1", "Part 2", "Part 3"])
       await expect(page.getByRole("button", { name: part, exact: true }).first()).toBeVisible();
     await expect(editor(page).locator("img")).toHaveJSProperty("naturalWidth", 1);
+  });
+
+  test("a project erased by hand takes its Undo notice with it", async ({ page }) => {
+    await projects(page, "Keeper", "Goner");
+    const dialog = page.getByRole("dialog", { name: "Recently deleted" });
+    await moveToDeleted(page, "Goner");
+    // The browser's own warning about copies is in the line first.
+    await page.locator(".notice", { hasText: "only copy" }).getByRole("button", { name: "Dismiss notification" }).click();
+    await expect(page.locator(".notice")).toContainText("Moved to Recently deleted");
+    await trashLine(page).click();
+    await dialog.getByRole("button", { name: "Delete now", exact: true }).click();
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(dialog.getByText("Nothing is in Recently deleted.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    // A notice waits for the window to close: give it the time to come back.
+    await page.waitForTimeout(500);
+    await expect(page.locator(".notice")).toHaveCount(0);
   });
 
   test("Delete now leaves no row of the project in any store, and the other project as it was", async ({ page }) => {
@@ -206,7 +194,6 @@ test.describe("the app", () => {
     await trashLine(page).click();
     const dialog = page.getByRole("dialog", { name: "Recently deleted" });
     await dialog.getByRole("button", { name: "Delete now" }).click();
-    await shot(page, "delete-now");
     await dialog.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(dialog.getByText("Nothing is in Recently deleted.")).toBeVisible();
     const after = await dump(page);
@@ -229,8 +216,7 @@ test.describe("the app", () => {
     await editor(page).click();
     await page.keyboard.type("stillmine");
     await expect(page.getByRole("alert").locator("span")).toHaveText(ASIDE);
-    await shot(page, "typed-into-set-aside");
-    await run(other, `await w.webHome.restoreAside((await w.webHome.listAside())[0].id);`);
+    await run(other, `await w.webHome.restoreAside((await w.webHome.listAside()).items[0].id);`);
     await page.keyboard.press("ControlOrMeta+s");
     await expect(page.locator(".save-status")).toHaveText("Saved");
     await expect.poll(async () => JSON.stringify((await dump(page)).entries)).toContain("stillmine");
@@ -245,12 +231,11 @@ test.describe("the app", () => {
     await dialog.getByRole("button", { name: "Delete now" }).click();
     const other = await context.newPage();
     await tab(other);
-    await run(other, `await w.webHome.restoreAside((await w.webHome.listAside())[0].id);`);
+    await run(other, `await w.webHome.restoreAside((await w.webHome.listAside()).items[0].id);`);
     const before = await dump(page);
     await dialog.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(dialog.getByRole("alert")).toHaveText(RESTORED);
     await expect(dialog.getByRole("listitem")).toContainText("Goner");
-    await shot(page, "delete-refused");
     expect(await dump(page)).toEqual(before);
   });
 
@@ -275,7 +260,6 @@ test.describe("the app", () => {
       await page.getByRole("button", { name: "Dismiss error" }).click();
     }
     await makeFolder("Shown");
-    await shot(page, "changed-elsewhere");
     expect((await dump(page)).library).toEqual(theirs);
     await page.reload();
     await expect(row(page, "Elsewhere")).toBeVisible();
@@ -294,7 +278,6 @@ test.describe("the app", () => {
       await page.reload();
       await moveToDeleted(page, "Hurt");
       await expect(page.getByText(words, { exact: true })).toBeVisible();
-      await shot(page, what === "is missing" ? "damaged-missing" : "damaged-unreadable");
       await page.getByRole("button", { name: "Dismiss error" }).click();
       await row(page, "Hurt").click({ button: "right" });
       await item(page, "Duplicate").click();
@@ -303,8 +286,6 @@ test.describe("the app", () => {
       expect(await dump(page)).toEqual(before);
     });
 });
-
-// ---------------------------------------------------------------------------------------------------------------------
 
 test.describe("the store", () => {
   test("set aside and restore move no data", async ({ page }) => {
@@ -316,7 +297,7 @@ test.describe("the store", () => {
       const whole = await w.webHome.readWhole(w.p.id);
       const set = await w.webHome.setAside(w.p.id);
       const { projects } = await w.webHome.list();
-      const aside = await w.webHome.listAside();
+      const { items: aside } = await w.webHome.listAside();
       return { set, id: w.p.id, listed: projects.map((p) => p.title), aside,
         read: JSON.stringify(await w.webHome.readWhole(w.p.id)) === JSON.stringify(whole),
         raw: (await w.webHome.loadRaw(w.p.id)).revision,
@@ -352,7 +333,7 @@ test.describe("the store", () => {
       const ids = [];
       for (const title of ["A", "B", "C"]) { const p = w.make(title); await w.webHome.createProject(p, []); ids.push(p.id); }
       for (const id of [ids[1], ids[0], ids[2]]) { await w.webHome.setAside(id); await new Promise((r) => setTimeout(r, 5)); }
-      return (await w.webHome.listAside()).map((p) => p.title);`)).toEqual(["C", "A", "B"]);
+      return (await w.webHome.listAside()).items.map((p) => p.title);`)).toEqual(["C", "A", "B"]);
   });
 
   test("a save to a set-aside project is refused and the writing stays in the journal", async ({ page, context }) => {
@@ -386,9 +367,6 @@ test.describe("the store", () => {
     await tab(page);
     await run(page, `w.p = await w.full("Twin"); w.q = await w.full("Twin");`);
     const before = await dump(page);
-    expect(await run(page, "return w.said(w.webHome.purgeAside(w.p.id));"))
-      .toBe(RESTORED);
-    expect(await dump(page)).toEqual(before);
     await run(page, `await w.webHome.setAside(w.p.id); await w.webHome.purgeAside(w.p.id);`);
     const after = await dump(page);
     const [p, q] = await run<string[]>(page, "return [w.p.id, w.q.id];");
@@ -401,7 +379,7 @@ test.describe("the store", () => {
     expect(after.setAsideJournals).toEqual(before.setAsideJournals);
     expect(await run(page, `return [await w.said(w.webHome.purgeAside(w.p.id)),
       await w.said(w.webHome.restoreAside(w.p.id)), await w.said(w.webHome.setAside(w.p.id)),
-      (await w.webHome.listAside()).length];`))
+      (await w.webHome.listAside()).items.length];`))
       .toEqual(["ok", "This project is not stored in this browser.", "This project is not stored in this browser.", 0]);
   });
 

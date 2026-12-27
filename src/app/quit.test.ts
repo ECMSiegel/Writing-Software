@@ -82,8 +82,6 @@ function clearComments(projectId: string) {
   endDraft();
   for (const id of Object.keys(getCommentView().edits)) setEdit(id, undefined);
   clearForProject(projectId);
-  endDraft();
-  for (const id of Object.keys(getCommentView().edits)) setEdit(id, undefined);
 }
 function leaveDraft(project: Project) {
   beginDraft({
@@ -186,10 +184,6 @@ describe("quitting", () => {
     void a.quit();
     await pass();
     expect([a.seen.error, a.backup.calls.length]).toEqual(["", 1]);
-    a.backup.calls[0].done();
-    await pass();
-    a.finish.calls[0].done();
-    await pass();
   });
 
   it("an edit put back as it was does not stop the quit", async () => {
@@ -205,10 +199,6 @@ describe("quitting", () => {
     void a.quit();
     await pass();
     expect([a.seen.error, a.backup.calls.length]).toEqual(["", 1]);
-    a.backup.calls[0].done();
-    await pass();
-    a.finish.calls[0].done();
-    await pass();
   });
 
   it("a failed comment check gives the page back with an error, so a later quit can work", async () => {

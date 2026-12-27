@@ -1,4 +1,4 @@
-import { safeFontFamily } from "../model";
+import { safeFontFamily } from "../fontValues";
 // The CSS font stack for a project's document typeface setting: the page shows the face that prints.
 // The interface font changes only menus and panels, never the page.
 
@@ -6,7 +6,8 @@ export function documentFontStack(font: "serif" | "sans" | "mono" | (string & {}
   if (font === "serif") return "Times New Roman, serif";
   if (font === "mono") return "Courier New, monospace";
   const custom = customTypeface(font);
-  return custom ? `"${custom.replace(/["']/g, "")}", system-ui, sans-serif` : "Arial, sans-serif";
+  // Between double quotes an apostrophe is part of the name.
+  return custom ? `"${custom.replace(/"/g, "")}", system-ui, sans-serif` : "Arial, sans-serif";
 }
 
 /** A chosen installed or added family as the document typeface, or null for the keywords, blanks and unsafe names. */

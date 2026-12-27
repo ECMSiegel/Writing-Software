@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { chooseCitationStyle } from "./helpers/research";
+import { addSection, row as sectionRow } from "./helpers/sidebar";
 
 // RS-13 (RS-D21): a source cited three times in one section is told apart in its Used in. Each place line reads
 // "in Main text -- note 2 of 3" (Chicago notes, APA footnotes) or "-- citation 2 of 3" (APA in-text citations), and its
@@ -9,17 +10,7 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 const panelOf = (page: Page) => page.locator(".research-panel");
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
-const sectionRow = (page: Page, title: string) => page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
 const places = (page: Page) => panelOf(page).locator(".used-in .footnote-where");
-
-const useApa = (page: Page) => chooseCitationStyle(page, "APA 7");
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
 
 /** The footnote ids in the shown section, in document order, and the id of the node the editor has selected. */
 const caret = (page: Page) =>
@@ -58,7 +49,7 @@ async function setUp(page: Page, title: string, apa: boolean) {
   await create(page, title);
   await addSection(page, "Main text");
   await addSection(page, "Conclusion");
-  if (apa) await useApa(page);
+  if (apa) await chooseCitationStyle(page, "APA 7");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   const panel = panelOf(page);
   await expect(panel).toBeVisible();
@@ -113,26 +104,5 @@ for (const style of ["Chicago", "APA"] as const) {
     await expect(page.locator(".research-aside")).toBeVisible();
     expect(await body.evaluate((el) => el.scrollTop), "the panel's scroll").toBeCloseTo(scrollBefore, 0);
     expect(await panelOf(page).locator(".used-in").innerText()).toBe(rowsBefore);
-  });
-}
-
-// SHOTS: 2560 x 1415 first (panel 390), then 1440 x 900 at panel 390 and 260, light and dark.
-// Question: "Which row is the second note in Main text, and what does its Go to button say?"
-for (const scheme of ["light", "dark"] as const) {
-  test(`pictures: Used in of a source cited three times in one section (${scheme})`, async ({ page }, testInfo) => {
-    test.setTimeout(90_000);
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.addInitScript(() => localStorage.setItem("personal-word.asidePanelWidth", "390"));
-    await page.setViewportSize({ width: 2560, height: 1415 });
-    await page.goto("/");
-    await setUp(page, `RS-13 shots ${scheme}`, false);
-    for (const [w, h, panel] of [[2560, 1415, 390], [1440, 900, 390], [1440, 900, 260]] as const) {
-      await page.setViewportSize({ width: w, height: h });
-      if (panel === 260) await page.locator(".research-aside").evaluate((el) => { (el as HTMLElement).style.width = "260px"; });
-      await expect(page.locator(".research-aside")).toHaveCSS("width", `${panel}px`);
-      await places(page).last().scrollIntoViewIfNeeded();
-      await page.mouse.move(5, 5);
-      await page.screenshot({ path: testInfo.outputPath(`used-in-${w}x${h}-${panel}-${scheme}.png`) });
-    }
   });
 }

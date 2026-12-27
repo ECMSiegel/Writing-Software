@@ -1,6 +1,6 @@
 import type { SaveQueue } from "../save-queue";
 
-// "Is everything saved?" has one awaited answer (CONTRACTS K2). Whoever is about to reload, replace, remove or hand
+// "Is everything saved?" has one awaited answer. Whoever is about to reload, replace, remove or hand
 // over the page does, in this order: hold edits, save everything, and go on only when the answer is `saved`.
 // Every way out that does not reload or close the page calls the release.
 
@@ -29,6 +29,11 @@ export function registerSaveSource(next: SaveSource): () => void {
   };
 }
 
+/** Whether the project is open in a tab now. The stored list of tabs may be older: a full browser refuses a new one. */
+export const isOpenInTab = (id: string): boolean => !!source?.open().some((p) => p.id === id);
+
+export const NOT_SAVED_YET = "has changes that are not saved yet.";
+
 /** Saves what is unsaved and says whether all of it is safe, or the ids of the projects (`unsaved`) that are not. It has no
  *  timeout: each caller shows its own wait. */
 export async function saveEverything(): Promise<
@@ -49,7 +54,7 @@ export async function saveEverything(): Promise<
       id,
       reason === "failed"
         ? `Your writing in ${quoted} could not be saved: ${(error ?? "unknown error").replace(/\.$/, "")}.`
-        : `${quoted[0].toUpperCase()}${quoted.slice(1)} has changes that are not saved yet.`,
+        : `${quoted[0].toUpperCase()}${quoted.slice(1)} ${NOT_SAVED_YET}`,
     );
   }
   return { saved: false, message: [...said.values()].join(" "), unsaved: [...said.keys()] };

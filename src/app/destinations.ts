@@ -1,4 +1,4 @@
-/** Where the app is: the text, a side panel or a page. Open, so a later card can add one. */
+/** Where the app is: the text, a side panel or a page. */
 export type Destination =
   | "manuscript"
   | "fragment-editor"

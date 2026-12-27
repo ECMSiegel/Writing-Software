@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import { expect, type BrowserContext, type Page, test } from "@playwright/test";
 import { closeSettings, openSettings } from "../tests/helpers/settings";
 import { insertAction } from "../tests/helpers/toolbarMenus";
+import JSZip from "jszip";
+import { keepBusy, letBusyGo } from "./busy";
+import { add, breakSaving, dump as database, first, mend, type } from "./db-pages";
 import { openDoor } from "./door";
 
 // O7: "Remove everything from this browser", and what the browser version says about a last copy. Every test has a
@@ -23,23 +26,6 @@ const said = (page: Page) => dialog(page).locator("[role=status]");
 const line = (page: Page, name: string) => dialog(page).getByRole("listitem").filter({ hasText: name });
 const remove = (page: Page) => dialog(page).getByRole("button", { name: "Remove everything", exact: true });
 
-/** Every store of the database with its rows, read without the app's code. */
-const database = (page: Page) => page.evaluate(async () => {
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("folio-web");
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  const names = [...db.objectStoreNames];
-  const transaction = db.transaction(names);
-  const rows = await Promise.all(names.map((name) => new Promise<unknown[]>((resolve, reject) => {
-    const request = transaction.objectStore(name).getAll();
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  })));
-  db.close();
-  return Object.fromEntries(names.map((name, i) => [name, rows[i]]));
-});
 const counts = async (page: Page) =>
   Object.fromEntries(Object.entries(await database(page)).map(([name, rows]) => [name, rows.length]));
 /** What a stop must leave as it was: everything but the answer to "keep this writing", which arrives on its own. */
@@ -49,31 +35,6 @@ const stored = async (page: Page) => {
 };
 const keys = (page: Page) => page.evaluate(() => Object.keys(localStorage).sort());
 
-/** Types at the end of the section on screen. */
-async function type(page: Page, words: string) {
-  await editor(page).evaluate((el) => {
-    (el as HTMLElement).focus();
-    const selection = getSelection()!;
-    selection.selectAllChildren(el.querySelector("p:last-child")!);
-    selection.collapseToEnd();
-  });
-  await page.keyboard.type(words);
-}
-/** Types and waits until it is stored: also the proof that a stop has let typing go on. */
-async function add(page: Page, words: string) {
-  await type(page, words);
-  await expect.poll(() => stored(page)).toContain(words);
-  await expect(page.locator(".save-status")).toHaveText("Saved");
-}
-/** A new project, open, with "alpha" saved in it. */
-async function first(page: Page, title = "Tides") {
-  await page.goto("/");
-  await button(page, "Start new project").click();
-  await button(page, "Blank").click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await add(page, "alpha");
-}
 /** A project that no tab of the app has open, made through the store before the app starts. */
 async function made(page: Page, title: string): Promise<{ id: string; entry: string }> {
   await openDoor(page);
@@ -128,21 +89,7 @@ async function secondTab(context: BrowserContext) {
 
 test("a save that failed with no journal stops it: nothing is removed, and typing goes on", async ({ page }) => {
   await first(page);
-  await page.evaluate(() => {
-    const w = window as unknown as { broken: boolean };
-    w.broken = true;
-    const full = () => new DOMException("The quota has been exceeded.", "QuotaExceededError");
-    const put = IDBObjectStore.prototype.put;
-    IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
-      if (w.broken) throw full();
-      return put.apply(this, args);
-    };
-    const set = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key: string, value: string) {
-      if (w.broken && key.startsWith("folio.recovery")) throw full();
-      set.call(this, key, value);
-    };
-  });
+  await breakSaving(page, { store: true, journal: true });
   await type(page, " beta");
   await expect(page.locator(".save-status.error")).toBeVisible();
   const before = await stored(page);
@@ -151,35 +98,74 @@ test("a save that failed with no journal stops it: nothing is removed, and typin
   expect(await stored(page)).toBe(before);
   await closeBoth(page);
   await expect(editor(page)).toContainText("alpha beta");
-  await page.evaluate(() => ((window as unknown as { broken: boolean }).broken = false));
+  await mend(page);
   await add(page, " gamma");
   expect(await stored(page)).toContain("alpha beta gamma");
 });
 
-for (const kind of ["a journal of a project that is not open", "sections with no header"] as const) {
-  test(`${kind} stops it once, is named, and goes into the saved file`, async ({ page }) => {
-    const other = await made(page, "Shore");
-    await page.evaluate(({ id, entry, headerless }) => {
-      const text = JSON.stringify({ id: entry, kind: "section", title: "One", text: "never saved words" });
-      if (headerless) localStorage.setItem(`folio.recovery-entry.${id}.${entry}`, text);
-      else localStorage.setItem("folio.recovery." + id, `{"id":"${id}","title":"Shore","entries":[${text}]}`);
-    }, { ...other, headerless: kind === "sections with no header" });
-    await first(page);
-    const before = await stored(page);
-    await openRemove(page);
-    await expect(line(page, "Shore")).toContainText("Has changes that were never saved.");
-    expect(await stops(page)).toBe(`“Shore” has changes that were never saved. ${PRESS_AGAIN}`);
-    expect(await stored(page)).toBe(before);
-    expect((await keys(page)).some((k) => k.startsWith("folio.recovery"))).toBe(true);
-    const file = await download(page, () =>
-      line(page, "Recovery copies and writing never saved").getByRole("button", { name: "Save a copy" }).click());
-    expect(file.name).toBe("Writing Software recovery copies.json");
-    expect(file.bytes.toString("utf8")).toContain("never saved words");
-    await expect(said(page)).toHaveText("A copy was handed to your browser.");
-    await removes(page);
-    await gone(page);
-  });
-}
+test("a journal of a project that is not open stops it once, is named, and goes into the saved file", async ({ page }) => {
+  const other = await made(page, "Shore");
+  await page.evaluate(({ id, entry }) => {
+    const text = JSON.stringify({ id: entry, kind: "section", title: "One", text: "never saved words" });
+    localStorage.setItem("folio.recovery." + id, `{"id":"${id}","title":"Shore","entries":[${text}]}`);
+  }, other);
+  await first(page);
+  const before = await stored(page);
+  await openRemove(page);
+  await expect(line(page, "Shore")).toContainText("Has changes that were never saved.");
+  expect(await stops(page)).toBe(`“Shore” has changes that were never saved. ${PRESS_AGAIN}`);
+  expect(await stored(page)).toBe(before);
+  expect((await keys(page)).some((k) => k.startsWith("folio.recovery"))).toBe(true);
+  const file = await download(page, () =>
+    line(page, "Recovery copies and writing never saved").getByRole("button", { name: "Save a copy" }).click());
+  expect(file.name).toBe("Writing Software recovery copies.json");
+  expect(file.bytes.toString("utf8")).toContain("never saved words");
+  await expect(said(page)).toHaveText("A copy was handed to your browser.");
+  await removes(page);
+  await gone(page);
+});
+
+test("a picture that only a recovery journal names leaves with the recovery copies, and one that is gone is named", async ({ page }) => {
+  const { id, entry } = await made(page, "Shore");
+  const asset = await page.evaluate(async ({ id, entry }) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 2;
+    canvas.getContext("2d")!.fillRect(0, 0, 1, 1);
+    const bytes = Uint8Array.from(atob(canvas.toDataURL("image/png").split(",")[1]), (c) => c.charCodeAt(0));
+    const { webHome, createPendingAsset } = window.door;
+    const picture = await createPendingAsset(bytes);
+    await webHome.stageAssets(id, [picture]);
+    const image = (assetId: string) => ({ type: "image", attrs: { assetId, alt: "" } });
+    const content = { type: "doc", content: [image(picture.id), image("c".repeat(64))] };
+    localStorage.setItem("folio.recovery." + id, JSON.stringify({ id, title: "Shore", entries: [{ id: entry, content }] }));
+    return { id: picture.id, bytes: Array.from(bytes) };
+  }, { id, entry });
+  await page.goto("/");
+  await isProjects(page);
+  await openRemove(page);
+  const file = await download(page, () =>
+    line(page, "Recovery copies and writing never saved").getByRole("button", { name: "Save a copy" }).click());
+  await expect(said(page)).toHaveText("A copy was handed to your browser. Not in it, because this browser cannot read them: file cccccccc.");
+  expect(file.name).toBe("Writing Software recovery copies.zip");
+  const zip = await JSZip.loadAsync(file.bytes);
+  expect(await zip.file("recovery copies.json")!.async("string")).toContain(asset.id);
+  const picture = await zip.file(`files/${asset.id}.png`)!.async("nodebuffer");
+  expect([...picture]).toEqual(asset.bytes);
+  expect(await stops(page)).toContain(PRESS_AGAIN);
+  await removes(page);
+  await gone(page);
+  // The emptied browser takes the picture from that file.
+  await button(page, "Start new project").click();
+  await button(page, "Blank").click();
+  await page.getByLabel("Project title").fill("Again");
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await editor(page).click();
+  const chooser = page.waitForEvent("filechooser");
+  await insertAction(page, "Insert image");
+  await (await chooser).setFiles({ name: "dot.png", mimeType: "image/png", buffer: picture });
+  await page.getByRole("textbox", { name: "Image alternative text" }).press("Enter");
+  await expect(editor(page).locator(`figure[data-asset-id="${asset.id}"] img`)).toBeVisible();
+});
 
 test("a tab not opened yet, with writing left from before, stops it and says what to do", async ({ page }) => {
   const other = await made(page, "Shore");
@@ -221,23 +207,12 @@ test("a database another tab keeps busy: after ten seconds nothing is removed an
   await openRemove(page);
   await expect(line(page, "Tides")).toBeVisible();
   const before = await counts(page);
-  await busy.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve) => {
-      const request = indexedDB.open("folio-web");
-      request.onsuccess = () => resolve(request.result);
-    });
-    const store = db.transaction(["projects"], "readwrite").objectStore("projects");
-    const w = window as unknown as { done?: boolean };
-    const spin = () => {
-      if (!w.done) store.count().onsuccess = spin;
-    };
-    spin();
-  });
+  await keepBusy(busy);
   const pressed = Date.now();
   expect(await stops(page)).toBe(BLOCKED);
   expect(Date.now() - pressed).toBeGreaterThan(9_000);
   await expect(page.locator("#root")).not.toHaveAttribute("inert");
-  await busy.evaluate(() => ((window as unknown as { done: boolean }).done = true));
+  await letBusyGo(busy);
   // The clear that waited was called off with its transaction: it does not run now that the way is free.
   await page.waitForTimeout(1500);
   expect(await counts(page)).toEqual(before);

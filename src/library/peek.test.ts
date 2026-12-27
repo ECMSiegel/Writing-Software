@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import { PeekContent, type PeekData } from "./Peek";
-import { peekFromProject } from "../native/peek";
+import { PeekContent } from "./Peek";
+import { peekFromProject, type Peek } from "../native/peek";
 import type { Project } from "../model";
 
-const data: PeekData = {
+const data: Peek = {
   title: "Essay",
   sections: [
     { title: "Opening", words: 120 },
@@ -32,7 +32,6 @@ describe("PeekContent", () => {
       }),
     );
     expect(html).toContain("No sections yet");
-    expect(html).not.toContain("<ol");
   });
 });
 

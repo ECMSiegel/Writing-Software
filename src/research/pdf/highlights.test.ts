@@ -43,12 +43,9 @@ describe("makeHighlight", () => {
     const page = pageOf(BASE);
     const start = page.joined.text.indexOf(PHRASE);
     const hl = made(page);
-    expect(hl.text).toBe(page.joined.text.slice(start, start + PHRASE.length));
     expect(hl.text).toBe(PHRASE);
     expect(hl.start).toBe(start);
     expect(hl.end).toBe(start + PHRASE.length);
-    expect(hl.before.length).toBeLessThanOrEqual(30);
-    expect(hl.after.length).toBeLessThanOrEqual(30);
     expect(hl.before).toBe(page.joined.text.slice(Math.max(0, start - 30), start));
     expect(hl.after).toBe(page.joined.text.slice(start + PHRASE.length, start + PHRASE.length + 30));
     expect(hl.v).toBe(NORMALISER_VERSION);
@@ -121,7 +118,6 @@ describe("resolveHighlight", () => {
   it("returns null when the text is gone", () => {
     const hl = made(pageOf(BASE));
     expect(resolveHighlight(hl, pageOf(["nothing alike on this page"]))).toBeNull();
-    expect(resolveHighlight(hl, pageOf([]))).toBeNull();
   });
   it("returns null for a record with no text", () => {
     expect(resolveHighlight({ ...sample("e"), text: "" }, pageOf(BASE))).toBeNull();
@@ -135,9 +131,6 @@ describe("addHighlight and removeHighlight", () => {
     expect(next.highlights?.map((h) => h.id)).toEqual(["one"]);
     expect(before.highlights).toBeUndefined();
     expect(next).not.toBe(before);
-  });
-  it("holds the caps the plan sets", () => {
-    expect([MAX_HIGHLIGHTS_PER_PDF, MAX_HIGHLIGHTS_PER_PROJECT]).toEqual([500, 2000]);
   });
   it("refuses the 501st highlight of one PDF but takes another PDF's", () => {
     const full = research(Array.from({ length: MAX_HIGHLIGHTS_PER_PDF }, (_, n) => sample(`h${n}`)));

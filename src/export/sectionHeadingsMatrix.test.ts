@@ -134,10 +134,10 @@ type Variant = "absent" | "on" | "off";
 /** The same project (same revision) with the export setting absent, true or false. */
 function variant(make: () => ExportProject, v: Variant): ExportProject {
   const p = structuredClone(make());
-  const s = { ...p.documentSettings } as Record<string, unknown>;
+  const s = { ...p.documentSettings };
   delete s.sectionHeadings;
   if (v !== "absent") s.sectionHeadings = v === "on";
-  p.documentSettings = s as ExportProject["documentSettings"];
+  p.documentSettings = s;
   return p;
 }
 
@@ -152,8 +152,7 @@ const PLAN: FontPlan = { body: "", mono: "Courier New", runFamily: () => null };
 /** Classic PDF's drawing input: the body blocks, plus the endnote blocks when notes are endnotes (pdf/index.ts). */
 function classicInput(p: ExportProject): Block[] {
   const d = documentBlocks(p);
-  const titles = Object.fromEntries(p.entries.map((e) => [e.id, e.title]));
-  return d.settings.notes === "end" ? [...d.blocks, ...createEndnoteBlocks(d.notes, titles, d.settings.noteNumbering)] : d.blocks;
+  return d.settings.notes === "end" ? [...d.blocks, ...createEndnoteBlocks(d.notes)] : d.blocks;
 }
 
 /**

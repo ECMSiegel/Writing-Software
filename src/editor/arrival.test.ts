@@ -4,7 +4,7 @@ import { NodeSelection, TextSelection, EditorState } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/react";
 import { applyArrival, flushArrival, requestArrival, trackPlace } from "./arrival";
 import { documentExtensions } from "./extensions";
-import { capturePlace } from "./placeMemory";
+import { placeMemory } from "./placeMemory";
 import { recordPlace } from "./restorePlace";
 
 // No page here: one line at the top of the view, measured by hand.
@@ -49,7 +49,7 @@ describe("a section's place (A3)", () => {
     scroller.scrollTop = 0;
     const fresh = recordPlace("P", "a", editor);
     stop();
-    expect(capturePlace("P", "a")).toBe(fresh);
+    expect(placeMemory.get("P", "a")).toBe(fresh);
   });
   it("puts a selected picture back as a selected picture, and a selection made backwards from its own end", () => {
     const { editor } = drawn();

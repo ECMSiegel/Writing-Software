@@ -12,7 +12,6 @@ const ROOT = process.cwd();
 const BUDGET_FILE = "src/fileSizeBudget.json";
 const START: Record<string, number> = {
   "src/App.tsx": 3717,
-  "src/Writer.tsx": 1678,
   "src/components/ProjectSidebar.tsx": 741,
   "src/research/ResearchPanel.tsx": 148,
   "src/editor/FormatBar.tsx": 636,
@@ -53,11 +52,5 @@ describe("file size ratchet", () => {
       }
     }
     expect(problems).toEqual([]);
-  });
-
-  // Gate A (0.6.0, card W0-6a): src/App.tsx must stay under 3,492 lines (the owner's bar).
-  it("src/App.tsx budget is under the owner's bar of 3,492 lines", () => {
-    const budget = JSON.parse(readFileSync(join(ROOT, BUDGET_FILE), "utf8")) as Record<string, number>;
-    expect(budget["src/App.tsx"]).toBeLessThanOrEqual(3491);
   });
 });

@@ -1,17 +1,19 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   FetchFailure,
-  isValidIsbn,
   lookupIdentifier,
-  lookupUrl,
   mapCrossref,
   mapOpenLibrary,
-  normalizeDoi,
   parseHtmlMetadata,
   parseIdentifier,
 } from "./lookup";
+import { isValidIsbn, normalizeDoi } from "./identifiers";
 import { formatCitation, bibliography } from "./citations";
 import type { Source } from "./types";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 const crossrefFixture = {
   status: "ok",
@@ -261,6 +263,16 @@ describe("HTML metadata parsing", () => {
   });
 });
 
+describe("a page's author with a suffix and no comma", () => {
+  it("is listed under the family name, not under the suffix", () => {
+    const draft = parseHtmlMetadata('<title>T</title><meta name="citation_author" content="John Smith Jr."><meta name="citation_author" content="García Márquez, Gabriel">', "https://example.org/a");
+    expect(draft.creators?.[0]).toEqual({ role: "author", given: "John", family: "Smith", suffix: "Jr." });
+    expect(draft.authors[0]).toBe("John Smith Jr.");
+    expect(formatCitation({ id: "x", ...draft }, "bibliography")).toMatch(/^Smith, John, Jr\., and Gabriel García Márquez\./);
+    expect(formatCitation({ id: "x", ...draft }, "short")).toMatch(/^Smith and García Márquez,/);
+  });
+});
+
 describe("lookupIdentifier with injected fetch", () => {
   it("uses the DOI from a web page and labels the provider", async () => {
     const seen: string[] = [];
@@ -319,8 +331,8 @@ describe("lookupIdentifier with injected fetch", () => {
     ).rejects.toThrow("This site can't be read from the browser preview");
   });
 
-  it("exposes lookupUrl with the fetched HTML beside the source draft", async () => {
-    const result = await lookupUrl("https://example.org/page", {
+  it("returns the fetched HTML beside the draft of a web address", async () => {
+    const result = await lookupIdentifier("https://example.org/page", {
       today: "2026-10-16",
       fetchText: async () => page,
     });
@@ -437,5 +449,79 @@ describe("PubMed and PMC lookup", () => {
       title: "Fallback article",
       url: input,
     });
+  });
+});
+
+describe("lookup in the browser version", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+  const web = () => {
+    vi.stubEnv("VITE_FOLIO_HOME", "web");
+    vi.resetModules();
+    return import("./lookup");
+  };
+  /** The hosts the page may ask, read from the rules it is served with. */
+  const allowed = /connect-src 'self' ([^;]*)/.exec(readFileSync("web/public/_headers", "utf8"))![1].split(" ");
+
+  it.each(["https://example.org/article", "https://pubmed.ncbi.nlm.nih.gov/?term=x"])(
+    "asks nobody about %s and leads to manual entry", async (address) => {
+      const { lookupIdentifier } = await web();
+      const fetchText = vi.fn(async () => page);
+      await expect(lookupIdentifier(address, { fetchText })).rejects.toThrow("choose Enter manually");
+      expect(fetchText).not.toHaveBeenCalled();
+    });
+
+  it("asks only where the rules allow, also when PubMed does not answer", async () => {
+    const { lookupIdentifier, FetchFailure } = await web();
+    const seen: string[] = [];
+    const down = async (url: string): Promise<string> => {
+      seen.push(new URL(url).origin);
+      throw new FetchFailure("down", 503);
+    };
+    for (const [input, service] of [
+      ["10.1234/example", "Crossref"], ["https://doi.org/10.1234/example", "Crossref"], ["978-0-593-32104-1", "Open Library"],
+      ["PMID: 33301246", "PubMed"], ["https://pubmed.ncbi.nlm.nih.gov/33301246/", "PubMed"],
+      ["https://pmc.ncbi.nlm.nih.gov/articles/PMC7745181/", "PubMed"],
+    ])
+      await expect(lookupIdentifier(input, { fetchText: down }), input).rejects.toThrow(`Couldn't reach ${service}`);
+    expect(seen).toHaveLength(6);
+    expect(new Set(seen)).toEqual(new Set(allowed));
+  });
+
+  it("names the three services and no website in what it asks for and says", async () => {
+    const { lookupPrivacy, lookupPrompt, lookupTakes } = await web();
+    expect(lookupPrivacy).toContain("to Crossref, Open Library or PubMed.");
+    expect([lookupPrivacy, lookupPrompt, ...lookupTakes].join(" ")).not.toMatch(/web ?(address|site)|preview/);
+  });
+
+  it("keeps web addresses everywhere else, and names PubMed there too", async () => {
+    const { lookupPrivacy, lookupPrompt } = await import("./lookup");
+    expect(lookupPrompt).toBe("Enter a DOI, ISBN, or web address");
+    expect(lookupPrivacy).toContain("to Crossref, Open Library, PubMed or the website.");
+  });
+});
+
+describe("a web page looked up in the Mac app", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  /** What src-tauri/src/lookup.rs answers: the page's bytes as sent, and what the site says they are. */
+  const served = async (contentType: string | null, bytes: Buffer) => {
+    vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+    invoke.mockResolvedValue({ contentType, base64: bytes.toString("base64") });
+    return (await lookupIdentifier("https://example.org/article")).source;
+  };
+
+  it("is read in its own letters, not only as UTF-8", async () => {
+    const written = '<title>Les Années</title><meta name="author" content="José García">';
+    const latin = await served("text/html; charset=ISO-8859-1", Buffer.from(written, "latin1"));
+    expect([latin.title, latin.authors]).toEqual(["Les Années", ["José García"]]);
+    // Only the page names its letters: windows-1251.
+    const russian = Buffer.concat([Buffer.from('<meta charset="windows-1251"><title>'), Buffer.from([0xcc, 0xe8, 0xf0]), Buffer.from("</title>")]);
+    expect((await served("text/html", russian)).title).toBe("Мир");
+    // UTF-8 stays UTF-8, whatever the site calls it, and a name no browser knows is passed over.
+    expect((await served('text/html; charset="ISO-8859-1"', Buffer.from(written))).title).toBe("Les Années");
+    expect((await served("text/html; charset=nonsense", Buffer.from(written, "latin1"))).title).toBe("Les Années");
+    expect((await served(null, Buffer.from(written, "latin1"))).title).toBe("Les Années");
   });
 });

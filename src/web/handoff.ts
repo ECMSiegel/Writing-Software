@@ -1,10 +1,11 @@
 // "Use it here": how the tab that holds the writer lock hands it to another (CONTRACTS K2, K3.2). The asking tab
 // sends `ask` and waits in line for the lock; the holder answers `working`, saves, and only then leaves, which is
 // what lets go. Whatever arrives for a request that was given up changes nothing.
-import { atWork } from "../app/atWork";
-import { holdEdits, saveEverything, STILL_TYPING } from "../app/saveGate";
+import { atWork, workBegun } from "../app/atWork";
+import { holdEdits, NOT_SAVED_YET, saveEverything, STILL_TYPING } from "../app/saveGate";
 import { typedCommentInStoredProject } from "../comments/typedCommentInStoredProject";
 import { wordsOf } from "../save-queue";
+import { typedInBox } from "./leaving";
 import { waitForWriterLock, type WriterLock } from "./writerLock";
 
 /** How long the asking tab waits for `working`; an `ask` older than this is not answered. */
@@ -40,22 +41,9 @@ const browser: Io = {
 
 const UNSAVED =
   "Something typed is not saved yet. Go to the tab where it was typed, save or close what is open there, then try again.";
-/** The boxes whose words only their own button saves. Not those of the two large dialogs: Settings saves as you type. */
-const BOXES =
-  '[aria-modal="true"]:not(.dialog-grand, .dialog-preview) :is(input, textarea), input[aria-label="Image alternative text"]';
-/** What a box held when the keyboard first came to it. React keeps no other trace of that. */
-const heldAtFirst = new WeakMap<Element, string>();
-// The Mac app loads this file too, through Settings, and hands nothing over.
-if (import.meta.env.VITE_FOLIO_HOME === "web")
-  document.addEventListener("focusin", ({ target }) => {
-    const box = target as HTMLInputElement;
-    if (typeof box.value === "string" && !heldAtFirst.has(box)) heldAtFirst.set(box, box.value);
-  }, true);
-
 /** What is typed and waits for a button of its own, as a sentence. A project in Recently deleted is gone here. */
 async function typedAndNotSaved(): Promise<string | undefined> {
-  if (typeof document !== "undefined" && Array.from(document.querySelectorAll<HTMLInputElement>(BOXES))
-    .some((box) => heldAtFirst.has(box) && box.value !== heldAtFirst.get(box))) return UNSAVED;
+  if (typedInBox()) return UNSAVED;
   const title = await typedCommentInStoredProject();
   return title && `A comment typed in “${title}” is not saved yet. Go to the tab where it was typed, turn on Comments in ` +
     "that project, save or cancel the comment, then try again.";
@@ -84,9 +72,6 @@ export type Given = { saved: true; leave(): Promise<void>; stay(): void } | { sa
 /** `givenUp` is aborted when the asking tab no longer waits. */
 export type Give = (givenUp?: AbortSignal) => Promise<Given>;
 
-/** saveEverything's words for writing left from before, which only opening its project saves. */
-const NOT_OPENED = "has changes that are not saved yet.";
-
 /**
  * The holder's side of K2: wait for what is being stored, hold edits, save everything, and offer to leave only when
  * that answered `saved` and nothing typed waits for its own button. `leave` ends the page, the hold still on. Every
@@ -95,18 +80,26 @@ const NOT_OPENED = "has changes that are not saved yet.";
 export function handOver(leave: () => void, k2 = { holdEdits, saveEverything }): Give {
   return async (givenUp) => {
     if (!(await stored())) return { saved: false, message: BUSY };
+    const begun = workBegun();
     const release = await k2.holdEdits();
     if (!release) return { saved: false, message: STILL_TYPING };
     if (givenUp?.aborted) release();
     givenUp?.addEventListener("abort", release);
     try {
-      const all = await k2.saveEverything();
+      // The page was live in the rest before the hold. A picture pasted then may be stored by now and still be on its way
+      // into the project: let go at once, and the next try finds it there.
+      const busy = () => atWork() || workBegun() !== begun;
+      const all = busy() ? undefined : await k2.saveEverything();
+      if (!all || (all.saved && busy())) {
+        release();
+        return { saved: false, message: BUSY };
+      }
       // Only now: the page is held, so nothing more is typed, and what is stored tells which comments there are.
       const typed = all.saved ? await typedAndNotSaved() : undefined;
       if (all.saved && !typed) return { saved: true, stay: release, leave: async () => leave() };
       release();
       if (all.saved) return { saved: false, message: typed! };
-      const hint = all.message.includes(NOT_OPENED) ? " Open that project's tab there, then try again." : "";
+      const hint = all.message.includes(NOT_SAVED_YET) ? " Open that project's tab there, then try again." : "";
       return { saved: false, message: all.message + hint };
     } catch (e) {
       release();

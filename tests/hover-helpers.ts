@@ -6,9 +6,8 @@ export type Control = {
   selector: string;
   text: string;
   kind: "text" | "icon";
-  box: { x: number; y: number; width: number; height: number };
   // computed on the untouched (not hovered) tree
-  rest: { weight: string; transform: string; color: string };
+  rest: { weight: string };
   disabled: boolean;
 };
 
@@ -19,6 +18,24 @@ export type HoverSample = {
   duration: string;
   stroke: number;
   strokeColor: string;
+  /** The transform's x and y scale. */
+  a: number;
+  d: number;
+};
+
+export const readEmphasis = (el: Element): HoverSample => {
+  const cs = getComputedStyle(el);
+  const { a, d } = new DOMMatrix(cs.transform);
+  return {
+    weight: cs.fontWeight,
+    transform: cs.transform,
+    color: cs.color,
+    duration: cs.transitionDuration,
+    stroke: (cs.textShadow === "none" ? 0 : parseFloat(/(-?[\d.]+)px/.exec(cs.textShadow)?.[1] ?? "0")),
+    strokeColor: (cs.textShadow.match(/rgba?\([^)]*\)/)?.[0] ?? ""),
+    a,
+    d,
+  };
 };
 
 const CONTROL_SELECTOR =
@@ -32,7 +49,7 @@ const CONTROL_SELECTOR =
 export async function crawlControls(page: Page, screen: string): Promise<Control[]> {
   return page.evaluate(
     ({ screen, sel }) => {
-      const out: any[] = [];
+      const out: Control[] = [];
       const cssPath = (el: Element) => {
         const parts: string[] = [];
         let n: Element | null = el;
@@ -70,12 +87,11 @@ export async function crawlControls(page: Page, screen: string): Promise<Control
         const text = visibleText(el);
         out.push({
           screen,
-          id: (el as HTMLElement).dataset.h1Id,
+          id: (el as HTMLElement).dataset.h1Id!,
           selector: cssPath(el),
           text: text.slice(0, 40) || (el.getAttribute("aria-label") ?? el.getAttribute("title") ?? "").slice(0, 40),
           kind: text ? "text" : "icon",
-          box: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
-          rest: { weight: cs.fontWeight, transform: cs.transform, color: cs.color },
+          rest: { weight: cs.fontWeight },
           disabled: (el as HTMLButtonElement).disabled === true || el.getAttribute("aria-disabled") === "true" || !!el.closest("label")?.querySelector("input:disabled") && el.tagName === "LABEL",
         });
       });
@@ -87,7 +103,7 @@ export async function crawlControls(page: Page, screen: string): Promise<Control
 }
 
 /** Hover a crawled control and read its computed emphasis after the transition has had time to settle. */
-export async function hoverSample(page: Page, id: string, settleMs = 200): Promise<HoverSample | null> {
+export async function hoverSample(page: Page, id: string): Promise<HoverSample | null> {
   const loc = page.locator(`[data-h1-id="${id}"]`);
   if ((await loc.count()) !== 1) return null;
   try {
@@ -113,24 +129,21 @@ export async function hoverSample(page: Page, id: string, settleMs = 200): Promi
       if (!b || !(await hit())) return null;
     }
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-    await page.waitForTimeout(settleMs);
+    await page.waitForTimeout(220);
     // a dialog that is still animating in can move under the pointer: land again if the hover did not take
     if (!(await loc.evaluate((el) => el.matches(":hover")))) {
       const b2 = await loc.boundingBox({ timeout: 800 });
       if (b2) await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2, { steps: 2 });
-      await page.waitForTimeout(settleMs);
+      await page.waitForTimeout(220);
     }
-    return await loc.evaluate((el) => {
-      const cs = getComputedStyle(el);
-      return { weight: cs.fontWeight, transform: cs.transform, color: cs.color, duration: cs.transitionDuration, stroke: (cs.textShadow === "none" ? 0 : parseFloat(/(-?[\d.]+)px/.exec(cs.textShadow)?.[1] ?? "0")), strokeColor: (cs.textShadow.match(/rgba?\([^)]*\)/)?.[0] ?? "") };
-    });
+    return await loc.evaluate(readEmphasis);
   } catch {
     return null;
   }
 }
 
 /** Move the pointer away, focus a crawled control from the keyboard and read its computed emphasis. */
-export async function focusSample(page: Page, id: string, settleMs = 220): Promise<HoverSample | null> {
+export async function focusSample(page: Page, id: string): Promise<HoverSample | null> {
   const loc = page.locator(`[data-h1-id="${id}"]`);
   if ((await loc.count()) !== 1) return null;
   try {
@@ -138,15 +151,11 @@ export async function focusSample(page: Page, id: string, settleMs = 220): Promi
     await loc.scrollIntoViewIfNeeded({ timeout: 800 });
     await page.keyboard.press("Shift"); // keyboard modality, so :focus-visible applies on focus()
     await loc.evaluate((el) => (el as HTMLElement).focus());
-    await page.waitForTimeout(settleMs);
-    const out = await loc.evaluate((el) => {
-      const cs = getComputedStyle(el);
-      const ok = el.matches(":focus-visible");
-      const res = { weight: cs.fontWeight, transform: cs.transform, color: cs.color, duration: cs.transitionDuration, stroke: (cs.textShadow === "none" ? 0 : parseFloat(/(-?[\d.]+)px/.exec(cs.textShadow)?.[1] ?? "0")), strokeColor: (cs.textShadow.match(/rgba?\([^)]*\)/)?.[0] ?? ""), ok };
-      (el as HTMLElement).blur();
-      return res;
-    });
-    return out.ok ? out : null;
+    await page.waitForTimeout(220);
+    const ok = await loc.evaluate((el) => el.matches(":focus-visible"));
+    const out = await loc.evaluate(readEmphasis);
+    await loc.evaluate((el) => (el as HTMLElement).blur());
+    return ok ? out : null;
   } catch {
     return null;
   }

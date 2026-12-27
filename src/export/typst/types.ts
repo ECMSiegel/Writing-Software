@@ -85,7 +85,7 @@ export type TypstData = {
   bibliography: { title: string; entries: { heading: boolean; runs: TypstRun[] }[] } | null;
 };
 
-/** What the data module needs to know about fonts (card TY-5 fills it in; TY-2 only reads it). */
+/** What the data module needs to know about fonts. */
 export type FontPlan = {
   body: string;
   mono: string;

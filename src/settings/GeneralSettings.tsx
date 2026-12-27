@@ -1,5 +1,4 @@
 import { Segmented } from "../components/Segmented";
-import { AppearanceSettings } from "./AppearanceSettings";
 import { type Appearance, type Palette, type Theme } from "../appearance";
 import { lookSetsTheme, resolveLook } from "../looks/looks";
 import { lookId } from "./defs/look";
@@ -11,13 +10,11 @@ export const PALETTE_HELP =
   "Color gives each sidebar header its own icon colour and colours a few status marks and buttons. Plain keeps one accent colour throughout.";
 
 // The blocks of Settings that are not plain registered settings: Appearance and Palette (stored
-// together as one setting), the interface font, and the storage location. Persistence stays with the caller.
+// together as one setting), and the storage location. Persistence stays with the caller.
 export function ThemeSettings({
-  part,
   appearance,
   onAppearance,
 }: {
-  part: "theme" | "font";
   appearance: Appearance;
   onAppearance: (appearance: Appearance) => void;
 }) {
@@ -25,7 +22,6 @@ export function ThemeSettings({
   const [chosenLook] = useSetting(lookId);
   const look = resolveLook(chosenLook);
   const fixed = lookSetsTheme(look);
-  if (part === "font") return <AppearanceSettings />;
   return (
     <>
       <div className="settings-field settings-field--dimmed row gap-3" inert={fixed} aria-disabled={fixed || undefined}>
@@ -67,7 +63,7 @@ export function StorageSettings({
   onShowPath,
 }: {
   storagePath: string | null;
-  onShowPath?: (path: string) => void;
+  onShowPath: (path: string) => void;
 }) {
   return (
     <div className="settings-form stack gap-1">
@@ -78,7 +74,7 @@ export function StorageSettings({
           <button
             className="settings-button"
             title={storagePath ?? undefined}
-            onClick={() => storagePath && onShowPath?.(storagePath)}
+            onClick={() => storagePath && onShowPath(storagePath)}
           >
             Show path
           </button>

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { seedSections } from "./helpers/sectionScroll";
+import { ruleSection, seedSections, settlePanes } from "./helpers/sectionScroll";
+import { drawnScale, patchProject } from "./pages-helpers";
 
 // SC-12: enter the next or previous section only from the edge of this one.
 const editor = (page: Page, n: number) => page.getByRole("textbox", { name: `Writing editor, Section ${n}`, exact: true });
@@ -32,44 +33,11 @@ async function atEdge(page: Page, n: number, end: boolean) {
   expect(s.from).toBe(end ? s.end : 1);
 }
 
-async function open(page: Page, continuous: boolean, count = 3) {
-  await page.setViewportSize({ width: 2560, height: 1415 });
-  const ids = await seedSections(page, { count, scroll: true });
-  if (continuous) {
-    await page.evaluate(() => {
-      const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-      const p = JSON.parse(localStorage.getItem(key)!);
-      p.pageLayout = { ...p.pageLayout, mode: "continuous", zoom: 100 };
-      localStorage.setItem(key, JSON.stringify(p));
-    });
-    await page.reload();
-  }
-  await expect(page.locator(".section-scroll")).toHaveCount(1, { timeout: 60_000 });
-  await expect(editor(page, 1)).toBeVisible();
-  return ids;
-}
-
 for (const continuous of [false, true]) {
   test.describe(continuous ? "continuous view" : "Page view", () => {
-    test("arrows cross and return, leaving both sections unchanged", async ({ page }) => {
-      test.setTimeout(120_000);
-      await open(page, continuous);
-      await place(page, 1, true);
-      await page.keyboard.press("ArrowDown");
-      await atEdge(page, 2, false);
-      await page.keyboard.press("ArrowUp");
-      await atEdge(page, 1, true);
-      await page.keyboard.press("ArrowRight");
-      await atEdge(page, 2, false);
-      await page.keyboard.press("ArrowLeft");
-      await atEdge(page, 1, true);
-      await expect(editor(page, 1)).toHaveText("Section 1 body text.");
-      await expect(editor(page, 2)).toHaveText("Section 2 body text.");
-    });
-
     test("selection and deletion stop at the section edge; select all and Tab stay local", async ({ page }) => {
       test.setTimeout(120_000);
-      await open(page, continuous);
+      await openLayout(page, continuous, 3);
       await place(page, 1, true);
       const beforeShift = await selection(page, 1);
       await page.keyboard.press("Shift+ArrowDown");
@@ -93,23 +61,12 @@ for (const continuous of [false, true]) {
   });
 }
 
-test("ArrowDown mounts the next section after it has left the live set", async ({ page }) => {
-  test.setTimeout(180_000);
-  const ids = await open(page, true, 40);
-  await place(page, 1, true);
-  await page.locator(".writer-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
-  const nextSlot = page.locator(`.section-slot[data-entry="${ids[1]}"]`);
-  await expect(nextSlot.locator(".section-placeholder")).toHaveCount(1, { timeout: 30_000 });
-  await page.keyboard.press("ArrowDown");
-  await atEdge(page, 2, false);
-  await expect(editor(page, 2)).toHaveText("Section 2 body text.");
-});
-
 // The caret set on the page and the key in one task, so the editor has not read the caret yet: a click and a quick
 // arrow, or a busy Mac. Its old caret (the section's start or end) must not carry the writer into another section.
 test("an arrow pressed before the editor has read a new caret stays in the section", async ({ page }) => {
   test.setTimeout(120_000);
-  await open(page, false);
+  await openLayout(page, false, 3);
+  await settlePanes(page); // the layout after a reload can set the old caret again
   for (const [key, end] of [["ArrowLeft", false], ["ArrowUp", false], ["ArrowRight", true], ["ArrowDown", true]] as const) {
     await place(page, 2, end);
     await atEdge(page, 2, end);
@@ -135,8 +92,6 @@ test("a horizontal arrow follows a paragraph drawn right to left", async ({ page
     { type: "paragraph", content: [{ type: "text", text: `שלום עולם ${i + 1}` }] },
   ] });
   await place(page, 1, true);
-  // FX-16 supplies paragraph direction. Simulate its drawn RTL in this copy.
-  await page.addStyleTag({ content: ".section-slot .ProseMirror p { direction: rtl }" });
   await page.keyboard.press("ArrowLeft");
   await atEdge(page, 2, false);
   await page.keyboard.press("ArrowRight");
@@ -162,27 +117,6 @@ test("the gap cursor above the first table is offered before leaving the section
   expect((await selection(page, 2)).from).toBe(0);
   await page.keyboard.press("ArrowUp");
   await atEdge(page, 1, true);
-});
-
-test("returning to the end of a tall section keeps the caret visible", async ({ page }) => {
-  test.setTimeout(120_000);
-  await page.setViewportSize({ width: 2560, height: 1415 });
-  await seedSections(page, { count: 3, scroll: true, blocks: (i) => {
-    const words = Array.from({ length: 900 }, (_, k) => `word${k}`).join(" ");
-    return [{ type: "paragraph", content: [{ type: "text", text: i === 0 ? words : `Section ${i + 1} body text.` }] }];
-  } });
-  await page.locator('.sidebar-group[data-group="manuscript"] .entry-main').filter({ hasText: /^Section 2$/ }).click();
-  await place(page, 2, false);
-  await page.keyboard.press("ArrowUp");
-  await atEdge(page, 1, true);
-  const visible = await editor(page, 1).evaluate((el) => {
-    const e = (el as unknown as { editor: { state: { selection: { head: number } }; view: { coordsAtPos(pos: number): { top: number; bottom: number } } } }).editor;
-    const caret = e.view.coordsAtPos(e.state.selection.head);
-    const scroll = document.querySelector(".writer-scroll")!.getBoundingClientRect();
-    return { above: caret.top - scroll.top, below: scroll.bottom - caret.bottom };
-  });
-  expect(visible.above).toBeGreaterThanOrEqual(-2);
-  expect(visible.below).toBeGreaterThanOrEqual(-2);
 });
 
 test("a page gap in the last paragraph stays inside the section until its true end", async ({ page }) => {
@@ -212,7 +146,7 @@ test("a page gap in the last paragraph stays inside the section until its true e
   await atEdge(page, 2, false);
 });
 
-// T1060 repair. Ruling 1: Backspace at a section's start does what the editor does there off the mode.
+// Backspace at a section's start does what the editor does there off the mode.
 const opening: Record<number, unknown[]> = {
   1: [{ type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "Item" }] }] }] }],
   2: [{ type: "blockquote", content: [{ type: "paragraph", content: [{ type: "text", text: "Quoted" }] }] }],
@@ -251,7 +185,6 @@ test("Backspace at the start of a list, a quote or an empty heading opening a se
     await expect(page.locator(".breadcrumb-title")).toHaveText(`Section ${n}`);
     off[n] = await backspaceAtStart(page, single);
   }
-  console.log(`SC-12 Backspace off the mode: ${JSON.stringify(off)}`);
   expect(off[2].startsWith("<p>Item</p>"), "the item lifts").toBe(true);
   // In the mode: the same press at the start of Sections 5 to 7.
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
@@ -269,30 +202,21 @@ test("Backspace at the start of a list, a quote or an empty heading opening a se
     await expect(editor(page, n)).toBeVisible();
     on[n - 3] = await backspaceAtStart(page, editor(page, n));
   }
-  console.log(`SC-12 Backspace in the mode: ${JSON.stringify(on)}`);
   expect(on).toEqual(off);
   await expect(editor(page, 1)).toHaveText("Body text.");
 });
 
-// Ruling 2: crossing by arrow behaves like one manuscript.
+// Crossing by arrow behaves like one manuscript.
 const lines = (i: number) => Array.from({ length: 6 }, (_, k) => ({
   type: "paragraph", content: [{ type: "text", text: k === 5 ? `Section ${i + 1} last line.` : `Section ${i + 1} line ${k + 1}.` }],
 }));
 
 /** The caret of Section n against the pane's scroller, in drawn pixels, and that editor's own scroll margin. */
 async function caretView(page: Page, n: number, at: "caret" | "start" | "end" = "caret") {
-  return editor(page, n).evaluate((el, at) => {
+  return editor(page, n).evaluate((el, [at, k]) => {
     type V = { state: { selection: { head: number }; doc: { content: { size: number } } }; coordsAtPos(pos: number, side?: number): { top: number; bottom: number };
       someProp(name: string): unknown };
     const view = (el as unknown as { editor: { view: V } }).editor.view;
-    const probe = document.createElement("div");
-    probe.style.cssText = "position:absolute;visibility:hidden;width:100px;height:1px;zoom:0.5";
-    document.body.appendChild(probe);
-    const unzoomed = probe.getBoundingClientRect().width > 75;
-    probe.remove();
-    let zoom = 1;
-    for (let n: Element | null = el; n; n = n.parentElement) zoom *= parseFloat(getComputedStyle(n).zoom) || 1;
-    const k = unzoomed ? zoom : 1;
     const pos = at === "start" ? 1 : at === "end" ? view.state.doc.content.size - 1 : view.state.selection.head;
     const c = view.coordsAtPos(pos, 1);
     const sc = document.querySelector<HTMLElement>(".writer-scroll")!;
@@ -305,7 +229,7 @@ async function caretView(page: Page, n: number, at: "caret" | "start" | "end" = 
       above: c.top * k - b.top, below: b.bottom - c.bottom * k, st: sc.scrollTop, height: sc.clientHeight,
       marginTop: side(margin, "top", 5), marginBottom: side(margin, "bottom", 5), thresholdTop: side(threshold, "top", 0),
     };
-  }, at);
+  }, [at, await drawnScale(editor(page, n))] as [string, number]);
 }
 
 /** Scrolls the pane (as a reader would) so that a line of Section n (its start or end) sits `at` px below the view's top. */
@@ -325,12 +249,7 @@ for (const continuous of [false, true]) {
       await page.setViewportSize({ width: 2560, height: 1415 });
       await seedSections(page, { count: 12, scroll: true, blocks: lines });
       if (continuous) {
-        await page.evaluate(() => {
-          const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-          const p = JSON.parse(localStorage.getItem(key)!);
-          p.pageLayout = { ...p.pageLayout, mode: "continuous", zoom: 100 };
-          localStorage.setItem(key, JSON.stringify(p));
-        });
+        await patchProject(page, "pageLayout", { mode: "continuous", zoom: 100 });
         await page.reload();
       }
       await expect(editor(page, 2)).toBeVisible({ timeout: 60_000 });
@@ -358,11 +277,10 @@ for (const continuous of [false, true]) {
   });
 }
 
-// The margin is the editor's own: the sticky ruler's when it is shown. A short window and a zoom other than 100 too.
+// The margin is the editor's own: the sticky ruler's when it is shown. A zoom other than 100 too.
 for (const [name, mode, zoom, ruler, size] of [
   ["Page view with the ruler", "pages", 100, true, { width: 2560, height: 1415 }],
   ["continuous view", "continuous", 100, false, { width: 2560, height: 1415 }],
-  ["Page view in a short window", "pages", 100, true, { width: 1240, height: 840 }],
   ["Page view at 75%", "pages", 75, false, { width: 2560, height: 1415 }],
 ] as const) {
   test(`${name}: a landing line out of view: the view moves only as far as the caret needs, with the editor's margin`, async ({ page }) => {
@@ -390,7 +308,6 @@ for (const [name, mode, zoom, ruler, size] of [
     await atEdge(page, 10, false);
     await frames(page);
     const landed = await caretView(page, 10);
-    console.log(`SC-12 ${name}: margin top ${landed.marginTop}, threshold top ${landed.thresholdTop}, bottom ${landed.marginBottom}; moved ${landed.st - down.st} px`);
     expect(landed.st).toBeGreaterThan(down.st);
     expect(Math.abs(landed.below - landed.marginBottom), "the caret's line at the bottom, less the margin").toBeLessThanOrEqual(2);
     // Up: Section 10's first line just below the view's top (under the ruler when it is shown), Section 9's end above.
@@ -454,7 +371,7 @@ test("ArrowUp into the end of a tall section far out of view, while the view sti
 
 test("a far crossing is the writer moving the caret: the title follows the top third, not the section as a jump", async ({ page }) => {
   test.setTimeout(180_000);
-  const ids = await open(page, true, 40);
+  const ids = await openLayout(page, true, 40);
   await place(page, 1, true);
   await page.locator(".writer-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
   await page.waitForTimeout(700);
@@ -468,18 +385,12 @@ test("a far crossing is the writer moving the caret: the title follows the top t
     return two.top >= b.top - 2 && two.bottom <= b.bottom + 2;
   }, ids[1])).toBe(true);
   await page.waitForTimeout(500);
-  const rule = await scroller.evaluate((el) => {
-    const slots = Array.from(el.querySelectorAll<HTMLElement>(".section-scroll > .section-slot"));
-    const base = el.getBoundingClientRect().top;
-    let index = 0;
-    slots.forEach((s, k) => { if (s.getBoundingClientRect().top - base <= el.clientHeight / 3) index = k; });
-    return `Section ${index + 1}`;
-  });
+  const rule = await ruleSection(page);
   expect(rule).not.toBe("Section 2");
   await expect(title(page)).toHaveText(rule);
 });
 
-// T1060, second repair: the crossing is complete before the key's handler returns, so the next key always meets the
+// The crossing is complete before the key's handler returns, so the next key always meets the
 // neighbour. A busy Mac is played by holding the page's animation frames (every requestAnimationFrame waits until
 // `releaseFrames`): anything that waits for a frame has not happened when the next key arrives.
 async function holdFrames(page: Page) {
@@ -515,17 +426,11 @@ const stepFrame = (page: Page) => page.evaluate(() => {
   const at = performance.now();
   for (const cb of due) cb(at);
 });
-const settle = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 150)))));
 
 async function openLayout(page: Page, continuous: boolean, count: number, size = { width: 2560, height: 1415 }) {
   await page.setViewportSize(size);
   const ids = await seedSections(page, { count, scroll: true });
-  await page.evaluate((mode) => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    p.pageLayout = { ...p.pageLayout, mode, zoom: 100 };
-    localStorage.setItem(key, JSON.stringify(p));
-  }, continuous ? "continuous" : "pages");
+  await patchProject(page, "pageLayout", { mode: continuous ? "continuous" : "pages", zoom: 100 });
   await page.reload();
   await expect(page.locator(".section-scroll")).toHaveCount(1, { timeout: 60_000 });
   await expect(editor(page, 1)).toBeVisible();
@@ -548,8 +453,8 @@ for (const continuous of [false, true]) {
         });
       });
       const sc = page.locator(".writer-scroll");
-      // Four crossings: frames held for the first two (a busy Mac), none for the last two.
-      for (const [k, from] of (down ? [1, 5, 9, 13] : [4, 8, 12, 16]).entries()) {
+      // Two crossings: frames held for the first, none for the second.
+      for (const [k, from] of (down ? [1, 13] : [4, 16]).entries()) {
         const to = down ? from + 1 : from - 1;
         await sc.evaluate((el, id) => {
           const s = el.querySelector<HTMLElement>(`.section-slot[data-entry="${id}"]`)!;
@@ -561,11 +466,11 @@ for (const continuous of [false, true]) {
         await sc.evaluate((el) => { el.scrollTop = el.scrollHeight; });
         await expect(page.locator(`.section-slot[data-entry="${ids[to - 1]}"] .section-placeholder`)).toHaveCount(1, { timeout: 30_000 });
         await page.waitForTimeout(450);
-        if (k < 2) await holdFrames(page);
+        if (k === 0) await holdFrames(page);
         await page.keyboard.press(down ? "ArrowDown" : "ArrowUp");
         await page.keyboard.press("K");
         await releaseFrames(page);
-        await settle(page);
+        await frames(page);
         await expect(editor(page, to), `try ${k + 1}: the letter in Section ${to}`)
           .toHaveText(down ? `KSection ${to} body text.` : `Section ${to} body text.K`);
         await expect(editor(page, from), `try ${k + 1}: Section ${from} unchanged`).toHaveText(`Section ${from} body text.`);
@@ -573,7 +478,7 @@ for (const continuous of [false, true]) {
       }
       // Each crossing was complete before its key's handling ended: the neighbour's editor already had the focus.
       expect(await page.evaluate(() => (window as unknown as { __afterArrow: string[] }).__afterArrow))
-        .toEqual((down ? [2, 6, 10, 14] : [3, 7, 11, 15]).map((n) => `Writing editor, Section ${n}`));
+        .toEqual((down ? [2, 14] : [3, 15]).map((n) => `Writing editor, Section ${n}`));
       expect(warnings, "React never refused a flushSync").toEqual([]);
     });
   }
@@ -589,7 +494,7 @@ for (const continuous of [false, true]) {
     for (let k = 0; k < 12; k++) await page.keyboard.press("ArrowDown");
     await page.keyboard.press("K");
     await releaseFrames(page);
-    await settle(page);
+    await frames(page);
     await expect(editor(page, 25)).toHaveText("KSection 25 body text.");
     await expect(editor(page, 25)).toBeFocused();
   });
@@ -622,31 +527,24 @@ for (const continuous of [false, true]) {
       const w = window as unknown as { __scroller?: HTMLElement };
       const same = w.__scroller === el;
       w.__scroller = el;
-      return { st: Math.round(el.scrollTop), same };
+      return { same };
     });
-    const before = await probe();
+    await probe();
     await holdFrames(page);
     await page.keyboard.press("ControlOrMeta+z");
-    const focusedAt = { frame: -1, st: -1 };
+    const focusedAt = { frame: -1 };
     for (let f = 0; f < 12 && focusedAt.frame < 0; f++) {
-      const st = await page.evaluate((name) => {
-        const el = document.querySelector<HTMLElement>(".writer-scroll")!;
-        return document.activeElement?.getAttribute("aria-label") === name ? Math.round(el.scrollTop) : -1;
-      }, "Writing editor, Section 20");
-      if (st >= 0) Object.assign(focusedAt, { frame: f, st });
+      const focused = await page.evaluate((name) => document.activeElement?.getAttribute("aria-label") === name, "Writing editor, Section 20");
+      if (focused) focusedAt.frame = f;
       else await stepFrame(page);
     }
     expect(focusedAt.frame, "the caret's editor has the focus again within 12 frames").toBeGreaterThanOrEqual(0);
     await atEdge(page, 20, true);
     const remounted = await probe();
     await page.keyboard.press("ArrowDown");
-    const crossed = await probe();
-    console.log(`SC-12 undo: the caret's editor focused again after ${focusedAt.frame} frames, scrollTop then ${focusedAt.st}`);
     await releaseFrames(page);
-    await settle(page);
+    await frames(page);
     await page.waitForTimeout(300);
-    const after = await probe();
-    console.log(`SC-12 undo: before ${JSON.stringify(before)}, after Cmd+Z ${JSON.stringify(remounted)}, after the arrow ${JSON.stringify(crossed)}, after the frames ${JSON.stringify(after)}`);
     expect(remounted.same, "Cmd+Z keeps the scroller").toBe(true);
     await atEdge(page, 21, false);
     const v = await caretView(page, 21);

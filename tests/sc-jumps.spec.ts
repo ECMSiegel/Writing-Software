@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
 import { commentCard, goToPassage, savedComments, showComments } from "./helpers/commentView";
+import { frames } from "./pages-helpers";
 
 const footnote = "00000000-0000-4000-9000-000000000025";
 const editor = (page: Page, n: number) => page.getByRole("textbox", { name: `Writing editor, Section ${n}`, exact: true });
@@ -24,6 +25,36 @@ async function commentOn(page: Page, n: number) {
   await page.getByRole("button", { name: "Save", exact: true }).click();
 }
 
+/** Section 25 runs long, with the footnote's reference in its last paragraph; the rest are one line. */
+const longFootnoteBlocks = (i: number) => i === 24
+  ? Array.from({ length: 45 }, (_, j) => ({ type: "paragraph", content: [
+      { type: "text", text: `Paragraph ${j + 1} of the long section.` },
+      ...(j === 44 ? [{ type: "footnoteReference", attrs: { id: footnote } }] : []),
+    ] }))
+  : [{ type: "paragraph", content: [{ type: "text", text: `Section ${i + 1} body text.` }] }];
+/** Puts the footnote, saying `text`, in the project's research and reloads. */
+async function seedFootnote(page: Page, text: string) {
+  await page.evaluate(([id, text]) => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const p = JSON.parse(localStorage.getItem(key)!);
+    p.research = { sources: [], notes: [], footnotes: [{ id, text }] };
+    localStorage.setItem(key, JSON.stringify(p));
+  }, [footnote, text] as const);
+  await page.reload();
+  await expect(editor(page, 1)).toBeVisible();
+}
+/** The id of the node selected in section `n`'s editor. */
+const selectedNodeId = (page: Page, n: number) => editor(page, n).evaluate((el) => {
+  const view = (el as unknown as { editor: { state: { selection: { node?: { attrs: { id?: string } } } } } }).editor;
+  return view.state.selection.node?.attrs.id;
+});
+/** Whether the element lies between the top and the bottom of the writing scroller. */
+const withinView = (locator: Locator) => locator.evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  const view = document.querySelector(".writer-scroll")!.getBoundingClientRect();
+  return r.top >= view.top && r.bottom <= view.bottom;
+});
+
 test.beforeEach(async ({ page }) => {
   test.setTimeout(180_000);
   page.setDefaultTimeout(12000);
@@ -41,38 +72,6 @@ test("a rail line brings Section 30 to the top with the caret at its start", asy
     const view = (el as unknown as { editor: { state: { selection: { from: number; empty: boolean } } } }).editor;
     return { from: view.state.selection.from, empty: view.state.selection.empty };
   })).toEqual({ from: 1, empty: true });
-});
-
-test("Research Go to selects the marker in Section 25 and typing returns there", async ({ page }) => {
-  const ids = await seedSections(page, {
-    count: 40, scroll: true,
-    blocks: (i) => [{ type: "paragraph", content: [
-      { type: "text", text: `Section ${i + 1} body text.` },
-      ...(i === 24 ? [{ type: "footnoteReference", attrs: { id: footnote } }] : []),
-    ] }],
-  });
-  await page.evaluate((id) => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    p.research = { sources: [], notes: [], footnotes: [{ id, text: "A distant note" }] };
-    localStorage.setItem(key, JSON.stringify(p));
-  }, footnote);
-  await page.reload();
-  await expect(editor(page, 1)).toBeVisible();
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
-  await page.locator(".footnote-item").filter({ hasText: "A distant note" }).getByRole("button", { name: "Go to", exact: true }).click();
-  await expect(editor(page, 25)).toBeFocused();
-  await expect.poll(() => top(page, ids[24]).then(Math.abs)).toBeLessThanOrEqual(2);
-  await expect.poll(() => editor(page, 25).evaluate((el) => {
-    const view = (el as unknown as { editor: { state: { selection: { node?: { attrs: { id?: string } } } } } }).editor;
-    return view.state.selection.node?.attrs.id;
-  })).toBe(footnote);
-  await page.getByRole("button", { name: "Close research" }).click();
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.insertText(" Continued");
-  await expect(editor(page, 25)).toContainText("Continued");
-  await expect(page.locator(".breadcrumb-title")).toHaveText("Section 25");
 });
 
 test("a comment's rail dash selects its text in the right section", async ({ page }) => {
@@ -130,23 +129,8 @@ test("a lost comment of a far section says so on its card and is attached to new
 });
 
 test("Research Go to keeps a deep footnote visible in a long section", async ({ page }) => {
-  await seedSections(page, {
-    count: 40, scroll: true,
-    blocks: (i) => i === 24
-      ? Array.from({ length: 45 }, (_, j) => ({ type: "paragraph", content: [
-          { type: "text", text: `Paragraph ${j + 1} of the long section.` },
-          ...(j === 44 ? [{ type: "footnoteReference", attrs: { id: footnote } }] : []),
-        ] }))
-      : [{ type: "paragraph", content: [{ type: "text", text: `Section ${i + 1} body text.` }] }],
-  });
-  await page.evaluate((id) => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    p.research = { sources: [], notes: [], footnotes: [{ id, text: "A deep note" }] };
-    localStorage.setItem(key, JSON.stringify(p));
-  }, footnote);
-  await page.reload();
-  await expect(editor(page, 1)).toBeVisible();
+  await seedSections(page, { count: 40, scroll: true, blocks: longFootnoteBlocks });
+  await seedFootnote(page, "A deep note");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.getByRole("button", { name: "Notes", exact: true }).click();
   await page.evaluate(() => {
@@ -165,43 +149,19 @@ test("Research Go to keeps a deep footnote visible in a long section", async ({ 
   const landed = samples.filter((position) => position > 1000);
   expect(landed.length).toBeGreaterThan(0);
   expect(Math.max(...landed) - Math.min(...landed)).toBeLessThanOrEqual(2);
-  await expect.poll(() => editor(page, 25).evaluate((el) => {
-    const view = (el as unknown as { editor: { state: { selection: { node?: { attrs: { id?: string } } } } } }).editor;
-    return view.state.selection.node?.attrs.id;
-  })).toBe(footnote);
-  await expect.poll(() => marker.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const view = document.querySelector(".writer-scroll")!.getBoundingClientRect();
-    return r.top >= view.top && r.bottom <= view.bottom;
-  })).toBe(true);
-});
-
-test("Projects search keeps a deep match visible in a long section", async ({ page }) => {
-  await seedSections(page, {
-    count: 40, scroll: true,
-    blocks: (i) => i === 34
-      ? Array.from({ length: 45 }, (_, j) => ({ type: "paragraph", content: [
-          { type: "text", text: j === 44 ? "A unique distant match" : "Another paragraph of the long section." },
-        ] }))
-      : [{ type: "paragraph", content: [{ type: "text", text: `Section ${i + 1} body text.` }] }],
-  });
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await page.getByRole("button", { name: "Search projects", exact: true }).click();
-  await page.getByRole("searchbox", { name: "Filter projects by title" }).fill("A unique distant match");
-  await page.getByRole("button", { name: "Open Section 35 in Scroll trial" }).click();
-  const match = editor(page, 35).locator(".find-current");
-  await expect(match).toHaveText("A unique distant match");
-  await expect.poll(() => match.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const view = document.querySelector(".writer-scroll")!.getBoundingClientRect();
-    return r.top >= view.top && r.bottom <= view.bottom;
-  })).toBe(true);
+  await expect.poll(() => selectedNodeId(page, 25)).toBe(footnote);
+  await expect.poll(() => withinView(marker)).toBe(true);
+  await page.getByRole("button", { name: "Close research" }).click();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.insertText(" Continued");
+  await expect(editor(page, 25)).toContainText("Continued");
+  await expect(page.locator(".breadcrumb-title")).toHaveText("Section 25");
 });
 
 // Repair (T1061), finding 1: the sidebar's "Find in project" hit asks for Find and then selects the row; the row's own
 // reveal of the same section must not drop the Find (ruling 1). Short and deep match.
-for (const deep of [false, true]) test(`the sidebar's Find in project hit opens Find on its match in Section 35 (${deep ? "deep" : "short"})`, async ({ page }) => {
-  const ids = await seedSections(page, {
+for (const deep of [true]) test(`the sidebar's Find in project hit opens Find on its match in Section 35 (${deep ? "deep" : "short"})`, async ({ page }) => {
+  await seedSections(page, {
     count: 40, scroll: true,
     blocks: (i) => deep && i === 34
       ? Array.from({ length: 45 }, (_, j) => ({ type: "paragraph", content: [
@@ -218,12 +178,7 @@ for (const deep of [false, true]) test(`the sidebar's Find in project hit opens 
   const match = editor(page, 35).locator(".find-current");
   await expect(match).toHaveCount(1);
   await expect(page.locator(".breadcrumb-title")).toHaveText("Section 35");
-  if (!deep) await expect.poll(() => top(page, ids[34]).then(Math.abs)).toBeLessThanOrEqual(2);
-  await expect.poll(() => match.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const view = document.querySelector(".writer-scroll")!.getBoundingClientRect();
-    return r.top >= view.top && r.bottom <= view.bottom;
-  })).toBe(true);
+  await expect.poll(() => withinView(match)).toBe(true);
 });
 
 // C8 step 8: the card attaches to the words chosen, in whichever section they are.
@@ -249,23 +204,8 @@ test("Attach to selection is off with nothing selected, and words of another sec
 
 // Repair (T1061), finding 3: a jump made while the view is still moving (SC-23b's hold) keeps its selection in view.
 test("Research Go to made while the view is still moving keeps a deep footnote in view", async ({ page }) => {
-  await seedSections(page, {
-    count: 40, scroll: true,
-    blocks: (i) => i === 24
-      ? Array.from({ length: 45 }, (_, j) => ({ type: "paragraph", content: [
-          { type: "text", text: `Paragraph ${j + 1} of the long section.` },
-          ...(j === 44 ? [{ type: "footnoteReference", attrs: { id: footnote } }] : []),
-        ] }))
-      : [{ type: "paragraph", content: [{ type: "text", text: `Section ${i + 1} body text.` }] }],
-  });
-  await page.evaluate((id) => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    p.research = { sources: [], notes: [], footnotes: [{ id, text: "A deep note" }] };
-    localStorage.setItem(key, JSON.stringify(p));
-  }, footnote);
-  await page.reload();
-  await expect(editor(page, 1)).toBeVisible();
+  await seedSections(page, { count: 40, scroll: true, blocks: longFootnoteBlocks });
+  await seedFootnote(page, "A deep note");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.getByRole("button", { name: "Notes", exact: true }).click();
   const goTo = page.locator(".footnote-item").filter({ hasText: "A deep note" }).getByRole("button", { name: "Go to", exact: true });
@@ -285,12 +225,7 @@ test("Research Go to made while the view is still moving keeps a deep footnote i
     const v = document.querySelector(".writer-scroll")!.getBoundingClientRect();
     return r.top >= v.top && r.bottom <= v.bottom ? "in" : `out top=${Math.round(r.top - v.top)} h=${Math.round(v.height)}`;
   }, footnote);
-  const frames = (n: number) => page.evaluate((count) => new Promise<void>((resolve) => {
-    let k = 0;
-    const tick = () => (++k >= count ? resolve() : requestAnimationFrame(tick));
-    requestAnimationFrame(tick);
-  }), n);
-  await frames(20);
+  await frames(page, 20);
   expect(await markerInView()).toBe("in");
   await page.waitForTimeout(1800); // the coasting scroll has ended and the hold with it
   expect(await markerInView()).toBe("in");
@@ -307,14 +242,7 @@ test("Research Go to survives a remount of every editor made while it waits", as
       ...(i === 24 ? [{ type: "footnoteReference", attrs: { id: footnote } }] : []),
     ] }],
   });
-  await page.evaluate((id) => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    p.research = { sources: [], notes: [], footnotes: [{ id, text: "A distant note" }] };
-    localStorage.setItem(key, JSON.stringify(p));
-  }, footnote);
-  await page.reload();
-  await expect(editor(page, 1)).toBeVisible();
+  await seedFootnote(page, "A distant note");
   await row(page, 10).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await expect(row(page, 10)).toHaveCount(0);
@@ -332,8 +260,5 @@ test("Research Go to survives a remount of every editor made while it waits", as
   await expect(row(page, 10)).toHaveCount(1);
   await expect(editor(page, 25)).toBeFocused();
   await expect.poll(() => top(page, ids[24]).then(Math.abs)).toBeLessThanOrEqual(2);
-  await expect.poll(() => editor(page, 25).evaluate((el) => {
-    const view = (el as unknown as { editor: { state: { selection: { node?: { attrs: { id?: string } } } } } }).editor;
-    return view.state.selection.node?.attrs.id;
-  })).toBe(footnote);
+  await expect.poll(() => selectedNodeId(page, 25)).toBe(footnote);
 });

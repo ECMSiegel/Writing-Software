@@ -16,7 +16,7 @@ const BUILTIN_SORT_ROWS: { value: LibrarySort; label: string }[] = [
 ];
 
 /** The two Direction rows for a sort: [reverse=false label, reverse=true label]. */
-export function directionLabels(sort: LibrarySort, properties: PropertyDef[] = []): [string, string] {
+export function directionLabels(sort: LibrarySort, properties: PropertyDef[]): [string, string] {
   if (sort === "name") return ["A to Z", "Z to A"];
   if (sort === "words" || sort === "sections") return ["Most first", "Fewest first"];
   if (sort.startsWith("prop:")) {
@@ -39,15 +39,15 @@ export function SortMenu({
   sort,
   reverse,
   foldersFirst,
-  properties = [],
-  dateStyle = "exact",
+  properties,
+  dateStyle,
   onChange,
 }: {
   sort: LibrarySort;
   reverse: boolean;
   foldersFirst: boolean;
-  properties?: PropertyDef[];
-  dateStyle?: "exact" | "relative";
+  properties: PropertyDef[];
+  dateStyle: "exact" | "relative";
   onChange: (change: Partial<LibraryPreferences>) => void;
 }) {
   const [open, setOpen] = useState(false);

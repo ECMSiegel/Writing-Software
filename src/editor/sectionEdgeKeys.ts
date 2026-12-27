@@ -5,7 +5,7 @@ import type { EditorState } from "@tiptap/pm/state";
 
 /**
  * Which neighbour an arrow key leaves for, or null to leave the key to the editor.
- * - Only an empty selection (a text caret or a gap cursor) without Shift ever leaves.
+ * - Only an empty selection (a text caret or a gap cursor) ever leaves.
  * - Left and Right (read as backward and forward in the document) leave from the very first or
  *   very last caret position: nothing of the section lies before or after it.
  * - Up and Down leave when `atVisualEdge` is true (the caret is on its block's first or last
@@ -15,11 +15,10 @@ import type { EditorState } from "@tiptap/pm/state";
 export function edgeMove(
   state: EditorState,
   key: "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight",
-  shift: boolean,
   atVisualEdge: boolean,
 ): "previous" | "next" | null {
   const { selection, doc } = state;
-  if (shift || !selection.empty) return null;
+  if (!selection.empty) return null;
   const $head = selection.$head;
   const backward = key === "ArrowUp" || key === "ArrowLeft";
   let from = $head.pos;

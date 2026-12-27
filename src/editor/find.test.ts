@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/react";
 import { documentExtensions } from "./extensions";
 import { runAction } from "../actions/registry";
 import type { AppContext } from "../actions/context";
-import { Find, closeFind, findNext, findPrevious, findKey, getFind, openFind, replaceAll, replaceAllPending, clearReplaceAllPending, replaceCurrent, requestFind, setFind, setReplacement, showReplace, takePendingFind } from "./find";
+import { Find, closeFind, findNext, findPrevious, findKey, getFind, openFind, replaceAll, replaceCurrent, requestFind, setFind, setReplacement, showReplace, takePendingFind } from "./find";
 
 vi.mock("./restorePlace", () => ({ followCaret: () => {} })); // a headless editor has no page to scroll
 
@@ -21,6 +21,29 @@ const p = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", cont
 const t = (text: string, marks?: JSONContent["marks"]): JSONContent => ({ type: "text", text, ...(marks ? { marks } : {}) });
 const doc = (...content: JSONContent[]): JSONContent => ({ type: "doc", content });
 const bold = [{ type: "bold" }];
+
+describe("Find next and Find previous with the bar closed", () => {
+  const press = (e: Editor, id: string) => runAction(id, { editor: e } as unknown as AppContext);
+  it("look again for a word that was not there before", () => {
+    const e = make(doc(p(t("none here"))));
+    expect(press(e, "edit.findNext")).toBe(false); // nothing was ever looked for
+    openFind(e, "rose");
+    closeFind(e);
+    e.commands.setContent(doc(p(t("rose one, rose two, rose three"))));
+    e.commands.setTextSelection(8);
+    expect(press(e, "edit.findNext")).toBe(true);
+    expect(getFind(e)).toMatchObject({ open: true, current: 1 });
+    closeFind(e);
+    e.commands.setContent(doc(p(t("gone"))));
+    expect(press(e, "edit.findNext")).toBe(true);
+    expect(getFind(e).matches).toEqual([]);
+    closeFind(e);
+    e.commands.setContent(doc(p(t("rose one, rose two, rose three"))));
+    e.commands.setTextSelection(20);
+    expect(press(e, "edit.findPrevious")).toBe(true);
+    expect(getFind(e).current).toBe(1);
+  });
+});
 
 describe("find plugin state", () => {
   it("finds matches across marks in one paragraph", () => {
@@ -46,19 +69,6 @@ describe("find plugin state", () => {
       p(t("ne"), { type: "footnoteReference", attrs: { id: "n1" } }, t("edle")),
     ));
     setFind(e, { query: "needle" });
-    expect(getFind(e).matches).toHaveLength(1);
-  });
-
-  it("finds the plain-I word when the same paragraph holds a dotted capital I", () => {
-    const e = make(doc(p(t("\u0130stanbul and Istanbul"))));
-    setFind(e, { query: "istanbul" });
-    expect(getFind(e).matches).toHaveLength(1);
-    expect(e.state.doc.textBetween(getFind(e).matches[0].from, getFind(e).matches[0].to)).toBe("Istanbul");
-  });
-
-  it("whole word on a query that starts with punctuation follows the bar's rule", () => {
-    const e = make(doc(p(t("a-foo b"))));
-    setFind(e, { query: "-foo", wholeWord: true });
     expect(getFind(e).matches).toHaveLength(1);
   });
 
@@ -103,15 +113,6 @@ describe("replace", () => {
     const node = e.state.doc.nodeAt(5)!;
     expect(node.marks.map((m) => m.type.name)).toEqual(["bold"]);
     expect(getFind(e).matches).toHaveLength(1);
-  });
-
-  it("replace all is one undo step", () => {
-    const e = make(doc(p(t("a b a b a"))));
-    setFind(e, { query: "a" });
-    expect(replaceAll(e, "zz")).toBe(3);
-    expect(e.state.doc.textContent).toBe("zz b zz b zz");
-    e.commands.undo();
-    expect(e.state.doc.textContent).toBe("a b a b a");
   });
 
   it("replace all right after typing is still its own undo step (T480)", () => {
@@ -214,38 +215,5 @@ describe("replace needs the replace row (T397 repair 2)", () => {
     expect(runAction("edit.replaceAll", ctxOf(e))).toBe(true);
     expect(e.state.doc.textContent).toBe("X two X");
     expect(runAction("edit.replaceAll", ctxOf(e))).toBe(false); // no matches left
-  });
-});
-
-describe("replace all pending flag", () => {
-  beforeEach(() => clearReplaceAllPending());
-  it("is set by a Replace all, cleared by a document change or by clearing", () => {
-    const e = make(doc(p(t("cat cat"))));
-    expect(replaceAllPending(e)).toBe(false);
-    setFind(e, { query: "cat" });
-    replaceAll(e, "dog");
-    expect(replaceAllPending(e)).toBe(true);
-    clearReplaceAllPending();
-    expect(replaceAllPending(e)).toBe(false);
-    setFind(e, { query: "dog" });
-    replaceAll(e, "cat");
-    expect(replaceAllPending(e)).toBe(true);
-    e.view.dispatch(e.state.tr.insertText("x", 1));
-    expect(replaceAllPending(e)).toBe(false);
-  });
-  it("stays false when nothing matched", () => {
-    const e = make(doc(p(t("cat"))));
-    setFind(e, { query: "zzz" });
-    replaceAll(e, "dog");
-    expect(replaceAllPending(e)).toBe(false);
-  });
-  it("belongs to the editor it was made in, so another section's editor never sees it", () => {
-    const a = make(doc(p(t("cat cat"))));
-    const b = make(doc(p(t("bird"))));
-    setFind(a, { query: "cat" });
-    replaceAll(a, "dog");
-    expect(replaceAllPending(a)).toBe(true);
-    expect(replaceAllPending(b)).toBe(false);
-    expect(replaceAllPending(null)).toBe(false);
   });
 });

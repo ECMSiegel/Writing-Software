@@ -4,7 +4,7 @@ import { tabKey } from "./helpers/tab";
 
 // RS-14 (RS-D23): a source row whose name is cut shows the whole name in the shared tip -- at once on keyboard focus,
 // after a pointer rest -- and a name that fits shows none. The row stays closed; Escape hides only the tip.
-// Folded in by the coordinator: a Used in "Go to" never wraps at a 260 px panel.
+// A Used in "Go to" never wraps at a 260 px panel.
 
 const SHARED = "Sediment Transport and Shoreline Change Across the"; // 50 characters
 const LONG_A = `${SHARED} Northern Barrier Islands, 1950 to 2000`;
@@ -81,10 +81,9 @@ test.describe("at a 260 px panel", () => {
     await page.mouse.move(short.x + 20, short.y + short.height / 2);
     await page.waitForTimeout(700);
     await expect(tip(page)).toHaveCount(0);
-    // (c) A pointer rest of 600 ms on a long row shows it.
+    // (c) A pointer rest on a long row shows it.
     const long = (await rowButton(page, 0).boundingBox())!;
     await page.mouse.move(long.x + 20, long.y + long.height / 2);
-    await page.waitForTimeout(600);
     await expect(tip(page)).toHaveText(`Lindqvist -- ${LONG_A} (2004)`);
   });
 
@@ -116,26 +115,3 @@ test.describe("at a 260 px panel", () => {
     }
   });
 });
-
-test("(f) at a 390 px panel and 2560 x 1415 a name that fits shows none", async ({ page }) => {
-  await page.setViewportSize({ width: 2560, height: 1415 });
-  await setUp(page, "RS-14 wide", 390);
-  await tabTo(page, 2);
-  await page.waitForTimeout(700);
-  await expect(tip(page)).toHaveCount(0);
-});
-
-// SHOTS: 1440 x 900 at panel 260 first, then 2560 x 1415 at panel 390, light and dark: two long rows, one with its
-// tip open by keyboard. Question: "Which of the two long sources is this tip naming?"
-for (const scheme of ["light", "dark"] as const) {
-  for (const [w, h, panel] of [[1440, 900, 260], [2560, 1415, 390]] as const) {
-    test(`pictures: ${w}x${h} panel ${panel} ${scheme}`, async ({ page }, testInfo) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize({ width: w, height: h });
-      await setUp(page, `RS-14 shots ${scheme}`, panel);
-      await tabTo(page, 1);
-      if (panel === 260) await expect(tip(page)).toBeVisible();
-      await page.screenshot({ path: testInfo.outputPath(`row-tip-${w}x${h}-${panel}-${scheme}.png`) });
-    });
-  }
-}

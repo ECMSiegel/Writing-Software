@@ -1,4 +1,4 @@
-/** The one way any button makes a complete copy of a project (CONTRACTS K5). */
+/** The one way any button makes a complete copy of a project. */
 import { working } from "../app/atWork";
 import { projectOrigin } from "../model";
 import { saveFile, type SaveResult } from "../native/saveFile";
@@ -12,6 +12,9 @@ type Wanted = { id: string; title: string; record: boolean };
 type Made = { result: SaveResult; missing: string[] };
 
 const IO = { read: readStoredBundle, pack: packCarryFile, save: saveFile };
+
+/** What a copy was made without, as every screen that makes or opens one says it: "" when it lacks nothing. */
+export const lackedWords = (names: string[]) => (names.length ? ` The project itself lacked: ${names.join(", ")}.` : "");
 
 /**
  * Makes the copy from the project as stored: save first. With `record`, a copy that was saved or handed over is
@@ -30,7 +33,7 @@ async function makeCopy({ id, title, record }: Wanted, io: typeof IO): Promise<M
     filters: [{ name: "Complete project", extensions: [CARRY_EXTENSION.slice(1)] }],
   });
   if (record && (result.outcome === "saved" || result.outcome === "handed")) {
-    writeSync(id, { originId: projectOrigin(bundle.project), revision, receivedFp: readSync(id)?.receivedFp });
+    writeSync(id, { ...readSync(id), originId: projectOrigin(bundle.project), revision });
     writeLastCopy(id, { at: new Date().toISOString(), revision, outcome: result.outcome });
   }
   return { result, missing: bundle.missing.map((m) => m.name) };

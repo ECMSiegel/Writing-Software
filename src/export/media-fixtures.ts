@@ -1,5 +1,9 @@
+import JSZip from "jszip";
+import { createPendingAsset } from "../assets/assets";
 import type { AssetId, PendingAsset } from "../assets/types";
 import type { JSONContent } from "@tiptap/react";
+import { newProject } from "../model";
+import type { ExportProject } from "./document";
 
 /** A real 1x1 red PNG (valid IDAT, so pdf-lib embedPng accepts it). */
 export const tinyPng = Uint8Array.from(
@@ -17,17 +21,14 @@ export const tinyJpeg = Uint8Array.from([
 export const PNG_ID: AssetId = "a".repeat(64);
 export const JPG_ID: AssetId = "b".repeat(64);
 
-export function imageAssets(
-  width = 2000,
-  height = 1000,
-): Map<AssetId, PendingAsset> {
+export function imageAssets(): Map<AssetId, PendingAsset> {
   return new Map<AssetId, PendingAsset>([
     [
       PNG_ID,
       {
         id: PNG_ID,
         bytes: tinyPng,
-        meta: { mime: "image/png", byteLength: tinyPng.length, width, height },
+        meta: { mime: "image/png", byteLength: tinyPng.length, width: 2000, height: 1000 },
       },
     ],
     [
@@ -35,10 +36,24 @@ export function imageAssets(
       {
         id: JPG_ID,
         bytes: tinyJpeg,
-        meta: { mime: "image/jpeg", byteLength: tinyJpeg.length, width, height },
+        meta: { mime: "image/jpeg", byteLength: tinyJpeg.length, width: 2000, height: 1000 },
       },
     ],
   ]);
+}
+
+/** The two pictures as the assets a bundle test hands to the export. */
+export async function bundleAssets() {
+  const png = await createPendingAsset(tinyPng);
+  const jpeg = await createPendingAsset(tinyJpeg);
+  return { png, jpeg, assetsMap: new Map<AssetId, PendingAsset>([[png.id, png], [jpeg.id, jpeg]]) };
+}
+
+/** A zip of these files, as bytes. */
+export function zipOf(files: Record<string, string | Uint8Array>): Promise<Uint8Array> {
+  const zip = new JSZip();
+  for (const [name, data] of Object.entries(files)) zip.file(name, data);
+  return zip.generateAsync({ type: "uint8array" });
 }
 
 export const text = (t: string): JSONContent => ({ type: "text", text: t });
@@ -50,6 +65,13 @@ export const note = (id: string): JSONContent => ({
   type: "footnoteReference",
   attrs: { id },
 });
+/** A project of these blocks in its one section, with a note "n" for a mark to point at. */
+export function project(...content: JSONContent[]): ExportProject {
+  const made = newProject("Blocks");
+  made.entries[0].content = { type: "doc", content };
+  made.research = { sources: [], notes: [], footnotes: [{ id: "n", text: "A note." }] };
+  return made;
+}
 export const image = (
   assetId: AssetId,
   extra: Record<string, unknown> = {},

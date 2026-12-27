@@ -1,17 +1,15 @@
-// The PDF preview (0.8.0): the real pages of the PDF that Save PDF would write, with small pages beside them.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+// The PDF preview: the real pages of the PDF that Save PDF would write, with small pages beside them.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, PanelLeft, PanelRight } from "lucide-react";
-import { isTauri } from "@tauri-apps/api/core";
 import { ModalFrame } from "../app/ProjectDialogs";
 import { OverflowTip } from "../components/OverflowTip";
 import { useScrollFade } from "../components/scrollFade";
 import { indexForLabel } from "../research/pdf/pageLabels";
-import { pdfEngineSetting } from "../settings/defs/pdfEngine";
-import { readSetting } from "../settings/store";
 import { PdfPageView } from "../research/pdf/PdfPageView";
 import { PdfPageBox, PdfZoomGroup } from "../research/pdf/PdfToolbar";
 import { usePdfPages } from "../research/pdf/usePdfPages";
 import { pdfFontNote } from "./pdf/fontNote";
+import { chosenPdfEngine } from "./pdfEngine";
 import { PdfThumbs, PLAIN_PAGE } from "./preview/PdfThumbs";
 import "../research/pdf/pdf.css";
 import "./pdf-preview.css";
@@ -24,14 +22,14 @@ export type PdfPreviewWindowProps = {
   error: string | null;
   /** One line about what happened, for example after saving. */
   message: string | null;
-  /** The project's document font (G7 says when the PDF could not use it). */
+  /** The project's document font, so the window can say when the PDF could not use it. */
   typeface?: string;
   /** The number a page prints, or null when it prints none. */
-  printedNumber?: (pageIndex: number) => string | null;
+  printedNumber: (pageIndex: number) => string | null;
   onBack(): void;
   onSave(): void;
   onClose(): void;
-  onOpenDocumentSetup?(): void;
+  onOpenDocumentSetup(): void;
 };
 
 /** How far Page Up and Page Down go, as a share of what is on screen. */
@@ -50,7 +48,7 @@ export function PdfPreviewWindow({ status, bytes, error, message, typeface, prin
   useScrollFade(thumbsRef);
   useScrollFade(regionRef);
   useEffect(() => setUnshown(false), [bytes]);
-  const engine = readSetting(pdfEngineSetting) === "typst" && isTauri() ? "typst" : "classic";
+  const engine = chosenPdfEngine();
   useEffect(() => {
     void pdfFontNote(typeface, engine).then(setFontNote);
   }, [typeface, engine]);
@@ -98,8 +96,7 @@ export function PdfPreviewWindow({ status, bytes, error, message, typeface, prin
   }, [regionRef]);
 
   // What the pages print, for the page box and under the small pages. A page that prints no number goes by its place.
-  const printed = useMemo(() => Array.from({ length: count }, (_, index) => printedNumber?.(index) ?? ""), [count, printedNumber]);
-  const caption = (index: number) => printed[index] || String(index + 1);
+  const caption = (index: number) => printedNumber(index) || String(index + 1);
   const ready = doc !== null && base !== null;
   const lines = [status === "making" ? "Making the PDF…" : null, status === "error" ? error : null, unshown ? "This PDF could not be shown." : null, message, fontNote ? `The PDF will use ${fontNote.used} instead: ${fontNote.reason}${fontNote.reason.endsWith(".") ? "" : "."}` : null].filter((line): line is string => !!line);
 
@@ -129,11 +126,9 @@ export function PdfPreviewWindow({ status, bytes, error, message, typeface, prin
             <OverflowTip label="Thumbnails" always>
               <button type="button" ref={toggleRef} className="icon-button icon-grow slot" aria-label="Thumbnails" aria-pressed={rail} disabled={narrow} onClick={() => setRail((on) => !on)}><PanelLeft size={16} aria-hidden="true" /></button>
             </OverflowTip>
-            {onOpenDocumentSetup && (
-              <OverflowTip label="Document setup" always>
-                <button type="button" className="icon-button icon-grow slot" aria-label="Document setup" onClick={onOpenDocumentSetup}><PanelRight size={16} aria-hidden="true" /></button>
-              </OverflowTip>
-            )}
+            <OverflowTip label="Document setup" always>
+              <button type="button" className="icon-button icon-grow slot" aria-label="Document setup" onClick={onOpenDocumentSetup}><PanelRight size={16} aria-hidden="true" /></button>
+            </OverflowTip>
             <button type="button" className="primary" disabled={status !== "ready"} onClick={onSave}>Save PDF</button>
           </div>
         </div>
@@ -167,7 +162,7 @@ export function PdfPreviewWindow({ status, bytes, error, message, typeface, prin
           </div>
         </div>
       </div>
-      <p className="visually-hidden" role="status">{ready ? `Page ${nearestPage + 1} of ${count}${printed[nearestPage] ? `, printed ${printed[nearestPage]}` : ""}` : ""}</p>
+      <p className="visually-hidden" role="status">{ready ? `Page ${nearestPage + 1} of ${count}${printedNumber(nearestPage) ? `, printed ${printedNumber(nearestPage)}` : ""}` : ""}</p>
     </ModalFrame>
   );
 }

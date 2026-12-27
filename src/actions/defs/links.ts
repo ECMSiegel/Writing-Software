@@ -21,6 +21,7 @@ defineAction({
   group: "File",
   where: "projects",
   target: "project",
+  menuBar: false,
   enabled: (_ctx, target) => capabilities.copyLinks() && !!target?.id,
   run: (ctx, target) => {
     if (target?.id) return copy(ctx, makeLink(target.id), "Project");
@@ -34,6 +35,7 @@ defineAction({
   group: "File",
   where: "editor",
   target: "section",
+  menuBar: false,
   enabled: (ctx, target) =>
     capabilities.copyLinks() &&
     !!ctx.project &&
@@ -43,12 +45,6 @@ defineAction({
     ),
   run: (ctx, target) => {
     if (!ctx.project || !target?.id) return;
-    if (
-      !ctx.project.entries.some(
-        (entry) => entry.id === target.id && entry.kind === "section",
-      )
-    )
-      return;
     return copy(ctx, makeLink(ctx.project.id, target.id), "Section");
   },
 });

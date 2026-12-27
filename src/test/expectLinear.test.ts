@@ -37,7 +37,7 @@ describe("expectLinear", () => {
   });
 
   it("supports an async function", async () => {
-    await expectLinear(async (text: string) => linear(text), fill);
+    await expect(expectLinear(async (text: string) => { await null; quadratic(text); }, fill, { n: 2048 })).rejects.toThrow(/grows/i);
   });
 
   it("fails when a run passes the absolute backstop", async () => {

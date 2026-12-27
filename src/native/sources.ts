@@ -17,39 +17,10 @@ export type FolderSourcesResult = {
   skipped: SkippedProject[];
 };
 
-// Browser preview stand-in: sources come from what a spec or the preview supplies.
-let preview: FolderSources[] | null = null;
-/** Preview and tests only. */
-export function seedPreviewSources(items: FolderSources[]) {
-  preview = items.map((item) => ({ ...item }));
-}
-
-/** Native answers an object; an older plain list still reads as "nothing skipped". */
-export function readFolderSourcesResult(raw: unknown): FolderSourcesResult {
-  if (Array.isArray(raw))
-    return { projects: raw as FolderSources[], skipped: [] };
-  const result = (raw ?? {}) as Partial<FolderSourcesResult>;
-  return {
-    projects: Array.isArray(result.projects) ? result.projects : [],
-    skipped: Array.isArray(result.skipped) ? result.skipped : [],
-  };
-}
-
-export async function folderSources(ids: string[]): Promise<FolderSources[]> {
-  return (await folderSourcesResult(ids)).projects;
-}
-
 export async function folderSourcesResult(
   ids: string[],
 ): Promise<FolderSourcesResult> {
-  if (desktop)
-    return readFolderSourcesResult(await invoke("folder_sources", { ids }));
-  const none: SkippedProject[] = [];
-  if (preview)
-    return {
-      projects: preview.filter((item) => ids.includes(item.projectId)),
-      skipped: none,
-    };
+  if (desktop) return invoke<FolderSourcesResult>("folder_sources", { ids });
   const skipped: SkippedProject[] = [];
   const projects: FolderSources[] = [];
   for (const id of ids) {

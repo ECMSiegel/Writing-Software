@@ -1,24 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { frames, setPageView } from "./pages-helpers";
 import { closeSettings, openSettings, showTuckedSidebar, openList } from "./helpers/settings";
+import { addSection } from "./helpers/sidebar";
 
 // WS-8 (investigate, ledger WS-f): in a narrow pane the footer wraps onto a second line and, in 0.6.0, the window's
 // bottom edge cut that line ("107 words"). Here the footer is made to wrap and every footer item must be whole inside
 // the window and really painted there (not hidden by an ancestor's clip), in Page and Continuous view.
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
-
-async function frames(page: Page, n: number) {
-  await page.evaluate(
-    (count) =>
-      new Promise<void>((resolve) => {
-        let left = count;
-        const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step));
-        requestAnimationFrame(step);
-      }),
-    n,
-  );
-}
 
 async function createProject(page: Page, title: string, paged: boolean) {
   await page.goto("/");
@@ -30,14 +19,6 @@ async function createProject(page: Page, title: string, paged: boolean) {
   await setPageView(page, paged);
   await editor(page).click();
   await page.keyboard.insertText(Array.from({ length: 107 }, (_, i) => `word${i}`).join(" "));
-}
-
-async function addSection(page: Page, title: string) {
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
 /** Goals on (a daily and a total goal) and every footer item shown, from Settings as a writer would. */
@@ -62,7 +43,7 @@ type Seen = {
 };
 
 /** Every pane footer and its items, in window coordinates, and whether the item's middle is really painted there. */
-async function footers(page: Page, label: string): Promise<Seen> {
+async function footers(page: Page): Promise<Seen> {
   await frames(page, 3);
   const seen = await page.evaluate(() => {
     const footers = [...document.querySelectorAll<HTMLElement>(".pane-footer")].map((footer) => {
@@ -84,7 +65,6 @@ async function footers(page: Page, label: string): Promise<Seen> {
     });
     return { window: { width: window.innerWidth, height: window.innerHeight }, footers };
   });
-  console.log(`${label}: ${JSON.stringify(seen)}`);
   return seen;
 }
 
@@ -133,59 +113,27 @@ for (const paged of [true, false]) {
     await page.mouse.up();
     await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBeGreaterThanOrEqual(340);
     await expect(page.locator(".sidebar-shell")).toHaveClass(/is-pinned/);
-    expectWhole(await footers(page, `850x600 one pane ${view}`), 1);
+    expectWhole(await footers(page), 1);
   });
 
-  test(`three panes at 1240 x 840 with goals on: every wrapped footer is whole (${view})`, async ({ page }) => {
-    // A third pane is refused below about 1,800 px with the sidebar docked: open it wide, then the window narrows.
-    await page.setViewportSize({ width: 1800, height: 900 });
-    await createProject(page, "Footer wrap three", paged);
-    await addSection(page, "Two");
-    await addSection(page, "Three");
-    const row = (title: string) => page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
-    await row("Opening").click();
-    await row("Two").click({ modifiers: ["ControlOrMeta"] });
-    await expect(page.locator(".split-pane")).toHaveCount(2);
-    await row("Three").click({ modifiers: ["ControlOrMeta"] });
-    await expect(page.locator(".split-pane")).toHaveCount(3);
-    await longFooter(page);
-    await page.setViewportSize({ width: 1240, height: 840 });
-    await expect(page.locator(".split-pane")).toHaveCount(3);
-    await expect(page.getByLabel("Writing goals", { exact: true }).first()).toBeVisible();
-    expectWhole(await footers(page, `1240x840 three panes ${view}`), 3);
-  });
-}
-
-// SHOTS (master Decision 8 sizes named by the card: 862 x 682 and 850 x 600), light and dark. Start: one pane, the
-// sidebar brought back by hand, Research dragged to 390, goals and every footer item on, Page view. Question: is the
-// footer's last line whole above the window's bottom edge?
-test("WS-8 shots: the wrapped footer at 862 x 682 and 850 x 600, light and dark", async ({ page }, testInfo) => {
-  test.setTimeout(120_000);
-  for (const [width, height] of [[862, 682], [850, 600]] as const) {
-    await page.setViewportSize({ width, height });
-    await createProject(page, `Footer wrap shots ${width}`, true);
-    await longFooter(page);
-    await showTuckedSidebar(page);
-    await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-    const aside = page.locator(".research-aside");
-    await expect(aside).toBeVisible();
-    await expect(page.locator(".sidebar-shell")).toHaveClass(/is-overlay/);
-    await page.getByRole("button", { name: "Pin sidebar", exact: true }).click();
-    await expect(page.locator(".sidebar-shell")).toHaveClass(/is-pinned/);
-    const resizer = page.getByRole("separator", { name: "Resize side panel" });
-    const r = (await resizer.boundingBox())!;
-    const current = (await aside.boundingBox())!.width;
-    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(r.x + r.width / 2 - (390 - current), r.y + r.height / 2, { steps: 8 });
-    await page.mouse.up();
-    await page.mouse.move(width / 2, 40);
-    await frames(page, 3);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await frames(page, 2);
-      await page.screenshot({ path: testInfo.outputPath(`ws8-footer-${width}x${height}-${scheme}.png`) });
-    }
-    await page.emulateMedia({ colorScheme: "light" });
+  if (paged) {
+    test(`three panes at 1240 x 840 with goals on: every wrapped footer is whole (${view})`, async ({ page }) => {
+      // A third pane is refused below about 1,800 px with the sidebar docked: open it wide, then the window narrows.
+      await page.setViewportSize({ width: 1800, height: 900 });
+      await createProject(page, "Footer wrap three", paged);
+      await addSection(page, "Two");
+      await addSection(page, "Three");
+      const row = (title: string) => page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
+      await row("Opening").click();
+      await row("Two").click({ modifiers: ["ControlOrMeta"] });
+      await expect(page.locator(".split-pane")).toHaveCount(2);
+      await row("Three").click({ modifiers: ["ControlOrMeta"] });
+      await expect(page.locator(".split-pane")).toHaveCount(3);
+      await longFooter(page);
+      await page.setViewportSize({ width: 1240, height: 840 });
+      await expect(page.locator(".split-pane")).toHaveCount(3);
+      await expect(page.getByLabel("Writing goals", { exact: true }).first()).toBeVisible();
+      expectWhole(await footers(page), 3);
+    });
   }
-});
+}

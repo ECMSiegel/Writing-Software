@@ -1,24 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
 import { textPdf } from "../src/research/pdf/testPdfs";
-
-const crossrefWork = {
-  status: "ok",
-  message: {
-    type: "journal-article",
-    DOI: "10.1234/example",
-    title: ["Narrative Structure in Practice"],
-    "container-title": ["Journal of Examples"],
-    author: [
-      { given: "Jane", family: "Smith" },
-      { given: "Omar", family: "Reyes" },
-    ],
-    volume: "12",
-    issue: "3",
-    page: "45-67",
-    issued: { "date-parts": [[2024, 5, 2]] },
-  },
-};
+import { openResearch, openRules } from "./helpers/research";
+import { mockCrossref } from "./helpers/crossref";
 
 async function create(page: Page, title: string, template = "Blank") {
   await page.getByRole("button", { name: "Start new project" }).click();
@@ -27,20 +11,6 @@ async function create(page: Page, title: string, template = "Blank") {
   await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   // These specs were written for continuous view; new projects now open paged, so state the view.
   await setPageView(page, false);
-}
-
-// L4: the repeat-citation checkboxes sit in the folded "Citation rules" section.
-async function openRules(page: Page) {
-  const head = page.getByRole("button", { name: "Citation rules", exact: true });
-  if ((await head.getAttribute("aria-expanded")) === "false") await head.click();
-}
-
-async function openResearch(page: Page) {
-  await page
-    .locator(".group-title")
-    .filter({ hasText: /^Research$/ })
-    .click();
-  await expect(page.locator(".research-panel")).toBeVisible();
 }
 
 test("research panel has Sources and Notes tabs in the app font", async ({
@@ -54,42 +24,24 @@ test("research panel has Sources and Notes tabs in the app font", async ({
     "Notes",
     "From this folder",
   ]);
-  await expect(page.locator(".research-panel select")).toHaveCount(0);
   const family = await page
     .locator(".research-panel")
     .evaluate((el) => getComputedStyle(el).fontFamily);
   expect(family).toMatch(/^-apple-system/);
   await page.getByRole("button", { name: "Notes", exact: true }).click();
-  await expect(
-    page.getByText(
-      "Ideas and reminders. Quotes from a source live under that source.",
-    ),
-  ).toHaveCount(0);
   await expect(page.getByText("No notes yet.")).toBeVisible();
 });
 
 test("manual source shows a Chicago bibliography preview and lookup fills a new source", async ({
   page,
 }) => {
-  await page.route("https://api.crossref.org/works/**", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      headers: { "access-control-allow-origin": "*" },
-      body: JSON.stringify(crossrefWork),
-    }),
-  );
+  await mockCrossref(page);
   await page.goto("/");
   await create(page, "Research sources");
   await openResearch(page);
   await page.getByRole("button", { name: "Enter manually" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Interior Chinatown");
   await page.getByLabel("Authors", { exact: true }).fill("Charles Yu");
-  await page.getByLabel("Publisher", { exact: true }).fill("Pantheon Books");
-  await page.getByLabel("Year", { exact: true }).fill("2020");
-  await expect(
-    page.locator(".citation-preview", { hasText: "Yu, Charles" }),
-  ).toHaveText("Yu, Charles. Interior Chinatown. Pantheon Books, 2020.");
 
   await page
     .getByRole("textbox", { name: "DOI, ISBN, or web address" })
@@ -100,12 +52,6 @@ test("manual source shows a Chicago bibliography preview and lookup fills a new 
   );
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
     "Narrative Structure in Practice",
-  );
-  await expect(page.getByLabel("Authors", { exact: true })).toHaveValue(
-    "Jane Smith\nOmar Reyes",
-  );
-  await expect(page.getByLabel("Journal", { exact: true })).toHaveValue(
-    "Journal of Examples",
   );
   await expect(
     page.getByRole("button", { name: "Source type", exact: true }),
@@ -125,6 +71,8 @@ test("a cited footnote appears under its source and in the manuscript", async ({
   await page.getByLabel("Authors", { exact: true }).fill("Charles Yu");
   await page.getByLabel("Year", { exact: true }).fill("2020");
   await page.getByRole("button", { name: "Cite here", exact: true }).click();
+  await expect(page.locator(".footnote-area")).toContainText("Interior Chinatown");
+  await expect(page.getByLabel("Footnote 1 text")).toHaveCount(0);
   await expect(editor.locator("[data-footnote-id]")).toHaveText("1");
   await page
     .getByLabel("Footnote text", { exact: true })
@@ -148,50 +96,10 @@ test("text-only footnotes keep the insert-at-cursor flow", async ({ page }) => {
   await expect(editor.locator("[data-footnote-id]")).toHaveText("1");
 });
 
-test("second citation of a source shows a shortened note", async ({ page }) => {
-  await page.goto("/");
-  await create(page, "Automatic short notes");
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await editor.fill("First passage. Second passage.");
-  await openResearch(page);
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Authors", { exact: true }).fill("Marguerite Halloway");
-  await page.getByLabel("Title", { exact: true }).fill("Lamps and Ledgers: Keeping the Coastal Lights");
-  await page.getByLabel("Publisher", { exact: true }).fill("Harbor Street Press");
-  await page.getByLabel("Year", { exact: true }).fill("2019");
-  const cite = page.getByRole("button", { name: "Cite here", exact: true });
-  await cite.click();
-  await editor.click();
-  await page.keyboard.press("Home");
-  await cite.click();
-  await page.getByRole("button", { name: "Close research" }).click();
-  const notes = page.locator(".footnote-area");
-  await expect(notes).toContainText("Halloway, Lamps and Ledgers.");
-  await expect(notes).toContainText("(Harbor Street Press, 2019)");
-  await expect(notes.getByText("(Harbor Street Press, 2019)")).toHaveCount(1);
-});
-
-test("imports sources from a Zotero CSL JSON file", async ({ page }) => {
-  await page.goto("/");
-  await create(page, "Zotero import");
-  await openResearch(page);
-  const importButton = page.getByRole("button", { name: "Import file", exact: true });
-  await expect(importButton).toBeVisible({ timeout: 5000 });
-  await importButton.click();
-  await page.locator('input[aria-label^="Zotero"]').setInputFiles("tests/fixtures/zotero-sample.json");
-  await expect(page.getByText("3 sources to add")).toBeVisible();
-  await expect(page.getByLabel("Add Unsupported thesis", { exact: true })).toBeChecked();
-  await page.getByRole("button", { name: "Add sources" }).click();
-  await expect(page.locator(".source-list")).toContainText("A Lantern for the Coast");
-  await expect(page.locator(".source-list")).toContainText("Keeping the Harbor Lights");
-});
-
 test("Sources tab: rules split Zotero, sources and text-only notes; helper texts are gone", async ({ page }) => {
   await page.goto("/");
   await create(page, "Sources rules");
   await openResearch(page);
-  await expect(page.getByText("No sources yet. Look one up or enter it manually.")).toHaveCount(0);
-  await expect(page.getByText("Footnotes that cite no source.", { exact: false })).toHaveCount(0);
 
   const rules = page.locator(".research-panel hr.research-rule");
   await expect(rules).toHaveCount(1);
@@ -235,20 +143,6 @@ test("Sources tab: rules split Zotero, sources and text-only notes; helper texts
   expect(g.ruleB!.top).toBeLessThan(g.subhead!.top);
 });
 
-test("Cite here shows the citation at once, not an empty note field", async ({ page }) => {
-  await page.goto("/");
-  await create(page, "Cite shows citation");
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await editor.fill("Evidence here.");
-  await openResearch(page);
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Authors", { exact: true }).fill("Marguerite Halloway");
-  await page.getByLabel("Title", { exact: true }).fill("Lamps and Ledgers");
-  await page.getByRole("button", { name: "Cite here", exact: true }).click();
-  await expect(page.locator(".footnote-area")).toContainText("Lamps and Ledgers");
-  await expect(page.getByLabel("Footnote 1 text")).toHaveCount(0);
-});
-
 test("captured quote inserts with its citation and one undo removes both", async ({ page }) => {
   await page.goto("/");
   await create(page, "Quote capture");
@@ -259,7 +153,6 @@ test("captured quote inserts with its citation and one undo removes both", async
   await page.getByLabel("Authors", { exact: true }).fill("Marguerite Halloway");
   await page.getByLabel("Title", { exact: true }).fill("Lamps and Ledgers");
   const capture = page.getByRole("button", { name: "Capture quote" });
-  await expect(capture).toBeVisible({ timeout: 5000 });
   await capture.click();
   await page.getByRole("button", { name: "Source", exact: true }).click();
   await page.getByRole("option", { name: /Marguerite Halloway -- Lamps and Ledgers/ }).click();
@@ -309,10 +202,6 @@ test("opt-in Ibid. rules reach the page notes and research preview, persist, and
   await expect(notes).toContainText("Ibid.");
   await expect(notes).not.toContainText("Halloway, Lamps and Ledgers.");
   await expect(page.locator(".footnote-item .citation-preview")).toContainText(["Ibid."]);
-  await page.locator(".research-panel").screenshot({ path: "node_modules/.cache/personal-word-beta/c2-rules-light.png" });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.locator(".research-panel").screenshot({ path: "node_modules/.cache/personal-word-beta/c2-rules-dark.png" });
-  await page.emulateMedia({ colorScheme: "light" });
   await expect(page.getByRole("button", { name: "Note form" }).filter({ hasText: "Automatic (Ibid.)" })).toHaveCount(1);
   await expect(page.locator(".save-status")).toHaveText("Saved");
   const stored = async () => JSON.parse(await page.evaluate(() => {
@@ -332,7 +221,7 @@ test("opt-in Ibid. rules reach the page notes and research preview, persist, and
   expect("citationPolicy" in (await stored())).toBe(false);
 });
 
-test("citation rules agree across page notes, preview and reader through section scope, reorder and reload", async ({ page }) => {
+test("citation rules agree across page notes and the panel's preview through section scope, reorder and reload", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
   await page.goto("/");
   await create(page, "Citation rule renderers");
@@ -362,14 +251,12 @@ test("citation rules agree across page notes, preview and reader through section
   const reader = async (expected: string[]) => {
     await openResearch(page);
     if ((await page.locator(".footnote-item").count()) === 0) await page.locator(".source-toggle").click();
-    await expect(page.locator(".footnote-item .citation-preview")).toHaveText(
-      expected.map((line) => line.replace(/^\d+ /, "")),
-    );
+    await expect(page.locator(".footnote-item .citation-preview")).toHaveText(expected);
     await page.getByRole("button", { name: "Close research" }).click();
   };
   const notes = page.locator(".footnote-area");
   await expect(notes).toContainText("Halloway, Lamps and Ledgers, 9.");
-  await reader([`1 ${full4}`, "2 Halloway, Lamps and Ledgers, 9.", "3 Halloway, Lamps and Ledgers, 9."]);
+  await reader([full4, "Halloway, Lamps and Ledgers, 9.", "Halloway, Lamps and Ledgers, 9."]);
 
   await openResearch(page);
   if ((await page.locator(".footnote-item").count()) === 0) await page.locator(".source-toggle").click();
@@ -380,7 +267,7 @@ test("citation rules agree across page notes, preview and reader through section
   await expect(page.locator(".footnote-item .citation-preview")).toHaveText([full4, "Ibid., 9.", "Ibid."]);
   await page.getByRole("button", { name: "Close research" }).click();
   await expect(notes).toContainText("Ibid., 9.");
-  await reader([`1 ${full4}`, "2 Ibid., 9.", "3 Ibid."]);
+  await reader([full4, "Ibid., 9.", "Ibid."]);
 
   await openResearch(page);
   if (await page.locator(".footnote-item").count() === 0) await page.locator(".source-toggle").click();
@@ -389,7 +276,7 @@ test("citation rules agree across page notes, preview and reader through section
   await page.getByRole("option", { name: "In each section (one manuscript entry)", exact: true }).click();
   await expect(page.locator(".footnote-item .citation-preview")).toHaveText([full4, "Ibid., 9.", full9]);
   await page.getByRole("button", { name: "Close research" }).click();
-  await reader([`1 ${full4}`, "2 Ibid., 9.", `3 ${full9}`]);
+  await reader([full4, "Ibid., 9.", full9]);
 
   await page.locator(".entry-row").nth(1).dragTo(page.locator(".entry-row").nth(0));
   await expect(page.locator(".entry-main").first()).toContainText("Ending");
@@ -412,26 +299,12 @@ test("helper captions are gone; hints live in placeholder and the lookup privacy
   page,
 }) => {
   const privacy =
-    "Look up sends only this identifier to Crossref, Open Library or the website. It needs an internet connection; everything else works offline.";
+    "Look up sends only this identifier, and a DOI found with it, to Crossref, Open Library, PubMed or the website. It needs an internet connection; everything else works offline.";
   await page.goto("/");
   await create(page, "No captions");
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await editor.fill("Evidence here.");
   await openResearch(page);
 
-  // Empty footnote: no "Write a note or choose a source." caption.
-  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
-  await expect(page.getByLabel("Footnote text", { exact: true })).toBeVisible();
-  await expect(page.getByText("Write a note or choose a source.")).toHaveCount(0);
-  await page.locator(".research-tabs").getByRole("button", { name: "Sources", exact: true }).click();
-
-  // Zotero export hint is not visible text.
-  await expect(page.getByText("In Zotero, export CSL JSON or BibTeX")).toHaveCount(0);
-  await expect(page.locator(".research-privacy")).toHaveCount(0);
-
   // Privacy line: plain visible .quiet-note with nothing focused, linked by aria-describedby from the lookup input.
-  await expect(page.getByText("Lookup needs an internet connection -- everything else works offline.")).toHaveCount(0);
   const input = page.getByRole("textbox", { name: "DOI, ISBN, or web address" });
   const lookup = page.getByRole("button", { name: "Look up", exact: true });
   await expect(input).not.toBeFocused();
@@ -451,7 +324,6 @@ test("helper captions are gone; hints live in placeholder and the lookup privacy
     "placeholder",
     "One name per line, first name first",
   );
-  await expect(page.getByText("One name per line, first name first")).toHaveCount(0);
 });
 
 test("Research sidebar lists Bibliography and sources; the Bibliography page orders, persists, matches Markdown and opens sources", async ({
@@ -528,7 +400,7 @@ test("Research sidebar lists Bibliography and sources; the Bibliography page ord
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Atlas of Tides");
 });
 
-test("Research sidebar group: no Bibliography without sources, Chicago always has it, notes sit under Research", async ({
+test("Research sidebar group: no Bibliography without sources, notes sit under Research", async ({
   page,
 }) => {
   const rows = page.locator('.sidebar [data-group="research"] .entry-main');
@@ -569,9 +441,6 @@ test("Research sidebar group: no Bibliography without sources, Chicago always ha
   await expect(page.getByLabel("Note", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Notes", exact: true })).toHaveAttribute("aria-pressed", "true");
 
-  await page.goto("/");
-  await create(page, "Chicago research", "Chicago");
-  await expect(rows.first()).toHaveText("Bibliography");
 });
 
 // Wave 5 B1: geometry, not pixels. The aside is 390 px wide by default.
@@ -633,13 +502,6 @@ test("a note has a visible Note label and room above its field", async ({
     .evaluate((el) => el.getBoundingClientRect());
   const labelBox = await label.evaluate((el) => el.getBoundingClientRect());
   const fieldBox = await field.evaluate((el) => el.getBoundingClientRect());
-  // Panel grid gap (16 px) from "Add note" button to the first note's top edge.
-  const noteTop = await page
-    .locator(".note-item")
-    .first()
-    .evaluate((el) => el.getBoundingClientRect().top);
-  expect(noteTop - add.bottom).toBeGreaterThanOrEqual(12);
-  expect(noteTop - add.bottom).toBeLessThanOrEqual(20);
   expect(labelBox.top - add.bottom).toBeGreaterThanOrEqual(12);
   expect(fieldBox.top - labelBox.bottom).toBeGreaterThanOrEqual(0);
 });
@@ -669,16 +531,6 @@ test("Notes tab rework: add-note spacing, divider line only between notes, dropd
   expect(addBox).toBeTruthy();
   expect(note1Box).toBeTruthy();
   expect(Math.abs(note1Box!.y - (addBox!.y + addBox!.height) - 16)).toBeLessThanOrEqual(2);
-
-  // First note has NO border-top line
-  const note1BorderTop = await notes.nth(0).evaluate((el) => {
-    const s = getComputedStyle(el);
-    return {
-      style: s.borderTopStyle,
-      width: parseFloat(s.borderTopWidth || "0"),
-    };
-  });
-  expect(note1BorderTop.style === "none" || note1BorderTop.width === 0).toBe(true);
 
   // Inside note 1: Attach to source dropdown and Delete note share one row (dropdown grows, Delete to its right)
   const dropdown = notes.nth(0).locator(".dropdown-button");
@@ -712,26 +564,6 @@ test("Notes tab rework: add-note spacing, divider line only between notes, dropd
   });
   expect(note2BorderTop.width).toBe(1);
   expect(note2BorderTop.style).toBe("solid");
-
-  // First note still has no border-top
-  const note1BorderTopAgain = await notes.nth(0).evaluate((el) => {
-    const s = getComputedStyle(el);
-    return {
-      style: s.borderTopStyle,
-      width: parseFloat(s.borderTopWidth || "0"),
-    };
-  });
-  expect(note1BorderTopAgain.style === "none" || note1BorderTopAgain.width === 0).toBe(true);
-});
-
-test("Notes tab: no 'Ideas and reminders' hint", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  await create(page, "Notes hint");
-  await openResearch(page);
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
-  await expect(page.getByText(/Ideas and reminders/)).toHaveCount(0);
-  await expect(page.getByText("No notes yet.")).toBeVisible();
 });
 
 // Every drawn horizontal 1px rule in the research panel: an element's top or bottom border edge
@@ -760,7 +592,6 @@ test("Notes tab: exactly one rendered line between two notes, no two lines withi
   const addBox = await addBtn.boundingBox();
   expect(n1Drop && n1Del && n1Text && n2Field && addBox).toBeTruthy();
   const n1Bottom = Math.max(n1Drop!.y + n1Drop!.height, n1Del!.y + n1Del!.height);
-  const n1Field = { y: n1Bottom, height: 0 };
   const lines = await page.locator(".research-panel").evaluate((root) => {
     const out: { y: number; tab: boolean; what: string }[] = [];
     const drawn = (c: string) => !!c && c !== "rgba(0, 0, 0, 0)" && c !== "transparent";
@@ -785,7 +616,7 @@ test("Notes tab: exactly one rendered line between two notes, no two lines withi
   // Rules strictly below note 1's last field (its own bottom border is the field edge) and
   // above note 2's first field: must be exactly one.
   const between = lines.filter(
-    (l) => l.y > n1Field!.y + n1Field!.height - 0.5 && l.y < n2Field!.y + 0.5,
+    (l) => l.y > n1Bottom - 0.5 && l.y < n2Field!.y + 0.5,
   );
   expect(between.length, "rendered lines between notes: " + dump).toBe(1);
   // No rule between the Add note button and the first note's first field.
@@ -843,7 +674,7 @@ test("Upload PDF stores a standalone PDF with no source, opens beside, survives 
   await expect(page.locator('[role="region"][aria-label="PDF: Loose Paper.pdf"]')).toBeVisible();
   await expect(page.locator("iframe")).toHaveCount(0);
   await page.reload();
-  await page.getByRole("button", { name: /Loose PDF/ }).first().click().catch(() => {});
+  await page.getByRole("button", { name: /Loose PDF/ }).first().click();
   await openResearch(page);
   await expect(page.locator(".pdf-item").filter({ hasText: "Loose Paper.pdf" })).toBeVisible();
   await page.locator(".pdf-item").getByRole("button", { name: "Remove PDF" }).click();

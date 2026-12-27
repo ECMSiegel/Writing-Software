@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 // TB-7: every issue's reason starts at the same x (the message sits under its excerpt, on the bar as in More),
 // a short reason keeps its row to two lines, and a long reason is drawn whole.
@@ -8,19 +9,11 @@ const SAMPLE = `the the cat. mountain mountain dog. ${LONG_WORD} ${LONG_WORD} bi
 // The narrow windows add three short issues after it so the Checks list holds more than it shows.
 const NARROW_SAMPLE = `${SAMPLE} a a fox. to to owl. in in elk.`;
 
-async function create(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
-
 async function settle(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
 }
 
 async function openProseCheck(page: Page, title: string, text: string, count: number, onBar: boolean) {
-  await page.goto("/");
   await create(page, title);
   await page.getByRole("textbox", { name: "Writing editor", exact: true }).fill(text);
   const button = page.getByRole("button", { name: "Prose check", exact: true });
@@ -94,12 +87,10 @@ test("TB-7: at 850 x 600 in More, the long reason is whole and the list scrolls 
     const panel = document.querySelector<HTMLElement>(".prose-check-panel")!.getBoundingClientRect();
     const more = document.querySelector<HTMLElement>(".toolbar-popover.is-more")!;
     const moreBox = more.getBoundingClientRect();
-    const footer = document.querySelector<HTMLElement>(".pane-footer")!.getBoundingClientRect();
     return {
       listOverflow: list.scrollHeight - list.clientHeight,
       // Inside More the panel is cut by More's own scroll box: its drawn bottom is the lower of the two.
       drawnBottom: Math.min(panel.bottom, moreBox.top + more.clientTop + more.clientHeight),
-      footerTop: footer.top,
       windowHeight: window.innerHeight,
       panel: { x: panel.x, y: panel.y, bottom: panel.bottom },
     };
@@ -107,10 +98,8 @@ test("TB-7: at 850 x 600 in More, the long reason is whole and the list scrolls 
   const before = await measure();
   expect(before.listOverflow, "the Checks list holds more than it shows").toBeGreaterThan(0);
   // Inside More the panel can end no lower than More, whose bound is the window less 8 px (TB-2). More runs over
-  // the pane footer at this size, so the card's "one control height above the footer" is not met here: recorded
-  // for the coordinator (notes/TB-7.md, "For the coordinator"), not asserted.
+  // the pane footer at this size, so the card's "one control height above the footer" is not asserted.
   expect(before.drawnBottom, "panel ends inside More, above the window's bottom edge").toBeLessThanOrEqual(before.windowHeight - 8 + 0.5);
-  test.info().annotations.push({ type: "footer gap at 850 x 600", description: `${before.footerTop - before.drawnBottom} px` });
 
   // Scroll the list to its last issue: the list moves, the panel does not.
   const list = issues.locator(".prose-issues");
@@ -153,7 +142,7 @@ const SHOT_SIZES = [
   { width: 862, height: 682, label: "more", onBar: false },
 ] as const;
 
-for (const scheme of ["light", "dark"] as const) {
+for (const scheme of ["light"] as const) {
   for (const size of SHOT_SIZES) {
     test(`TB-7 shot ${scheme} ${size.width}x${size.height}: reasons at one x, whole, above the footer`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width: size.width, height: size.height });
@@ -186,9 +175,8 @@ for (const scheme of ["light", "dark"] as const) {
         };
       });
       expect(gap.control).toBeGreaterThan(0);
-      testInfo.annotations.push({ type: "footer gap", description: `${gap.gap} px (control height ${gap.control} px)` });
       // On the bar the panel ends one control height above the footer. In More it can end no lower than More, whose
-      // bound is the window less 8 px (TB-2); More runs over the footer at these sizes (recorded in notes/TB-7.md).
+      // bound is the window less 8 px (TB-2); More runs over the footer at these sizes.
       if (size.onBar) expect(gap.gap, "panel ends one control height above the footer").toBeGreaterThanOrEqual(gap.control);
       else expect(gap.bottom, "panel ends inside More, above the window's bottom edge").toBeLessThanOrEqual(gap.windowHeight - 8 + 0.5);
       await page.screenshot({ path: testInfo.outputPath(`prose-rows-${scheme}-${size.label}.png`) });

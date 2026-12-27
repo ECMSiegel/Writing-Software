@@ -24,7 +24,7 @@ export function PdfFindBar({ query, onQueryChange, onSubmit, onPrevious, onNext,
       <input
         className="pdf-find-input"
         aria-label="Find in this PDF"
-        placeholder="Find in this PDF"
+        placeholder="Find in PDF"
         aria-describedby={statusId}
         autoComplete="off"
         spellCheck={false}

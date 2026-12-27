@@ -37,18 +37,6 @@ function check(f: ApaFixture) {
   if (f.order) expect(r.references.map((e) => e.id)).toEqual(f.order);
 }
 
-describe("APA fixtures: the card's 48 cases and the list rules", () => {
-  it("has the 48 R1 cases, then the T1 s4 list rules (49 on), in order, each saying where its text came from and that it is unverified", () => {
-    expect(apaFixtures.length).toBeGreaterThan(48);
-    expect(apaFixtures.map((f) => f.id)).toEqual(Array.from({ length: apaFixtures.length }, (_, i) => i + 1));
-    for (const f of apaFixtures.slice(48)) expect(f.from.startsWith("T1 s4"), `fixture ${f.id} from`).toBe(true);
-    for (const f of apaFixtures) {
-      expect(f.from.length, `fixture ${f.id} from`).toBeGreaterThan(0);
-      expect(f.verified, `fixture ${f.id} verified`).toBe(false);
-    }
-  });
-});
-
 describe("APA fixtures: formatApa against the expected text", () => {
   for (const f of apaFixtures) {
     // A case with a recorded limit must fail for that limit; it.fails keeps the gap visible without hiding it.

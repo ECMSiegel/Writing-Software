@@ -21,9 +21,9 @@ const interviewCitation = (
     // An interview the writer did: the title is stored but not printed.
     if (!when || !name) return null;
     const where = [place, formatDate(s.publishedDate!.trim())].filter(Boolean).join(", ");
-    if (mode === "short") return [{ text: `${name}, interview.` }];
-    if (bib) return [{ text: `${endPeriod(name)} Interview by ${by || "author"}. ${where}.` }];
-    return [{ text: `${name}, interview by ${by || "author"}, ${where}.` }];
+    if (mode === "short") return [{ text: `${name}, interview${note ? `, ${note}` : ""}.` }];
+    if (bib) return [{ text: `${endPeriod(name)} Interview by ${endPeriod(by || "author")} ${where}.` }];
+    return [{ text: `${name}, interview by ${by || "author"}, ${where}${note ? `, ${note}` : ""}.` }];
   }
 
   const title = s.title.trim();
@@ -48,7 +48,7 @@ const interviewCitation = (
   if (bib) {
     const form = [medium ? medium[0].toUpperCase() + medium.slice(1) : "", duration].filter(Boolean).join(", ");
     return [
-      { text: `${endPeriod(name)} ${quote(title, ".")} Interview by ${by}. ` },
+      { text: `${endPeriod(name)} ${quote(title, ".")} Interview by ${endPeriod(by)} ` },
       { text: container, italic: true },
       { text: `${where}.${form ? ` ${form}.` : ""}${url ? ` ${url}.` : ""}` },
     ];

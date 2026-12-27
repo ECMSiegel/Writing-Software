@@ -7,6 +7,7 @@ defineAction({
   group: "File",
   where: "projects",
   target: "project",
+  menuBar: false,
   enabled: (ctx, target) => ctx.onProjects && !!target,
   run: async (ctx, target) => {
     if (target) await ctx.app.trashProject(target.id);

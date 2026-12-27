@@ -1,25 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdirSync } from "node:fs";
 import { create, setPageView } from "./pages-helpers";
 import { inCitations, pickInCitations } from "./helpers/research";
-
-const SHOTS = process.env.MY_SHOTS ? "node_modules/.cache/personal-word-beta/my27-shots" : "";
-
-async function captureSettings(page: Page) {
-  if (!SHOTS) return;
-  mkdirSync(SHOTS, { recursive: true });
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: `${SHOTS}/notes-research-${scheme}.png` });
-  }
-}
 
 test("note placement and numbering are project settings with today's defaults", async ({ page }) => {
   await create(page, "Notes settings");
   await inCitations(page, async (block) => {
     await expect(block.getByRole("button", { name: "Note placement", exact: true })).toHaveText("Footnotes");
     await expect(block.getByRole("button", { name: "Note numbering", exact: true })).toHaveText("Continuous");
-    await captureSettings(page);
     await pickInCitations(page, block, "Note placement", "Endnotes");
     await pickInCitations(page, block, "Note numbering", "Restart each section");
   });
@@ -151,17 +138,3 @@ for (const [name, settings, before, after] of [
     expect(await rows(page)).toEqual(before[1].map((n, i) => `${n} Note b${i + 1}`));
   });
 }
-
-// Screenshots for the notes file; run with MY27_EDITOR_SHOTS=1.
-test("editor screenshots: Endnotes with restarting numbers, light and dark", async ({ page }, testInfo) => {
-  test.skip(!process.env.MY27_EDITOR_SHOTS, "only when asked for screenshots");
-  await create(page, "Notes shots");
-  await seedTwoSections(page, { notes: "end", noteNumbering: "per-section" });
-  await openSection(page, "Ending");
-  await expect.poll(() => markerNumbers(page)).toEqual([1, 2]);
-  await expect(page.getByRole("region", { name: "Notes", exact: true })).toBeVisible();
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: testInfo.outputPath(`my27-notes-${scheme}.png`) });
-  }
-});

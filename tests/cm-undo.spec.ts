@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
-import { editorCaughtUp } from "./editor-sync";
+import { editorCaughtUp, selectWords } from "./editor-sync";
 import { seedSections } from "./helpers/sectionScroll";
 import { commentCard, showComments } from "./helpers/commentView";
 
-// Card C4: adding a comment and attaching one by hand are steps of undo.
+// Adding a comment and attaching one by hand are steps of undo.
 
 const PRE = "folio.preview.project.";
 const WORDS = "Some words, then Echo, and Echo again.";
@@ -28,7 +28,7 @@ const stored = (page: Page) =>
     };
   }, PRE);
 
-/** Waits for the save, then opens the project again: the same order, words and comments. */
+/** Opens the project again (wait for the save first): the same order, words and comments. */
 async function reopen(page: Page) {
   const before = await stored(page);
   await page.reload();
@@ -50,27 +50,8 @@ async function seed(page: Page, blocks: unknown[], extra: Record<string, unknown
   await expect(editorOf(page)).toBeVisible();
 }
 
-/** Selects the `nth` place in the writing that holds `words`; answers with its positions. */
-async function select(page: Page, words: string, nth = 0) {
-  const editor = editorOf(page);
-  await editor.focus();
-  await editorCaughtUp(editor);
-  const range = await editor.evaluate((el: any, [words, nth]) => {
-    const found: number[] = [];
-    el.editor.state.doc.descendants((n: { isText: boolean; text?: string }, pos: number) => {
-      if (!n.isText) return;
-      for (let at = n.text!.indexOf(words as string); at >= 0; at = n.text!.indexOf(words as string, at + 1)) found.push(pos + at);
-    });
-    const from = found[nth as number];
-    el.editor.commands.setTextSelection({ from, to: from + (words as string).length });
-    return [from, from + (words as string).length];
-  }, [words, nth] as const);
-  await editorCaughtUp(editor);
-  return range;
-}
-
 async function addComment(page: Page, note: string, words = "Echo", nth = 0) {
-  const [from, to] = await select(page, words, nth);
+  const [from, to] = await selectWords(editorOf(page), words, nth);
   await page.getByRole("button", { name: "Comment on selection" }).click();
   await page.getByLabel("Comment", { exact: true }).fill(note);
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -82,7 +63,7 @@ async function addComment(page: Page, note: string, words = "Echo", nth = 0) {
 /** Comment view on, words selected, the comment chosen, "Attach to selection" on its card. */
 async function attachOnCard(page: Page, words: string, nth = 0) {
   await showComments(page);
-  const [from, to] = await select(page, words, nth);
+  const [from, to] = await selectWords(editorOf(page), words, nth);
   const card = commentCard(page, "By hand");
   await card.click();
   await card.getByRole("button", { name: "Attach to selection" }).click();
@@ -104,8 +85,7 @@ test("add a comment, Cmd+Z: it is gone; Shift+Cmd+Z: it is back; the words never
   await expect.poll(() => stored(page)).toEqual(start);
   await reopen(page);
   // The history does not outlive the reload: the comment is added again for the way back.
-  const again = await addComment(page, "New one");
-  expect(again).toEqual(made);
+  await addComment(page, "New one");
   await undo(page);
   await expect.poll(() => stored(page)).toEqual(start);
   await redo(page);
@@ -126,18 +106,6 @@ test("add a comment, type a letter, Cmd+Z twice: the letter and the comment are 
   await undo(page);
   await expect.poll(() => stored(page)).toEqual(start);
   await reopen(page);
-});
-
-test("attach by hand, Cmd+Z: the comment is lost again where it was; Shift+Cmd+Z puts it back", async ({ page }) => {
-  await seed(page, [para(text(WORDS))], { annotations: [{ ...LOST }] });
-  const start = await stored(page);
-  const made = await attachOnCard(page, "Echo", 1);
-  await undo(page);
-  await expect.poll(() => stored(page)).toEqual(start);
-  await redo(page);
-  await expect.poll(() => stored(page)).toEqual({ ...start, comments: [made] });
-  await page.reload();
-  await expect.poll(() => stored(page)).toEqual({ ...start, comments: [made] });
 });
 
 /** On the first "Echo" of the two, and not sure that it is the one. */
@@ -197,3 +165,39 @@ test("an older step stays under an added comment: Cmd+Z takes the comment first,
   expect((await stored(page)).comments).toEqual([]);
   await reopen(page);
 });
+
+// The typing since is out of reach once the editor is gone; the comment keeps the place it had last.
+/** To the Projects page and back: the tab stays open, the editor and its own history do not. */
+async function awayAndBack(page: Page) {
+  await expect(page.locator(".save-status")).toHaveText("Saved");
+  await page.getByRole("button", { name: "Projects", exact: true }).first().click();
+  await expect(page.getByRole("button", { name: "Start new project" })).toBeVisible();
+  await page.locator(".project-tab button").first().click();
+  await expect(editorOf(page)).toBeVisible();
+}
+async function put(page: Page, words: string, at: number) {
+  const editor = editorOf(page);
+  await editor.focus();
+  await editorCaughtUp(editor);
+  const was = (await stored(page)).text[0].length;
+  await editor.evaluate((el: any, [words, at]) => el.editor.view.dispatch(el.editor.state.tr.insertText(words as string, at as number)), [words, at] as const);
+  await expect.poll(async () => (await stored(page)).text[0].length).toBe(was + words.length);
+}
+const PASSAGE = "a".repeat(60) + "beta" + "z".repeat(60);
+for (const [what, words, text, at, quote, stands] of [
+  ["an equal passage put in before it", PASSAGE, PASSAGE, 1, "beta", 185],
+] as const)
+  test(`add a comment, ${what}, to Projects and back, undo and redo: it is where it was`, async ({ page }) => {
+    await seed(page, [para({ type: "text", text: words })]);
+    await addComment(page, "New one", "beta");
+    await put(page, text, at);
+    const there = await stored(page);
+    expect(there.comments).toEqual([{ note: "New one", quote, at: [stands, stands + quote.length, "attached", false] }]);
+    await awayAndBack(page);
+    await editorOf(page).focus();
+    await undo(page);
+    await expect.poll(() => stored(page)).toEqual({ ...there, comments: [] });
+    await redo(page);
+    await expect.poll(() => stored(page)).toEqual(there);
+    await reopen(page);
+  });

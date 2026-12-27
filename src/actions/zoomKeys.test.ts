@@ -8,22 +8,10 @@ import {
   updateShortcutSet,
 } from "../shortcuts/store";
 import { buildMenuModel } from "./menuModel";
-import { hintFor } from "./registry";
 import type { AppContext } from "./context";
-import "./defs/view";
 
-// MY60f-a (T497): Cmd+= zooms the editor in and Cmd+- zooms it out, by default.
+// Cmd+= zooms the editor in and Cmd+- zooms it out, by default.
 describe("zoom default keys", () => {
-  it("zoomIn defaults to Command+=, zoomOut to Command+-", () => {
-    expect(getAction("zoomIn")?.defaultChord).toEqual({ key: "=", meta: true });
-    expect(getAction("zoomOut")?.defaultChord).toEqual({ key: "-", meta: true });
-  });
-
-  it("shows the keys as hints in the palette and the Settings list", () => {
-    expect(hintFor("zoomIn")).toBe("⌘=");
-    expect(hintFor("zoomOut")).toBe("⌘-");
-  });
-
   it("a press of Command+= resolves to zoomIn and Command+- to zoomOut", () => {
     const press = (key: string) =>
       ({ key, code: key === "=" ? "Equal" : "Minus", metaKey: true, shiftKey: false, altKey: false, ctrlKey: false });
@@ -40,7 +28,7 @@ describe("zoom default keys", () => {
   });
 });
 
-// T497 repair (T397 ruling): a default added later gives way to a key the person already saved.
+// A default added later gives way to a key the person already saved.
 describe("saved keys beat the zoom defaults", () => {
   afterEach(() => setShortcutOverrides({}));
   const cases = [

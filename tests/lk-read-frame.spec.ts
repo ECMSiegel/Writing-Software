@@ -2,7 +2,6 @@ import { expect, test, type Locator } from "@playwright/test";
 import { create } from "./pages-helpers";
 
 const background = (node: Locator) => node.evaluate(el => getComputedStyle(el).backgroundColor);
-const sizes = [[2560, 1415], [1240, 840], [862, 682], [850, 600]];
 const prose = "The last ferry left the harbour just before dusk.";
 
 for (const look of ["paper", "sepia", "night", "high-contrast", "default"]) {
@@ -38,28 +37,6 @@ for (const look of ["paper", "sepia", "night", "high-contrast", "default"]) {
         const desk = page.locator(".writer .is-paged");
         const original = await background(desk);
         const section = page.locator('[data-group="manuscript"] .entry-main').first();
-        const shots = async (view: string, control: Locator) => {
-          for (const [width, height] of sizes) {
-            await page.setViewportSize({ width, height });
-            const shot = (state: string) => page.screenshot({
-              path: info.outputPath(`${view}-${width}x${height}-${state}.png`), animations: "disabled",
-            });
-            await page.mouse.move(width - 5, height - 5);
-            await shot("rest");
-            if (look === "default") {
-              await control.hover();
-              await shot("hover");
-              await page.mouse.move(width - 5, height - 5);
-              await control.focus();
-              await page.keyboard.press("Tab");
-              await shot("focus");
-              await page.emulateMedia({ reducedMotion: "reduce" });
-              await shot("reduced");
-              await page.emulateMedia({ reducedMotion: "no-preference" });
-            }
-          }
-          await page.setViewportSize(wide);
-        };
         await page.locator('[data-group="research"] .entry-main').filter({ hasText: "Bibliography" }).first().click({ timeout: 10000 });
         const bib = page.locator(".bibliography-page.is-page-view");
         expect.soft(await background(bib), "Bibliography vs editor").toBe(original);
@@ -68,7 +45,6 @@ for (const look of ["paper", "sepia", "night", "high-contrast", "default"]) {
         await section.click();
         await expect(editor).toContainText(prose);
         expect(await background(desk)).toBe(original);
-        await shots("editor", editor);
       });
     }
   }

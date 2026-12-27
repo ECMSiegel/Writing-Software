@@ -71,7 +71,7 @@ describe("toolbar menu rows", () => {
 describe("toolbar menu button", () => {
   it("is drawn as the Align button was", () => {
     const t = { ic: "slot-toolbar", mp: {}, inMore: false } as unknown as ToolbarContext;
-    const html = renderToStaticMarkup(createElement(ToolbarMenu, { t, label: "Align", icon: AlignLeft, role: "menu", rows: [] }));
+    const html = renderToStaticMarkup(createElement(ToolbarMenu, { t, label: "Align", icon: AlignLeft, rows: [] }));
     expect(html).toBe(
       '<span class="toolbar-anchor" data-toolbar-panel=""><button type="button" class="slot-toolbar" aria-label="Align" aria-haspopup="menu" aria-expanded="false">' +
         `${alignIcon}<span class="toolbar-label" aria-hidden="true">Align</span></button></span>`,

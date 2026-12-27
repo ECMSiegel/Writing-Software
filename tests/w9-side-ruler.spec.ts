@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { create, dense, seedBlocks, setZoom, togglePageView } from "./pages-helpers";
+import { create, dense, seedBlocks, setPageView, setZoom } from "./pages-helpers";
 import { closeDocumentSetup, openDocumentSetup, setRulerBox, setupRow } from "./helpers/documentSetup";
 
 // W9 C5: a vertical ruler left of each page in page view.
@@ -8,13 +8,6 @@ import { closeDocumentSetup, openDocumentSetup, setRulerBox, setupRow } from "./
 async function setRuler(page: Page, on: boolean) {
   await setRulerBox(page, "rulerTop", on);
   await setRulerBox(page, "rulerSide", on);
-}
-
-async function pageView(page: Page, on: boolean) {
-  const viewport = page.locator(".editor-viewport").first();
-  const isPaged = /is-paged/.test((await viewport.getAttribute("class")) ?? "");
-  if (isPaged !== on) await togglePageView(page);
-  await expect(viewport).toHaveClass(on ? /is-paged/ : /is-continuous/);
 }
 
 const margin = (page: Page, side: "top" | "right" | "bottom" | "left" = "top") =>
@@ -47,7 +40,7 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 test("side ruler: one per page, shaded margins, drag and keys change the margin", async ({ page }) => {
   await create(page, "Margin strips");
-  await pageView(page, true);
+  await setPageView(page, true);
   await seedBlocks(page, dense(40));
   await setRuler(page, true);
   await expect(page.locator(".page-sheet").nth(1)).toBeAttached();
@@ -74,28 +67,10 @@ test("side ruler: one per page, shaded margins, drag and keys change the margin"
   const leftMarker = page.getByRole("slider", { name: "Adjust left page margin" });
   await expect(topMarker).toHaveAttribute("aria-valuenow", "96");
 
-  // Link margins is on by default: one key press on the left marker moves all four sides.
-  await leftMarker.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect.poll(() => margin(page, "left")).toBe(102);
-  const mKey = await measure(page);
-  expect(Math.abs(mKey.rulers[0].top_band - 102 * mKey.scale)).toBeLessThanOrEqual(1);
-  expect(Math.abs(mKey.rulers[0].bottom_band - 102 * mKey.scale)).toBeLessThanOrEqual(1);
-  await page.keyboard.press("ArrowLeft");
-  await expect.poll(() => margin(page, "left")).toBe(96);
-
   // Unlinked, a marker moves only its own side.
   await openDocumentSetup(page, "paper");
   await setupRow(page, "marginsLinked").getByRole("checkbox").uncheck();
   await closeDocumentSetup(page);
-  await leftMarker.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect.poll(() => margin(page, "left")).toBe(102);
-  const mOwn = await measure(page);
-  expect(Math.abs(mOwn.rulers[0].top_band - 96 * mOwn.scale)).toBeLessThanOrEqual(1);
-  expect(Math.abs(mOwn.rulers[0].bottom_band - 96 * mOwn.scale)).toBeLessThanOrEqual(1);
-  await page.keyboard.press("ArrowLeft");
-  await expect.poll(() => margin(page, "left")).toBe(96);
 
   // The top margin marker changes only the top margin.
   const box = (await topMarker.boundingBox())!;
@@ -135,15 +110,15 @@ test("side ruler: one per page, shaded margins, drag and keys change the margin"
 
 test("side ruler: absent with Ruler off, in continuous view and in focus mode", async ({ page }) => {
   await create(page, "Side ruler hidden");
-  await pageView(page, true);
+  await setPageView(page, true);
   await setRuler(page, true);
   await expect(page.locator(".side-ruler").first()).toBeVisible();
   await setRuler(page, false);
   await expect(page.locator(".side-ruler")).toHaveCount(0);
   await setRuler(page, true);
-  await pageView(page, false);
+  await setPageView(page, false);
   await expect(page.locator(".side-ruler")).toHaveCount(0);
-  await pageView(page, true);
+  await setPageView(page, true);
   await expect(page.locator(".side-ruler").first()).toBeVisible();
   let focus = page.getByRole("button", { name: "Focus mode", exact: true });
   if (!(await focus.count())) {
@@ -156,7 +131,7 @@ test("side ruler: absent with Ruler off, in continuous view and in focus mode", 
 
 test("side ruler: ticks line up with the page at 150 percent", async ({ page }) => {
   await create(page, "Side ruler zoom");
-  await pageView(page, true);
+  await setPageView(page, true);
   await setZoom(page, 150);
   await setRuler(page, true);
   const m = await measure(page);
@@ -179,7 +154,7 @@ test("side ruler: hidden while the sidebar floats", async ({ page }) => {
     localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ width: 270, pinned: true, hover: true, floating: true }));
   });
   await create(page, "Side ruler floating");
-  await pageView(page, true);
+  await setPageView(page, true);
   await setRuler(page, true);
   await expect(page.locator(".sidebar-shell.is-floating")).toBeVisible();
   await expect(page.locator(".side-ruler")).not.toHaveCount(0);

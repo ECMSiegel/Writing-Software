@@ -29,12 +29,13 @@ import { contentsEntries, type TocEntry } from "../document/toc";
 import { createPageLabels, hyphenationOptions, LAST_PAGE_BOOKMARK, sectionPage, type SectionRole } from "./page";
 import { frontMatterBlockCount } from "../frontMatter";
 import { pageNumberingOf } from "../pageLabel";
-import { numberingConfig } from "./numbering";
+import { continueStyles, numberingConfig } from "./numbering";
+import { blobBytes } from "../blobBytes";
+import { reopenable } from "../reopenable";
 import { createParagraph, embeddedFonts } from "./runs";
 import { createBlockToDocx, tableWidth } from "./tables";
 import { exportMargins } from "../../page/margins";
 import { customTypeface } from "../../editor/documentFont";
-import { paperPt } from "../../page/paper";
 
 // The layout code takes about half a second per thousand words and grows faster than the text (measured 2026-12-10:
 // 20,000 words about 10 s, 40,000 about 24 s, 100,000 about 230 s), so a longer project keeps today's file.
@@ -55,7 +56,7 @@ const wordsIn = (blocks: Block[]): number =>
  */
 async function withListedWords(blob: Blob, list: TocEntry[]): Promise<Blob | undefined> {
   const { default: JSZip } = await import("jszip");
-  const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+  const zip = await JSZip.loadAsync(await blobBytes(blob));
   const xml = (await zip.file("word/document.xml")?.async("string")) ?? "";
   const entry = /<w:p><w:pPr><w:pStyle w:val="TOC(\d)"\/>[\s\S]*?<\/w:p>/g;
   const written = [...xml.matchAll(entry)];
@@ -97,16 +98,14 @@ export async function exportDocx(
   // "of Y": Word's own page count (NUMPAGES) is right with native endnotes, but it counts the roman front pages and
   // Chicago's unnumbered title page too, so those cases keep a bookmark on the last paragraph (PAGEREF).
   const totalPages = !numbering.frontMatterEnd && !layout.titlePageUnnumbered;
-  const labelWidth = Math.round((paperPt(project.pageLayout?.paper).width - (exportMargins(s).left + exportMargins(s).right) * 72) * 20);
   // With native endnotes the last page of the document is where the endnotes end, and no bookmark place gives that page
   // (FX-9): those cases count instead (below). Everything else keeps the body bookmark.
   const needsLastPageBookmark = !!s.pageNumbers && numbering.style === "n-of-total" && !totalPages;
   const lastPageInEndnotes = needsLastPageBookmark && s.notes === "end" && s.noteNumbering !== "per-section" && d.notes.length > 0;
-  // FX-9: with endnotes at the end no bookmark place works, so the footer asks Word for a count instead.
   const ofTotal = lastPageInEndnotes ? (numbering.frontMatterEnd ? "section-pages" : "pages-minus-one") : undefined;
-  const { footer, header } = createPageLabels(s, { ...numbering, totalPages, ofTotal }, labelWidth);
+  const { footer, header } = createPageLabels(s, { ...numbering, totalPages, ofTotal }, tableWidthTwips);
   // Roman front pages read "ii", never "page ii of 6": the PDF does the same.
-  const front = createPageLabels(s, { ...numbering, style: "n" }, labelWidth);
+  const front = createPageLabels(s, { ...numbering, style: "n" }, tableWidthTwips);
   // Endnotes that restart per section are not native in Word: Word gets the PDF's form, plain superscript
   // markers and a Notes section at the end. Continuous endnotes stay native.
   const gathered = s.notes === "end" && s.noteNumbering === "per-section";
@@ -123,7 +122,7 @@ export async function exportDocx(
   const documentSections = (
     s.noteNumbering === "per-section" && d.sections?.length
       ? d.sections
-      : [{ id: "", title: "", blocks: d.blocks }]
+      : [{ blocks: d.blocks }]
   ).map((section) => (gathered ? { ...section, blocks: plain(section.blocks) } : section));
   // The gathered "Notes" heading keeps the body's size under Heading 1, as "Bibliography" and "Notes" below do.
   const gatheredNotes = (gathered ? createEndnoteBlocks(d.notes) : []).map((block) =>
@@ -217,7 +216,7 @@ export async function exportDocx(
   // of their own and the body restarts at 1 (setting unset: nothing is cut and no role is set).
   const frontBlocks = frontMatterBlockCount(project, assets);
   let counted = 0;
-  const roled: { id: string; title: string; blocks: typeof d.blocks; role?: SectionRole }[] = frontBlocks
+  const roled: { blocks: typeof d.blocks; role?: SectionRole }[] = frontBlocks
     ? documentSections.flatMap((section) => {
         const start = counted;
         counted += section.blocks.length;
@@ -231,7 +230,8 @@ export async function exportDocx(
     : documentSections;
   const wordSections = (numbered: boolean) => roled.map((section, index) => {
     const last = index === roled.length - 1;
-    const role = "role" in section ? section.role : undefined;
+    const role = section.role;
+    const labels = role === "front" ? front : { footer, header };
     return {
       properties: {
         ...(roled.length > 1 && index > 0 && role !== "body-start"
@@ -243,13 +243,11 @@ export async function exportDocx(
         // Page numbers start once, in the first Word section; the others carry on.
         page: sectionPage(project, s, { first: index === 0, role }),
         ...(s.notes === "end" && !gathered
-          ? { endnoteProperties: endnoteProperties(s.noteNumbering ?? "continuous") }
-          : footnoteProperties(s.noteNumbering ?? "continuous")
-            ? { footnoteProperties: footnoteProperties(s.noteNumbering ?? "continuous") }
-            : {}),
+          ? { endnoteProperties }
+          : { footnoteProperties: footnoteProperties(s.noteNumbering ?? "continuous") }),
       },
-      footers: (role === "front" ? front.footer : footer) ? { default: (role === "front" ? front.footer : footer)! } : undefined,
-      headers: (role === "front" ? front.header : header) ? { default: (role === "front" ? front.header : header)! } : undefined,
+      footers: labels.footer ? { default: labels.footer } : undefined,
+      headers: labels.header ? { default: labels.header } : undefined,
       children: [
         ...bodyChildren(section.blocks, index === 0, numbered),
         ...(last && gathered ? gatheredNotes.map((block) => blockToDocx(block, false)) : []),
@@ -344,6 +342,7 @@ export async function exportDocx(
         })),
         // A caption keeps the look written on its paragraph; the style only gives Word the name.
         { id: "Caption", name: "caption", basedOn: "Normal", next: "Normal", quickFormat: true },
+        ...continueStyles(d.blocks),
       ],
       default: {
         // The link keeps the surrounding text's look: no blue, no underline (a link's own underline is its run's).
@@ -376,11 +375,11 @@ export async function exportDocx(
     }
   };
   try {
-    return (await numberedContents(fonts)) ?? (await Packer.toBlob(buildDoc(fonts)));
+    return await reopenable((await numberedContents(fonts)) ?? (await Packer.toBlob(buildDoc(fonts))));
   } catch (error) {
     // One font the packer rejects must not fail the whole export: rebuild once
     // without fonts, so the file is exactly the no-font export as before.
     if (!fonts.length) throw error;
-    return (await numberedContents([])) ?? Packer.toBlob(buildDoc([]));
+    return reopenable((await numberedContents([])) ?? (await Packer.toBlob(buildDoc([]))));
   }
 }

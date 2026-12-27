@@ -1,23 +1,27 @@
 import JSZip from "jszip";
 import MarkdownIt, { type Token } from "markdown-it";
-import { newProject, textOf, validateProject } from "../model";
-import { emptyResearch } from "../research/types";
-import { prepareMarkdownNotes } from "../import/markdownNotes";
-import { oneScript, pairedTags, readScriptTags, scriptMark } from "../import/scriptTags";
-import { projectMarkdown } from "./textExport";
+import { textOf, validateProject } from "../model";
+import { prepareMarkdownNotes, unescapeMarkdown } from "../import/markdownNotes";
+import { readScriptTags } from "../import/scriptTags";
+import { readMarkdownTokens } from "../import/manuscript";
+import { reopenable } from "./reopenable";
+import { assetFileName, projectMarkdown } from "./textExport";
 import type { ExportProject } from "./document";
+import { missingImage } from "./document/images";
 import {
   inspectImage,
   sha256Hex,
-  verifyPendingAsset,
   collectAssetIds,
 } from "../assets/assets";
 import type { AssetId, AssetMeta, PendingAsset } from "../assets/types";
 import {
   validateZipContainer,
   checkAbortSignal,
+  countBlocks,
+  draftProject,
+  strictText,
+  titleFromFilename,
   type ImportDraft,
-  type ImportDraftCounts,
 } from "../import/importLimits";
 import type { JSONContent } from "@tiptap/react";
 
@@ -38,12 +42,6 @@ export type MarkdownBundleManifest = {
   assets: MarkdownBundleManifestAsset[];
 };
 
-export type MarkdownBundleDraft = Omit<ImportDraft, "format"> & {
-  format: "Markdown bundle";
-};
-
-export type { ImportDraft, ImportDraftCounts };
-
 /**
  * Exports a Writing Software project and its referenced media assets into a standard .zip archive.
  *
@@ -54,7 +52,7 @@ export type { ImportDraft, ImportDraftCounts };
  */
 export async function exportMarkdownBundle(
   project: ExportProject,
-  assets?: Map<AssetId, PendingAsset>,
+  assets: Map<AssetId, PendingAsset>,
 ): Promise<Blob> {
   // Only the manuscript's pictures: manuscript.md names no other.
   const sections = project.entries.filter((e) => e.kind === "section");
@@ -62,25 +60,9 @@ export async function exportMarkdownBundle(
   const resolvedAssets = new Map<AssetId, PendingAsset>();
 
   for (const id of referencedIds) {
-    if (assets) {
-      const asset = assets.get(id);
-      if (!asset) {
-        throw new Error(
-          `An image is missing from this export (asset ${id.slice(0, 12) || "unknown"}). Restore the image or remove it from the document before exporting.`,
-        );
-      }
-      resolvedAssets.set(id, asset);
-    } else {
-      try {
-        const { storage } = await import("../storage");
-        const asset = await storage.readAsset(project.id, id);
-        resolvedAssets.set(id, asset);
-      } catch {
-        throw new Error(
-          `An image is missing from this export (asset ${id.slice(0, 12) || "unknown"}). Restore the image or remove it from the document before exporting.`,
-        );
-      }
-    }
+    const asset = assets.get(id);
+    if (!asset) throw missingImage(id);
+    resolvedAssets.set(id, asset);
   }
 
   const markdownText = projectMarkdown(project, resolvedAssets);
@@ -88,10 +70,9 @@ export async function exportMarkdownBundle(
   const manifestAssets: MarkdownBundleManifestAsset[] = Array.from(
     resolvedAssets.values(),
   ).map((asset) => {
-    const ext = asset.meta.mime === "image/png" ? "png" : "jpg";
     return {
       id: asset.id,
-      path: `assets/${asset.id}.${ext}`,
+      path: `assets/${assetFileName(asset)}`,
       mime: asset.meta.mime,
       byteLength: asset.meta.byteLength,
       width: asset.meta.width,
@@ -113,455 +94,27 @@ export async function exportMarkdownBundle(
 
   const assetsFolder = zip.folder("assets");
   for (const asset of resolvedAssets.values()) {
-    const ext = asset.meta.mime === "image/png" ? "png" : "jpg";
-    assetsFolder?.file(`${asset.id}.${ext}`, asset.bytes);
+    assetsFolder?.file(assetFileName(asset), asset.bytes);
   }
 
-  return await zip.generateAsync({
+  return await reopenable(await zip.generateAsync({
     type: "blob",
     compression: "DEFLATE",
     compressionOptions: { level: 6 },
-  });
+  }));
 }
 
-/** Last matching index helper avoiding runtime dependency on findLastIndex */
-function lastIndexWhere(
-  items: readonly { type: string }[],
-  match: (type: string) => boolean,
-): number {
-  for (let at = items.length - 1; at >= 0; at--) {
-    if (match(items[at].type)) return at;
-  }
-  return -1;
-}
-
-const BR_PATTERN = /<\s*br\s*\/?>/i;
-
-/** Splits inline tokens into sub-arrays on `<br>` breaks */
-function splitTokensByBr(tokens: Token[]): Token[][] {
-  const result: Token[][] = [];
-  let current: Token[] = [];
-
-  for (const t of tokens) {
-    if (t.type === "text" && BR_PATTERN.test(t.content)) {
-      const parts = t.content.split(BR_PATTERN);
-      for (let i = 0; i < parts.length; i++) {
-        if (i > 0) {
-          result.push(current);
-          current = [];
-        }
-        if (parts[i]) {
-          const splitToken = new (t.constructor as new (
-            type: string,
-            tag: string,
-            nesting: number,
-          ) => Token)("text", "", 0);
-          splitToken.content = parts[i];
-          current.push(splitToken);
-        }
-      }
-    } else if (t.type === "html_inline" && BR_PATTERN.test(t.content)) {
-      result.push(current);
-      current = [];
-    } else {
-      current.push(t);
-    }
-  }
-
-  result.push(current);
-  return result;
-}
-
-/** Converts inline tokens to JSONContent text and mark nodes */
-function parseInlineTokens(
-  tokens: Token[],
-  warnings: string[],
-): JSONContent[] {
-  const marksMap: Record<string, string> = {
-    strong: "bold",
-    em: "italic",
-    s: "strike",
-  };
-  const result: JSONContent[] = [];
-  const active: { type: string; attrs?: Record<string, unknown> }[] = [];
-
-  const pushText = (value: string, extra?: { type: string }) => {
-    if (value) {
-      result.push({
-        type: "text",
-        text: value,
-        marks: oneScript([...active, ...(extra ? [extra] : [])]),
-      });
-    }
-  };
-
-  const paired = pairedTags(tokens);
-  for (const t of tokens) {
-    const kind = t.type.replace(/_(open|close)$/, "");
-    if (marksMap[kind] && t.nesting) {
-      if (t.nesting === 1) {
-        active.push({ type: marksMap[kind] });
-      } else {
-        const at = lastIndexWhere(active, (type) => type === marksMap[kind]);
-        if (at >= 0) active.splice(at, 1);
-      }
-    } else if (t.type === "script_tag") {
-      if (!paired.has(t)) pushText(t.content);
-      else if (t.content[1] !== "/") active.push({ type: scriptMark(t.content) });
-      else active.splice(lastIndexWhere(active, (type) => type === scriptMark(t.content)), 1);
-    } else if (t.type === "link_open") {
-      const href = String(t.attrGet("href") ?? "");
-      if (/^(https?:|mailto:)/i.test(href)) {
-        active.push({
-          type: "link",
-          attrs: { href, title: t.attrGet("title") },
-        });
-      } else {
-        active.push({ type: "unsupportedLink" });
-        warnings.push("Relative or unsupported links are retained as text.");
-      }
-    } else if (t.type === "link_close") {
-      const at = lastIndexWhere(
-        active,
-        (type) => type === "link" || type === "unsupportedLink",
-      );
-      if (at >= 0) active.splice(at, 1);
-    } else if (t.type === "hardbreak" || t.type === "softbreak") {
-      result.push({ type: "hardBreak" });
-    } else if (t.type === "code_inline") {
-      pushText(t.content, { type: "code" });
-    } else if (t.type === "text" || t.type === "html_inline") {
-      pushText(t.content);
-    } else if (t.content) {
-      pushText(t.content);
-      warnings.push("Unsupported content is retained as text.");
-    }
-  }
-
-  return result.map((n) =>
-    n.marks
-      ? { ...n, marks: n.marks.filter((m) => m.type !== "unsupportedLink") }
-      : n,
-  );
-}
-
-/** Parses markdown-it token stream into Writing Software document AST */
-function parseTokensToDocument(
-  tokens: Token[],
-  stagedAssets: Map<AssetId, PendingAsset>,
-  warnings: string[],
-): JSONContent {
-  const doc: JSONContent = { type: "doc", content: [] };
-  const blocks: JSONContent[] = [];
-
-  let idx = 0;
-  while (idx < tokens.length) {
-    const token = tokens[idx];
-
-    // Heading
-    if (token.type === "heading_open") {
-      const level = Math.min(6, Math.max(1, Number(token.tag.slice(1)) || 1));
-      const nextToken = tokens[idx + 1];
-      let headingInline: JSONContent[] = [];
-      if (nextToken && nextToken.type === "inline") {
-        headingInline = parseInlineTokens(nextToken.children ?? [], warnings);
-      }
-      blocks.push({
-        type: "heading",
-        attrs: { level },
-        content: headingInline.length ? headingInline : undefined,
-      });
-      // Skip until heading_close
-      while (idx < tokens.length && tokens[idx].type !== "heading_close") {
-        idx++;
-      }
-      idx++;
-      continue;
-    }
-
-    // Paragraph
-    if (token.type === "paragraph_open") {
-      const nextToken = tokens[idx + 1];
-      if (nextToken && nextToken.type === "inline") {
-        const inlineChildren = nextToken.children ?? [];
-        // Check for images in inline children
-        const hasImages = inlineChildren.some((c) => c.type === "image");
-        if (!hasImages) {
-          const parsed = parseInlineTokens(inlineChildren, warnings);
-          blocks.push({
-            type: "paragraph",
-            content: parsed.length ? parsed : undefined,
-          });
-        } else {
-          // Process inline children, hoisting resolvable images to block level
-          let currentInline: Token[] = [];
-          for (const child of inlineChildren) {
-            if (child.type === "image") {
-              const src = String(child.attrGet("src") ?? "");
-              const alt = String(child.content || child.attrGet("alt") || "");
-              const rawTitle = child.attrGet("title");
-              const title = rawTitle !== null && rawTitle !== undefined ? String(rawTitle) : null;
-
-              // Check if image matches staged asset
-              const assetMatch = src.match(
-                /(?:assets\/)?([0-9a-f]{64})\.(?:png|jpe?g)$/i,
-              );
-              const sha = assetMatch ? assetMatch[1].toLowerCase() : null;
-
-              if (sha && stagedAssets.has(sha)) {
-                // Emit any accumulated inline tokens as a paragraph
-                if (currentInline.length > 0) {
-                  const parsed = parseInlineTokens(currentInline, warnings);
-                  if (parsed.length > 0) {
-                    blocks.push({ type: "paragraph", content: parsed });
-                  }
-                  currentInline = [];
-                }
-                // Emit block image node
-                blocks.push({
-                  type: "image",
-                  attrs: {
-                    assetId: sha,
-                    alt,
-                    title,
-                    width: null,
-                    height: null,
-                  },
-                });
-              } else {
-                // Unresolvable or remote URL: zero network requests, retain as text
-                warnings.push(
-                  `Image ${src} could not be resolved from bundle assets and was retained as text.`,
-                );
-                const titlePart = title ? ` "${title}"` : "";
-                const fallbackToken = new (child.constructor as new (
-                  type: string,
-                  tag: string,
-                  nesting: number,
-                ) => Token)("text", "", 0);
-                fallbackToken.content = `![${alt}](${src}${titlePart})`;
-                currentInline.push(fallbackToken);
-              }
-            } else {
-              currentInline.push(child);
-            }
-          }
-          if (currentInline.length > 0) {
-            const parsed = parseInlineTokens(currentInline, warnings);
-            if (parsed.length > 0) {
-              blocks.push({ type: "paragraph", content: parsed });
-            }
-          }
-        }
-      } else {
-        blocks.push({ type: "paragraph" });
-      }
-      while (idx < tokens.length && tokens[idx].type !== "paragraph_close") {
-        idx++;
-      }
-      idx++;
-      continue;
-    }
-
-    // GFM Table
-    if (token.type === "table_open") {
-      const rows: JSONContent[] = [];
-      let currentRow: JSONContent[] = [];
-      let isHeader = false;
-
-      idx++;
-      while (idx < tokens.length && tokens[idx].type !== "table_close") {
-        const sub = tokens[idx];
-        if (sub.type === "thead_open") {
-          isHeader = true;
-        } else if (sub.type === "thead_close") {
-          isHeader = false;
-        } else if (sub.type === "tr_open") {
-          currentRow = [];
-        } else if (sub.type === "tr_close") {
-          rows.push({
-            type: "tableRow",
-            content: currentRow,
-          });
-        } else if (sub.type === "th_open" || sub.type === "td_open") {
-          const cellType = isHeader ? "tableHeader" : "tableCell";
-          const cellInlineToken = tokens[idx + 1];
-          let cellParagraphs: JSONContent[] = [];
-
-          if (cellInlineToken && cellInlineToken.type === "inline") {
-            const lines = splitTokensByBr(cellInlineToken.children ?? []);
-            for (const lineTokens of lines) {
-              const inlineParsed = parseInlineTokens(lineTokens, warnings);
-              cellParagraphs.push({
-                type: "paragraph",
-                content: inlineParsed.length ? inlineParsed : undefined,
-              });
-            }
-          }
-
-          if (cellParagraphs.length === 0) {
-            cellParagraphs.push({ type: "paragraph" });
-          }
-
-          currentRow.push({
-            type: cellType,
-            attrs: { colspan: 1, rowspan: 1 },
-            content: cellParagraphs,
-          });
-
-          while (
-            idx < tokens.length &&
-            tokens[idx].type !== "th_close" &&
-            tokens[idx].type !== "td_close"
-          ) {
-            idx++;
-          }
-        }
-        idx++;
-      }
-
-      // Ensure rectangular table grid
-      let maxCols = 0;
-      for (const r of rows) {
-        const len = (r.content as JSONContent[] | undefined)?.length ?? 0;
-        if (len > maxCols) maxCols = len;
-      }
-      if (maxCols === 0) maxCols = 1;
-
-      for (const r of rows) {
-        const rowContent = (r.content as JSONContent[]) ?? [];
-        while (rowContent.length < maxCols) {
-          rowContent.push({
-            type: "tableCell",
-            attrs: { colspan: 1, rowspan: 1 },
-            content: [{ type: "paragraph" }],
-          });
-        }
-      }
-
-      blocks.push({
-        type: "table",
-        content: rows,
-      });
-      idx++;
-      continue;
-    }
-
-    // Bullet & Ordered Lists
-    if (token.type === "bullet_list_open" || token.type === "ordered_list_open") {
-      const isOrdered = token.type === "ordered_list_open";
-      const start = Number(token.attrGet("start") ?? 1);
-      const listNode: JSONContent = {
-        type: isOrdered ? "orderedList" : "bulletList",
-        content: [],
-      };
-      if (isOrdered) listNode.attrs = { start };
-
-      const closeType = isOrdered ? "ordered_list_close" : "bullet_list_close";
-      idx++;
-      while (idx < tokens.length && tokens[idx].type !== closeType) {
-        if (tokens[idx].type === "list_item_open") {
-          const itemContent: JSONContent[] = [];
-          idx++;
-          while (idx < tokens.length && tokens[idx].type !== "list_item_close") {
-            if (tokens[idx].type === "paragraph_open") {
-              const inlineToken = tokens[idx + 1];
-              if (inlineToken && inlineToken.type === "inline") {
-                const parsed = parseInlineTokens(
-                  inlineToken.children ?? [],
-                  warnings,
-                );
-                itemContent.push({
-                  type: "paragraph",
-                  content: parsed.length ? parsed : undefined,
-                });
-              } else {
-                itemContent.push({ type: "paragraph" });
-              }
-              while (
-                idx < tokens.length &&
-                tokens[idx].type !== "paragraph_close"
-              ) {
-                idx++;
-              }
-            }
-            idx++;
-          }
-          if (itemContent.length === 0) {
-            itemContent.push({ type: "paragraph" });
-          }
-          (listNode.content as JSONContent[]).push({
-            type: "listItem",
-            content: itemContent,
-          });
-        }
-        idx++;
-      }
-      blocks.push(listNode);
-      idx++;
-      continue;
-    }
-
-    // Blockquote
-    if (token.type === "blockquote_open") {
-      const bqContent: JSONContent[] = [];
-      idx++;
-      while (idx < tokens.length && tokens[idx].type !== "blockquote_close") {
-        if (tokens[idx].type === "paragraph_open") {
-          const inlineToken = tokens[idx + 1];
-          if (inlineToken && inlineToken.type === "inline") {
-            const parsed = parseInlineTokens(
-              inlineToken.children ?? [],
-              warnings,
-            );
-            bqContent.push({
-              type: "paragraph",
-              content: parsed.length ? parsed : undefined,
-            });
-          } else {
-            bqContent.push({ type: "paragraph" });
-          }
-          while (idx < tokens.length && tokens[idx].type !== "paragraph_close") {
-            idx++;
-          }
-        }
-        idx++;
-      }
-      if (bqContent.length === 0) {
-        bqContent.push({ type: "paragraph" });
-      }
-      blocks.push({
-        type: "blockquote",
-        content: bqContent,
-      });
-      idx++;
-      continue;
-    }
-
-    // Fences and Code Blocks
-    if (token.type === "fence" || token.type === "code_block") {
-      const lang = token.info ? token.info.split(/\s/)[0] : null;
-      blocks.push({
-        type: "codeBlock",
-        attrs: { language: lang || null },
-        content: token.content ? [{ type: "text", text: token.content }] : [],
-      });
-      idx++;
-      continue;
-    }
-
-    // Horizontal Rule
-    if (token.type === "hr") {
-      blocks.push({ type: "horizontalRule" });
-      idx++;
-      continue;
-    }
-
-    idx++;
-  }
-
-  doc.content = blocks.length ? blocks : [{ type: "paragraph" }];
-  return doc;
+/** A picture the bundle holds is one again; any other stays as its words, with a warning. */
+function bundlePicture(token: Token, stagedAssets: Map<AssetId, PendingAsset>, warnings: string[]): JSONContent | string {
+  const src = String(token.attrGet("src") ?? "");
+  const alt = String(token.content || token.attrGet("alt") || "");
+  const rawTitle = token.attrGet("title");
+  const title = rawTitle !== null && rawTitle !== undefined ? String(rawTitle) : null;
+  const sha = src.match(/(?:assets\/)?([0-9a-f]{64})\.(?:png|jpe?g)$/i)?.[1].toLowerCase();
+  if (sha && stagedAssets.has(sha)) return { type: "image", attrs: { assetId: sha, alt: unescapeMarkdown(alt), title, width: null, height: null } };
+  // Unresolvable or remote URL: zero network requests, retain as text
+  warnings.push(`Image ${src} could not be resolved from bundle assets and was retained as text.`);
+  return `![${alt}](${src}${title ? ` "${title}"` : ""})`;
 }
 
 /**
@@ -600,29 +153,25 @@ export async function importMarkdownBundle(
 
   const zip = await JSZip.loadAsync(bytes);
 
-  // Extract manuscript.md
   const manuscriptEntry = zip.file("manuscript.md");
   if (!manuscriptEntry) {
     throw new Error("Archive does not contain manuscript.md.");
   }
-  const manuscriptText = await manuscriptEntry.async("string");
+  const manuscriptText = strictText(await manuscriptEntry.async("uint8array"));
 
   const warnings: string[] = [];
 
-  // Extract optional manifest.json
   let manifestTitle: string | undefined;
   let manifestAssets: unknown[] = [];
   const manifestEntry = zip.file("manifest.json");
   if (manifestEntry) {
     let parsed: any;
-    let readable = false;
     try {
       parsed = JSON.parse(await manifestEntry.async("string"));
-      readable = true;
     } catch {
       warnings.push("manifest.json is invalid JSON and was ignored.");
     }
-    if (readable && parsed && typeof parsed === "object") {
+    if (parsed && typeof parsed === "object") {
       if (
         parsed.format !== undefined &&
         parsed.format !== "personal-word-markdown-bundle"
@@ -643,7 +192,6 @@ export async function importMarkdownBundle(
     }
   }
 
-  // Extract and cryptographically verify all assets
   const stagedAssets = new Map<AssetId, PendingAsset>();
   const assetRegex = /^assets\/([0-9a-f]{64})\.(png|jpe?g)$/i;
 
@@ -682,7 +230,6 @@ export async function importMarkdownBundle(
       meta,
       bytes: rawBytes,
     };
-    await verifyPendingAsset(pendingAsset);
     stagedAssets.set(actualSha, pendingAsset);
   }
 
@@ -721,26 +268,21 @@ export async function importMarkdownBundle(
 
   checkAbortSignal(options?.signal);
 
-  // Parse footnotes from manuscript.md
-  const preparedNotes = prepareMarkdownNotes(manuscriptText);
-
-  // Parse markdown AST
   const md = readScriptTags(new MarkdownIt({
     html: false,
     linkify: false,
     typographer: false,
   }));
-  const tokens = md.parse(preparedNotes.markdown, {});
-  const document = parseTokensToDocument(tokens, stagedAssets, warnings);
 
-  // Restore footnotes into document
+  const preparedNotes = prepareMarkdownNotes(manuscriptText, md);
+
+  const tokens = md.parse(preparedNotes.markdown, {});
+  const document = readMarkdownTokens(tokens, (warning) => warnings.push(warning), (token) => bundlePicture(token, stagedAssets, warnings));
+
   const finishedNotes = preparedNotes.finish(document);
   const finalDoc = finishedNotes.document;
-  for (const w of finishedNotes.warnings) {
-    warnings.push(w);
-  }
+  finishedNotes.warnings.forEach((w) => warnings.push(w));
 
-  // Project model construction
   let title = manifestTitle;
   if (!title) {
     const firstNode = finalDoc.content?.[0];
@@ -749,43 +291,17 @@ export async function importMarkdownBundle(
     }
   }
   if (!title) {
-    title = filename.replace(/\.zip$/i, "").trim() || "Imported writing";
+    title = titleFromFilename(filename, /\.zip$/i);
   }
 
-  const project = newProject(title);
-  project.entries[0].content = finalDoc;
-  project.entries[0].text = textOf(finalDoc);
-  if (finishedNotes.footnotes.length > 0) {
-    project.research = {
-      ...(project.research ?? emptyResearch()),
-      footnotes: finishedNotes.footnotes,
-    };
-  }
+  const project = draftProject(title, finalDoc.content ?? [], finishedNotes.footnotes);
   validateProject(project);
 
-  // Count nodes
-  let paragraphs = 0;
-  let images = 0;
-  let tables = 0;
-
-  function countNodes(node: JSONContent) {
-    if (node.type === "paragraph") paragraphs++;
-    else if (node.type === "image") images++;
-    else if (node.type === "table") tables++;
-    if (Array.isArray(node.content)) {
-      for (const child of node.content) countNodes(child);
-    }
-  }
-  countNodes(finalDoc);
+  const counts = countBlocks([finalDoc]);
   const notes = project.research?.footnotes?.length ?? 0;
 
-  // Filter staged assets to only those referenced in document
   const referencedAssetIds = collectAssetIds(finalDoc);
-  const keptAssets: PendingAsset[] = [];
-  for (const id of referencedAssetIds) {
-    const asset = stagedAssets.get(id);
-    if (asset) keptAssets.push(asset);
-  }
+  const keptAssets = [...referencedAssetIds].flatMap((id) => stagedAssets.get(id) ?? []);
 
   for (const [id] of stagedAssets) {
     if (!referencedAssetIds.has(id)) {
@@ -797,12 +313,7 @@ export async function importMarkdownBundle(
     project,
     assets: keptAssets,
     warnings,
-    counts: {
-      paragraphs,
-      images,
-      tables,
-      notes,
-    },
+    counts: { ...counts, notes },
     format: "Markdown bundle",
     filename,
   };

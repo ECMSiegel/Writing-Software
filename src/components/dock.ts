@@ -11,11 +11,11 @@ import { prefersReducedMotion } from "../motion";
 export const DOCK_RADIUS = 84;
 export const DOCK_PEAK = 1.5;
 
-/** 1 at or beyond the radius, `peak` at 0, cosine in between. */
-export function dockScale(distancePx: number, radius = DOCK_RADIUS, peak = DOCK_PEAK): number {
+/** 1 at or beyond the radius, DOCK_PEAK at 0, cosine in between. */
+export function dockScale(distancePx: number, radius = DOCK_RADIUS): number {
   const d = Math.abs(distancePx);
   if (!(d < radius)) return 1;
-  return 1 + (peak - 1) * (0.5 + 0.5 * Math.cos((Math.PI * d) / radius));
+  return 1 + (DOCK_PEAK - 1) * (0.5 + 0.5 * Math.cos((Math.PI * d) / radius));
 }
 
 /** Keyboard focus: the focused icon peaks, its neighbours step down by index distance. */
@@ -76,7 +76,7 @@ export function useDock(bar: RefObject<HTMLElement | null>, remountKey?: unknown
     };
     const onFocusOut = (e: FocusEvent) => {
       const next = e.relatedTarget as HTMLElement | null;
-      if (next && el.contains(next) && next.matches?.(ICONS)) return; // focusin re-sets
+      if (next && el.contains(next) && next.matches(ICONS)) return; // focusin re-sets
       el.removeAttribute("data-dock-key");
       reset();
     };

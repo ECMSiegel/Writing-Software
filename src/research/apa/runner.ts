@@ -6,8 +6,6 @@ import { apaInputKey, type ApaFormatted, type ApaInput } from "./types";
 const KEPT_RESULTS = 4;
 const finished = new Map<string, ApaFormatted>();
 const running = new Map<string, Promise<ApaFormatted>>();
-let newestKey: string | undefined;
-let latest: ApaFormatted | undefined;
 
 let worker: Worker | undefined;
 let workerBroken = false;
@@ -80,13 +78,8 @@ async function compute(input: ApaInput, key: string): Promise<ApaFormatted> {
 /** Formats the whole paper for this input. Never rejects: a failure is a result with `failed` set. */
 export function requestApa(input: ApaInput): Promise<ApaFormatted> {
   const key = apaInputKey(input);
-  newestKey = key;
-  const settle = (result: ApaFormatted) => {
-    if (key === newestKey) latest = result;
-    return result;
-  };
   const kept = finished.get(key);
-  if (kept) return Promise.resolve(settle(kept));
+  if (kept) return Promise.resolve(kept);
   let request = running.get(key);
   if (!request) {
     request = compute(input, key).then((result) => {
@@ -97,10 +90,5 @@ export function requestApa(input: ApaInput): Promise<ApaFormatted> {
     });
     running.set(key, request);
   }
-  return request.then(settle);
-}
-
-/** The result of the newest request that has finished (an older request that ends late never replaces it). */
-export function latestApa(): ApaFormatted | undefined {
-  return latest;
+  return request;
 }

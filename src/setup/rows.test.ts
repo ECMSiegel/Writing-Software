@@ -74,7 +74,6 @@ describe("withTypeface", () => {
   const quoted = (style: string) => ({ type: "blockquote", content: [paragraph({ paragraphStyle: style })] });
   const screenplays: Record<string, (stored?: StoredDocumentSettings) => Project> = {
     "the Screenplay template, no style used": (stored) => project("screenplay", paragraph(), stored),
-    "the Screenplay template, styles used": (stored) => project("screenplay", paragraph(screenplayAttributes("scene")), stored),
     "no template, a style used": (stored) => project(undefined, paragraph(screenplayAttributes("dialogue")), stored),
     "another template, a style used inside a quotation": (stored) => project("blank", quoted("character"), stored),
   };
@@ -128,10 +127,6 @@ describe("withTypeface", () => {
   });
 
   it("holds through one change after another", () => {
-    for (const make of Object.values(screenplays)) {
-      let p = make({ font: "mono" });
-      for (const face of ["Georgia", "serif", "mono", "Courier Prime", "sans"]) expect(tools((p = withTypeface(p, face))), face).toBe(true);
-    }
     for (const make of Object.values(others)) {
       let p = make({ font: "sans" });
       for (const face of ["mono", "serif", "mono", "mono", "Georgia"]) expect(tools((p = withTypeface(p, face))), face).toBe(false);

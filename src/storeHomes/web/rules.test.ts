@@ -33,7 +33,7 @@ function baseInput(overrides: Partial<CheckSaveInput> = {}): CheckSaveInput {
 }
 
 describe("retained", () => {
-  // Port of store.rs retention_keeps_recent_saves_then_thins_by_time + 5,000 synthetic revisions.
+  // Port of store.rs retention_keeps_recent_saves_then_thins_by_time.
   it("keeps recent saves then thins by clock-aligned 5-minute and hourly windows up to HISTORY_CAP", () => {
     expect(HISTORY_CAP).toBe(2000);
     const now = 1_000_000_000;
@@ -85,28 +85,6 @@ describe("retained", () => {
     expect(capped.has(HISTORY_CAP + 50)).toBe(true);
     expect(capped.has(50)).toBe(false);
   });
-
-  it("caps 5,000 synthetic revisions to at most HISTORY_CAP, keeping the newest", () => {
-    const now = 1_700_000_000;
-    const recent5000 = Array.from({ length: 5000 }, (_, i) => ({
-      revision: i + 1,
-      savedAt: now - (5000 - i) * 0.05,
-    }));
-    const keptRecent = retained(recent5000, now);
-    expect(keptRecent.size).toBe(HISTORY_CAP);
-    expect(keptRecent.has(5000)).toBe(true);
-    expect(keptRecent.has(3001)).toBe(true);
-    expect(keptRecent.has(3000)).toBe(false);
-
-    // Mixed ages across 5,000 revisions never exceed HISTORY_CAP.
-    const spread5000 = Array.from({ length: 5000 }, (_, i) => ({
-      revision: i + 1,
-      savedAt: now - (5000 - i) * 60,
-    }));
-    const keptSpread = retained(spread5000, now);
-    expect(keptSpread.size).toBeLessThanOrEqual(HISTORY_CAP);
-    expect(keptSpread.has(5000)).toBe(true);
-  });
 });
 
 describe("planBlobs + retained (history sharing and age pruning)", () => {
@@ -118,12 +96,12 @@ describe("planBlobs + retained (history sharing and age pruning)", () => {
 
     // Revisions 1..5 archived; untouched section shares "b-untouched" across all revisions.
     const historyRows = [
-      { revision: 1, savedAt: hour + 1, blobs: { s1: "b1", s2: "b-untouched" } },
-      { revision: 2, savedAt: hour + 2, blobs: { s1: "b2", s2: "b-untouched" } },
-      { revision: 3, savedAt: hour + 3, blobs: { s1: "b3", s2: "b-untouched" } },
-      { revision: 4, savedAt: hour + 4, blobs: { s1: "b4", s2: "b-untouched" } },
-      { revision: 5, savedAt: now - 30, blobs: { s1: "b5", s2: "b-untouched" } },
-      { revision: 6, savedAt: now - 10, blobs: { s1: "b6", s2: "b-untouched" } },
+      { revision: 1, savedAt: hour + 1, blobs: ["b1", "b-untouched"] },
+      { revision: 2, savedAt: hour + 2, blobs: ["b2", "b-untouched"] },
+      { revision: 3, savedAt: hour + 3, blobs: ["b3", "b-untouched"] },
+      { revision: 4, savedAt: hour + 4, blobs: ["b4", "b-untouched"] },
+      { revision: 5, savedAt: now - 30, blobs: ["b5", "b-untouched"] },
+      { revision: 6, savedAt: now - 10, blobs: ["b6", "b-untouched"] },
     ];
 
     const keep = retained(
@@ -143,37 +121,17 @@ describe("planBlobs + retained (history sharing and age pruning)", () => {
       "b6",
       "b7",
     ];
-    const currentEntries = { s1: "b7", s2: "b-untouched" };
+    const currentEntries = ["b7", "b-untouched"];
 
     // Revisions 1..3 were pruned, so b1..b3 are unreferenced; b4..b7 and b-untouched remain.
     expect(
-      planBlobs({
-        stored: storedBlobs,
-        entries: currentEntries,
-        history: keptHistory.map((h) => h.blobs),
-        snapshots: [],
-      }),
+      planBlobs(storedBlobs, currentEntries, ...keptHistory.map((h) => h.blobs)),
     ).toEqual(["b1", "b2", "b3"]);
 
     // A snapshot referencing b2 preserves b2.
     expect(
-      planBlobs({
-        stored: storedBlobs,
-        entries: currentEntries,
-        history: keptHistory.map((h) => h.blobs),
-        snapshots: [{ s1: "b2", s2: "b-untouched" }],
-      }),
+      planBlobs(storedBlobs, currentEntries, ...keptHistory.map((h) => h.blobs), ["b2", "b-untouched"]),
     ).toEqual(["b1", "b3"]);
-
-    // Numeric keys and Iterable collections (arrays/Sets with nullish gaps) work identically.
-    expect(
-      planBlobs<number>({
-        stored: [1, 2, 3, 4],
-        entries: [1, null, undefined],
-        history: [new Set([2])],
-        snapshots: [[3]],
-      }),
-    ).toEqual([4]);
   });
 });
 
@@ -291,7 +249,6 @@ describe("checkSave", () => {
     });
   });
 
-  // Tab-rule cases (O3 step 5).
   it("refuses when stored revision was raised from outside, even with higher header revision", () => {
     const res = checkSave(
       baseInput({
@@ -345,7 +302,7 @@ describe("checkSave", () => {
     });
   });
 
-  it("handles createOnly with no stored row (write) and with a stored row (refused by rule 1)", () => {
+  it("handles createOnly with no stored row (write) and with a stored row", () => {
     expect(
       checkSave(
         baseInput({

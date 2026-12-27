@@ -7,18 +7,17 @@ import { citationStyleOf, listTitle } from "../../research/citationStyle";
 import { exportMargins } from "../../page/margins";
 import { paperPt } from "../../page/paper";
 import { pageLabelPosition, pageNumberingOf } from "../pageLabel";
-import { documentBlocks, type Block, type ExportProject, type Inline } from "../document";
+import { documentBlocks, marker, type Block, type ExportProject, type Inline } from "../document";
 import { createEndnoteBlocks } from "../document/notes";
-import { placeSpans } from "../document/tables";
+import { placeSpans, rowGroups } from "../document/tables";
 import { contentsEntries, tocEntries } from "../document/toc";
 import { frontMatterBlockCount } from "../frontMatter";
 import { noteParagraphs } from "../pdf/notes";
 import type { FontPlan, TypstBlock, TypstCell, TypstData, TypstLang, TypstRun, TypstText } from "./types";
 
 type Model = ReturnType<typeof documentBlocks>;
-export type TypstDataOptions = { layoutId?: string; model?: Model };
+export type TypstDataOptions = { model?: Model };
 
-const BODY_FAMILY: Record<string, string> = { serif: "Times New Roman", sans: "Arial", mono: "Courier New" };
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const LINE_ENDS = /(\r\n|\r|\n|\t)/;
 
@@ -100,8 +99,6 @@ function runsOf(inlines: Inline[], ctx: Ctx): TypstRun[] {
 }
 
 const plainText = (inlines: Inline[]) => inlines.map((r) => (r.lineBreak ? "\n" : r.text)).join("");
-const marker = (b: Block) =>
-  b.list?.kind === "bullet" ? "• " : b.list?.kind === "ordered" ? `${b.list.number ?? 1}. ` : "";
 const ALIGNS = ["left", "center", "right", "justify"];
 
 function textBlock(b: Block, ctx: Ctx, inCell: boolean): TypstText {
@@ -131,22 +128,6 @@ function textBlock(b: Block, ctx: Ctx, inCell: boolean): TypstText {
   };
 }
 
-/** Rows joined by a merged cell down form one group (as in the old exporter); the leading all-header groups repeat. */
-function headerRowCount(rows: { header: boolean }[][], placed: { rowspan: number }[][]): number {
-  const groups: [number, number][] = [];
-  for (let start = 0, end = 1; start < rows.length; start = end, end = start + 1) {
-    for (let r = start; r < end; r++)
-      rows[r].forEach((_, c) => {
-        end = Math.max(end, Math.min(rows.length, r + placed[r][c].rowspan));
-      });
-    groups.push([start, end]);
-  }
-  const isHeader = (g: [number, number]) => rows.slice(g[0], g[1]).every((row) => row.length > 0 && row.every((c) => c.header));
-  const leading = groups.findIndex((g) => !isHeader(g));
-  const headerGroups = leading < 0 ? 1 : leading;
-  return groups.slice(0, headerGroups).reduce((n, g) => n + (g[1] - g[0]), 0);
-}
-
 function convert(b: Block, ctx: Ctx, inCell = false): TypstBlock | null {
   if (b.kind === "pageBreak") return inCell ? null : { kind: "pageBreak" };
   if (b.image) {
@@ -174,7 +155,7 @@ function convert(b: Block, ctx: Ctx, inCell = false): TypstBlock | null {
       kind: "table",
       columns: b.table.columns,
       ...(b.table.colWidths ? { colWidths: [...b.table.colWidths] } : {}),
-      headerRows: headerRowCount(b.table.rows, placed),
+      headerRows: rowGroups(b.table.rows, placed).headerRows,
       rows,
     };
   }
@@ -193,8 +174,6 @@ export function typstData(
   const numbering = pageNumberingOf(project);
   const margins = exportMargins(s);
   const paper = paperPt(project.pageLayout?.paper);
-  // The plan's body family always wins; an empty one falls back to the family the setting names.
-  const body = plan.body || BODY_FAMILY[s.font] || BODY_FAMILY.serif;
   const footnotes = s.notes !== "end";
   const ctx: Ctx = {
     s,
@@ -244,7 +223,7 @@ export function typstData(
       fontSize: s.fontSize,
       lineSpacing: s.lineSpacing,
       hyphenate: !!s.hyphenate,
-      font: { body, mono: plan.mono || BODY_FAMILY.mono },
+      font: { body: plan.body, mono: plan.mono },
       numbers: {
         show: !!s.pageNumbers,
         position: pageLabelPosition(s),
@@ -257,7 +236,7 @@ export function typstData(
       endnotes: s.notes === "end",
     },
     layout: {
-      id: options.layoutId ?? (citationStyleOf(project.research) === "apa" ? "apa" : "default"),
+      id: citationStyleOf(project.research) === "apa" ? "apa" : "default",
       titlePageFirst: layout.titlePageUnnumbered,
       bibliographyTitle,
     },

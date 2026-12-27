@@ -58,7 +58,7 @@ export type CheckSaveResult = (
   | { action: "refuse"; message: string }
 ) & { editingBase: number | null };
 
-const ALREADY_EXISTS_MSG =
+export const ALREADY_EXISTS_MSG =
   "A project with this identity already exists; nothing was replaced.";
 const NEWER_REVISION_MSG =
   "A newer revision is already on disk. Your recovery journal has been kept.";
@@ -93,7 +93,6 @@ export function checkSave(input: CheckSaveInput): CheckSaveResult {
       ? stored.revision
       : input.editingBase;
 
-  // Rule 3 (when no row is stored, Rules 1 and 2 cannot match).
   if (stored === null) {
     if (createOnly || (baseRevision === null && editingBase === null)) {
       return { action: "write", editingBase };
@@ -101,29 +100,25 @@ export function checkSave(input: CheckSaveInput): CheckSaveResult {
     return { action: "refuse", message: OLDER_THAN_EXPECTED_MSG, editingBase };
   }
 
-  // Rule 1: createOnly refuses when a stored row already exists.
   if (createOnly) {
     return { action: "refuse", message: ALREADY_EXISTS_MSG, editingBase };
   }
 
-  // Rule 2: identical retry at the same revision is a no-op before any base check.
+  // Identical retry at the same revision is a no-op before any base check.
   if (stored.revision === sent.revision) {
     return sameSentContent(stored, sent)
       ? { action: "noop", editingBase }
       : { action: "refuse", message: NEWER_REVISION_MSG, editingBase };
   }
 
-  // Rule 4: baseRevision above stored revision.
   if (baseRevision !== null && baseRevision > stored.revision) {
     return { action: "refuse", message: OLDER_THAN_EXPECTED_MSG, editingBase };
   }
 
-  // Rule 5: sent revision below stored revision.
   if (sent.revision < stored.revision) {
     return { action: "refuse", message: NEWER_REVISION_MSG, editingBase };
   }
 
-  // Rule 6: tab editingBase rule.
   if (editingBase === null) {
     return { action: "refuse", message: DID_NOT_OPEN_MSG, editingBase };
   }
@@ -131,60 +126,14 @@ export function checkSave(input: CheckSaveInput): CheckSaveResult {
     return { action: "refuse", message: CHANGED_IN_OTHER_TAB_MSG, editingBase };
   }
 
-  // Rule 7: write.
   return { action: "write", editingBase };
 }
-
-export type BlobRefCollection<K extends string | number = string> =
-  | Iterable<K | null | undefined>
-  | Record<string, K | null | undefined>;
-
-function addBlobRefs<K extends string | number>(
-  refs: BlobRefCollection<K>,
-  used: Set<K>,
-): void {
-  if (
-    typeof refs === "object" &&
-    refs !== null &&
-    Symbol.iterator in refs &&
-    typeof refs[Symbol.iterator] === "function"
-  ) {
-    for (const key of refs) {
-      if (key !== null && key !== undefined) used.add(key);
-    }
-    return;
-  }
-  for (const key of Object.values(refs as Record<string, K | null | undefined>)) {
-    if (key !== null && key !== undefined) used.add(key);
-  }
-}
-
-export type PlanBlobsInput<K extends string | number = string> = {
-  stored: Iterable<K>;
-  entries: BlobRefCollection<K>;
-  history: Iterable<BlobRefCollection<K>>;
-  snapshots: Iterable<BlobRefCollection<K>>;
-};
 
 /**
  * Returns the stored blob keys that no current entry, kept history row, or
  * snapshot still references.
  */
-export function planBlobs<K extends string | number = string>(
-  input: PlanBlobsInput<K>,
-): K[] {
-  const used = new Set<K>();
-  addBlobRefs(input.entries, used);
-  for (const row of input.history) addBlobRefs(row, used);
-  for (const snap of input.snapshots) addBlobRefs(snap, used);
-
-  const unused: K[] = [];
-  const seen = new Set<K>();
-  for (const key of input.stored) {
-    if (!seen.has(key) && !used.has(key)) {
-      seen.add(key);
-      unused.push(key);
-    }
-  }
-  return unused;
+export function planBlobs(stored: string[], ...named: string[][]): string[] {
+  const used = new Set(named.flat());
+  return stored.filter((key) => !used.has(key));
 }

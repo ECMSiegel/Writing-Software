@@ -19,35 +19,26 @@ export interface ExpectLinearOptions {
   maxRatio?: number;
 }
 
-interface Timing {
-  wallMs: number;
-  /** The smaller of CPU time and wall time. */
-  ms: number;
-}
-
 /** Returns exactly `size` characters made by repeating `pattern`. */
 export function repeatTo(pattern: string, size: number): string {
   return pattern.repeat(Math.ceil(size / pattern.length)).slice(0, size);
 }
 
-async function timeRun<T>(fn: (input: T) => unknown, input: T, label: string, backstopMs: number): Promise<Timing> {
+async function timeRun<T>(fn: (input: T) => unknown, input: T, label: string, backstopMs: number): Promise<number> {
   const wallStart = performance.now();
   const cpuStart = process.cpuUsage();
   await fn(input);
   const cpu = process.cpuUsage(cpuStart);
   const wallMs = performance.now() - wallStart;
   if (wallMs > backstopMs) throw new Error(`${label} took ${wallMs.toFixed(0)} ms, over the ${backstopMs} ms backstop`);
-  return { wallMs, ms: Math.min((cpu.user + cpu.system) / 1000, wallMs) };
+  return Math.min((cpu.user + cpu.system) / 1000, wallMs);
 }
 
 /** Warms up once, then returns the fastest of three timed runs. Outside load only adds time. */
-async function fastest<T>(fn: (input: T) => unknown, input: T, label: string, backstopMs: number): Promise<Timing> {
+async function fastest<T>(fn: (input: T) => unknown, input: T, label: string, backstopMs: number): Promise<number> {
   await timeRun(fn, input, `${label} warm-up`, backstopMs);
-  let best: Timing = { wallMs: Infinity, ms: Infinity };
-  for (let run = 0; run < 3; run++) {
-    const timing = await timeRun(fn, input, `${label} run`, backstopMs);
-    best = { wallMs: Math.min(best.wallMs, timing.wallMs), ms: Math.min(best.ms, timing.ms) };
-  }
+  let best = Infinity;
+  for (let run = 0; run < 3; run++) best = Math.min(best, await timeRun(fn, input, `${label} run`, backstopMs));
   return best;
 }
 
@@ -65,14 +56,14 @@ export async function expectLinear<T>(
   const tSmall = await fastest(fn, small, `size ${n}`, backstopMs);
   const tBig = await fastest(fn, big, `size ${factor * n}`, backstopMs);
   // Too fast to time reliably: only check that the big run is nowhere near slow.
-  if (tSmall.ms < 1) {
-    if (tBig.ms >= 200) throw new Error(`size ${factor * n} took ${tBig.ms.toFixed(1)} ms, over the 200 ms bound for a fast function`);
+  if (tSmall < 1) {
+    if (tBig >= 200) throw new Error(`size ${factor * n} took ${tBig.toFixed(1)} ms, over the 200 ms bound for a fast function`);
     return;
   }
-  const ratio = tBig.ms / tSmall.ms;
+  const ratio = tBig / tSmall;
   if (ratio >= maxRatio) {
     throw new Error(
-      `Time grows ${ratio.toFixed(1)}x when input grows ${factor}x (${tSmall.ms.toFixed(1)} ms at ${n}, ${tBig.ms.toFixed(1)} ms at ${factor * n}); limit ${maxRatio}x, linear is about ${factor}x`,
+      `Time grows ${ratio.toFixed(1)}x when input grows ${factor}x (${tSmall.toFixed(1)} ms at ${n}, ${tBig.toFixed(1)} ms at ${factor * n}); limit ${maxRatio}x, linear is about ${factor}x`,
     );
   }
 }

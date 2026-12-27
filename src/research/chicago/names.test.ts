@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Source, SourceCreator } from "../types";
-import { authors, isOrganization } from "./names";
+import type { Source } from "../types";
+import { authors } from "./names";
 
 const legacy = (...names: string[]): Source => ({ id: "n", kind: "book", title: "T", authors: names });
 const people = (count: number): Source => ({
@@ -50,16 +50,20 @@ describe("how many authors print", () => {
   });
 });
 
-describe("isOrganization", () => {
-  it("is true only when organization is true", () => {
-    expect(isOrganization({ role: "author", literal: "Harbor Trust", organization: true } as SourceCreator)).toBe(true);
-    expect(isOrganization({ role: "author", literal: "Harbor Trust" })).toBe(false);
-    expect(isOrganization({ role: "author", given: "A", family: "B", organization: false })).toBe(false);
-  });
+describe("organisation creators", () => {
   it("an organisation or literal-only creator prints as one name", () => {
     const s: Source = { id: "o", kind: "book", title: "T", authors: [], creators: [{ role: "author", literal: "Harbor Trust", organization: true }] };
     expect(authors(s)).toBe("Harbor Trust");
     expect(authors(s, true)).toBe("Harbor Trust");
     expect(authors(s, false, true)).toBe("Harbor Trust");
+  });
+});
+
+describe("a last name that holds a comma", () => {
+  it("takes no \"and\" inside it in a bibliography", () => {
+    const s: Source = { id: "c", kind: "book", title: "T", authors: [], creators: [
+      { role: "author", given: "Ann", family: "Lee" }, { role: "author", given: "Bo", family: "Ray" }, { role: "author", literal: "Harbor Trust, Inc.", organization: true },
+    ] };
+    expect(authors(s, true)).toBe("Lee, Ann, Bo Ray, and Harbor Trust, Inc.");
   });
 });

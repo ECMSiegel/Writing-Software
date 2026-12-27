@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { newProject, type Project } from "../model";
 import {
-  adoptTimeline, clearRedo, dropMarksOf, dropTimeline, endTypingVisit, findStep, hasStep, moveItem, newestEligible, onStepApplied,
+  adoptTimeline, clearRedo, dropMarksOf, dropTimeline, endTypingVisit, findStep, marksToSteps, moveItem, newestEligible, onStepApplied,
   onTimelineDropped, pushMark, pushStep, redoAvailable, setKnownRevision, setMarkPort, timelineOf, trimMarks, undoAvailable, type Item, type Step,
 } from "./timeline";
 
@@ -174,11 +174,11 @@ describe("what a history keeps", () => {
 
   it("undoStep of a step that is gone returns false", () => {
     const id = push("a")!;
-    expect(hasStep(p.id, id)).toBe(true);
+    expect(findStep(p.id, id)).not.toBeNull();
     press();
-    expect(hasStep(p.id, id)).toBe(false);
+    expect(findStep(p.id, id)).toBeNull();
     dropTimeline(p.id);
-    expect(hasStep(p.id, id)).toBe(false);
+    expect(findStep(p.id, id)).toBeNull();
   });
 
   it("a hundred steps; the marks an old step stood on leave with it, other editors' marks stay", async () => {
@@ -233,5 +233,33 @@ describe("what a history keeps", () => {
     dropTimeline(p.id);
     offs.forEach((off) => off());
     expect(seen).toEqual([`push ${id}`, `undo ${id}`, `redo ${id}`, "dropped true"]);
+  });
+});
+
+describe("typing whose editor a step takes away", () => {
+  const patch = { changes: [{ kind: "field" as const, path: "title", before: "", after: "x" }], places: { before: new Map(), after: new Map() } };
+  const items = () => [done(), undone()];
+
+  it("becomes steps in the same places where it is known what it changed; the rest goes with the editor", async () => {
+    await type("a");
+    await type("b");
+    await type("a");
+    push("Rename");
+    await type("a");
+    const t = timelineOf(p.id);
+    [t.done, t.undone] = [t.done.slice(0, 3).map((item, i) => (i && item.kind === "mark" ? { ...item, patch } : item)),
+      t.done.slice(3).map((item) => (item.kind === "mark" ? { ...item, patch } : item))];
+    marksToSteps(p.id, (mark) => mark.editorId === "a");
+    dropMarksOf("a");
+    expect(items()).toEqual([["b", "Typing"], ["Rename", "Typing"]]);
+  });
+
+  it("counts for the limit of 100 steps from the next step on", async () => {
+    for (let i = 0; i < 130; i++) await type("a");
+    const t = timelineOf(p.id);
+    t.done = t.done.map((item) => (item.kind === "mark" ? { ...item, patch } : item));
+    marksToSteps(p.id, () => true);
+    push("Rename");
+    expect(items()[0]).toEqual([...Array(99).fill("Typing"), "Rename"]);
   });
 });

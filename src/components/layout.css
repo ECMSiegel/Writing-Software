@@ -1,4 +1,4 @@
-/* Layout primitives (plan: docs/agent-work/2026-11-12-layout-primitives/PLAN.md, "The system").
+/* Layout primitives.
    Every bar, list row, menu, panel and icon button takes its spacing from these classes; sizes come
    only from the tokens on :root in src/styles.css. Rules of use: a component never sets margin on
    itself (the parent's gap spaces children); text and icon ink start at --edge; any z-index of 10 or
@@ -15,7 +15,6 @@
 .bar {
   display: flex;
   align-items: center;
-  box-sizing: border-box;
   height: var(--bar-height);
   padding-inline: var(--edge);
   gap: var(--gap, var(--space-2));
@@ -23,7 +22,7 @@
 .bar-compact {
   height: var(--control-height);
 }
-/* A bar that grows past --bar-height only when its children wrap (RS-3: the Research tabs at a compact panel). */
+/* A bar that grows past --bar-height only when its children wrap (the Research tabs at a compact panel). */
 .bar-wrap {
   height: auto;
   min-height: var(--bar-height);
@@ -32,10 +31,10 @@
 .bar-main {
   --edge: var(--edge-main);
 }
-/* The working column (WS-2): on a window wider than the formatting bar, the top bar, the formatting bar,
+/* The working column: on a window wider than the formatting bar, the top bar, the formatting bar,
    the Find rows and the footer share one band as wide as the bar with every group, centred.
    --work-column-width is measured and set on .workspace by FormatBar; unset, this is the bar's own edge. */
-/* W26, A6, A7: one centre for the bars' band, held inside the bar's edges, so the two paddings stay
+/* One centre for the bars' band, held inside the bar's edges, so the two paddings stay
    complementary while the room rule moves the page. With no pads this is max(--edge, half the spare room). */
 .work-column { --work-shift-start: calc((var(--page-pad-start, 0px) - var(--page-pad-end, 0px)) / 2); --work-shift-end: calc(-1 * var(--work-shift-start)); padding-inline: clamp(var(--edge), calc((100% - var(--work-column-width, 100%)) / 2 + var(--work-shift-start)), calc(100% - var(--work-column-width, 100%) - var(--edge))) clamp(var(--edge), calc((100% - var(--work-column-width, 100%)) / 2 + var(--work-shift-end)), calc(100% - var(--work-column-width, 100%) - var(--edge))); }
 .bar-divider {
@@ -85,7 +84,7 @@
 .gap-6 {
   --gap: var(--space-6);
 }
-/* A box that keeps a height measured in script (SC-8: a section's place-holder in "Scroll through sections"). */
+/* A box that keeps a height measured in script (a section's place-holder in "Scroll through sections"). */
 .measured-block {
   block-size: var(--measured-height);
 }
@@ -116,7 +115,7 @@
 .indent {
   padding-inline-start: var(--slot);
 }
-/* A row at a depth in a flat outline (the Projects page, OB2): its start padding is the row's
+/* A row at a depth in a flat outline (the Projects page): its start padding is the row's
    --edge plus one --slot per level, set as --depth on the row. After .row, so it wins the start side. */
 .depth {
   padding-inline-start: calc(var(--edge) + var(--depth, 0) * var(--slot));
@@ -142,7 +141,7 @@
   --edge: 0px;
   --row-height: var(--row-height-compact);
 }
-/* The shared tip's inset (OverflowTip, WS-4). */
+/* The shared tip's inset (OverflowTip). */
 .tip {
   padding: var(--space-1) var(--space-2);
 }
@@ -176,14 +175,13 @@
   margin-inline-start: calc((var(--slot-toolbar-w) - var(--icon-size)) / -2);
 }
 
-/* The shared pieces of 0.8.0 (card W26; docs/design-system.md, "Layout primitives"). Each comment names the
-   cards that use the piece. A card never writes its own version of one. */
+/* The shared pieces of 0.8.0 (docs/design-system.md, "Layout primitives"). */
 
-/* J2: two balanced columns. 992px is two of 480 and one --space-6. Ordinary boxes that wrap at a height set by
+/* Two balanced columns. 992px is two of 480 and one --space-6. Ordinary boxes that wrap at a height set by
    script (SettingsPage, balanceColumns), never CSS multi-column: WebKit does not paint a sticky, scaled or faded
    box in the second column of one. */
 .columns-host { container-type: inline-size; }
-/* I3: holding a .pane-split, the host passes its height on. */
+/* Holding a .pane-split, the host passes its height on. */
 .columns-host:has(> .pane-split) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .columns-2 > * { padding-block-end: var(--space-6); }
 @container (min-width: 992px) {
@@ -191,37 +189,42 @@
   .columns-2 > * { inline-size: calc(50% - var(--space-6) / 2); }
 }
 
-/* F4, L4: the scrolling body of a docked panel. A zero basis: with `auto` a tall body squeezes the panel's title bar. */
+/* The scrolling body of a docked panel. A zero basis: with `auto` a tall body squeezes the panel's title bar. */
 .panel-body { flex: 1 1 0; min-height: 0; overflow-y: auto; --edge: 0px; margin-inline: calc(-1 * var(--space-1)); padding-inline: var(--space-1); padding-block: var(--space-1) var(--space-5); }
 .panel-body > * { flex-shrink: 0; }
-/* L4: Research's body stands a level further in, so its panel holds the --space-1 the body stands out by on each side. */
+/* Research's body stands a level further in, so its panel holds the --space-1 the body stands out by on each side. */
 .research-panel { margin-inline: calc(-1 * var(--space-1)); padding-inline: var(--space-1); }
 
-/* F1: the heading row of a FoldSection. Twice the class, so a panel's own button rule loses. */
+/* The heading row of a FoldSection. Twice the class, so a panel's own button rule loses. */
 .fold-row.fold-row { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; min-height: var(--row-height); padding-block: 0; padding-inline: var(--edge); color: var(--text); font-size: var(--type-body); font-weight: 600; text-align: start; }
 .fold-row > .fold-title { flex: 0 1 auto; min-width: 0; }
 /* The focus ring goes round the name: a row at a panel's edge would cut it. The row's own stays, unpainted, for forced colours. */
 .fold-row:focus-visible { outline-color: transparent; }
 .fold-row:focus-visible > .fold-title { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
 
-/* F4, F5, F6, F7, L3: a label and its control; the control goes under the label when there is no room. */
+/* A label and its control; the control goes under the label when there is no room. */
 .field-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: var(--control-height); padding-inline: var(--edge); }
-.field-row > :first-child { flex: 1 0 auto; max-width: 100%; }
+/* The label takes all the spare room, so a text box or a list stretches only on a line of its own, where it takes the whole line. */
+.field-row > :first-child { flex: 9999 0 auto; max-width: 100%; }
 .field-row > input:first-child:not([type="checkbox"]) { flex: 1 1 calc(var(--slot) * 8); }
 .field-row > :last-child { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.field-row > :is(input:not([type="checkbox"]), .dropdown):last-child { flex-grow: 1; }
 .field-row > .row-trail { margin-inline-start: 0; }
+/* A list of field rows that breaks all one way (Research's citation rows): under 22em, where the longest answer no longer fits beside its label, none does. */
+.field-list { container: field-list / inline-size; }
+@container field-list (max-width: 22em) { .field-list .field-row > :first-child { flex-basis: 100%; } }
 
-/* I1, J4, J8, J10: one tick row in every list. */
+/* One tick row in every list. */
 .tick-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); min-width: 0; }
 .tick-row > .tick-label { flex: 1 1 auto; align-self: stretch; min-width: 0; font-size: var(--type-body); }
 .tick-inset > .tick-row, .tick-inset > * > .tick-row { padding-inline: var(--edge); }
 
-/* H2, H3: a line of the Contents page. A long name wraps; number and dots stand on its last baseline. */
+/* A line of the Contents page. A long name wraps; number and dots stand on its last baseline. */
 .contents-line { display: grid; grid-template-columns: auto minmax(var(--space-6), 1fr) auto; align-items: last baseline; align-content: center; gap: var(--space-2); min-width: 0; }
 .contents-line button { display: block; min-width: 0; padding: 0; font: inherit; color: inherit; text-align: start; }
 .leader { min-width: var(--space-4); border-block-end: 1px dotted currentColor; }
 
-/* I3: a fixed column beside a scrolling one, inside a .columns-host; under the one threshold the column
+/* A fixed column beside a scrolling one, inside a .columns-host; under the one threshold the column
    is gone, from the Tab order too. */
 .pane-split { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); flex: 1 1 auto; min-height: 0; }
 .pane-split > * { grid-column: 2; min-height: 0; overflow-y: auto; }
@@ -229,48 +232,48 @@
 @container not (min-width: 992px) { .pane-split > :first-child { display: none; } }
 .pane-split[data-rail="off"] > :first-child { display: none; }
 
-/* O12: a frame that takes the height left in a dialog. */
+/* A frame that takes the height left in a dialog. */
 .fill-box { display: block; flex: 1 1 0; min-height: 0; inline-size: 100%; border: 0; }
-/* H3, C8: a real-size hidden box for measuring. */
+/* A real-size hidden box for measuring. */
 .offscreen { position: fixed; inset-block-start: 0; inset-inline-start: 0; visibility: hidden; pointer-events: none; }
-/* M4: a leaving panel held where it was. */
+/* A leaving panel held where it was. */
 .out-of-flow { position: absolute; inset-block-start: var(--measured-top); inset-inline-start: var(--measured-left); inline-size: var(--measured-width); block-size: var(--measured-height); z-index: var(--layer-bar); pointer-events: none; }
-/* F4, F6, G7, C8, L3, L5, L6: the one quiet sentence. */
+/* The one quiet sentence. */
 .quiet-note { margin-block: 0; font-size: var(--type-small); color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 
-/* J3, I3: the header row of the two large dialogs (lead, title, aside, X on one centre line). */
+/* The header row of the two large dialogs (lead, title, aside, X on one centre line). */
 .dialog-head { display: flex; align-items: center; gap: var(--space-3); }
 .dialog-head > h2 { flex: 0 1 auto; min-width: 0; margin: 0; }
 .dialog-aside { display: flex; flex: 1 1 0; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); min-width: 0; }
 .dialog-aside > * { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; max-width: 100%; }
-/* J3, I3, I4: the two large sizes, and a window held at the top. */
+/* The two large sizes, and a window held at the top. */
 .dialog.dialog-grand { width: min(calc(100vw - var(--dialog-edge)), var(--dialog-grand)); max-height: var(--dialog-cap); min-height: var(--dialog-least); }
 .dialog.dialog-preview { width: var(--dialog-preview); height: var(--dialog-cap); max-height: var(--dialog-cap); }
 .modal-backdrop.is-pinned { align-items: flex-start; padding-block-start: calc((100vh - var(--dialog-cap)) / 2); }
 
-/* E4, O6, O7, O9, O14: a list of rows in a dialog or a page. */
-.choice-list { --edge: 0px; }
+/* A list of rows in a dialog or a page. */
+.choice-list { --edge: 0px; padding-inline: var(--edge); }
 .choice-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-3); row-gap: var(--space-1); min-height: var(--row-height); }
 .choice-text { display: flex; flex-direction: column; flex: 1 1 calc(var(--slot) * 8); min-width: 0; overflow-wrap: anywhere; }
 .choice-actions { display: flex; flex: none; flex-wrap: wrap; gap: var(--space-3); }
 
-/* A6, A7: the room rule moves the page and the ruler strip, on screen only. A7 sets --page-inset per view. */
+/* The room rule moves the page and the ruler strip, on screen only. --page-inset is set per view. */
 @media screen {
   .editor-viewport.page-slide { padding-inline: calc(var(--page-inset) + var(--page-pad-start, 0px)) calc(var(--page-inset) + var(--page-pad-end, 0px)); }
   .page-slide.is-paged .ruler-strip { margin-inline: calc(-1 * (var(--page-inset) + var(--page-pad-start, 0px))) calc(-1 * (var(--page-inset) + var(--page-pad-end, 0px))); padding-inline: calc(var(--page-inset) + var(--page-pad-start, 0px)) calc(var(--page-inset) + var(--page-pad-end, 0px)); }
 }
 
-/* A7: the PDF find row's line of its own gives its gap back. With the gap the row asked for 8 px more than while it
+/* The PDF find row's line of its own gives its gap back. With the gap the row asked for 8 px more than while it
    shows a count, and at some widths wrapped, so Previous and Next jumped. */
 .pdf-find-status.is-line { margin-inline-end: calc(-1 * var(--space-2)); }
 
-/* C8: a text area outside a dialog; styles.css gives it the input's box. */
+/* A text area outside a dialog; styles.css gives it the input's box. */
 textarea.text-box { display: block; inline-size: 100%; font: inherit; resize: vertical; }
 
-/* C9: the rail with more dashes than fit at one pitch each. It scrolls, and every dash keeps its hit area. */
+/* The rail with more dashes than fit at one pitch each. It scrolls, and every dash keeps its hit area. */
 .spy-rail { --rail-pitch: var(--space-3); }
 .spy-rail[data-full] { justify-content: flex-start; overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; gap: calc(var(--rail-pitch) - 1px - 1px); padding-block: var(--space-2); padding-inline: var(--space-2); width: calc(var(--space-4) + var(--space-2) * 3); right: calc(var(--edge) - var(--space-2)); }
 .rail-box .spy-rail[data-full] { right: calc(var(--space-2) * -1); }
 
-/* H3, L3: a row or list whose box already gives it the edge. Last, so it wins over .menu and .panel. */
+/* A row or list whose box already gives it the edge. Last, so it wins over .menu and .panel. */
 .flush { --edge: 0px; }

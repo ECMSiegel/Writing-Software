@@ -5,7 +5,7 @@ import { BLOCKS } from "./pageConfig";
 import { rankSettings, type Result } from "./search";
 import { allSettings, type SettingDef } from "./store";
 
-// Which commands exist is the test's to say: Document setup's arrive with another card.
+// Which commands exist is the test's to say.
 const registered = vi.hoisted(() => new Set<string>());
 vi.mock("../actions/registry", async (original) => ({
   ...(await original<typeof import("../actions/registry")>()),

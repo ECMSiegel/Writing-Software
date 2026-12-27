@@ -7,10 +7,11 @@ import { projectMarkdown } from "../export/textExport";
 import { parseMarkdownNotes, prepareMarkdownNotes, type MarkdownNotesResult } from "./markdownNotes";
 
 // Small stand-in for the importer's Markdown conversion: blocks of text, code spans and code blocks.
+const reader = new MarkdownIt({ html: false });
 function toDocument(markdown: string): JSONContent {
   const content: JSONContent[] = [];
   let block: JSONContent | null = null;
-  for (const token of new MarkdownIt({ html: false }).parse(markdown, {})) {
+  for (const token of reader.parse(markdown, {})) {
     if (token.type === "paragraph_open" || token.type === "heading_open") {
       block = { type: token.type === "heading_open" ? "heading" : "paragraph", attrs: token.type === "heading_open" ? { level: Number(token.tag.slice(1)) } : undefined, content: [] };
       content.push(block);
@@ -32,7 +33,7 @@ function flat(result: MarkdownNotesResult): string[] {
     return n.type === "text" ? n.text : "\n";
   }).join(""));
 }
-const parse = (markdown: string) => parseMarkdownNotes(markdown, toDocument);
+const parse = (markdown: string) => parseMarkdownNotes(markdown, reader, toDocument);
 const texts = (result: MarkdownNotesResult) => result.footnotes.map((f) => f.text);
 const refIds = (result: MarkdownNotesResult) => JSON.stringify(result.document).match(/"footnoteReference","attrs":\{"id":"[^"]+"/g) ?? [];
 
@@ -61,8 +62,8 @@ describe("markdown footnote import", () => {
   });
 
   it("keeps indented continuation paragraphs, separated by a blank line", () => {
-    const result = parse("A[^1]\n\n[^1]: Line one\n    wraps here.\n\n    Second paragraph.\n\n\tThird paragraph.\n\nAfter.");
-    expect(texts(result)).toEqual(["Line one wraps here.\n\nSecond paragraph.\n\nThird paragraph."]);
+    const result = parse("A[^1]\n\n[^1]: Line one\n    wraps here.\n\n    Second paragraph\n    wraps too.\n\n\tThird paragraph.\n\nAfter.");
+    expect(texts(result)).toEqual(["Line one wraps here.\n\nSecond paragraph wraps too.\n\nThird paragraph."]);
     expect(flat(result)).toEqual(["A<1>", "After."]);
   });
 
@@ -119,10 +120,22 @@ describe("markdown footnote import", () => {
     expect(flat(parse("Body[^1]\n\n## Notes\n\nMy own words.\n\n[^1]: N."))).toEqual(["Body<1>", "Notes", "My own words."]);
   });
 
-  it("is not confused by private-use characters already in the text", () => {
-    const result = parse(" odd[^1]\n\n[^1]: N.");
-    expect(flat(result)).toEqual([" odd<1>"]);
-    expect(prepareMarkdownNotes("\uE000[^1]\n\n[^1]: N.").markdown.split("\uE000")).toHaveLength(2);
+  it("keeps the words of a note whose number stands in code only, and says so", () => {
+    const result = parse("Body.\n\n>     - Three[^1]\n\n[^1]: The words.");
+    expect(result.footnotes).toEqual([]);
+    expect(flat(result).at(-1)).toBe("[^1]: The words.");
+    expect(flat(result).join(" ")).toContain("Three[^1]");
+    expect(result.warnings).toEqual(["Note [^1] is defined but never referenced; it was kept as text."]);
+  });
+
+  it("keeps the words of a note whose number stands in no words, and says so", () => {
+    const result = parse("Body [here](https://example.org/[^1]).\n\n[^1]: The words.");
+    expect(flat(result).at(-1)).toBe("[^1]: The words.");
+    expect(result.warnings).toEqual(["Note [^1] could not be placed in the imported text; it was kept as text."]);
+  });
+
+  it("chooses a sign for a note that the text does not hold", () => {
+    expect(prepareMarkdownNotes("\u2E00[^1]\n\n[^1]: N.", reader).markdown.split("\u2E00")).toHaveLength(2);
   });
 
   it("round-trips notes exported by projectMarkdown", () => {

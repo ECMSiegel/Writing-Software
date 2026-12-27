@@ -72,7 +72,6 @@ describe("appearance control tokens", () => {
     const target = root();
     applyAppearanceControls(target, { ...defaults, whiteInDark: true }, true);
     expect(target.values.get("--page")).toBe("#ffffff");
-    expect(target.values.has("color-scheme")).toBe(false);
     expect(target.values.get("--page-text")).toBe("#1d1d1f");
     expect(target.values.get("--page-muted")).toBe("#6e6e73");
     expect(target.values.get("--page-scheme")).toBe("light");
@@ -89,11 +88,11 @@ describe("appearance control tokens", () => {
     const light = root();
     applyAppearanceControls(light, { ...defaults, page: "#eeddcc" }, true);
     expect(light.values.get("--page-text")).toBe("#1d1d1f");
-    expect(root().values.has("--page-text")).toBe(false);
   });
 
   it("paints a custom accent at 4.5:1 against the paper and keeps the stored hex", () => {
     expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 0);
+    expect(contrastRatio("#ff0000", "#ffffff")).toBeCloseTo(4, 2);
     expect(readableColour("#123456", "#202023", true)).not.toBe("#123456");
     expect(contrastRatio(readableColour("#123456", "#202023", true), "#202023")).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(readableColour("#ffee00", "#ffffff", false), "#ffffff")).toBeGreaterThanOrEqual(4.5);

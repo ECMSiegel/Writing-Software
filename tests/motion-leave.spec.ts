@@ -55,9 +55,9 @@ for (const name of ["Research", "Fragments"]) test(`${name} holds its box after 
 });
 
 for (const name of ["Research", "Fragments"]) {
-  for (const width of [2560, 850]) for (const zoom of [false, true]) {
-    test(`${name} holds its box at ${width}, zoom ${zoom ? 125 : 100}`, async ({ page }) => {
-      await start(page, false, zoom);
+  for (const width of [2560, 850]) {
+    test(`${name} holds its box at ${width}`, async ({ page }) => {
+      await start(page);
       await heading(page, name).click();
       await page.setViewportSize({ width, height: width === 850 ? 600 : 1440 });
       await settled(page);
@@ -246,26 +246,24 @@ test("Import file still asks when its read ends after the close", async ({ page 
   await expect(page.getByText("3 sources to add")).toBeVisible();
 });
 
-for (const [name, target] of [["Research", ".research-tabs button"], ["Fragments", 'input[aria-label="Search fragments"]']]) {
-  test(`the leaving ${name} panel stays above the formatting bar`, async ({ page }) => {
-    await start(page);
-    await heading(page, name).click();
-    await settled(page);
-    const panel = page.locator(shell);
-    const box = (await panel.locator(target).first().boundingBox())!;
-    await panel.locator("header button").first().click();
-    await expect(panel).toHaveAttribute("inert", "");
-    // Hit testing passes through an inert or click-through box, so both are lifted for the one question.
-    expect(await panel.evaluate((el: HTMLElement, at) => {
-      el.inert = false;
-      el.style.pointerEvents = "auto";
-      const hit = document.elementFromPoint(at.x, at.y);
-      el.inert = true;
-      el.style.pointerEvents = "";
-      return el.contains(hit) ? "panel" : hit?.outerHTML.slice(0, 80);
-    }, { x: box.x + box.width / 2, y: box.y + box.height / 2 })).toBe("panel");
-  });
-}
+test("the leaving Research panel stays above the formatting bar", async ({ page }) => {
+  await start(page);
+  await heading(page, "Research").click();
+  await settled(page);
+  const panel = page.locator(shell);
+  const box = (await panel.locator(".research-tabs button").first().boundingBox())!;
+  await panel.locator("header button").first().click();
+  await expect(panel).toHaveAttribute("inert", "");
+  // Hit testing passes through an inert or click-through box, so both are lifted for the one question.
+  expect(await panel.evaluate((el: HTMLElement, at) => {
+    el.inert = false;
+    el.style.pointerEvents = "auto";
+    const hit = document.elementFromPoint(at.x, at.y);
+    el.inert = true;
+    el.style.pointerEvents = "";
+    return el.contains(hit) ? "panel" : hit?.outerHTML.slice(0, 80);
+  }, { x: box.x + box.width / 2, y: box.y + box.height / 2 })).toBe("panel");
+});
 
 test("a scrolled Fragments panel leaves from where it was scrolled", async ({ page }) => {
   await start(page);

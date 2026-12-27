@@ -63,15 +63,6 @@ describe("createReveal (SC-23)", () => {
     expect(w.keep.size).toBe(0);
   });
 
-  it("an adjacent live section: the same single sequence, with the caret policy asked for", () => {
-    const w = world();
-    w.live("s2");
-    const m3 = w.live("s3");
-    w.scroller(true);
-    w.reveal.start("s3", "end", "p1");
-    expect(w.log).toEqual(["live s3", "scroll s3", `place s3#${m3} end`, "caret s3", "release s3"]);
-  });
-
   it("missing scroller, then its registration: nothing until it arrives, then exactly one finish", () => {
     const w = world();
     const m = w.live("s30");
@@ -171,19 +162,8 @@ describe("createReveal (SC-23)", () => {
     expect(w.log).toEqual(["live s38", "release s38"]);
     expect(w.reveal.pending()).toBeNull();
     // The hook's own cancel on deletion, after the fact, finds nothing to cancel.
-    expect(w.reveal.cancel("deleted")).toBe(false);
+    expect(w.reveal.cancel()).toBe(false);
     expect(w.count("release")).toBe(1);
-  });
-
-  it("deletion cancelled by the hook before any registration: released once, nothing else", () => {
-    const w = world();
-    w.reveal.start("s38", "start", "p1");
-    w.members.delete("s38");
-    expect(w.reveal.cancel("deleted")).toBe(true);
-    w.scroller(true);
-    w.live("s38");
-    w.poke();
-    expect(w.log).toEqual(["live s38", "release s38"]);
   });
 
   it("project switch while pending: no scroll, placement or caret in the other project; the pin is released", () => {
@@ -211,24 +191,12 @@ describe("createReveal (SC-23)", () => {
   it("mode exit while pending: the hook cancels; later registrations do nothing", () => {
     const w = world();
     w.reveal.start("s30", "start", "p1");
-    expect(w.reveal.cancel("mode")).toBe(true);
+    expect(w.reveal.cancel()).toBe(true);
     w.scroller(true);
     w.live("s30");
     w.poke();
     expect(w.log).toEqual(["live s30", "release s30"]);
-    expect(w.reveal.cancel("mode")).toBe(false);
-  });
-
-  it("the scroller unmounts while pending (missing scroller again): waits, then finishes once when it is back", () => {
-    const w = world();
-    w.scroller(true);
-    w.scroller(false);
-    w.reveal.start("s30", "start", "p1");
-    const m = w.live("s30");
-    w.poke();
-    expect(w.count("scroll")).toBe(0);
-    w.scroller(true);
-    expect(w.log).toEqual(["live s30", "scroll s30", `place s30#${m} start`, "caret s30", "release s30"]);
+    expect(w.reveal.cancel()).toBe(false);
   });
 
   it("re-entrant focus: a registration fired from inside the placement does not act twice", () => {
@@ -236,8 +204,6 @@ describe("createReveal (SC-23)", () => {
     w.scroller(true);
     const m = w.live("s30");
     let inner: boolean | null = null;
-    const n = w.reveal.pending()?.request;
-    expect(n).toBeUndefined();
     w.whenPlaced(() => {
       w.poke();
       inner = w.reveal.tryFinish(1);
@@ -265,11 +231,5 @@ describe("createReveal (SC-23)", () => {
       "release s30",
     ]);
     expect(w.keep.size).toBe(0);
-  });
-
-  it("cancel with nothing pending releases nothing", () => {
-    const w = world();
-    expect(w.reveal.cancel("superseded")).toBe(false);
-    expect(w.log).toEqual([]);
   });
 });

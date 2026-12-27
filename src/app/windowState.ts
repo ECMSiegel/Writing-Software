@@ -19,7 +19,7 @@ const finite = (n: unknown): n is number => typeof n === "number" && Number.isFi
  * screen that is gone opens where the system puts it.
  */
 export function placeWindow(saved: SavedWindow | null, monitors: Monitor[]): Placement | null {
-  if (!saved || !finite(saved.width) || !finite(saved.height) || !finite(saved.x) || !finite(saved.y)) return null;
+  if (!saved) return null;
   const width = Math.max(MIN_WIDTH, Math.round(saved.width));
   const height = Math.max(MIN_HEIGHT, Math.round(saved.height));
   const onScreen = monitors.some(

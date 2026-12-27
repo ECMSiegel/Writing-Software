@@ -29,9 +29,6 @@ export const mergeReports = (a: PasteReport, b: PasteReport): PasteReport => ({
   split: a.split || b.split,
 });
 
-export const isEmpty = (r: PasteReport): boolean =>
-  !r.refused && !r.split && !r.comments && !r.pictures && !r.footnotes && !r.other;
-
 /** The corner note, or null when nothing was lost or split. `pasted` is false when none of the paste reached the page. */
 export function pasteNotice(r: PasteReport, pasted = true): string | null {
   if (r.refused) return "Nothing was pasted. This part of the table couldn't take it.";

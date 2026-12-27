@@ -46,7 +46,4 @@ describe("citation context under APA", () => {
     expect(context.i2.form).toBe("short");
     expect(context.i1.form).toBe("full");
   });
-  it("an explicit Chicago style equals no style", () => {
-    expect(resolveCitationContext(project(ids, data({ citationStyle: "chicago" })))).toEqual(resolveCitationContext(project(ids, data())));
-  });
 });

@@ -1,6 +1,5 @@
 import { useMemo, type RefObject } from "react";
 import type { Editor } from "@tiptap/react";
-import type { PageLayout } from "./formatting";
 import type { BodyMap } from "./bodyRegistry";
 import type { ScrollProps } from "./SectionSlots";
 import { CommentLayer } from "../comments/CommentLayer";
@@ -22,12 +21,10 @@ export type WriterOverlaysProps = {
   /** The one editor when scrolling through sections is off. */
   soleEditor: Editor | null;
   entryId: string;
-  layout: PageLayout;
   /** One string of zoom, mode, paper, margins, scale, font, size and spacing: changes when the page is laid out again. */
   layoutKey: string;
 };
 
-/** The writer's overlays: `where="scroll"` mounts the comment cards (C8), `where="edge"` the comment rail (C9). */
 export function WriterOverlays(props: WriterOverlaysProps) {
   // `scroll` is a new object at every draw; the editors stay the same while the same sections are on the page.
   const scrolling = !!props.scroll;

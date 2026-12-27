@@ -1,4 +1,5 @@
 // The PDF the preview window shows. It is built once, here, and Save writes these same bytes.
+import { blobBytes } from "./blobBytes";
 import type { ExportProject } from "./document";
 import { collectAndResolveAssets } from "./exportActions";
 import { exportPdfChosen } from "./pdfEngine";
@@ -8,16 +9,13 @@ import { exportPdfChosen } from "./pdfEngine";
 export async function makePdfPreview(
   project: ExportProject,
   { signal }: { signal: AbortSignal },
-): Promise<{ blob: Blob; bytes: Uint8Array; frontPages: number | null }> {
+): Promise<{ bytes: Uint8Array; frontPages: number | null }> {
   // Neither a step's result nor its failure gets past an abort, so nothing follows it.
   async function step<T>(run: () => Promise<T>): Promise<T> {
-    const stop = () => {
-      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-    };
     try {
       return await run();
     } finally {
-      stop();
+      signal.throwIfAborted();
     }
   }
   // A frame and the task after it: "Making the PDF" is painted before Classic holds the thread.
@@ -27,6 +25,6 @@ export async function makePdfPreview(
   const blob = await step(() =>
     exportPdfChosen(project, undefined, assets, undefined, (facts) => (frontPages = facts.frontPages)),
   );
-  const bytes = await step(async () => new Uint8Array(await blob.arrayBuffer()));
-  return { blob, bytes, frontPages };
+  const bytes = await step(() => blobBytes(blob));
+  return { bytes, frontPages };
 }

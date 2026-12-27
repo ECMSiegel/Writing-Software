@@ -1,13 +1,9 @@
 import { test, expect } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { create, setPageView } from "./pages-helpers";
 
-test("a book title is italic in the editor's note list and in the footnote area", async ({ page }, testInfo) => {
+test("a book title is italic in the editor's note list and in the footnote area", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 }); // WS-17: wide enough that the Research panel does not tuck the sidebar
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Italic notes");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, "Italic notes");
   await setPageView(page, false);
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Evidence here.");
@@ -21,14 +17,6 @@ test("a book title is italic in the editor's note list and in the footnote area"
   await editor.click();
   const note = page.locator(".footnote-row .footnote-body em", { hasText: "Interior Chinatown" });
   await expect(note.first()).toBeVisible();
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: testInfo.outputPath(`note-list-${scheme}.png`) });
-  }
   const area = page.locator(".footnote-area em", { hasText: "Interior Chinatown" });
   await expect(area.first()).toBeVisible();
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: testInfo.outputPath(`footnote-area-${scheme}.png`) });
-  }
 });

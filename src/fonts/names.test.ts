@@ -46,7 +46,4 @@ describe("fontValue", () => {
     expect(fontValue("Source Sans 3")).toBe('"Source Sans 3", sans-serif');
     expect(fontValue("Georgia")).toBe('"Georgia", sans-serif');
   });
-  it("round-trips through primaryFamily", () => {
-    expect(primaryFamily(fontValue("Source Sans 3"))).toBe("Source Sans 3");
-  });
 });

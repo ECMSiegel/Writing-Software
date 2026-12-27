@@ -8,11 +8,7 @@ const LIMIT = 8;
 /** Fired on the document whenever the recent list changes, so the menu bridge rebuilds File > Open Recent. */
 export const RECENT_CHANGED = "personal-word:recent-changed";
 export function announceRecentChanged(): void {
-  try {
-    if (typeof document !== "undefined") document.dispatchEvent(new Event(RECENT_CHANGED));
-  } catch {
-    // No listener to tell; the menu is rebuilt on its next render anyway.
-  }
+  if (typeof document !== "undefined") document.dispatchEvent(new Event(RECENT_CHANGED));
 }
 
 function read(storage: Storage): RecentProject[] {

@@ -25,14 +25,8 @@
   white-space: nowrap;
 }
 
-/* The file input is driven by the Add font button; .dialog input in styles.css would otherwise show it. */
-.appearance-fonts input[type="file"] {
-  display: none;
-}
-
 .appearance-fonts__menu .dropdown-menu {
   max-height: min(22rem, 60vh);
-  overflow-y: auto;
 }
 
 .appearance-fonts__list {
@@ -57,9 +51,5 @@
 
 .appearance-fonts__error {
   color: var(--danger);
-}
-
-.appearance-fonts__error {
-  grid-column: 1 / -1;
   margin-top: var(--space-2);
 }

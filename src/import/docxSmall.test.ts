@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { importDocx, p, r } from "./docxTestKit";
+import { importDocx, p, r, textIn } from "./docxTestKit";
 
 const blocks = async (body: string) => (await importDocx({ body })).project.entries[0].content.content ?? [];
-const textIn = (n: any): string => (n?.type === "text" ? n.text : (n?.content ?? []).map(textIn).join(""));
 const texts = (n: any, out: any[] = []): any[] => {
   if (n?.type === "text") out.push(n);
   for (const c of n?.content ?? []) texts(c, out);
@@ -13,12 +12,6 @@ const instr = (s: string) => `<w:r><w:instrText xml:space="preserve">${s}</w:ins
 const linkOf = (n: any) => n.marks?.find((m: any) => m.type === "link")?.attrs?.href;
 
 describe("small Word import fixes (WD-22)", () => {
-  it("(a) orange text FFC000 imports as orange", async () => {
-    const b = await blocks(p(r("Warm", '<w:color w:val="FFC000"/>')));
-    const mark = texts(b[0])[0].marks.find((m: any) => m.type === "textFormat");
-    expect(mark.attrs.color).toBe("orange");
-  });
-
   it("(b) a HYPERLINK field becomes a link on its result text", async () => {
     const b = await blocks(
       p(r("See "), fld("begin"), instr(' HYPERLINK "https://example.com/" '), fld("separate"), r("shown"), fld("end"), r(" after")),
@@ -33,17 +26,40 @@ describe("small Word import fixes (WD-22)", () => {
   it("(b2) an internal (\\l) or non-http HYPERLINK field keeps the text with no link", async () => {
     const b = await blocks(
       p(fld("begin"), instr(' HYPERLINK \\l "bookmark" '), fld("separate"), r("inner"), fld("end")) +
-        p(fld("begin"), instr(' HYPERLINK "file:///etc/passwd" '), fld("separate"), r("file"), fld("end")) +
-        p(fld("begin"), instr(' HYPERLINK "https://example.com/" \\l "x" '), fld("separate"), r("both"), fld("end")),
+        p(fld("begin"), instr(' HYPERLINK "file:///etc/passwd" '), fld("separate"), r("file"), fld("end")),
     );
-    expect(b.map(textIn)).toEqual(["inner", "file", "both"]);
+    expect(b.map(textIn)).toEqual(["inner", "file"]);
     for (const x of b) expect(texts(x).some((t) => linkOf(t))).toBe(false);
+  });
+
+  it("(b4) a web address with a place in it (\\l) keeps both, with other switches around", async () => {
+    const link = (code: string) => p(fld("begin"), instr(code), fld("separate"), r("both"), fld("end"));
+    const b = await blocks(
+      link(' HYPERLINK "https://example.com/" \\l "x" ') + link(' HYPERLINK "https://example.com/p" \\o "A tip" \\l "sec-2" \\h ') +
+        link(' HYPERLINK "https://example.com/" \\o "see \\l here" ') + link(' HYPERLINK "https://example.com/" \\l sec-2 \\h '),
+    );
+    expect(b.map((x) => linkOf(texts(x)[0]))).toEqual(["https://example.com/#x", "https://example.com/p#sec-2", "https://example.com/", "https://example.com/#sec-2"]);
   });
 
   it("(b3) a field that is not a link keeps its result text and does not leak the instruction", async () => {
     const b = await blocks(p(fld("begin"), instr(" PAGE "), fld("separate"), r("3"), fld("end"), r(" x")));
     expect(textIn(b[0])).toBe("3 x");
     expect(texts(b[0]).some((t) => linkOf(t))).toBe(false);
+  });
+
+  it("(b5) words written in one run with a field's begin, separate or end are kept, each on its side of it", async () => {
+    const run = (...inside: string[]) => `<w:r>${inside.join("")}</w:r>`;
+    const t = (s: string) => `<w:t xml:space="preserve">${s}</w:t>`;
+    const char = (type: string) => `<w:fldChar w:fldCharType="${type}"/>`;
+    const code = (s: string) => `<w:instrText xml:space="preserve">${s}</w:instrText>`;
+    const b = await blocks(
+      p(run(t("Price includes "), char("begin")), instr(" MERGEFIELD Tax "), fld("separate"), r("VAT"), fld("end")) +
+        p(run(t("See "), char("begin"), code(' HYPERLINK "https://example.com/" '), char("separate"), t("shown"), char("end"), t(" after"))) +
+        // A field inside another's instruction: nothing before the outer result is shown.
+        p(run(t("a "), char("begin"), code(" IF "), char("begin")), instr(" MERGEFIELD x "), run(char("separate"), t("hidden"), char("end"), code(' = 1 "yes" '), char("separate"), t("b"), char("end"), t(" c"))),
+    );
+    expect(b.map(textIn)).toEqual(["Price includes VAT", "See shown after", "a b c"]);
+    expect(texts(b[1]).map((x) => [x.text, linkOf(x)])).toEqual([["See ", undefined], ["shown", "https://example.com/"], [" after", undefined]]);
   });
 
   const row = (header: boolean, text: string) =>

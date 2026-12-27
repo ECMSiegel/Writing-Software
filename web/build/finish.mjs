@@ -23,33 +23,23 @@ try {
 const builtAt = new Date().toISOString();
 writeFileSync(join(outDir, "version.json"), JSON.stringify({ commit, builtAt }, null, 2) + "\n");
 
-function walkFiles(dir) {
-  const out = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walkFiles(full));
-    else out.push(full);
-  }
-  return out;
-}
+const walkFiles = (dir) =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((d) => !d.isDirectory()).map((d) => join(d.parentPath, d.name));
 
-// #region sw-fill
 const swTemplatePath = join(root, "web/sw/sw.template.js");
-if (existsSync(swTemplatePath)) {
-  const skip = new Set(["sw.js", "_headers", "robots.txt", "version.json"]);
-  // What each file holds goes with its name: the worker keeps only those very files.
-  const hashOf = (full) => `sha256-${createHash("sha256").update(readFileSync(full)).digest("base64")}`;
-  const files = { "/": hashOf(join(outDir, "index.html")) };
-  for (const full of walkFiles(outDir)) {
-    const rel = relative(outDir, full).split("\\").join("/");
-    if (!skip.has(rel)) files[`/${rel}`] = hashOf(full);
-  }
-  const buildId = `${commit}-${Date.now()}`;
-  const kill = process.env.SW_KILL === "1" ? "true" : "false";
-  const filled = readFileSync(swTemplatePath, "utf8")
-    .replaceAll("__PRECACHE__", JSON.stringify(files))
-    .replaceAll("__BUILD_ID__", JSON.stringify(buildId))
-    .replaceAll("__KILL__", kill);
-  writeFileSync(join(outDir, "sw.js"), filled);
+const skip = new Set(["sw.js", "_headers", "robots.txt", "version.json"]);
+// What each file holds goes with its name: the worker keeps only those very files.
+const hashOf = (full) => `sha256-${createHash("sha256").update(readFileSync(full)).digest("base64")}`;
+const files = { "/": hashOf(join(outDir, "index.html")) };
+for (const full of walkFiles(outDir)) {
+  const rel = relative(outDir, full).split("\\").join("/");
+  if (!skip.has(rel)) files[`/${rel}`] = hashOf(full);
 }
-// #endregion sw-fill
+const buildId = `${commit}-${Date.now()}`;
+const kill = process.env.SW_KILL === "1" ? "true" : "false";
+const filled = readFileSync(swTemplatePath, "utf8")
+  .replaceAll("__PRECACHE__", JSON.stringify(files))
+  .replaceAll("__BUILD_ID__", JSON.stringify(buildId))
+  .replaceAll("__KILL__", kill);
+writeFileSync(join(outDir, "sw.js"), filled);

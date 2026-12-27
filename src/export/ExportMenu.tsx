@@ -22,9 +22,8 @@ import { saveFile } from "../native/saveFile";
 import { insetFromBox, play } from "../motion";
 import { animatesNow } from "../inputMode";
 import { CitationCheckPanel } from "../research/CitationCheckPanel";
-import type { CitationCheckIssue } from "../research/citationCheck";
+import { citationCheck, type CitationCheckIssue } from "../research/citationCheck";
 import {
-  citationIssuesForExport,
   exportProject,
   exportFormatLabel,
   type ExportFormat,
@@ -60,13 +59,12 @@ export function ExportMenu({
   onError: (message: string) => void;
   onSettingsChange: (patch: Partial<DocumentSettings>) => void;
   onExportComplete: () => Promise<void>;
-  onGoToCitation?: (issue: CitationCheckIssue) => void;
+  onGoToCitation: (issue: CitationCheckIssue) => void;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
-  const [citationIssues, setCitationIssues] = useState<CitationCheckIssue[]>([]);
-  const [pendingFormat, setPendingFormat] = useState<ExportFormat | "preview" | null>(null);
+  const [pending, setPending] = useState<{ format: ExportFormat | "preview"; issues: CitationCheckIssue[] } | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const root = useRef<HTMLSpanElement>(null);
   const job = useRef<AbortController | null>(null);
@@ -184,10 +182,7 @@ export function ExportMenu({
     setupWas.current = setupOpen;
   }, [setupOpen]);
 
-  const items = () =>
-    [...(menu.current?.querySelectorAll<HTMLElement>("[data-popover-item]") ?? [])].filter(
-      (item) => !item.closest(".export-controls"),
-    );
+  const items = () => [...(menu.current?.querySelectorAll<HTMLElement>("[data-popover-item]") ?? [])];
 
   // Opening (click, shortcut or palette) puts focus on the first item.
   useEffect(() => {
@@ -196,14 +191,12 @@ export function ExportMenu({
     return () => cancelAnimationFrame(frame);
   }, [open]);
 
-  const close = (refocus: boolean) => {
+  const close = () => {
     onOpenChange(false);
-    if (refocus) button.current?.focus();
+    button.current?.focus();
   };
 
-  const choose = async (run: () => Promise<void> | void) => {
-    close(true);
-    if (busy) return;
+  const busyWhile = async (run: () => Promise<void> | void) => {
     setBusy(true);
     try {
       await run();
@@ -212,6 +205,11 @@ export function ExportMenu({
     } finally {
       setBusy(false);
     }
+  };
+
+  const choose = async (run: () => Promise<void> | void) => {
+    close();
+    if (!busy) await busyWhile(run);
   };
 
   const runExport = async (format: ExportFormat | "preview") => {
@@ -225,28 +223,18 @@ export function ExportMenu({
   };
 
   const chooseExport = async (format: ExportFormat | "preview") => {
-    const issues = citationIssuesForExport(project);
+    const issues = citationCheck(project);
     if (issues.length) {
-      setPendingFormat(format);
-      setCitationIssues(issues);
+      setPending({ format, issues });
       return;
     }
     await runExport(format);
   };
 
   const exportAnyway = async () => {
-    if (!pendingFormat) return;
-    const format = pendingFormat;
-    setPendingFormat(null);
-    setCitationIssues([]);
-    setBusy(true);
-    try {
-      await runExport(format);
-    } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
+    if (!pending) return;
+    setPending(null);
+    await busyWhile(() => runExport(pending.format));
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -282,7 +270,7 @@ export function ExportMenu({
     else if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      close(true);
+      close();
       return;
     }
     if (next === null) return keepKeyFromText(event);
@@ -373,19 +361,15 @@ export function ExportMenu({
             );
           })}
       </Popover>
-      {citationIssues.length > 0 && pendingFormat && (
+      {pending && (
         <CitationCheckPanel
-          issues={citationIssues}
-          onGo={onGoToCitation ? (issue) => {
-            setPendingFormat(null);
-            setCitationIssues([]);
+          issues={pending.issues}
+          onGo={(issue) => {
+            setPending(null);
             onGoToCitation(issue);
-          } : undefined}
-          onExportAnyway={() => void exportAnyway()}
-          onCancel={() => {
-            setPendingFormat(null);
-            setCitationIssues([]);
           }}
+          onExportAnyway={() => void exportAnyway()}
+          onCancel={() => setPending(null)}
         />
       )}
       {preview && (

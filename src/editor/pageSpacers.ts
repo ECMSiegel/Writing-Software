@@ -1,5 +1,4 @@
-// Draws page spacers as widget decorations (card RP-1; moved out of
-// pagination.ts, whose `build` became `buildSpacers`). A boundary becomes one
+// Draws page spacers as widget decorations. A boundary becomes one
 // of three element shapes: a `div` between blocks, a `span[data-inline]` inside
 // a paragraph, or (when it has `row`) a `tr > td[colspan]` between table rows.
 // A spacer inside a block quote carries covers (card RP-6) that hide the quote's

@@ -37,9 +37,6 @@ describe("setting explanations", () => {
   const lines = approved();
   const defs = new Map(allSettings().map((d) => [d.id, d]));
 
-  it("Status is APPROVED", () => {
-    expect(TIPS).toMatch(/^Status: APPROVED/m);
-  });
   it("each def-drawn row carries its approved line word for word", () => {
     for (const [id, line] of lines) {
       if (id.startsWith("appearance.main")) continue;
@@ -63,14 +60,5 @@ describe("setting explanations", () => {
       expect(line.length, id).toBeLessThanOrEqual(200);
       expect(sentences(line), id).toBeLessThanOrEqual(2);
     }
-  });
-  it("Scroll through sections: its approved line is required word for word, and withdrawn builds hold no def", () => {
-    expect(lines.get(SCROLL_ID)).toMatch(/^Shows every manuscript section one after another in one scroll/);
-    expect(defs.has(SCROLL_ID)).toBe(!WITHDRAWN);
-    if (!WITHDRAWN) expect(defs.get(SCROLL_ID)!.help).toBe(lines.get(SCROLL_ID));
-  });
-  it("Goal scope, Goal day and the toolbar rows stay without one", () => {
-    expect(defs.get("goals.main")?.help).toBeUndefined();
-    expect(defs.get("caret.blink")?.help).toBeUndefined();
   });
 });

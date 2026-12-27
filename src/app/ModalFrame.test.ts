@@ -26,21 +26,17 @@ const box = (size: string, inside: string, backdrop = "modal-backdrop") =>
   `<div class="${backdrop}"><div class="dialog dialog-${size} stack gap-5" role="dialog" aria-modal="true" aria-labelledby="ID" tabindex="-1">${BRAND}${inside}</div></div>`;
 
 describe("ModalFrame", () => {
-  it("draws the normal, medium and wide sizes as before: title, body, then the X", () => {
+  it("draws a small window as before: title, body, then the X", () => {
     const inside = `<h2 id="ID">T</h2><p>B</p>${close("dialog-close icon-grow")}`;
     expect(frame({})).toBe(box("normal", inside));
-    expect(frame({ size: "medium" })).toBe(box("medium", inside));
-    expect(frame({ size: "wide" })).toBe(box("wide", inside));
   });
 
-  it("gives the two large sizes one header row (lead, title, aside, X) and then the body", () => {
-    for (const size of ["grand", "preview"] as const) {
-      const head =
-        '<div class="dialog-head"><button>Back</button><h2 id="ID">T</h2><div class="dialog-aside"><input type="search"/></div>' +
-        close("dialog-close icon-grow slot flush-end") +
-        "</div>";
-      expect(frame({ size, lead: h("button", null, "Back"), aside: h("input", { type: "search" }) })).toBe(box(size, `${head}<p>B</p>`));
-    }
+  it("gives a large window one header row (lead, title, aside, X) and then the body", () => {
+    const head =
+      '<div class="dialog-head"><button>Back</button><h2 id="ID">T</h2><div class="dialog-aside"><input type="search"/></div>' +
+      close("dialog-close icon-grow slot flush-end") +
+      "</div>";
+    expect(frame({ size: "grand", lead: h("button", null, "Back"), aside: h("input", { type: "search" }) })).toBe(box("grand", `${head}<p>B</p>`));
   });
 
   it("keeps the header row, with an empty aside, when a large window gives neither", () => {
@@ -56,7 +52,7 @@ describe("ModalFrame", () => {
 });
 
 const rows = [
-  { id: "a", name: "First", note: "Saved today", actions: [{ label: "Save a copy", run: nothing }, { label: "Remove", run: nothing, destructive: true }] },
+  { id: "a", name: "First", note: "Saved today", actions: [{ label: "Save a copy", run: nothing }, { label: "Remove", run: nothing }] },
   { id: "b", name: "Second", actions: [{ label: "Restore", run: nothing, disabled: true }] },
 ];
 
@@ -65,7 +61,7 @@ describe("ChoiceList and DialogResult", () => {
     expect(renderToStaticMarkup(h(ChoiceList, { rows }))).toBe(
       '<div class="choice-list stack gap-2" role="list">' +
         '<div class="choice-row" role="listitem"><div class="choice-text"><span>First</span><span class="quiet-note">Saved today</span></div>' +
-        '<div class="choice-actions"><button type="button" class="settings-text-action">Save a copy</button><button type="button" class="text-danger">Remove</button></div></div>' +
+        '<div class="choice-actions"><button type="button" class="settings-text-action">Save a copy</button><button type="button" class="settings-text-action">Remove</button></div></div>' +
         '<div class="choice-row" role="listitem"><div class="choice-text"><span>Second</span></div>' +
         '<div class="choice-actions"><button type="button" class="settings-text-action" disabled="">Restore</button></div></div>' +
         "</div>",
@@ -82,8 +78,8 @@ describe("ChoiceList and DialogResult", () => {
   const dialog = (choice: ChoiceDialog) =>
     markup(h(ProjectDialogs, { name: null, choice, busy: false, setName: nothing, setChoice: nothing, setBusy: nothing, run: async () => {} }));
   const actions =
-    '<div class="dialog-actions cluster gap-4"><button type="button">Cancel</button><button type="button" class="primary destructive">Go</button></div>';
-  const choice: ChoiceDialog = { title: "C", body: "Body", actions: [{ label: "Go", run: nothing, primary: true, destructive: true }] };
+    '<div class="dialog-actions cluster gap-4"><button type="button">Cancel</button><button type="button" class="primary">Go</button></div>';
+  const choice: ChoiceDialog = { title: "C", body: "Body", actions: [{ label: "Go", run: nothing, primary: true }] };
 
   it("puts the status line between the text and the buttons", () => {
     expect(dialog(choice)).toContain(`<p class="dialog-body">Body</p><p role="status" class="dialog-result visually-hidden"></p>${actions}`);

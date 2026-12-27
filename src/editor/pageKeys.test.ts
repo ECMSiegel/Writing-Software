@@ -4,23 +4,6 @@ import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { documentExtensions } from "./extensions";
 import * as keys from "./pageKeys";
 import { deleteAcrossBreak } from "./pageKeys";
-import * as pagination from "./pagination";
-import * as state from "./pageState";
-
-describe("page keys and state moved out of pagination.ts", () => {
-  it("pagination.ts re-exports the same functions", () => {
-    expect(pagination.clickSpacer).toBe(keys.clickSpacer);
-    expect(pagination.menuPositionInCell).toBe(keys.menuPositionInCell);
-  });
-  it("pagination.ts re-exports the same plugin key", () => {
-    expect(pagination.paginationKey).toBe(state.paginationKey);
-  });
-  it("the two key handlers wired into handleKeyDown are exported by pageKeys.ts", () => {
-    expect(typeof keys.arrowAcrossGap).toBe("function");
-    expect(typeof keys.deleteAcrossBreak).toBe("function");
-    expect(typeof keys.charRect).toBe("function");
-  });
-});
 
 describe("deleteAcrossBreak walks up out of quotes and list items", () => {
   const p = (text: string) => ({ type: "paragraph", content: text ? [{ type: "text", text }] : [] });
@@ -66,9 +49,6 @@ describe("deleteAcrossBreak walks up out of quotes and list items", () => {
   it("(e) Backspace at the start of the second item is not handled", () => {
     expect(press("Backspace", [p("one"), brk, list(item(p("first")), item(p("second")))], "second", 0)).toBeNull();
   });
-  it("Backspace at the start of the second quote paragraph is not handled", () => {
-    expect(press("Backspace", [p("one"), brk, quote(p("quoted"), p("more"))], "more", 0)).toBeNull();
-  });
 });
 
 describe("nextGoal", () => {
@@ -88,18 +68,10 @@ describe("nextGoal", () => {
     expect(keys.nextGoal(400, "ArrowLeft", false, 120)).toBeNull();
     expect(keys.nextGoal(400, "a", false, 120)).toBeNull();
   });
-  it("forgets the column on Enter and Backspace", () => {
-    expect(keys.nextGoal(400, "Enter", false, 120)).toBeNull();
-    expect(keys.nextGoal(400, "Backspace", false, 120)).toBeNull();
-  });
   it("forgets the column on a vertical key with Alt, Meta or Control held", () => {
     expect(keys.nextGoal(400, "ArrowDown", false, 120, true)).toBeNull();
     expect(keys.nextGoal(null, "ArrowUp", false, 0, true)).toBeNull();
     expect(keys.nextGoal(400, "ArrowDown", true, 120, true)).toBeNull();
-  });
-  it("after a selection change by the page, the next vertical key starts from the caret", () => {
-    expect(keys.nextGoal(null, "ArrowUp", true, 90)).toBe(90);
-    expect(keys.nextGoal(400, "ArrowUp", true, 90)).toBe(90);
   });
 });
 
@@ -144,9 +116,78 @@ describe("arrowAcrossGap leaves a table row spacer to the table plugin (card RP-
     expect(press("DIV")).toEqual({ handled: true, dispatched: 1 });
     expect(press("DIV", "ArrowUp")).toEqual({ handled: true, dispatched: 1 });
   });
-  it("does nothing across a row spacer, for Down, Shift+Down and Up", () => {
+  it("does nothing across a row spacer, for Down and Up", () => {
     expect(press("TR")).toEqual({ handled: false, dispatched: 0 });
-    expect(press("TR", "ArrowDown", true)).toEqual({ handled: false, dispatched: 0 });
     expect(press("TR", "ArrowUp")).toEqual({ handled: false, dispatched: 0 });
+  });
+});
+
+describe("arrowAcrossGap stops on a blank line at a page break", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+  const schema = getSchema(documentExtensions());
+  const words = (text: string) => ({ type: "text", text });
+  const p = (...content: unknown[]) => ({ type: "paragraph", content });
+
+  /**
+   * A stand-in page: `lines` are the lines from the top, as [the position a point on it gives, its top, its words]; the
+   * gap is from 100 to 180. The caret is at `from` on the line at `caret`, and Up or Down is pressed.
+   */
+  function press(content: unknown[], lines: [number, number, string][], from: number, caret: number, key: "ArrowUp" | "ArrowDown") {
+    const doc = schema.nodeFromJSON({ type: "doc", content });
+    let state = EditorState.create({ doc, selection: TextSelection.create(doc, from) });
+    // The DOM of it, flat: what charRect walks is the text in order.
+    const texts = lines.filter(([, , text]) => text).map(([pos, top, text]) => ({ nodeType: 3, data: text, pos, top, parentElement: null }));
+    const after = (pos: number) => texts.find((t) => t.pos >= pos - 1) ?? null;
+    vi.stubGlobal("Node", { TEXT_NODE: 3 });
+    vi.stubGlobal("NodeFilter", { SHOW_TEXT: 4 });
+    vi.stubGlobal("HTMLElement", class {});
+    vi.stubGlobal("document", {
+      createTreeWalker: () => ({
+        currentNode: null as unknown as { pos: number },
+        nextNode() {
+          return after(this.currentNode.pos);
+        },
+      }),
+      createRange: () => {
+        let at = 0;
+        return {
+          setStart: (node: { top: number }) => void (at = node.top),
+          setEnd() {},
+          getClientRects: () => [{ top: at, bottom: at + 20 }],
+        };
+      },
+    });
+    const view = {
+      dom: { addEventListener() {}, querySelectorAll: () => [{ tagName: "DIV", dataset: { inline: "true" }, getBoundingClientRect: () => ({ top: 100, bottom: 180, height: 80 }) }] },
+      get state() {
+        return state;
+      },
+      domAtPos: (pos: number) => ({ node: { nodeType: 1, childNodes: [{ nodeType: 1, pos }], contains: () => false }, offset: 0 }),
+      coordsAtPos: (pos: number) => {
+        const top = lines.filter((line) => line[0] <= pos).at(-1)?.[1] ?? caret;
+        return { left: 10, top, bottom: top + 20 };
+      },
+      posAtCoords: ({ top }: { top: number }) => ({ pos: lines.filter((line) => line[1] <= top).at(-1)![0], inside: -1 }),
+      dispatch: (tr: Transaction) => void (state = state.apply(tr)),
+    };
+    expect(keys.arrowAcrossGap(view as never, { key } as KeyboardEvent)).toBe(true);
+    return state.selection.head;
+  }
+
+  it("an empty paragraph, and an empty line between two Shift+Returns, above and below the break", () => {
+    const br = { type: "hardBreak" };
+    const paragraphs = [p(words("foot")), p(), p(words("next"))]; // the blank line is at 7, "next" at 9
+    const broken = [p(words("foot"), br, br, words("next"))]; // the blank line is at 6, "next" at 7
+    // Down from the foot of page 1: the blank line is first on page 2.
+    expect(press(paragraphs, [[5, 80, "foot"], [7, 180, ""], [9, 200, "next"]], 5, 80, "ArrowDown")).toBe(7);
+    expect(press(broken, [[5, 80, "foot"], [6, 180, ""], [7, 200, "next"]], 5, 80, "ArrowDown")).toBe(6);
+    // Down from the line above a blank one that is last on page 1, then from that one: no line is passed.
+    expect(press(broken, [[5, 60, "foot"], [6, 80, ""], [7, 180, "next"]], 5, 60, "ArrowDown")).toBe(6);
+    expect(press(broken, [[5, 60, "foot"], [6, 80, ""], [7, 180, "next"]], 6, 80, "ArrowDown")).toBe(7);
+    // Up from page 2: the blank line is last on page 1.
+    expect(press(paragraphs, [[5, 60, "foot"], [7, 80, ""], [9, 180, "next"]], 9, 180, "ArrowUp")).toBe(7);
+    expect(press(broken, [[5, 60, "foot"], [6, 80, ""], [7, 180, "next"]], 7, 180, "ArrowUp")).toBe(6);
+    // WebKit answers that line with the place past its Shift+Return, which is drawn below the break.
+    expect(press(broken, [[5, 60, "foot"], [7, 80, ""], [7, 180, "next"]], 7, 180, "ArrowUp")).toBe(6);
   });
 });

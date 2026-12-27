@@ -13,6 +13,9 @@ function html(projects: Summary[]) {
     React.createElement(ProjectLibrary, {
       projects,
       listed: true,
+      templates: [],
+      onTrashMany: noop,
+      onOpenSettings: noop,
       onCreate: noop,
       onOpen: noop,
       onDelete: noop,
@@ -32,7 +35,7 @@ function html(projects: Summary[]) {
 const base = { title: "Essay", createdAt: "2026-11-01T00:00:00.000Z", updatedAt: "2026-11-04T00:00:00.000Z" };
 const id = "11111111-1111-4111-8111-111111111111";
 
-// OB2: cells hold values only (the header labels them), in column order Edited, Words, Sections,
+// cells hold values only (the header labels them), in column order Edited, Words, Sections,
 // Added; each keeps its full phrase as its label.
 describe("project row counts", () => {
   it("renders edited, words, sections and added cells in that DOM order", () => {

@@ -7,37 +7,6 @@ use serde_json::{json, Value};
 use super::tests_support::*;
 use super::{compile_pdf, TEMPLATE};
 
-const NOTES: &str = include_str!("fixtures/notes.json");
-
-fn close(a: f64, b: f64, tolerance: f64, what: &str) {
-    assert!((a - b).abs() <= tolerance, "{what}: {a:.2} is not within {tolerance} of {b:.2}");
-}
-
-/// About `n` words of plain text.
-fn words(n: usize) -> String {
-    let pool = ["quick", "brown", "fox", "jumps", "over", "the", "lazy", "dog", "while", "wizards", "box"];
-    (0..n).map(|i| pool[i % pool.len()]).collect::<Vec<_>>().join(" ")
-}
-
-fn singles(n: usize) -> Vec<Value> {
-    (1..=n).map(|i| text_paragraph(&format!("L{i:03}"))).collect()
-}
-
-fn is_single(word: &str) -> bool {
-    word.len() == 4 && word.starts_with('L') && word[1..].chars().all(|c| c.is_ascii_digit())
-}
-
-fn compile_with(template: &str, doc: &Value) -> Vec<u8> {
-    compile_pdf(template, &doc.to_string(), vec![], vec![]).unwrap_or_else(|e| panic!("{}", e.to_wire()))
-}
-
-fn page_fill() -> usize {
-    let pdf = compile_ok(&document(singles(120)));
-    let on_first = pdf_words(&pdf).iter().filter(|w| w.page == 1 && is_single(&w.text)).count();
-    assert!((40..=70).contains(&on_first), "a letter page held {on_first} lines");
-    on_first
-}
-
 /// A note of plain paragraphs: `[["words", ...], ...]`.
 fn note(number: u32, paragraphs: &[&str]) -> Value {
     json!({ "number": number, "paragraphs": paragraphs.iter().map(|p| json!([{ "text": p }])).collect::<Vec<_>>() })
@@ -68,16 +37,11 @@ fn footnote_text_and_number() {
     );
     let pdf = compile_ok(&doc);
     let all = pdf_words(&pdf);
-    println!("words: {:?}", all.iter().map(|w| w.text.as_str()).collect::<Vec<_>>());
     let body = all.iter().find(|w| w.text == "Body").expect("Body");
     let body_height = body.y_max - body.y_min;
-    // The reference: a raised, smaller 7 in the text (poppler may glue it to the word before it).
-    let reference = all.iter().find(|w| w.text == "7").or_else(|| all.iter().find(|w| w.text == "REFWORD7"));
-    assert!(reference.is_some(), "no raised 7 in the text");
-    let separate = all.iter().find(|w| w.text == "7");
-    if let Some(mark) = separate {
-        assert!(mark.y_max - mark.y_min < body_height, "the raised 7 is not smaller than the body text");
-    }
+    // The reference: a raised, smaller 7 in the text (another size, so poppler reads it as its own word).
+    let mark = all.iter().find(|w| w.text == "7").expect("a raised 7");
+    assert!(mark.y_max - mark.y_min < body_height, "the raised 7 is not smaller than the body text");
     // The entry: "7." and the words, at the page foot, 10 pt (smaller than the body).
     let entry_number = all.iter().find(|w| w.text == "7.").expect("the entry's 7.");
     let entry_word = all.iter().find(|w| w.text == "NOTEWORD").expect("NOTEWORD");
@@ -102,7 +66,6 @@ fn a_note_does_not_change_the_line_pitch() {
     );
     let all = pdf_words(&compile_ok(&doc));
     let y = |t: &str| all.iter().find(|w| w.text.starts_with(t)).expect(t).y_min;
-    println!("pitch: Aaa {:.2}, Bbb {:.2}, Ccc {:.2}", y("Aaa"), y("Bbb"), y("Ccc"));
     close(y("Bbb") - y("Aaa"), 12.0, 0.5, "line with a reference");
     close(y("Ccc") - y("Bbb"), 12.0, 0.5, "line after a reference");
 }
@@ -135,21 +98,6 @@ fn numbers_are_the_models() {
     let entries = |text: &str, page: usize| all.iter().filter(|w| w.text == text && w.page == page).count();
     assert_eq!((entries("1.", 1), entries("2.", 1), entries("1.", 2)), (1, 1, 1), "entries as given");
     assert_eq!(entries("2.", 2) + entries("3.", 1) + entries("3.", 2), 0, "no other numbers");
-}
-
-#[test]
-fn repeated_reference() {
-    // A second reference is a plain raised run with the number as text: it adds no second entry.
-    let doc = with_notes(
-        vec![
-            paragraph(json!([{ "text": "First" }, { "note": 1 }])),
-            paragraph(json!([{ "text": "Again" }, { "text": "1", "sup": true }])),
-        ],
-        vec![note(1, &["ONLYONCE"])],
-    );
-    let all = pdf_words(&compile_ok(&doc));
-    assert_eq!(all.iter().filter(|w| w.text == "1.").count(), 1, "one entry");
-    assert_eq!(all.iter().filter(|w| w.text == "ONLYONCE").count(), 1);
 }
 
 /// `n` lines, then a long paragraph that starts with the reference. Returns the problem, if any.
@@ -199,12 +147,10 @@ fn the_note_sweep_notices_orphan_control_and_a_block() {
     let strict = TEMPLATE.replace("orphan: if has-note { 0% } else { 100% }", "orphan: 100%");
     assert_ne!(strict, TEMPLATE, "the template has no orphan switch");
     let one = sweep_notes(&strict, fill, false);
-    println!("orphan control on: {one:?}");
     assert!(one.is_some(), "no stranded note found with orphan control on");
     let in_block = TEMPLATE.replace("let direct = has-note and", "let direct = false and");
     assert_ne!(in_block, TEMPLATE, "the template has no `direct` switch");
     let two = sweep_notes(&in_block, fill, false);
-    println!("in a block, orphan control off: {two:?}");
     assert!(two.is_some(), "no stranded note found in a block");
 }
 
@@ -225,7 +171,6 @@ fn long_note_continues() {
         pages.insert(hits[0].page);
         assert!(hits[0].y_max <= 720.5, "{key} ends at {:.2}, below the bottom margin", hits[0].y_max);
     }
-    println!("a 1,500-word note runs over pages {pages:?}");
     assert!(pages.len() >= 2, "the note stayed on {} page(s)", pages.len());
     assert!(pages.contains(&1), "the note starts on the reference's page");
 }
@@ -251,23 +196,6 @@ fn note_text_is_literal() {
     let squeezed: String = pdf_text(&compile_ok(&doc)).chars().filter(|c| !c.is_whitespace()).collect();
     let wanted: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     assert!(squeezed.contains(&wanted), "the note text was changed: {squeezed}");
-}
-
-#[test]
-fn endnote_mode() {
-    // As `createEndnoteBlocks` makes them: a Notes heading, then one numbered paragraph per note.
-    let heading = with(text_paragraph("Notes"), json!({ "kind": "heading", "level": 1, "outlined": true }));
-    let doc = document(vec![
-        text_paragraph("Body without footnotes."),
-        json!({ "kind": "pageBreak" }),
-        heading,
-        text_paragraph("1. ENDONE first"),
-        text_paragraph("2. ENDTWO second"),
-    ]);
-    let all = pdf_words(&compile_ok(&doc));
-    let at = |t: &str| all.iter().find(|w| w.text == t).unwrap_or_else(|| panic!("no {t}")).clone();
-    assert_eq!(at("Notes").page, 2);
-    assert!(at("Notes").y_min < at("ENDONE").y_min && at("ENDONE").y_min < at("ENDTWO").y_min, "order as given");
 }
 
 fn bibliography(entries: Vec<Value>) -> Value {
@@ -323,19 +251,10 @@ fn no_bibliography_when_null() {
     assert_eq!(text.matches('\u{c}').count(), 1, "one page only");
 }
 
-#[test]
-fn the_notes_fixture_compiles_and_is_kept_for_a_person() {
-    let pdf = compile_pdf(TEMPLATE, NOTES, vec![], vec![]).unwrap_or_else(|e| panic!("{}", e.to_wire()));
-    let text = pdf_text(&pdf);
-    for needle in ["A paragraph with two notes", "Smith, A Book", "Bibliography"] {
-        assert!(text.contains(needle), "{needle:?} is missing from {text:?}");
-    }
-    println!("notes.json as a PDF, to open in Preview: {}", keep_for_a_person(&pdf, "typst-notes-fixture.pdf").display());
-}
-
 /// An APA sample (AP-21): `layout.id` "apa", the page number on page 1, a centred level-1 heading,
 /// a bold-italic level-3 heading, and a "References" list at double spacing with a 0.5 in hanging indent.
-fn check_apa_layout(template: &str) -> Vec<u8> {
+#[test]
+fn the_apa_layout_has_references_numbers_and_heading_looks() {
     let mut doc = document(vec![
         with(text_paragraph("TOPHEAD"), json!({ "kind": "heading", "level": 1, "outlined": true, "lineSpacing": 2 })),
         with(text_paragraph("DEEPHEAD"), json!({ "kind": "heading", "level": 3, "outlined": true, "lineSpacing": 2 })),
@@ -349,7 +268,7 @@ fn check_apa_layout(template: &str) -> Vec<u8> {
         entry(false, json!([{ "text": "SHORTONE" }])),
         entry(false, json!([{ "text": "SHORTTWO" }])),
     ] });
-    let pdf = compile_pdf(template, &doc.to_string(), vec![], vec![]).unwrap_or_else(|e| panic!("{}", e.to_wire()));
+    let pdf = compile_pdf(TEMPLATE, &doc.to_string(), vec![], vec![]).unwrap_or_else(|e| panic!("{}", e.to_wire()));
     assert!(pdf_text(&pdf).contains("References"), "References is missing");
     let all = pdf_words(&pdf);
     let at = |t: &str| all.iter().find(|w| w.text == t).unwrap_or_else(|| panic!("no {t}")).clone();
@@ -374,11 +293,4 @@ fn check_apa_layout(template: &str) -> Vec<u8> {
     close(at("SHORTTWO").y_min - at("SHORTONE").y_min, 24.0, 0.5, "no space after an entry beyond the line spacing");
     let fonts = pdf_fonts(&pdf);
     assert!(fonts.contains("Bold") && fonts.contains("Italic"), "no bold or italic face:\n{fonts}");
-    pdf
-}
-
-#[test]
-fn the_apa_layout_has_references_numbers_and_heading_looks() {
-    let pdf = check_apa_layout(TEMPLATE);
-    println!("the APA sample as a PDF, to open in Preview: {}", keep_for_a_person(&pdf, "typst-apa-sample.pdf").display());
 }

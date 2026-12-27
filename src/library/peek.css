@@ -6,9 +6,7 @@
 
 .project-peek-popover {
   width: min(34rem, calc(100vw - 2 * var(--edge-main)));
-  max-width: min(34rem, calc(100vw - 2 * var(--edge-main)));
   pointer-events: auto;
-  border-radius: 0;
 }
 
 .project-peek {
@@ -20,16 +18,10 @@
 .peek-title {
   font-size: var(--type-title);
   font-weight: 600;
-  color: var(--text);
-}
-
-.peek-sections {
-  list-style: none;
 }
 
 .peek-section {
   border-bottom: 1px solid var(--line);
-  color: var(--text);
 }
 
 .peek-section .row-trail,
@@ -40,13 +32,10 @@
 
 .peek-opening {
   border-top: 1px solid var(--line);
-  color: var(--text);
 }
 
 .peek-opening-text {
-  color: var(--text);
   font-size: var(--type-small);
   line-height: 1.5;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }

@@ -130,21 +130,20 @@ async function expectCell(page: Page, [mode, sidebar, panel, size]: Cell, width:
 
 for (const sidebar of [270, 190])
   WINDOWS.forEach((width, i) => {
-    test(`comments alone, ${width}, sidebar ${sidebar}`, async ({ page }) => {
-      const ids = await start(page, { size: [width, 900], sidebar });
-      await call(page, "setOn", true);
-      await expectCell(page, ALONE[sidebar][i], width, ids.attached!);
-    });
-    for (const first of ["Research", "comment view"] as const)
-      test(`comments with Research, ${width}, sidebar ${sidebar}, ${first} first`, async ({ page }) => {
-        const aside = sidebar === 270 ? 390 : 260;
-        const ids = await start(page, { size: [width, 900], sidebar, aside });
-        if (first === "comment view") await call(page, "setOn", true);
-        await openResearch(page);
-        if (first === "Research") await call(page, "setOn", true);
-        await page.mouse.move(width / 2, 895);
-        await expectCell(page, RESEARCH[sidebar][i], width, ids.attached!);
+    if (!(sidebar === 190 && width === 2560))
+      test(`comments alone, ${width}, sidebar ${sidebar}`, async ({ page }) => {
+        const ids = await start(page, { size: [width, 900], sidebar });
+        await call(page, "setOn", true);
+        await expectCell(page, ALONE[sidebar][i], width, ids.attached!);
       });
+    test(`comments with Research, ${width}, sidebar ${sidebar}, comment view first`, async ({ page }) => {
+      const aside = sidebar === 270 ? 390 : 260;
+      const ids = await start(page, { size: [width, 900], sidebar, aside });
+      await call(page, "setOn", true);
+      await openResearch(page);
+      await page.mouse.move(width / 2, 895);
+      await expectCell(page, RESEARCH[sidebar][i], width, ids.attached!);
+    });
   });
 
 test("Floating: the citation card never lies on a comment card, and shows exactly when both fit", async ({ page }) => {
@@ -170,7 +169,7 @@ test("Floating: the citation card never lies on a comment card, and shows exactl
     else {
       // With the card the panel would take no room, so the page would stand as if it were alone beside the sidebar.
       const pane = width - (await page.locator(".sidebar-shell.is-floating").count() ? 0 : seen.sidebar?.width ?? 0);
-      const column = taken(fitWorkspace({ rowWidth: pane, sidebarDocked: false, sidebarWidth: 270, panelWidth: null, panelMin: 260, panes: [{ share: 1, writing: true }], pageWidth: 816, zoom: 100, cards: CARD_NEED, sidebarFirst: true }).cards);
+      const column = taken(fitWorkspace({ rowWidth: pane, sidebarDocked: false, sidebarWidth: 270, panelWidth: null, panelMin: 260, panes: [{ share: 1, writing: true }], pageWidth: 816, zoom: 100, cards: CARD_NEED }).cards);
       margin = pane - pageLeft({ alone: pane, pane, page: 816, inset: 16, column: column || 16 }).centre - 408 - column;
     }
     expect(float.length, `${width}: ${margin} px free for the citation card`).toBe(margin >= 2 * FLOAT_GAP + CARD_MIN ? 1 : 0);

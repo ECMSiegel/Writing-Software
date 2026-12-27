@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { CheckboxListRow } from "../components/CheckboxListRow";
 import type { Project } from "../model";
 import { rowShown, sidebarRows, withRowHidden, withRowShown } from "../organization/sidebarRows";
+import { goalTrail } from "./GoalsBlock";
 import type { ProjectMutate } from "./store";
 
 /** The open project's ticks in Appearance > Sidebar, one per row that can be switched off. They are bare rows:
@@ -31,14 +32,7 @@ export function SidebarRowsBlock({
           label={label}
           checked={shown}
           onChange={setShown}
-          end={
-            <span className="cluster gap-3">
-              <span className="settings-reach">This project</span>
-              <button type="button" className="settings-text-action settings-reset" disabled={shown} onClick={() => setShown(true)}>
-                Reset
-              </button>
-            </span>
-          }
+          end={goalTrail(shown, () => setShown(true))}
         />
       </div>
     );

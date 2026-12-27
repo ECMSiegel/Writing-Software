@@ -34,6 +34,13 @@ export class PdfReaderUnavailableError extends Error {
   }
 }
 
+/** Why the text of a PDF could not be had: no reader started, PDF.js cannot read the file (damaged, locked), or it could not be fetched from the project. */
+export type UnreadableReason = "no-reader" | "cannot-read" | "not-stored";
+export function unreadableReason(error: unknown): UnreadableReason {
+  if (error instanceof PdfReaderUnavailableError) return "no-reader";
+  return isFileError(error) ? "cannot-read" : "not-stored";
+}
+
 let mode: Mode = "unknown";
 let pdfjsPromise: Promise<Pdfjs> | null = null;
 let deciding: Promise<unknown> | null = null;

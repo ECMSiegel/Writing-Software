@@ -30,14 +30,32 @@ export function scrollFadeObserveOptions(observeHidden: boolean): MutationObserv
   };
 }
 
+/** Measure `el` now, then at most once a frame after it is scrolled or resized and, when `content` says what to
+ *  watch for, after what it holds changes. Returns the cleanup. */
+export function watchScroller(el: HTMLElement, measure: () => void, content?: MutationObserverInit): () => void {
+  let frame = 0;
+  const run = () => { frame = 0; measure(); };
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(run); };
+  measure();
+  el.addEventListener("scroll", schedule, { passive: true });
+  const resize = new ResizeObserver(schedule);
+  resize.observe(el);
+  const mutate = content && new MutationObserver(schedule);
+  mutate?.observe(el, content);
+  return () => {
+    if (frame) cancelAnimationFrame(frame);
+    el.removeEventListener("scroll", schedule);
+    resize.disconnect();
+    mutate?.disconnect();
+  };
+}
+
 /** Keep the scroll-fade attributes on `el` current: data-scroll-top / data-scroll-bottom for a
  *  vertical view (the default), data-scroll-left / data-scroll-right for a horizontal strip.
  *  Returns the cleanup. `observeHidden` is for a region that holds folds, whose content changes
  *  height when an attribute changes. */
 export function watchScrollFade(el: HTMLElement, axis: "y" | "x" = "y", observeHidden = false): () => void {
-  let frame = 0;
   const apply = () => {
-    frame = 0;
     if (axis === "x") {
       const edges = scrollEdgesX(el.scrollLeft, el.clientWidth, el.scrollWidth);
       if (edges.left) el.setAttribute("data-scroll-left", "1"); else el.removeAttribute("data-scroll-left");
@@ -48,19 +66,10 @@ export function watchScrollFade(el: HTMLElement, axis: "y" | "x" = "y", observeH
     if (edges.top) el.setAttribute("data-scroll-top", "1"); else el.removeAttribute("data-scroll-top");
     if (edges.bottom) el.setAttribute("data-scroll-bottom", "1"); else el.removeAttribute("data-scroll-bottom");
   };
-  const schedule = () => { if (!frame) frame = requestAnimationFrame(apply); };
-  apply();
-  el.addEventListener("scroll", schedule, { passive: true });
-  const resize = new ResizeObserver(schedule);
-  resize.observe(el);
   // Content growing or shrinking inside the region changes scrollHeight without resizing the region.
-  const mutate = new MutationObserver(schedule);
-  mutate.observe(el, scrollFadeObserveOptions(observeHidden));
+  const stop = watchScroller(el, apply, scrollFadeObserveOptions(observeHidden));
   return () => {
-    if (frame) cancelAnimationFrame(frame);
-    el.removeEventListener("scroll", schedule);
-    resize.disconnect();
-    mutate.disconnect();
+    stop();
     el.removeAttribute("data-scroll-top");
     el.removeAttribute("data-scroll-bottom");
     el.removeAttribute("data-scroll-left");

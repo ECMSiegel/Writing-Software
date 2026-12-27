@@ -6,6 +6,7 @@ import { holdOnMount } from "../editor/mountRepair";
 import type { SectionPorts } from "../editor/useSectionEditor";
 import { part } from "../editor/live/comments";
 import type { Annotation } from "../model";
+import { posOf } from "../test/posOf";
 import { commentHighlightsKey, highlightsBehind } from "./commentHighlights";
 import { selectComment, setCommentView, setShowResolved } from "./commentViewStore";
 
@@ -30,13 +31,7 @@ function make(content: JSONContent[], project: { annotations?: Annotation[] } | 
   return editor;
 }
 
-function find(editor: Editor, words: string) {
-  let at = -1;
-  editor.state.doc.descendants((node, pos) => {
-    if (at < 0 && node.isText && node.text!.includes(words)) at = pos + node.text!.indexOf(words);
-  });
-  return at;
-}
+const find = (editor: Editor, words: string) => posOf(editor.state.doc, words);
 
 /** A comment as the app saves it: anchored in the saved document. */
 function comment(editor: Editor, id: string, words: string, fields: Partial<Annotation> = {}): Annotation {

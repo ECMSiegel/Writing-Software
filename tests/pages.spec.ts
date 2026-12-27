@@ -1,19 +1,10 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { create, measurePages, select, setPageView, settle } from "./pages-helpers";
 
 // Page view stacks pages vertically (wave 3, P2). Letter paper at 100%:
 // 1056 px pages, 96 px margins, 32 px gaps, so page p's text starts at
 // p * 1088 px below the first page's text.
 const PITCH = 1088;
-
-async function create(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
 
 /**
  * Fills every section with about 29,000 words (about 90 pages): a heading
@@ -62,15 +53,6 @@ async function seed(page: Page) {
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
 }
 
-async function settle(page: Page) {
-  await page.evaluate(
-    () =>
-      new Promise((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 300))),
-      ),
-  );
-}
-
 /**
  * Geometry of one editor in page view, in unzoomed layout px. `starts` holds,
  * for every page after the first, how far its first line sits from where the
@@ -80,8 +62,9 @@ async function settle(page: Page) {
  * paragraph runs on to the next page; `orphans` lists any that leave fewer
  * than two lines on either page.
  */
-function measure(editor: Locator) {
-  return editor.evaluate((surface: HTMLElement, pitch: number) => {
+async function measure(editor: Locator) {
+  const { crossings } = await measurePages(editor);
+  const geometry = await editor.evaluate((surface: HTMLElement, pitch: number) => {
     const paper = surface.closest<HTMLElement>(".editor-paper")!;
     const viewport = surface.closest<HTMLElement>(".editor-viewport")!;
     const scroller = surface.closest<HTMLElement>(".writer-scroll")!;
@@ -89,11 +72,6 @@ function measure(editor: Locator) {
     const num = (name: string) => parseFloat(vars.getPropertyValue(name));
     const zoom = parseFloat(vars.zoom) || 1;
     const margin = num("--page-margin");
-    const contentHeight = num("--page-height") - 2 * margin;
-    const reserve = num("--footnote-reserve") || 0;
-    // Note space is sized page by page (card RP-15): "72,0,60" on the paper.
-    const reserves = (paper.dataset.footnoteReserves ?? "").split(",").filter(Boolean).map(Number);
-    const reserveOf = (index: number) => reserve + (reserves[index] ?? 0);
     const within = (el: HTMLElement) => {
       let y = 0;
       let node: HTMLElement | null = el;
@@ -116,33 +94,7 @@ function measure(editor: Locator) {
           (spacer.getBoundingClientRect().bottom - paperTop) / zoom + lead - (expected + margin),
       };
     });
-    // Text lines and unsplit blocks whose bottom crosses the end of their
-    // page's text area.
-    const crossings: string[] = [];
-    const surfaceTop = surface.getBoundingClientRect().top;
     const range = document.createRange();
-    const walker = document.createTreeWalker(surface, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      range.selectNodeContents(node);
-      for (const r of range.getClientRects()) {
-        if (!r.height) continue;
-        const top = (r.top - surfaceTop) / zoom;
-        const bottom = (r.bottom - surfaceTop) / zoom;
-        const index = Math.floor((top + 1) / pitch);
-        if (bottom > index * pitch + contentHeight - reserveOf(index) + 1)
-          crossings.push(`${(node.textContent ?? "").slice(0, 12)} ${top}-${bottom}`);
-      }
-    }
-    for (const child of surface.children) {
-      const el = child as HTMLElement;
-      if (el.classList.contains("page-spacer") || !el.offsetHeight) continue;
-      if (el.querySelector(".page-spacer")) continue;
-      const top = within(el);
-      const bottom = top + el.offsetHeight;
-      const index = Math.floor((top + 1) / pitch);
-      if (bottom > index * pitch + contentHeight - reserveOf(index) + 1)
-        crossings.push(`${(el.textContent ?? "").slice(0, 12)} ${top}-${bottom}`);
-    }
     // Lines of a split paragraph above and below each spacer inside it.
     const inline = spacers.filter((s) => s.dataset.inline);
     const orphans: string[] = [];
@@ -181,7 +133,6 @@ function measure(editor: Locator) {
       orphans,
       pageCountVar: Number(vars.getPropertyValue("--page-count")),
       starts,
-      crossings,
       headingsAtFoot: spacers.filter(
         (s) => !s.dataset.inline && s.previousElementSibling?.tagName === "H2",
       ).length,
@@ -191,6 +142,7 @@ function measure(editor: Locator) {
       paperLayoutWidth: paper.offsetWidth,
     };
   }, PITCH);
+  return { ...geometry, crossings };
 }
 
 const selection = (editor: Locator) =>
@@ -200,32 +152,6 @@ const selection = (editor: Locator) =>
     const top = Math.round(el.editor.view.coordsAtPos(head).top - el.getBoundingClientRect().top);
     return { from, to, anchor, head, top };
   });
-// Tiptap's focus() calls view.focus() inside requestAnimationFrame, so a key pressed
-// straight after it can reach the page before the editor owns focus (and do nothing).
-// Wait for focus and for the DOM selection to match before any key is sent.
-const select = (editor: Locator, pos: number) =>
-  editor.evaluate(
-    (el: any, at: number) =>
-      new Promise<void>((resolve, reject) => {
-        el.editor.commands.setTextSelection(at);
-        el.editor.commands.focus();
-        const started = performance.now();
-        const check = () => {
-          const sel = window.getSelection();
-          if (
-            document.activeElement === el &&
-            sel?.anchorNode &&
-            el.contains(sel.anchorNode) &&
-            el.editor.view.hasFocus()
-          )
-            requestAnimationFrame(() => resolve());
-          else if (performance.now() - started > 2000) reject(new Error("editor did not take focus"));
-          else requestAnimationFrame(check);
-        };
-        requestAnimationFrame(check);
-      }),
-    pos,
-  );
 const lineTop = (editor: Locator, pos: number) =>
   editor.evaluate(
     (el: any, at: number) =>
@@ -285,7 +211,6 @@ test.describe("vertical page view", () => {
 
     // Footnotes sit in the bottom half of the page that holds their reference.
     const notes = await page.evaluate((pitch) => {
-      const paper = document.querySelector<HTMLElement>(".editor-paper")!;
       return [...document.querySelectorAll<HTMLElement>(".page-footnotes")].map((block) => {
         const pageNo = Number(block.getAttribute("aria-label")!.match(/page (\d+)/)![1]);
         const top = block.offsetTop;
@@ -504,7 +429,6 @@ test.describe("page view in a split pane", () => {
     page,
   }) => {
     test.setTimeout(180_000);
-    await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
     await create(page, "Split pages");
     await page.getByRole("button", { name: "New section", exact: true }).click();
     await page.getByLabel("Title", { exact: true }).fill("Second");

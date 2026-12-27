@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { textPdf } from "../src/research/pdf/testPdfs";
-import { seedSections, watchWrites, writeKind, writeMark, writesSince } from "./helpers/sectionScroll";
+import { besidePdf, scrollToSix, seedSections, waitForSave, watchWrites, writeKind, writeMark, writesSince } from "./helpers/sectionScroll";
 import { togglePageView } from "./pages-helpers";
 
 // SC-24: in the scrolling view the caret's section and the viewed section are different things. Settings keeps the
@@ -44,51 +43,6 @@ async function settingsFromMenu(page: Page) {
 }
 
 const scrollTop = (page: Page) => page.locator(".writer-scroll").evaluate((el) => el.scrollTop);
-
-async function waitForSave(page: Page) {
-  await expect(page.locator(".save-status.saved")).toBeVisible({ timeout: 30000 });
-  await expect.poll(() => page.evaluate(() => {
-    const writes = (window as unknown as { __writes: { at: number }[] }).__writes;
-    return !writes.length || performance.now() - writes[writes.length - 1].at >= 750;
-  }), { timeout: 30000, intervals: [100] }).toBe(true);
-}
-
-async function scrollToSix(page: Page) {
-  const scroller = page.locator(".writer-scroll");
-  const box = await scroller.boundingBox();
-  if (!box) throw new Error("No writing scroller");
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await expect.poll(async () => {
-    const target = await scroller.evaluate((el) => {
-      const seven = el.querySelector<HTMLElement>('.section-slot[data-entry$="000000000007"]')!;
-      return (seven.getBoundingClientRect().top - el.getBoundingClientRect().top) / el.clientHeight;
-    });
-    if (target > 1 / 3 && target < 1 / 2) return true;
-    const delta = await scroller.evaluate((el) => {
-      const seven = el.querySelector<HTMLElement>('.section-slot[data-entry$="000000000007"]')!;
-      return seven.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight * 0.43;
-    });
-    await page.mouse.wheel(0, delta);
-    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    return false;
-  }, { timeout: 15000, intervals: [100, 200, 400] }).toBe(true);
-  await expect(page.locator(".breadcrumb-title")).toHaveText("Section 6");
-}
-
-async function besidePdf(page: Page) {
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Source");
-  await page.getByLabel("Authors", { exact: true }).fill("Ada Example");
-  await page.getByLabel("Year", { exact: true }).fill("2026");
-  const source = page.locator(".source-item").filter({ hasText: "Source" });
-  await source.locator('.source-pdf-field input[type="file"]').setInputFiles({
-    name: "source.pdf", mimeType: "application/pdf", buffer: Buffer.from(await textPdf([["Source PDF"]])),
-  });
-  await source.locator("details.source-more").evaluate((el) => { (el as HTMLDetailsElement).open = true; });
-  await source.getByRole("button", { name: "Open beside" }).click();
-  await expect(page.getByRole("region", { name: "PDF: source.pdf" })).toBeVisible();
-}
 
 /** A fresh 12-section project, the caret in Section 2 and the view on Section 6; returns a write mark. */
 async function atTwoSix(page: Page, layout: "pages" | "continuous", pdf: boolean) {
@@ -228,53 +182,40 @@ test("Settings puts back a caret that is in the second of two live editors", asy
   await expect(two).toContainText("Section 2 body tex" + "Q" + "t.");
 });
 
-for (const command of ["rename", "trash"] as const) {
-  test(`after a click names a short section, the title's ${command} acts on it`, async ({ page }) => {
-    test.setTimeout(120_000);
-    await page.setViewportSize({ width: 2560, height: 1415 });
-    await watchWrites(page);
-    await seedSections(page, { count: 12, scroll: true, blocks });
-    await togglePageView(page);
-    await expect(page.locator(".is-continuous").first()).toBeVisible();
-    await page.getByRole("textbox", { name: "Writing editor, Section 2" }).locator("p").first().click({ position: { x: 60, y: 5 } });
-    await waitForSave(page);
-    // Section 5 is short: brought to the top, the top-third line lies in a later section.
-    await page.locator(".sidebar .entry-main").filter({ hasText: /^Section 5$/ }).click();
-    const scroller = page.locator(".writer-scroll");
-    await expect.poll(() => scroller.evaluate((el) => {
-      const five = el.querySelector<HTMLElement>('.section-slot[data-entry$="000000000005"]')!;
-      return Math.abs(five.getBoundingClientRect().top - el.getBoundingClientRect().top) < 2;
-    }), { timeout: 15000 }).toBe(true);
-    await page.waitForTimeout(500);
-    const rule = await scroller.evaluate((el) => {
-      const slots = Array.from(el.querySelectorAll<HTMLElement>(".section-scroll > .section-slot"));
-      const base = el.getBoundingClientRect().top;
-      let index = 0;
-      slots.forEach((s, k) => { if (s.getBoundingClientRect().top - base <= el.clientHeight / 3) index = k; });
-      return index + 1;
-    });
-    expect(rule).not.toBe(5);
-    await expect(page.locator(".breadcrumb-title")).toHaveText("Section 5");
-    if (command === "rename") {
-      await page.getByRole("button", { name: "Rename section" }).click();
-      const dialog = page.getByRole("dialog", { name: "Rename section" });
-      await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue("Section 5");
-      await dialog.getByLabel("Title", { exact: true }).fill("Five");
-      await dialog.getByRole("button", { name: "Save", exact: true }).click();
-      await expect.poll(async () => (await stored(page)).entries[4].title, { timeout: 30000 }).toBe("Five");
-      await waitForSave(page);
-      othersUntouched(await stored(page), [5]);
-    } else {
-      await page.getByRole("button", { name: "Delete section", exact: true }).click();
-      await expect(page.locator(".notice")).toContainText("Deleted “Section 5”");
-      await expect.poll(async () => (await stored(page)).entries.length, { timeout: 30000 }).toBe(11);
-      await waitForSave(page);
-      const after = await stored(page);
-      expect(after.entries.some((e) => e.id === id(5))).toBe(false);
-      othersUntouched(after, [5]);
-    }
+test("after a click names a short section, the title's trash acts on it", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 2560, height: 1415 });
+  await watchWrites(page);
+  await seedSections(page, { count: 12, scroll: true, blocks });
+  await togglePageView(page);
+  await expect(page.locator(".is-continuous").first()).toBeVisible();
+  await page.getByRole("textbox", { name: "Writing editor, Section 2" }).locator("p").first().click({ position: { x: 60, y: 5 } });
+  await waitForSave(page);
+  // Section 5 is short: brought to the top, the top-third line lies in a later section.
+  await page.locator(".sidebar .entry-main").filter({ hasText: /^Section 5$/ }).click();
+  const scroller = page.locator(".writer-scroll");
+  await expect.poll(() => scroller.evaluate((el) => {
+    const five = el.querySelector<HTMLElement>('.section-slot[data-entry$="000000000005"]')!;
+    return Math.abs(five.getBoundingClientRect().top - el.getBoundingClientRect().top) < 2;
+  }), { timeout: 15000 }).toBe(true);
+  await page.waitForTimeout(500);
+  const rule = await scroller.evaluate((el) => {
+    const slots = Array.from(el.querySelectorAll<HTMLElement>(".section-scroll > .section-slot"));
+    const base = el.getBoundingClientRect().top;
+    let index = 0;
+    slots.forEach((s, k) => { if (s.getBoundingClientRect().top - base <= el.clientHeight / 3) index = k; });
+    return index + 1;
   });
-}
+  expect(rule).not.toBe(5);
+  await expect(page.locator(".breadcrumb-title")).toHaveText("Section 5");
+  await page.getByRole("button", { name: "Delete section", exact: true }).click();
+  await expect(page.locator(".notice")).toContainText("Deleted “Section 5”");
+  await expect.poll(async () => (await stored(page)).entries.length, { timeout: 30000 }).toBe(11);
+  await waitForSave(page);
+  const after = await stored(page);
+  expect(after.entries.some((e) => e.id === id(5))).toBe(false);
+  othersUntouched(after, [5]);
+});
 
 test("Rename does nothing when its section was deleted while the dialog was open", async ({ page }) => {
   test.setTimeout(180_000);

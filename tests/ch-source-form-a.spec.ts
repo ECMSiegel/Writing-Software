@@ -1,29 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
-
-async function start(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Source boxes A");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-panel")).toBeVisible();
-  await page.getByRole("button", { name: "Enter manually" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("A work");
-}
-async function pickKind(page: Page, kind: string) {
-  await page.getByRole("button", { name: "Source type", exact: true }).click();
-  await page.getByRole("option", { name: kind, exact: true }).click();
-}
-async function savedSource(page: Page) {
-  await expect(page.locator(".save-status")).toHaveText("Saved");
-  const stored = await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((key) => key.startsWith("folio.preview.project."))!;
-    return localStorage.getItem(key)!;
-  });
-  return JSON.parse(stored).research.sources[0];
-}
-const hint = "This source type retains its imported fields";
+import { expect, test } from "@playwright/test";
+import { openResearch, pickKind, savedSource, start } from "./helpers/research";
+import { seedSections } from "./helpers/sectionScroll";
 
 const kinds: { name: string; boxes: [string, string, string][]; }[] = [
   { name: "Journal article", boxes: [["Article number", "e0457", "articleNumber"]] },
@@ -33,26 +10,22 @@ const kinds: { name: string; boxes: [string, string, string][]; }[] = [
   { name: "Conference work", boxes: [["Meeting", "Estuary Congress", "event"], ["Place", "Lisbon", "eventPlace"], ["Meeting date", "2023-05-06", "eventDate"], ["Proceedings title", "Congress Papers", "container"], ["Publisher", "Harbor Press", "publisher"], ["Year", "2023", "year"]] },
 ];
 
-const shotKinds = [["Book", "book"], ["Journal article", "journal"], ["Book chapter", "chapter"], ["Thesis or dissertation", "thesis"], ["Report", "report"], ["Conference work", "conference"]] as const;
-
 for (const { name, boxes } of kinds) {
-  test(`${name}: its boxes show, save, and the old hint is gone`, async ({ page }) => {
+  test(`${name}: its boxes show, save`, async ({ page }) => {
     await start(page);
     await pickKind(page, name);
     for (const [label, value] of boxes) await page.getByLabel(label, { exact: true }).fill(value);
-    await expect(page.getByText(hint)).toHaveCount(0);
     const source = await savedSource(page);
     for (const [, value, key] of boxes) expect(source[key]).toBe(value);
   });
 }
 
-test("Book shows no new box and no old hint", async ({ page }) => {
+test("Book shows no new box", async ({ page }) => {
   await start(page);
-  await expect(page.getByText(hint)).toHaveCount(0);
   await expect(page.getByLabel("Article number")).toHaveCount(0);
 });
 
-test("Thesis: type of work, Other opens its own box, and Not published is saved", async ({ page }, testInfo) => {
+test("Thesis: type of work, Other opens its own box, and Not published is saved", async ({ page }) => {
   await start(page);
   await pickKind(page, "Thesis or dissertation");
   await page.getByRole("button", { name: "Type of work", exact: true }).click();
@@ -74,21 +47,39 @@ test("Thesis: type of work, Other opens its own box, and Not published is saved"
   await page.keyboard.press("Enter");
   await expect(page.getByRole("option", { name: "Published", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.screenshot({ path: testInfo.outputPath("thesis-keyboard-focus.png") });
 });
 
-test("each kind's form in light and dark, at three widths", async ({ page }, testInfo) => {
-  test.setTimeout(120_000);
-  await start(page);
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: scheme === "dark" ? "reduce" : "no-preference" });
-    for (const width of [900, 1280, 1600]) {
-      await page.setViewportSize({ width, height: 900 });
-      for (const [name, file] of shotKinds) {
-        await pickKind(page, name);
-        await expect(page.locator(".dropdown-menu")).toHaveCount(0); // the closing menu is not in the shot
-        await page.locator(".research-panel").screenshot({ path: testInfo.outputPath(`${file}-${scheme}-${width}.png`) });
-      }
-    }
-  }
+// The boxes the writer sees decide what prints. An import also keeps the full date and a second copy of the site's name.
+test("an imported web page: a corrected site name and year print, and an emptied year leaves no date until Undo", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 950 });
+  await seedSections(page, { count: 1 });
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
+    const project = JSON.parse(localStorage.getItem(key)!);
+    project.research = { notes: [], footnotes: [], citationStyle: "apa", sources: [{
+      id: "web", kind: "website", title: "Ice", authors: ["Amy Lee"], website: "Original", container: "Original",
+      url: "https://example.org/ice", year: "2019", publishedDate: "2019-05-06",
+    }] };
+    localStorage.setItem(key, JSON.stringify(project));
+  });
+  await page.reload();
+  await openResearch(page);
+  await page.locator("button.source-toggle.row").click();
+  const reference = page.locator(".citation-previews .citation-preview").nth(2);
+  await expect(reference).toHaveText("Lee, A. (2019, May 6). Ice. Original. https://example.org/ice");
+  await page.getByLabel("Website name", { exact: true }).fill("Corrected");
+  await expect(reference).toHaveText("Lee, A. (2019, May 6). Ice. Corrected. https://example.org/ice");
+  const year = page.getByLabel("Published", { exact: true });
+  await year.fill("2025");
+  await expect(reference).toHaveText("Lee, A. (2025). Ice. Corrected. https://example.org/ice");
+  await year.fill("2019");
+  await expect(reference).toHaveText("Lee, A. (2019, May 6). Ice. Corrected. https://example.org/ice");
+  await page.waitForTimeout(1100); // past the second in which typing is one step of Undo
+  await year.fill("");
+  await expect(reference).toHaveText("Lee, A. (n.d.). Ice. Corrected. https://example.org/ice");
+  expect(await savedSource(page)).not.toHaveProperty("publishedDate");
+  await year.blur();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => savedSource(page)).toMatchObject({ year: "2019", publishedDate: "2019-05-06" });
+  await expect(reference).toHaveText("Lee, A. (2019, May 6). Ice. Corrected. https://example.org/ice");
 });

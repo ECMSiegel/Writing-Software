@@ -1,4 +1,4 @@
-/* The one frame every dialog uses: three widths and an X at the top right. */
+/* The one frame every dialog uses: two widths and an X at the top right. */
 .dialog {
   position: relative;
 }
@@ -8,8 +8,9 @@
 .dialog-medium {
   width: 560px;
 }
-.dialog-wide {
-  width: min(920px, calc(100vw - 80px));
+/* A question with four answers: in 560 px the last one falls to a line of its own. */
+.dialog-medium:has(.dialog-actions > :nth-child(4)) {
+  width: 620px;
 }
 /* What's new: each point starts with a dash, flush with the title. */
 .whats-new-list > [role="listitem"]::before {

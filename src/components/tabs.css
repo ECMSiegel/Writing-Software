@@ -3,7 +3,6 @@
 .tabs {
   flex: none;
   overflow-x: auto;
-  box-sizing: border-box;
   border-bottom: 1px solid var(--line);
   font-size: var(--type-small);
   /* A tab brought into view by keys or a click clears the fade on the cut side. */
@@ -16,11 +15,7 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
   color: var(--muted);
-  font: inherit;
   /* Each tab is a .row: its --edge is the room between the focus ring and the label. The strip's
      .gap-2 plus these two edges keep labels 16 px apart, and the strip's .flush-start takes the first
      edge back, so the first label's ink stays on the heading's edge. */
@@ -31,7 +26,8 @@
 }
 /* The chosen tab is bold: a hidden bold copy of the label reserves its width, so choosing a tab
    never moves its neighbours. */
-.tabs [role="tab"]::after {
+.tabs [role="tab"]::after,
+.research-tabs button::after {
   content: attr(data-label);
   font-weight: 600;
   height: 0;

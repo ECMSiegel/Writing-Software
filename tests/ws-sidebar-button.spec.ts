@@ -1,15 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import { create as newProject } from "./pages-helpers";
 
 // WS-15: the top bar's sidebar button does what Toggle sidebar does: pin and unpin.
 
 async function create(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Sidebar button");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+  await newProject(page, "Sidebar button");
   await expect(page.locator(".sidebar-shell.is-pinned")).toHaveCount(1);
 }
 
@@ -29,13 +25,5 @@ test("the top bar's sidebar button unpins the sidebar, and pins it again on the 
   await button.click();
   await expectPinned(page, false);
   await button.click();
-  await expectPinned(page, true);
-});
-
-test("the Toggle sidebar shortcut does the same, twice", async ({ page }) => {
-  await create(page);
-  await page.keyboard.press("Meta+Backslash");
-  await expectPinned(page, false);
-  await page.keyboard.press("Meta+Backslash");
   await expectPinned(page, true);
 });

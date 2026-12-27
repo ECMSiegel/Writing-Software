@@ -26,11 +26,8 @@ export function CslImportPreview({ result, busy = false, onCancel, onAdd }: {
   onCancel: () => void;
   onAdd: (sources: SourceDraft[], updates: SourceFieldUpdate[]) => void;
 }) {
-  const isBibtex =
-    (result as { format?: string }).format === "bibtex" ||
-    (result.sources.length > 0 &&
-      result.sources.every((s) => s.lookupNote === "Imported from BibTeX"));
   const sourceFormat = (result as { format?: string }).format;
+  const isBibtex = sourceFormat === "bibtex";
   const isFileImport = ["ris", "endnote"].includes(sourceFormat ?? "");
 
   const getFieldLabel = (field: SourceImportField) =>
@@ -51,6 +48,7 @@ export function CslImportPreview({ result, busy = false, onCancel, onAdd }: {
     year: "year",
     kind: "source type",
     isbn: "ISBN",
+    doi: "DOI",
     "external-id": isBibtex ? "citation key" : "Zotero item",
     "unverified-csl-id": "CSL ID (not globally unique)",
     "conflicting-doi": "different DOIs",
@@ -67,11 +65,11 @@ export function CslImportPreview({ result, busy = false, onCancel, onAdd }: {
   const gone = (zotero?.removedSourceIds ?? []).flatMap((id) => result.existingSources.filter((source) => source.id === id).map((source) => source.title || "Untitled source"));
   const marks = zotero && zotero.mode !== "unchanged" ? zotero.removedSourceIds.length + zotero.backSourceIds.length : 0;
   return <ModalFrame title={isBibtex ? "Import sources" : isFileImport ? "Import research sources" : "Import Zotero sources"} busy={busy} onCancel={onCancel}>
-    <p>{count} sources to add</p>
+    <p>{count} {count === 1 ? "source" : "sources"} to add</p>
     <p className="quiet-note">Review each record before adding. Records that match one you already have by identifier start unchecked; records that only look like one stay checked.</p>
-    {Object.keys(updates).length > 0 && <p>{chosenUpdates.length} existing sources to update. Manual citation text and unselected fields stay unchanged. A checked safety snapshot is kept first.</p>}
+    {Object.keys(updates).length > 0 && <p>{chosenUpdates.length} existing {chosenUpdates.length === 1 ? "source" : "sources"} to update. Manual citation text and unselected fields stay unchanged. A checked safety snapshot is kept first.</p>}
     {gone.length > 0 && <div><p>No longer in Zotero -- kept in your project</p><ul>{gone.map((title, i) => <li key={i}>{title}</li>)}</ul></div>}
-    {Object.entries(result.skipped).length > 0 && <div><p>Invalid items skipped:</p><ul>{Object.entries(result.skipped).map(([type, n]) => <li key={type}>{n} {type === "invalid" ? (isBibtex ? "sources" : "CSL items") : type}</li>)}</ul></div>}
+    {result.skipped.invalid > 0 && <div><p>Invalid items skipped:</p><ul><li>{result.skipped.invalid} {(isBibtex ? "source" : "CSL item") + (result.skipped.invalid === 1 ? "" : "s")}</li></ul></div>}
     {result.warnings.length > 0 && <details><summary>Import warnings ({result.warnings.length})</summary><ul>{result.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul></details>}
     <ol aria-label="Source preview" start={page * 50 + 1}>{result.sources.slice(page * 50, (page + 1) * 50).map((source, offset) => {
       const index = page * 50 + offset;

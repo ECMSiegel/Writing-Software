@@ -18,7 +18,7 @@ const STOP_WORDS = new Set(
 /** Numbers with an inner point or comma stay one word; words keep inner apostrophes and hyphens. */
 const WORD = /\p{N}+(?:[.,]\p{N}+)+|[\p{L}\p{N}\p{M}]+(?:['’-][\p{L}\p{N}\p{M}]+)*/gu;
 const PURE_NUMBER = /^\p{N}+(?:[.,]\p{N}+)*$/u;
-const ABBREVIATIONS = new Set(["mr", "mrs", "ms", "dr", "prof", "st", "vs", "etc", "e.g", "i.e", "no", "fig"]);
+const ABBREVIATIONS = new Set(["mr", "mrs", "ms", "dr", "prof", "st", "vs", "etc", "e.g", "i.e", "fig"]);
 
 /** Lower-case words of a text; curly apostrophes become straight ones. */
 function tokens(text: string): string[] {
@@ -67,18 +67,16 @@ export function sentenceSpans(text: string): SentenceSpan[] {
       let j = i + 1;
       while (j < text.length && /[.!?…]/.test(text[j])) j++;
       while (j < text.length && /["'”’)\]\uFFFC]/.test(text[j])) j++;
-      const atEnd = j >= text.length || /\s/.test(text[j]);
-      let ends = atEnd;
+      let ends = j >= text.length || /\s/.test(text[j]);
       if (ends && ch === "." && j === i + 1) {
         // Only the last few characters matter ("e.g", "prof"); a longer look-back made this quadratic.
-        const before = /([\p{L}.]+)$/u.exec(text.slice(Math.max(0, i - 12), i))?.[1]?.toLocaleLowerCase() ?? "";
-        if (ABBREVIATIONS.has(before) || /^\p{L}$/u.test(before)) ends = false;
+        // A whole word: the "st" of "1st" and the "t" of "can't" are none. "no" is one only before a number ("No. 5", "No. IX").
+        const last = text.slice(Math.max(0, i - 12), i);
+        const before = /(?<![\p{L}\p{N}\p{M}.]|\p{L}['’])([\p{L}.]+)$/u.exec(last)?.[1]?.toLocaleLowerCase() ?? "";
+        const abbreviation = before === "no" ? /^\s*(\d|(?!I\b)[IVXLCDM]+(?![\p{L}\p{M}\p{N}'’]))/u.test(text.slice(j, j + 12)) : ABBREVIATIONS.has(before);
+        if (abbreviation || /^\p{L}$/u.test(before) || /(?<!\p{L})\p{Lu}['’]\p{Lu}$/u.test(last)) ends = false; // "J.", "O'B."
       }
-      if (ends) {
-        push(j);
-        i = j;
-        continue;
-      }
+      if (ends) push(j);
       i = j;
       continue;
     }
@@ -86,10 +84,6 @@ export function sentenceSpans(text: string): SentenceSpan[] {
   }
   push(text.length);
   return spans;
-}
-
-export function sentenceLengths(text: string): number[] {
-  return sentenceSpans(text).map((span) => span.words);
 }
 
 /** Two to four word phrases used three or more times inside a sentence. Phrases of only stop words are left out,

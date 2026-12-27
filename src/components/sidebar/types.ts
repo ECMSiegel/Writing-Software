@@ -8,7 +8,6 @@ import type { useRovingLists } from "../rovingList";
 import type { RailItem } from "../SpyRail";
 import type { useSidebarFind } from "./useSidebarFind";
 import type { useSidebarMenu } from "./useSidebarMenu";
-import { builtInBottomRows, builtInGroups } from "../../organization/groups";
 import { sidebarRows } from "../../organization/sidebarRows";
 
 export type Props = {
@@ -21,32 +20,33 @@ export type Props = {
   /** A section goes into top-level section `group` (HS9; default Manuscript), below `after` when given. */
   onAdd: (kind: Entry["kind"], group?: string, after?: string) => void;
   /** HS9 custom top-level sections: add (name dialog), rename any heading, delete a custom one. */
-  onAddGroup?: () => void;
-  onRenameGroup?: (id: string) => void;
+  onAddGroup: () => void;
+  onRenameGroup: (id: string) => void;
   /** Drops a built-in heading's custom name (shown only while it has one). */
-  onResetGroupName?: (id: string) => void;
+  onResetGroupName: (id: string) => void;
   /** The open project's effective built-in header colours; set only in the Color palette, where
    *  every header's menu ends with a colour row (T12). */
   headerColours?: SectionColours;
   /** Picks a header's colour: a built-in id or a custom header id. */
   onHeaderColour?: (id: string, colour: Swatch) => void;
-  onDeleteGroup?: (id: string) => void;
+  onDeleteGroup: (id: string) => void;
   /** Moves a section entry into another manuscript-type top-level section. */
-  onMoveToGroup?: (entryId: string, groupId: string) => void;
+  onMoveToGroup: (entryId: string, groupId: string) => void;
   /** beside: Cmd/Ctrl+click opens the entry in the right split pane. */
   onSelect: (id: string, beside?: boolean) => void;
-  /** A footnote hit in Find in project: opens its section and selects the marker. Without it the hit opens the section only. */
-  onGoToFootnote?: (footnoteId: string) => void;
+  /** A footnote hit in Find in project: opens its section and selects the marker. */
+  onGoToFootnote: (footnoteId: string) => void;
   /** The row's open-beside button: opens the entry in the right split pane. */
-  onOpenBeside?: (target: PaneContent) => void;
+  onOpenBeside: (target: PaneContent) => void;
   onRename: (e: Entry) => void;
   /** The row menu's Delete: App's confirm and safety snapshot. */
-  onDelete?: (e: Entry) => void;
+  onDelete: (e: Entry) => void;
   /** Deletes selected sections in one snapshot and one Undo step. */
-  onDeleteMany?: (entries: Entry[]) => void;
+  onDeleteMany: (entries: Entry[]) => void;
   /** Deletes an unlinked research source after confirmation and a safety snapshot. */
-  onDeleteSource?: (id: string) => void;
+  onDeleteSource: (id: string) => void;
   onReorder: (id: string, to: number) => void;
+  onArrange: (groupId: string, ids: string[]) => void;
   /** Moves a fragment to position `to` among all fragments. */
   onReorderFragment?: (id: string, to: number) => void;
   /** The fragment just kept by a pointer click: its row (or the collapsed heading) slides in once. */
@@ -55,6 +55,8 @@ export type Props = {
   onReorderResearch?: (list: "sources" | "notes", id: string, to: number) => void;
   onVersions: () => void;
   activeDestination?: string;
+  /** A saved version's pages stand where the writing does. */
+  versionShown?: boolean;
   /** True while the floating citation card is on screen (lights no sidebar heading, SB-1). */
   cardOpen?: boolean;
   /** The panel ("research" or "fragments") that steps aside while three panes need its room. */
@@ -67,14 +69,13 @@ export type Props = {
   /** The research source open in the Research panel (its line is drawn active). */
   activeResearchId?: string;
   onDestination?: (id: string) => void;
-  groupOrder?: string[];
-  onGroupOrder?: (ids: string[]) => void;
-  onBottomOrder?: (ids: string[]) => void;
-  /** Bottom features switched off for this project; "settings" is never hidden. */
+  onGroupOrder: (ids: string[]) => void;
+  onBottomOrder: (ids: string[]) => void;
+  /** Sections and bottom rows switched off for this project; "settings" is never hidden. */
   hiddenGroups?: string[];
   collectionItems?: Record<string, CollectionRow[]>;
   onCollectionSelect?: (group: string, id: string) => void;
-  onCollectionAdd?: (group: string) => void;
+  onCollectionAdd: (group: string) => void;
   /** Settings > General "Floating sidebar and research" (wave 5, C2). */
   floating?: boolean;
   /** App's useMarginFit result for the left margin (src/components/floating.ts):
@@ -90,7 +91,7 @@ export type Props = {
   onDock?: (dock: { pinned: boolean; width: number }) => void;
 };
 
-/** One Research, Comments or History row. */
+/** One Research or History row. */
 export type CollectionRow = {
   id: string;
   title: string;
@@ -136,14 +137,9 @@ export type SidebarCtx = {
   openCustomColour: (id: string, current: string) => void;
 };
 
-/** Groups whose lists collapse with a chevron on the group title. */
-export const collapsibleGroups = ["manuscript", "fragments", "research"];
-export const workspaceGroups: string[] = [...builtInGroups, ...builtInBottomRows];
-/** Feature shortcuts that sit at the bottom of the sidebar. */
-export const bottomGroups: string[] = [...builtInBottomRows];
 export const rowById = new Map(sidebarRows.map((row) => [row.id, row]));
 
-/** Research note kinds; App.tsx passes one as a note row's `detail`. */
+/** Research note kinds; sidebarCollections sets one as a note row's `detail`. */
 export const NOTE_KINDS = new Set<string>(
   ["quote", "paraphrase", "personal"] satisfies ResearchNote["kind"][],
 );

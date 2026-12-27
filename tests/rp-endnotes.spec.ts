@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { create, para, setPageView, settle } from "./pages-helpers";
-import { clipboardOf, docJson } from "./rp-helpers";
+import { create, settle } from "./pages-helpers";
+import { clipboardOf, docJson, lines, openWithNotes as open, withRefs, type Note } from "./rp-helpers";
 import { inCitations, pickInCitations } from "./helpers/research";
 
 // Part RP, card RP-19: with Note placement set to Endnotes, page view draws no
@@ -9,51 +9,6 @@ import { inCitations, pickInCitations } from "./helpers/research";
 // the next page, and a sheet is drawn for it.
 
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true }).first();
-
-type Note = { id: string; text: string };
-
-const lines = (count: number) => Array.from({ length: count }, (_, i) => para(`Line ${i + 1} of the page test`));
-
-const withRefs = (blocks: any[], refs: [at: number, id: string][]) =>
-  blocks.map((block, i) => {
-    const mine = refs.filter(([at]) => at === i);
-    if (!mine.length) return block;
-    return { ...block, content: [...block.content, ...mine.map(([, id]) => ({ type: "footnoteReference", attrs: { id } }))] };
-  });
-
-/** Puts `blocks` in every section, `footnotes` in the research data and the placement in the settings, then reloads. */
-async function seed(page: Page, blocks: unknown[], footnotes: Note[], notes: "foot" | "end") {
-  await page.evaluate(
-    ({ content, list, placement }) => {
-      const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-      const p = JSON.parse(localStorage.getItem(key)!);
-      p.entries.forEach((entry: any) => {
-        if (entry.kind !== "section") return;
-        entry.content = { type: "doc", content };
-        entry.text = content
-          .map((b: any) => (b.content ?? []).map((c: any) => c.text ?? "").join(""))
-          .join("\n");
-      });
-      p.research = { ...(p.research ?? {}), sources: [], notes: [], footnotes: list };
-      p.documentSettings = { ...(p.documentSettings ?? {}), notes: placement };
-      localStorage.setItem(key, JSON.stringify(p));
-      localStorage.setItem("personal-word.restoreTabs", "true");
-      localStorage.setItem("folio.lastProject", p.id);
-      localStorage.setItem("personal-word.prose-check", "false");
-    },
-    { content: blocks, list: footnotes, placement: notes },
-  );
-  await page.reload();
-  await expect(editorOf(page)).toBeVisible();
-}
-
-async function open(page: Page, blocks: unknown[], notes: Note[], placement: "foot" | "end") {
-  await seed(page, blocks, notes, placement);
-  await setPageView(page, true);
-  await expect(page.locator(".is-paged").first()).toBeVisible();
-  await settle(page);
-  await settle(page);
-}
 
 type Read = {
   pitch: number;
@@ -134,7 +89,7 @@ test.describe("endnotes in page view", () => {
 
   const short: Note[] = [{ id: "e1", text: "ENDNOTE-ONE a short note." }, { id: "e2", text: "ENDNOTE-TWO another short note." }];
 
-  test("(a)(b)(e) no per-page notes; one Endnotes block follows the last paragraph, inside the text column", async ({ page }, testInfo) => {
+  test("(a)(b)(e) no per-page notes; one Endnotes block follows the last paragraph, inside the text column", async ({ page }) => {
     test.setTimeout(180_000);
     const count = await lastPageFreeLines(page, 6);
     await open(page, withRefs(lines(count), [[3, "e1"], [10, "e2"]]), short, "end");
@@ -152,15 +107,9 @@ test.describe("endnotes in page view", () => {
     expect(end.width).toBeCloseTo(g.contentWidth, 0);
     expect(g.sheets).toBe(3);
     expect(end.top + end.height).toBeLessThanOrEqual(2 * g.pitch + g.margin + g.contentHeight + 1);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.locator(".page-endnotes").scrollIntoViewIfNeeded();
-      await settle(page);
-      await page.screenshot({ path: testInfo.outputPath(`rp19-endnotes-${scheme}.png`) });
-    }
   });
 
-  test("(c) a block that does not fit moves whole to the next page, and a sheet is drawn for it", async ({ page }, testInfo) => {
+  test("(c) a block that does not fit moves whole to the next page, and a sheet is drawn for it", async ({ page }) => {
     test.setTimeout(180_000);
     const count = await lastPageFreeLines(page, 1);
     const six: Note[] = Array.from({ length: 6 }, (_, i) => ({ id: `n${i}`, text: `${long} ${i}` }));
@@ -172,9 +121,6 @@ test.describe("endnotes in page view", () => {
     expect(end.text.match(/ENDNOTE-LONG/g)).toHaveLength(18);
     expect(Math.abs(end.top - (3 * g.pitch + g.margin)), "top = the 4th page's text top").toBeLessThanOrEqual(1);
     expect(end.top + end.height).toBeLessThanOrEqual(3 * g.pitch + g.margin + g.contentHeight + 1);
-    await page.locator(".page-endnotes").scrollIntoViewIfNeeded();
-    await settle(page);
-    await page.screenshot({ path: testInfo.outputPath("rp19-moved-whole.png") });
   });
 
   test("(d) switching back to Footnotes restores per-page notes and three sheets", async ({ page }) => {

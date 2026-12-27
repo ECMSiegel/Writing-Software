@@ -40,3 +40,11 @@ export function oneScript<M extends { type: string }>(marks: M[]): M[] {
   const inner = marks.some((mark) => mark.type === "code") ? undefined : marks.filter(script).at(-1);
   return marks.filter((mark) => !script(mark) || mark === inner);
 }
+
+/** What one piece of text may carry: each mark once, and beside code none, but a link's address before the code face. */
+export function allowedMarks<M extends { type: string }>(marks: M[]): M[] {
+  const code = marks.some((mark) => mark.type === "code");
+  const link = marks.some((mark) => mark.type === "link");
+  const kept = code ? marks.filter((mark) => (link ? mark.type !== "code" : mark.type === "code")) : marks;
+  return [...new Map(oneScript(kept).map((mark) => [mark.type, mark])).values()];
+}

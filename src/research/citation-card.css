@@ -1,14 +1,11 @@
-/* Floating citation card (UI wave 5, C4). Tokens only. The one floating thing with a surface:
-   it holds inputs and menus. C5 positions it and sets --card-max-height. */
+/* Floating citation card. Tokens only. It has a surface because it holds inputs and menus. App sets --card-max-height. */
 .citation-card {
-  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   max-width: 100%;
   max-height: var(--card-max-height, 80vh);
   background: var(--elevation-raised);
   border: 1px solid var(--line);
-  border-radius: 0;
   box-shadow: var(--shadow-raised);
   color: var(--text);
   font-family: var(--ui-font);
@@ -19,18 +16,6 @@
 .citation-card *::before,
 .citation-card *::after {
   box-sizing: border-box;
-}
-.citation-card[data-animate] {
-  transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out);
-}
-.citation-card[data-animate]:not([data-shown]) {
-  opacity: 0;
-  transform: translateY(calc(-1 * var(--space-2)));
-}
-@media (prefers-reduced-motion: reduce) {
-  .citation-card[data-animate] {
-    transition: none;
-  }
 }
 .citation-card-head {
   display: flex;
@@ -44,9 +29,6 @@
   font-weight: 600;
 }
 .citation-card-head .icon-button {
-  background: none;
-  border: 0;
-  border-radius: 0;
   cursor: default;
 }
 .citation-card-body {
@@ -74,7 +56,6 @@
   color: var(--accent);
   background: none;
   border: 0;
-  border-radius: 0;
   padding: var(--space-1) 0;
   text-align: left;
   cursor: default;
@@ -85,81 +66,8 @@
 .citation-card .dropdown-button:disabled {
   color: var(--muted);
 }
-.citation-card button:focus-visible,
-.citation-card .dropdown-button:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 1px;
-}
-.citation-card .field {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.citation-card .field > label,
-.citation-card .field-label {
-  font-size: var(--type-small);
-  color: var(--muted);
-}
-.citation-card input[type="text"],
-.citation-card textarea {
-  width: 100%;
-  min-width: 0;
-  font: inherit;
-  font-size: var(--type-body);
-  color: var(--text);
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  padding: var(--space-1) 0;
-}
-.citation-card textarea {
-  min-height: 44px;
-  resize: vertical;
-}
-.citation-card .research-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
-  gap: var(--space-3);
-}
-.citation-card .research-fields .field.is-wide,
-.citation-card .research-fields .field-group {
-  grid-column: 1 / -1;
-}
 .citation-card .field-group {
-  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-.citation-card .research-hint,
-.citation-card .field-help {
-  margin: 0;
-  font-size: var(--type-small);
-  color: var(--muted);
-}
-.citation-card .preview {
-  display: grid;
-  gap: 2px;
-}
-.citation-card .citation-preview {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.citation-card .dropdown-button {
-  padding: var(--space-1) 0;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  font-size: var(--type-body);
-}
-.citation-card .dropdown-button svg {
-  color: var(--muted);
-}
-.citation-card .dropdown-menu {
-  font-size: var(--type-body);
 }
 .citation-card-foot {
   padding: var(--space-2) var(--edge) var(--space-3);

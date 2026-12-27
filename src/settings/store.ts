@@ -1,4 +1,5 @@
 import { useSyncExternalStore, type ReactNode } from "react";
+import { postNotice } from "../components/noticeQueue";
 import type { Project } from "../model";
 import type { ChangeOptions } from "../undo/stack";
 
@@ -10,7 +11,6 @@ export type Control =
   | { kind: "choice"; options: { value: string; label: string }[] }
   | { kind: "number"; min: number; max: number; step: number; unit?: string }
   | { kind: "range"; min: number; max: number; step: number }
-  | { kind: "text" }
   | { kind: "custom"; render: (p: { value: unknown; set: (v: unknown) => void }) => ReactNode };
 
 export type SettingDef<T> = {
@@ -21,8 +21,6 @@ export type SettingDef<T> = {
   label: string;
   tab: TabId;
   group: string;
-  /** A small heading inside a group (Writing > This document). */
-  subgroup?: string;
   order?: number;
   keywords?: string[];
   /** One or two sentences shown as a tip when the pointer rests on the row's name or its control has keyboard focus; the wording is SETTING-TIPS.md's. */
@@ -46,12 +44,18 @@ export type SettingDef<T> = {
 /** Where a new app setting is kept: one JSON map under this key, by setting id. */
 export const SETTINGS_MAP_KEY = "folio.workspace.settings";
 
+// What the store would not take, by key, until the app closes: the text (null: removed) and what the store holds instead.
+const unkept = new Map<string, { text: string | null; over: string | null }>();
+
+let told = false;
 // Storage is looked up on use, never at import (the unit tests run without a browser).
 let injected: Storage | null = null;
 /** For tests: use this storage instead of the browser's. Pass null to go back. */
 export function useStorage(store: Storage | null): void {
   injected = store;
   cache.clear();
+  unkept.clear();
+  told = false;
 }
 function storage(): Storage | null {
   try {
@@ -60,13 +64,53 @@ function storage(): Storage | null {
     return null;
   }
 }
-function getRaw(key: string): string | null {
+function held(key: string): string | null {
   try {
     return storage()?.getItem(key) ?? null;
   } catch {
     return null;
   }
 }
+/** The stored text of a key, or what the store would not take, as long as its own has not changed since (another window). */
+export function storedText(key: string): string | null {
+  const now = held(key);
+  const kept = unkept.get(key);
+  if (!kept) return now;
+  if (now === kept.over) return kept.text;
+  unkept.delete(key);
+  return now;
+}
+/** Write, or remove for null. Storage can be blocked or full; the choice then lasts until the app closes, and this is false. */
+function keep(key: string, text: string | null): boolean {
+  unkept.delete(key);
+  try {
+    const store = storage();
+    if (store) {
+      if (text === null) store.removeItem(key);
+      else store.setItem(key, text);
+      return true;
+    }
+  } catch {
+    // remembered below
+  }
+  unkept.set(key, { text, over: held(key) });
+  return false;
+}
+
+/** A change the writer made. One that is not stored is said, once in a session: the writer would think it is there next time. */
+export function storeChoice(key: string, text: string | null): boolean {
+  const stored = keep(key, text);
+  if (!stored && !told) {
+    told = true;
+    postNotice({ text: "Settings could not be saved. Changes to them last only until the app closes." });
+  }
+  return stored;
+}
+/** Whether the last write of this app setting was refused. */
+export const isUnsaved = (def: SettingDef<any>): boolean => unkept.has(def.legacy?.key ?? SETTINGS_MAP_KEY);
+
+/** For code that writes a settings key itself: written past this, what is waiting in memory would pass for another window's change. */
+export const settingsStorage = { getItem: storedText, setItem: keep };
 
 const registry = new Map<string, SettingDef<any>>();
 const listeners = new Set<() => void>();
@@ -112,7 +156,7 @@ export function bindProject(
 
 function readMap(): Record<string, unknown> {
   try {
-    const value: unknown = JSON.parse(getRaw(SETTINGS_MAP_KEY) ?? "{}");
+    const value: unknown = JSON.parse(storedText(SETTINGS_MAP_KEY) ?? "{}");
     return value && typeof value === "object" && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : {};
@@ -123,7 +167,7 @@ function readMap(): Record<string, unknown> {
 
 function sourceOf(def: SettingDef<any>, project?: Project | null): unknown {
   if (def.reach === "project") return project ?? null;
-  return getRaw(def.legacy?.key ?? SETTINGS_MAP_KEY);
+  return storedText(def.legacy?.key ?? SETTINGS_MAP_KEY);
 }
 
 function compute<T>(def: SettingDef<T>, project?: Project | null): T {
@@ -134,7 +178,7 @@ function compute<T>(def: SettingDef<T>, project?: Project | null): T {
   if (def.legacy) {
     let got: T | undefined;
     try {
-      got = def.legacy.read(getRaw(def.legacy.key));
+      got = def.legacy.read(storedText(def.legacy.key));
     } catch {
       got = undefined;
     }
@@ -166,14 +210,12 @@ function notify(): void {
 }
 /** Run a function whenever any setting changes (for code outside React, such as applying a look). Returns the stop function. */
 export function onSettingsChange(listener: () => void): () => void {
-  return subscribe(listener);
-}
-function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-export function writeSetting<T>(def: SettingDef<T>, next: T | ((prev: T) => T)): void {
+/** False when the store would not take an app setting: it is then used only until the app closes. */
+export function writeSetting<T>(def: SettingDef<T>, next: T | ((prev: T) => T)): boolean {
   const resolve = (prev: T): T => (typeof next === "function" ? (next as (p: T) => T)(prev) : next);
   if (def.reach === "project") {
     const takeover = takeovers.get(def.id);
@@ -195,45 +237,29 @@ export function writeSetting<T>(def: SettingDef<T>, next: T | ((prev: T) => T)):
         return JSON.stringify(value) === JSON.stringify(was) ? p : set(p, value);
       }, undefined, def.viewOnly ? { label: def.label, undo: false } : { label: def.label, undo: true, group: def.id });
     }
-    return;
+    return true;
   }
   const value = resolve(readSetting(def));
-  try {
-    const store = storage();
-    if (store) {
-      if (def.legacy) {
-        store.setItem(def.legacy.key, def.legacy.write(value, getRaw(def.legacy.key)));
-      } else {
-        store.setItem(SETTINGS_MAP_KEY, JSON.stringify({ ...readMap(), [def.id]: value }));
-      }
-    }
-  } catch {
-    // Storage can be blocked; the choice then lasts until the app closes.
-  }
+  const stored = def.legacy
+    ? storeChoice(def.legacy.key, def.legacy.write(value, storedText(def.legacy.key)))
+    : storeChoice(SETTINGS_MAP_KEY, JSON.stringify({ ...readMap(), [def.id]: value }));
   cache.delete(def.id);
   notify();
+  return stored;
 }
 
 export function resetSetting<T>(def: SettingDef<T>): void {
   if (def.reach === "app" && !def.legacy) {
     const map = readMap();
     delete map[def.id];
-    try {
-      storage()?.setItem(SETTINGS_MAP_KEY, JSON.stringify(map));
-    } catch {
-      // see writeSetting
-    }
+    storeChoice(SETTINGS_MAP_KEY, JSON.stringify(map));
     cache.delete(def.id);
     notify();
     return;
   }
   if (def.reach === "app" && def.legacy && def.default === null) {
     // A default of "nothing stored" (side ruler follows the top) is the key being absent.
-    try {
-      storage()?.removeItem(def.legacy.key);
-    } catch {
-      // see writeSetting
-    }
+    storeChoice(def.legacy.key, null);
     cache.delete(def.id);
     notify();
     return;
@@ -243,7 +269,7 @@ export function resetSetting<T>(def: SettingDef<T>): void {
 
 export function useSetting<T>(def: SettingDef<T>): [T, (v: T | ((prev: T) => T)) => void] {
   const value = useSyncExternalStore(
-    subscribe,
+    onSettingsChange,
     () => readSetting(def),
     () => def.default,
   );
@@ -251,18 +277,11 @@ export function useSetting<T>(def: SettingDef<T>): [T, (v: T | ((prev: T) => T))
   return [value, set];
 }
 
-/** The stored shape of most yes/no settings today: JSON `true` or `false` under their own key. */
+/** The stored shape of the two older switches that keep their own key. */
 export function jsonBool(key: string): NonNullable<SettingDef<boolean>["legacy"]> {
   return {
     key,
-    read: (raw) => {
-      try {
-        const v: unknown = JSON.parse(raw ?? "null");
-        return typeof v === "boolean" ? v : undefined;
-      } catch {
-        return undefined;
-      }
-    },
+    read: (raw) => parseBool(JSON.parse(raw ?? "null")),
     write: (value) => JSON.stringify(value),
   };
 }

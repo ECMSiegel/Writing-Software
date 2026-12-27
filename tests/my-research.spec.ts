@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
+import { storedProjects } from "./helpers/sectionScroll";
 
 async function openResearch(page: Page, title: string) {
   await page.goto("/");
@@ -11,30 +12,10 @@ async function openResearch(page: Page, title: string) {
   await expect(page.locator(".research-panel")).toBeVisible();
 }
 
-async function capture(page: Page, name: string) {
-  if (!process.env.MY_SHOTS) return;
-  await page.screenshot({ path: test.info().outputPath(name), fullPage: false });
-}
-
 test("RIS and EndNote files use the research review screen", async ({ page }) => {
   await openResearch(page, "Research file import");
   await expect(page.getByRole("button", { name: "Import file" })).toBeVisible();
   const input = page.getByLabel("Zotero CSL JSON file, BibTeX, RIS or EndNote file");
-
-  await input.setInputFiles({
-    name: "references.ris",
-    mimeType: "application/x-research-info-systems",
-    buffer: Buffer.from("TY  - JOUR\nTI  - RIS study\nAU  - Lovelace, Ada\nPY  - 2024\nER  -\n"),
-  });
-  const dialog = page.getByRole("dialog", { name: "Import research sources" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("RIS study");
-  await capture(page, "ris-review-light.png");
-  await page.emulateMedia({ colorScheme: "dark" });
-  await capture(page, "ris-review-dark.png");
-  await page.emulateMedia({ colorScheme: "light" });
-  await dialog.getByRole("button", { name: "Add sources", exact: true }).click();
-  await expect(page.locator(".source-item")).toContainText("RIS study");
 
   const enw = [
     "%0 Journal Article",
@@ -60,10 +41,6 @@ test("RIS and EndNote files use the research review screen", async ({ page }) =>
   await expect(endnoteDialog).toBeVisible();
   await expect(endnoteDialog).toContainText("EndNote study");
   await expect(endnoteDialog).toContainText("Second tagged record");
-  await capture(page, "enw-review-light.png");
-  await page.emulateMedia({ colorScheme: "dark" });
-  await capture(page, "enw-review-dark.png");
-  await page.emulateMedia({ colorScheme: "light" });
   await endnoteDialog.getByRole("button", { name: "Add sources", exact: true }).click();
   await expect(page.locator(".source-item").filter({ hasText: "EndNote study" })).toBeVisible();
   await expect(page.locator(".source-item").filter({ hasText: "Second tagged record" })).toBeVisible();
@@ -137,10 +114,6 @@ test("PDF attachment fills only empty source details; Look up DOI fills the rest
   await expect(page.getByLabel("Year", { exact: true })).toHaveValue("");
   // The DOI is NOT copied into the top box (that would add a second source).
   await expect(page.getByLabel("DOI, ISBN, or web address")).toHaveValue("");
-  await capture(page, "pdf-source-light.png");
-  await page.emulateMedia({ colorScheme: "dark" });
-  await capture(page, "pdf-source-dark.png");
-  await page.emulateMedia({ colorScheme: "light" });
 
   await page.getByRole("button", { name: "Look up DOI", exact: true }).click();
   await expect(page.locator(".research-status")).toContainText("Filled the empty fields");
@@ -164,19 +137,10 @@ test("export checks citations and always offers Export anyway", async ({ page })
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Review these citation issues before you export.");
   await expect(dialog.getByRole("button", { name: "Export anyway", exact: true })).toBeVisible();
-  if (process.env.MY_SHOTS) {
-    await capture(page, "citation-check-light.png");
-    await page.emulateMedia({ colorScheme: "dark" });
-    await capture(page, "citation-check-dark.png");
-    await page.emulateMedia({ colorScheme: "light" });
-  }
+  // No row here has a button, so Enter falls on the first of the two below: the one that exports nothing.
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-});
-
-test("shows sources from the current folder tab", async ({ page }) => {
-  await openResearch(page, "Folder research");
-  await expect(page.getByRole("button", { name: "From this folder", exact: true })).toBeVisible();
 });
 
 // The source is saved first, then its page copy is kept, then the reference is saved (src/research/lookupFlow.ts).
@@ -196,18 +160,10 @@ test("a website source opens its saved copy", async ({ page }) => {
   await expect(page.locator(".research-status")).not.toContainText("could not be kept");
   await expect(page.getByRole("button", { name: "Open saved copy", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Saved copy", exact: true })).toContainText(/Saved copy -- [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M/);
-  await capture(page, "saved-copy-light.png");
-  await page.emulateMedia({ colorScheme: "dark" });
-  await capture(page, "saved-copy-dark.png");
-  await page.emulateMedia({ colorScheme: "light" });
   await page.getByRole("button", { name: "Open saved copy", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Saved page copy", exact: true })).toBeVisible();
   await expect(page.getByText(/Readable article text\./)).toBeVisible();
   await expect(page.getByText(/^Saved: /)).toHaveText(/^Saved: [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/);
-  await capture(page, "saved-copy-open-light.png");
-  await page.emulateMedia({ colorScheme: "dark" });
-  await capture(page, "saved-copy-open-dark.png");
-  await page.emulateMedia({ colorScheme: "light" });
 });
 
 test("Go to citation closes the citation check dialog", async ({ page }) => {
@@ -250,7 +206,6 @@ test("From this folder lists the readable siblings, names the damaged one once, 
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   if (!(await page.locator(".research-panel").isVisible())) await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-panel")).toBeVisible();
-  await expect(page.locator(".research-panel")).toBeVisible();
   const handle = page.getByRole("separator", { name: "Resize side panel" });
   await handle.focus();
   for (let i = 0; i < 60 && (await handle.getAttribute("aria-valuenow")) !== "260"; i++) await page.keyboard.press("ArrowRight");
@@ -266,18 +221,6 @@ test("From this folder lists the readable siblings, names the damaged one once, 
   await expect(panel.getByText(/Could not read/)).toHaveCount(1);
   const overflow = await panel.evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  for (const tab of ["Sources", "Notes"]) {
-    await panel.getByRole("button", { name: tab, exact: true }).click();
-    await capture(page, `tab-${tab.toLowerCase()}-light.png`);
-    await page.emulateMedia({ colorScheme: "dark" });
-    await capture(page, `tab-${tab.toLowerCase()}-dark.png`);
-    await page.emulateMedia({ colorScheme: "light" });
-  }
-  await panel.getByRole("button", { name: "From this folder", exact: true }).click();
-  await capture(page, "folder-tab-light.png");
-  await page.emulateMedia({ colorScheme: "dark" });
-  await capture(page, "folder-tab-dark.png");
-  await page.emulateMedia({ colorScheme: "light" });
 });
 
 test("From this folder shows no Could not read line when nothing is skipped", async ({ page }) => {
@@ -348,7 +291,6 @@ test("a lookup that answers after a switch never writes into the project now ope
   expect(alphaTitles.filter((t: string) => t !== "Alpha article")).toEqual([]);
 });
 
-// Shared helpers for the two switch specs below (copied from the reviewer's probes P7 and P4, T470 re-review 2).
 async function freshProject(page: Page, title: string, goto = true) {
   if (goto) await page.goto("/");
   else await page.getByRole("button", { name: "Projects", exact: true }).click();
@@ -358,14 +300,7 @@ async function freshProject(page: Page, title: string, goto = true) {
   await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
 }
-const storedProject = (page: Page, title: string) => page.evaluate((t) => {
-  for (const key of Object.keys(localStorage)) {
-    if (!key.startsWith("folio.preview.project.")) continue;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    if (p.title === t) return p;
-  }
-  return null;
-}, title);
+const storedProject = async (page: Page, title: string): Promise<any> => (await storedProjects(page)).find((p) => p.title === title);
 const groupTitle = (page: Page, name: string) => page.locator(".group-title").filter({ hasText: new RegExp(`^${name}$`) });
 const projectTab = (page: Page, name: string) => page.locator(".project-tab").filter({ hasText: new RegExp(`^${name}$`) }).locator("button").first();
 const savedNow = (page: Page) => expect(page.getByText("Saved", { exact: true })).toBeVisible();

@@ -41,6 +41,24 @@ export function RulerStrip({
           Math.round(layout.lineLength) * defaultSize * (96 / 72) + geometry.margins.left + geometry.margins.right,
         )
       : geometry.width;
+  const marker = (side: "left" | "right") => (
+    <div
+      className={`ruler-margin-marker ruler-margin-marker--${side}`}
+      role="slider"
+      aria-label={`Adjust ${side} page margin`}
+      aria-valuemin={48}
+      aria-valuemax={192}
+      aria-valuenow={Math.round(shownMargins[side])}
+      aria-valuetext={`${(shownMargins[side] / 96).toFixed(2)} inches`}
+      tabIndex={0}
+      style={{ [side]: shownMargins[side] - RULER_MARKER_HALF }}
+      onPointerDown={(event) => startRulerDrag("margin", side, event)}
+      onPointerMove={updateRulerDrag}
+      onPointerUp={finishRulerDrag}
+      onPointerCancel={cancelRulerDrag}
+      onKeyDown={(event) => adjustMarginWithKey(event, side)}
+    />
+  );
   return (
     <div className="ruler-strip">
     <div
@@ -63,38 +81,8 @@ export function RulerStrip({
           </span>
         ))}
       </div>
-      <div
-        className="ruler-margin-marker ruler-margin-marker--left"
-        role="slider"
-        aria-label="Adjust left page margin"
-        aria-valuemin={48}
-        aria-valuemax={192}
-        aria-valuenow={Math.round(shownMargins.left)}
-        aria-valuetext={`${(shownMargins.left / 96).toFixed(2)} inches`}
-        tabIndex={0}
-        style={{ left: shownMargins.left - RULER_MARKER_HALF }}
-        onPointerDown={(event) => startRulerDrag("margin", "left", event)}
-        onPointerMove={updateRulerDrag}
-        onPointerUp={finishRulerDrag}
-        onPointerCancel={cancelRulerDrag}
-        onKeyDown={(event) => adjustMarginWithKey(event, "left")}
-      />
-      <div
-        className="ruler-margin-marker ruler-margin-marker--right"
-        role="slider"
-        aria-label="Adjust right page margin"
-        aria-valuemin={48}
-        aria-valuemax={192}
-        aria-valuenow={Math.round(shownMargins.right)}
-        aria-valuetext={`${(shownMargins.right / 96).toFixed(2)} inches`}
-        tabIndex={0}
-        style={{ right: shownMargins.right - RULER_MARKER_HALF }}
-        onPointerDown={(event) => startRulerDrag("margin", "right", event)}
-        onPointerMove={updateRulerDrag}
-        onPointerUp={finishRulerDrag}
-        onPointerCancel={cancelRulerDrag}
-        onKeyDown={(event) => adjustMarginWithKey(event, "right")}
-      />
+      {marker("left")}
+      {marker("right")}
     </div>
     </div>
   );

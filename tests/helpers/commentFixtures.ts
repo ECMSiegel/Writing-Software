@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { seedSections } from "./sectionScroll";
 
-// C6: comments of every kind in the saved preview project, for every spec of C7 to C13 (and no other).
+// Comments of every kind in the saved preview project.
 // Two sections. Section 1 holds the words every kind is about; section 2 is the last one and holds the words
 // `many` comments are on. Every comment of a deleted section names a section that is in no entry list.
 
@@ -11,6 +11,14 @@ export const COMMENT_KINDS: CommentKind[] = ["attached", "lost", "section", "amb
 export type SeededComments = Partial<Record<CommentKind | "deleted2", string>> & { many: string[]; sections: string[] };
 
 export const MANY_WORDS = "the last words";
+
+/** Keys a writer set themselves, and the store's test handle. */
+export async function ownKeys(page: Page) {
+  await page.addInitScript(() => {
+    (window as unknown as { __COMMENT_VIEW_TEST__: boolean }).__COMMENT_VIEW_TEST__ = true;
+    localStorage.setItem("folio.workspace.shortcuts", JSON.stringify({ nextComment: { key: "j", meta: true, alt: true }, previousComment: { key: "k", meta: true, alt: true } }));
+  });
+}
 
 export async function seedComments(page: Page, kinds: CommentKind[] = COMMENT_KINDS, opts: { many?: number } = {}): Promise<SeededComments> {
   // Before the page loads, so the store's test handle `window.__commentView` is made.

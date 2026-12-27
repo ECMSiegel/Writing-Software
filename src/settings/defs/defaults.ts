@@ -36,7 +36,6 @@ export const SETUP_LABELS = {
   templateFileChooser: "Choose template file",
 };
 
-const PAPERS = ["letter", "a4", "legal", "a5", "b5", "executive"];
 function parseDefaults(raw: unknown): NewProjectDefaults | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const r = raw as Record<string, unknown>;
@@ -52,7 +51,6 @@ function parseDefaults(raw: unknown): NewProjectDefaults | undefined {
     const known: Record<string, unknown> = {};
     for (const key of ["mode", "paper", "margin", "zoom", "margins", "marginsLinked", "lineLength", "topGap"])
       if (Object.hasOwn(l, key)) known[key] = (l as Record<string, unknown>)[key];
-    if (!PAPERS.includes(known.paper as string)) return undefined;
     // The page margin the page view clamps to (24..192 px).
     if (typeof known.margin !== "number" || known.margin < 24 || known.margin > 192) return undefined;
     out.pageLayout = known as PageLayout;
@@ -145,8 +143,10 @@ export function startsFromBlank(project: Project): Project {
  */
 export function saveProjectAsDefaults(doc: Partial<DocumentSettings>, layout: PageLayout | undefined, scroll?: boolean): { ok: true } | { ok: false; reason: string } {
   if (!layout && Object.keys(doc).length === 0) return { ok: false, reason: "Open a project first, then use its settings." };
+  // The page setup is this project's, or none: one saved from an earlier project must not stay behind.
+  const { pageLayout: _earlier, ...kept } = readSetting(newProjectDefaults);
   const value = {
-    ...readSetting(newProjectDefaults),
+    ...kept,
     documentSettings: withoutRunningKeys(doc),
     ...(layout ? { pageLayout: layout } : {}),
     ...(scroll !== undefined ? { scrollThroughSections: scroll } : {}),

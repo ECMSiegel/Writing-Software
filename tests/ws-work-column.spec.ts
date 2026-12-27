@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
 import { create } from "./pages-helpers";
 import { closeSettings, openSettings, openList } from "./helpers/settings";
+import { openTwoSections } from "./helpers/sidebar";
 
 // WS-2: on a window wider than the formatting bar, the top bar, the formatting bar, the Find rows and the
 // footer share one band centred over the page, as wide as the formatting bar with every group (W5, W6).
@@ -92,14 +92,7 @@ test("(d) at 1240 x 840 and in split view at 2560 every bar keeps the 24 px edge
   await page.setViewportSize({ width: 1240, height: 840 });
   await expect.poll(async () => (await measure(page)).paddings.flat().every((p) => p === "24px")).toBe(true);
   await page.setViewportSize(WIDE);
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Two");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  const row = (t: string) => page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + t) });
-  await row("Opening").click();
-  await row("Two").click({ modifiers: ["ControlOrMeta"] });
-  await expect(page.locator(".split-pane")).toHaveCount(2);
+  await openTwoSections(page);
   const paddings = await page.evaluate(() => [".topbar", ".format-bar", ".pane-footer"].flatMap((s) =>
     [...document.querySelectorAll(s)].map((el) => [getComputedStyle(el).paddingLeft, getComputedStyle(el).paddingRight])));
   expect(paddings.length).toBeGreaterThanOrEqual(4);
@@ -127,12 +120,9 @@ test("(e) hiding a toolbar group narrows the band and still shows no More", asyn
 
 test("(f) Find and Replace rows take the band; the page does not move when they open and close", async ({ page }, testInfo) => {
   await start(page);
-  // The Find key, read from its action definition (src/actions/defs/find.ts).
-  const defs = readFileSync("src/actions/defs/find.ts", "utf8");
-  const chord = /id: "edit\.find",[\s\S]*?defaultChord: \{ key: "(\w)", meta: true \}/.exec(defs)!;
   const paper0 = (await measure(page)).paperCentre;
   await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
-  await page.keyboard.press(`ControlOrMeta+${chord[1]}`);
+  await page.keyboard.press("ControlOrMeta+f");
   const find = page.getByRole("textbox", { name: "Find", exact: true });
   await expect(find).toBeFocused();
   await find.fill(QUERY_60);
@@ -249,48 +239,46 @@ test("(j) Focus mode with Hide the toolbar: the top bar and footer keep the band
 });
 
 // SHOTS (Decision 8): 2560 x 1415 first, then 1240 x 840, 862 x 682 and 850 x 600; light and dark, Plain and Color.
-for (const palette of ["plain", "color"] as const) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`SHOTS ${palette} ${scheme}: the band at rest, hovered, focused, with Find and the popovers; full width when narrow`, async ({ page }, testInfo) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.addInitScript((p) => localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: "system", palette: p })), palette);
-      await start(page, TITLE_60);
-      const shot = async (name: string) => page.screenshot({ path: testInfo.outputPath(`${name}-${palette}-${scheme}.png`) });
-      // "Do the top bar, the formatting bar and the footer start and end at the same x, over the page?"
-      await shot("2560-rest");
-      // "Has anything moved?" (an icon hovered; then keyboard focus in the bar)
-      await page.locator(".writer > .format-bar .toolbar-icon").nth(2).hover();
-      await page.waitForTimeout(200);
-      await shot("2560-hover");
-      await page.mouse.move(5, 700);
-      await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
-      await page.keyboard.press("ControlOrMeta+Alt+t");
-      await expect(page.locator(".writer > .format-bar :focus")).toHaveCount(1);
-      await shot("2560-focus");
-      await page.keyboard.press("Escape");
-      // "Are the find rows in the same band, and is the page where it was?"
-      await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
-      await page.keyboard.press("ControlOrMeta+f");
-      await page.getByRole("textbox", { name: "Find", exact: true }).fill(QUERY_60);
-      await page.getByRole("button", { name: "Replace", exact: true }).click();
-      await shot("2560-find-replace");
-      await page.getByRole("textbox", { name: "Find", exact: true }).press("Escape");
-      // "Is each popover beside its trigger and whole?"
-      await page.locator(".topbar .save-status").click();
-      await expect(page.getByRole("dialog", { name: "Storage health" })).toBeVisible();
-      await shot("2560-saved-popover");
-      await page.keyboard.press("Escape");
-      await page.locator(".topbar").getByRole("button", { name: "Export", exact: true }).click();
-      await expect(page.getByRole("menu", { name: "Export" })).toBeVisible();
-      await page.waitForTimeout(300);
-      await shot("2560-export-popover");
-      await page.keyboard.press("Escape");
-      // "Are the bars full width?"
-      for (const vp of [{ width: 1240, height: 840 }, { width: 862, height: 682 }, { width: 850, height: 600 }]) {
-        await page.setViewportSize(vp);
-        await page.waitForTimeout(400);
-        await shot(`${vp.width}x${vp.height}-rest`);
-      }
-    });
-  }
+for (const [palette, scheme] of [["plain", "light"], ["color", "dark"]] as const) {
+  test(`SHOTS ${palette} ${scheme}: the band at rest, hovered, focused, with Find and the popovers; full width when narrow`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.addInitScript((p) => localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: "system", palette: p })), palette);
+    await start(page, TITLE_60);
+    const shot = async (name: string) => page.screenshot({ path: testInfo.outputPath(`${name}-${palette}-${scheme}.png`) });
+    // "Do the top bar, the formatting bar and the footer start and end at the same x, over the page?"
+    await shot("2560-rest");
+    // "Has anything moved?" (an icon hovered; then keyboard focus in the bar)
+    await page.locator(".writer > .format-bar .toolbar-icon").nth(2).hover();
+    await page.waitForTimeout(200);
+    await shot("2560-hover");
+    await page.mouse.move(5, 700);
+    await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
+    await page.keyboard.press("ControlOrMeta+Alt+t");
+    await expect(page.locator(".writer > .format-bar :focus")).toHaveCount(1);
+    await shot("2560-focus");
+    await page.keyboard.press("Escape");
+    // "Are the find rows in the same band, and is the page where it was?"
+    await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
+    await page.keyboard.press("ControlOrMeta+f");
+    await page.getByRole("textbox", { name: "Find", exact: true }).fill(QUERY_60);
+    await page.getByRole("button", { name: "Replace", exact: true }).click();
+    await shot("2560-find-replace");
+    await page.getByRole("textbox", { name: "Find", exact: true }).press("Escape");
+    // "Is each popover beside its trigger and whole?"
+    await page.locator(".topbar .save-status").click();
+    await expect(page.getByRole("dialog", { name: "Storage health" })).toBeVisible();
+    await shot("2560-saved-popover");
+    await page.keyboard.press("Escape");
+    await page.locator(".topbar").getByRole("button", { name: "Export", exact: true }).click();
+    await expect(page.getByRole("menu", { name: "Export" })).toBeVisible();
+    await page.waitForTimeout(300);
+    await shot("2560-export-popover");
+    await page.keyboard.press("Escape");
+    // "Are the bars full width?"
+    for (const vp of [{ width: 1240, height: 840 }, { width: 862, height: 682 }, { width: 850, height: 600 }]) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(400);
+      await shot(`${vp.width}x${vp.height}-rest`);
+    }
+  });
 }

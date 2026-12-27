@@ -1,5 +1,6 @@
 import { FilePicker } from "./controls/FilePicker";
 import { editsHeld, noteRefusedEdit } from "../app/saveGate";
+import { whileMounted } from "../app/whileMounted";
 import { useEffect, useReducer, useRef } from "react";
 import type { DragEvent, ReactNode } from "react";
 import "./drop-target.css";
@@ -35,11 +36,8 @@ export type Verdict = { state: "idle" | "accept" | "reject"; reason: string | nu
 /** idle with no drag; reject (with the first reason) when any item fails accept; accept otherwise. */
 export function verdict(drag: DragState, accept: Accept): Verdict {
   if (!drag.depth) return { state: "idle", reason: null };
-  for (const item of drag.items) {
-    const reason = accept(item);
-    if (reason) return { state: "reject", reason };
-  }
-  return { state: "accept", reason: null };
+  const reason = firstRejection(drag.items, accept);
+  return { state: reason ? "reject" : "accept", reason };
 }
 
 /** The first reason any of these items is refused, or null. */
@@ -60,12 +58,12 @@ export function itemsFromTransfer(data: DataTransfer | null): DropItem[] {
   if (!data) return [];
   if (data.files && data.files.length)
     return [...data.files].map((f) => ({ name: f.name, size: f.size, type: f.type }));
-  return [...(data.items ?? [])]
+  return [...data.items]
     .filter((item) => item.kind === "file")
     .map((item) => ({ name: "", size: 0, type: item.type }));
 }
 
-export const hasFiles = (data: DataTransfer | null) => !!data && [...(data.types ?? [])].includes("Files");
+export const hasFiles = (data: DataTransfer | null) => !!data && [...data.types].includes("Files");
 
 /** Native (Tauri) drags deliver paths only: size is unknown, so size checks must be skipped there. */
 export const itemsFromPaths = (paths: string[]): DropItem[] =>
@@ -87,9 +85,6 @@ export function DropTarget(props: {
   label: string;
   /** Called with the reason when a drop or a picked file is refused. */
   onReject?: (reason: string) => void;
-  /** The in-region picker button's text and accessible name (default "Select files"). */
-  selectLabel?: string;
-  selectAriaLabel?: string;
   /**
    * Hide the in-region button and expose the picker through openPicker instead, for a screen that
    * places its own labelled control (the Projects toolbar).
@@ -108,9 +103,7 @@ export function DropTarget(props: {
 
   useEffect(() => {
     if (isNative) {
-      let disposed = false;
-      let unlisten: (() => void) | undefined;
-      void import("@tauri-apps/api/webview").then(({ getCurrentWebview }) =>
+      return whileMounted(import("@tauri-apps/api/webview").then(({ getCurrentWebview }) =>
         getCurrentWebview().onDragDropEvent(({ payload }) => {
           if (payload.type === "enter") {
             dispatch({ type: "end" });
@@ -132,14 +125,7 @@ export function DropTarget(props: {
             else latest.current.onFiles(payload.paths);
           }
         }),
-      ).then((off) => {
-        if (disposed) off();
-        else unlisten = off;
-      });
-      return () => {
-        disposed = true;
-        unlisten?.();
-      };
+      ));
     }
     const enter = (e: globalThis.DragEvent) => {
       if (hasFiles(e.dataTransfer)) dispatch({ type: "enter", items: itemsFromTransfer(e.dataTransfer) });
@@ -166,10 +152,7 @@ export function DropTarget(props: {
       noteRefusedEdit();
       return;
     }
-    const reason = firstRejection(
-      files.map((f) => ({ name: f.name, size: f.size, type: f.type })),
-      props.accept,
-    );
+    const reason = firstRejection(files, props.accept);
     if (reason) props.onReject?.(reason);
     else props.onFiles(files);
   };
@@ -200,10 +183,9 @@ export function DropTarget(props: {
         <button
           type="button"
           className="select-files"
-          aria-label={props.selectAriaLabel}
           onClick={() => picker.current?.click()}
         >
-          {props.selectLabel ?? "Select files"}
+          Select files
         </button>
       )}
       <FilePicker label="Choose files" multiple inputRef={picker} onFiles={take}>{() => null}</FilePicker>

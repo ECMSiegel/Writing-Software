@@ -16,11 +16,8 @@ type Input = {
 
 export function buildPaletteCommands({ project, actionCtx, appCtx, selectEntry }: Input): PaletteCommand[] {
   const recent = readRecentActions();
-  const goActionForRow: Record<string, string> = Object.fromEntries(
-    builtInBottomRows.map((row) => [row, row === "settings" ? "openSettings" : "go:" + row]),
-  );
-  const bottomRowOrder = project ? bottomRows(project) : builtInBottomRows;
-  const bottomActionIds = bottomRowOrder.flatMap((row) => goActionForRow[row] ?? []).map((id) => "action:" + id);
+  const bottomActionIds = (project ? bottomRows(project) : builtInBottomRows)
+    .map((row) => "action:" + (row === "settings" ? "openSettings" : "go:" + row));
   // Applied before the recents sort (which is stable), so a recent destination still lifts to the top.
   const orderBottomRows = <T extends { id: string }>(list: T[]): T[] => {
     const slots = list.flatMap((c, i) => (bottomActionIds.includes(c.id) ? [i] : []));

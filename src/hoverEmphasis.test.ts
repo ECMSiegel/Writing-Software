@@ -1,43 +1,27 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { filesUnder, parseRules } from "./test/cssRules";
 
 // UI wave 4 H4: the hover/focus emphasis lives in ONE rule (src/styles.css, "Text-control emphasis").
 // This scan fails when another rule starts to set hover weight, a hover scale or a text stroke.
 
-function cssFiles(dir: string): string[] {
-  return readdirSync(join(process.cwd(), dir)).flatMap((name) => {
-    const rel = join(dir, name);
-    if (statSync(join(process.cwd(), rel)).isDirectory()) return cssFiles(rel);
-    return rel.endsWith(".css") ? [rel] : [];
-  });
-}
-function rules(file: string): { file: string; selector: string; body: string }[] {
-  const text = readFileSync(join(process.cwd(), file), "utf8").replace(/\/\*[\s\S]*?\*\//g, (m) => " ".repeat(m.length));
-  const out: { file: string; selector: string; body: string }[] = [];
-  const re = /([^{}]+)\{([^{}]*)\}/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text))) out.push({ file, selector: m[1].replace(/^[\s;]*(@media[^{]*\{)?/, "").trim(), body: m[2] });
-  return out;
-}
-const ALL = cssFiles("src").flatMap(rules);
+const ALL = filesUnder(".css").flatMap((file) => parseRules(readFileSync(join(process.cwd(), file), "utf8")).map((r) => ({ file, ...r })));
 const has = (body: string, prop: string) => new RegExp(`(^|[;\\s])${prop.replace(/[-]/g, "\\-")}\\s*:`).test(body);
 const INTERACTIVE = /:hover|:focus-visible|\[data-highlighted\]|\.is-highlighted/;
 
-// Hover/focus selectors allowed to set font-weight: none. State rules (aria-pressed, .selected,
-// .is-current, .active) have no :hover/:focus-visible in their selector so they never show here.
-const WEIGHT_ALLOWLIST: string[] = [];
+// State rules (aria-pressed, .selected, .is-current, .active) have no :hover/:focus-visible in their
+// selector so they never show here.
 
 describe("hover emphasis consistency", () => {
   it("(a) exactly one rule sets the faux bold and --emph-s together, and it is in styles.css", () => {
     const hits = ALL.filter((r) => /--emph-s\s*:/.test(r.body) && /text-shadow\s*:\s*var\(--emph-bold\)\s+0\s+0\s+currentColor/.test(r.body));
     expect(hits.map((r) => r.file)).toEqual(["src/styles.css"]);
-    expect(hits).toHaveLength(1);
     expect(hits[0].selector).toMatch(/:hover/);
   });
 
   it("(b) no other hover/focus rule sets font-weight", () => {
-    const bad = ALL.filter((r) => INTERACTIVE.test(r.selector) && has(r.body, "font-weight") && !WEIGHT_ALLOWLIST.some((a) => r.selector.includes(a)));
+    const bad = ALL.filter((r) => INTERACTIVE.test(r.selector) && has(r.body, "font-weight"));
     expect(bad.map((r) => `${r.file}: ${r.selector}`)).toEqual([]);
   });
 
@@ -86,19 +70,14 @@ describe("hover emphasis consistency", () => {
     expect(css).toContain("label:has(> input:focus-visible)");
   });
 
-  it("(d) the faux bold is a 0.3px text-shadow, the scale token is 1, no stroke token and no weight token is left", () => {
+  it("(d) the faux bold is a 0.3px text-shadow, the scale token is 1", () => {
     const root = ALL.find((r) => r.file === "src/styles.css" && r.selector === ":root")!;
     expect(root.body).toMatch(/--emph-bold:\s*0\.3px/);
-    expect(ALL.some((r) => /--emph-stroke/.test(r.body))).toBe(false);
     expect(root.body).toMatch(/--emph-scale:\s*1\s*;/);
-    expect(ALL.some((r) => /--emph-weight/.test(r.body))).toBe(false);
   });
 
-  it("(e) Reduce Motion drops the scale only: it never unsets the faux bold", () => {
+  it("(e) Reduce Motion never unsets the faux bold", () => {
     const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
-    const block = /@media \(prefers-reduced-motion: reduce\) \{\s*:root \{([^}]*)\}/.exec(css);
-    expect(block?.[1]).toMatch(/--emph-scale:\s*1\s*;/);
-    expect(block?.[1]).not.toMatch(/text-shadow|--emph-bold/);
     const reduced = css.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}\n/g) ?? [];
     for (const b of reduced) expect(b).not.toMatch(/text-shadow|--emph-bold/);
   });

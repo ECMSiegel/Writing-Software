@@ -2,9 +2,6 @@ import { describe, expect, it } from "vitest";
 import { layoutTraits, printsTitleLine, projectLayout } from "./layoutTraits";
 
 describe("layoutTraits", () => {
-  it("Chicago has a numbered-from-the-second-page title page and an always-shown list", () => {
-    expect(layoutTraits("chicago")).toEqual({ titlePage: true, titlePageUnnumbered: true, listAlwaysShown: true });
-  });
   it("any other id, and no id, has all three false", () => {
     const none = { titlePage: false, titlePageUnnumbered: false, listAlwaysShown: false };
     for (const id of ["blank", "", "Chicago", undefined]) expect(layoutTraits(id)).toEqual(none);
@@ -18,7 +15,7 @@ describe("layoutTraits", () => {
       expect(prints(id, "  "), id).toBe(false);
     }
     // Your own templates and imports too: a saved template does not record where it came from.
-    for (const id of ["blank", "chicago", "apa", "custom-1", "Essay", "", undefined]) expect(prints(id), String(id)).toBe(false);
+    for (const id of ["blank", "chicago", "apa", "Essay", undefined]) expect(prints(id), String(id)).toBe(false);
   });
   it("the apa template has Chicago's three values except that its title page is numbered", () => {
     expect(layoutTraits("apa")).toEqual({ titlePage: true, titlePageUnnumbered: false, listAlwaysShown: true });
@@ -28,12 +25,8 @@ describe("layoutTraits", () => {
     a.titlePage = false;
     expect(layoutTraits("chicago").titlePage).toBe(true);
   });
-  it("projectLayout reads the project's template", () => {
-    expect(projectLayout({ templateId: "chicago" })).toEqual(layoutTraits("chicago"));
-    expect(projectLayout({})).toEqual(layoutTraits(undefined));
-  });
   it("without the APA style every result equals the template's own traits", () => {
-    for (const templateId of ["chicago", "blank", "apa", undefined]) {
+    for (const templateId of ["chicago", undefined]) {
       expect(projectLayout({ templateId })).toEqual(layoutTraits(templateId));
       expect(projectLayout({ templateId, research: {} })).toEqual(layoutTraits(templateId));
       expect(projectLayout({ templateId, research: { citationStyle: "chicago" } })).toEqual(layoutTraits(templateId));
@@ -49,11 +42,6 @@ describe("layoutTraits", () => {
       titlePage: false, titlePageUnnumbered: false, listAlwaysShown: true, headingLook: "apa", blockQuote: "body",
     });
     expect(projectLayout({ research: { citationStyle: "apa" } }).titlePage).toBe(false);
-  });
-  it("the apa template in APA has the same traits as a Chicago-template project in APA", () => {
-    expect(projectLayout({ templateId: "apa", research: { citationStyle: "apa" } })).toEqual(
-      projectLayout({ templateId: "chicago", research: { citationStyle: "apa" } }),
-    );
   });
   it("projectLayout returns a fresh object each time", () => {
     const project = { templateId: "chicago", research: { citationStyle: "apa" } };

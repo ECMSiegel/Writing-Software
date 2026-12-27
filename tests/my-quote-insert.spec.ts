@@ -1,11 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { create } from "./pages-helpers";
 
 test("a long quote inserted with the caret at the end of a block quotation goes after it, one undo removes it", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Quote after quote");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, "Quote after quote");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.click();
   await page.keyboard.type("> A quoted line");

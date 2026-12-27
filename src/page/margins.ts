@@ -49,43 +49,6 @@ export function exportMarginsFromScreen(margins: FourSides): FourSides {
 export const MARGIN_MIN_INCHES = 0.5;
 export const MARGIN_MAX_INCHES = 2;
 export const PAGE_MARGIN_SIDES = ["top", "right", "bottom", "left"] as const;
-export type PageMarginSide = (typeof PAGE_MARGIN_SIDES)[number];
-
-function updateFourSides(
-  margins: FourSides,
-  side: PageMarginSide,
-  value: number,
-  linked: boolean,
-  min: number,
-  max: number,
-): FourSides {
-  const next = Math.min(max, Math.max(min, value));
-  return linked
-    ? { top: next, right: next, bottom: next, left: next }
-    : { ...margins, [side]: next };
-}
-
-export const updateExportMargins = (
-  margins: FourSides,
-  side: PageMarginSide,
-  value: number,
-  linked: boolean,
-) =>
-  updateFourSides(
-    margins,
-    side,
-    value,
-    linked,
-    MARGIN_MIN_INCHES,
-    MARGIN_MAX_INCHES,
-  );
-
-export const updateScreenMargins = (
-  margins: FourSides,
-  side: PageMarginSide,
-  value: number,
-  linked: boolean,
-) => updateFourSides(margins, side, value, linked, 48, 192);
 
 export function equalMargins(margins: FourSides) {
   return PAGE_MARGIN_SIDES.every((side) => margins[side] === margins.top);
@@ -99,22 +62,6 @@ export function withEdge(margins: FourSides, edge: keyof FourSides, value: numbe
   return linked
     ? { top: value, right: value, bottom: value, left: value }
     : { ...margins, [edge]: value };
-}
-
-/** A project's screen layout after the Export settings changed: margins are one set, so the screen follows. */
-export function pageLayoutFromExport<L extends { margin: number; margins?: FourSides }>(
-  layout: L | undefined,
-  settings: Pick<DocumentSettings, "marginInches" | "margins">,
-): L | undefined {
-  if (!layout) return layout;
-  const inches = exportMargins(settings);
-  return {
-    ...layout,
-    margin: settings.marginInches * 96,
-    ...(layout.margins || settings.margins
-      ? { margins: { top: inches.top * 96, right: inches.right * 96, bottom: inches.bottom * 96, left: inches.left * 96 } }
-      : {}),
-  };
 }
 
 export type MarginUnit = "in" | "cm";

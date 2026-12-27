@@ -9,7 +9,7 @@ import { LibraryStore, PLACE_DUPLICATE_EVENT, type PlaceDuplicateDetail } from "
  *
  * Never writes over a file it could not read: until the first read succeeds `update` does nothing,
  * and if that read rejects (or the file is of an unknown version) it does nothing for the rest of the session (every project then shows at
- * the top level). `onError` receives "Folders could not be loaded." / "Folders could not be saved."
+ * the top level). `onError` receives a sentence for the writer.
  * The queue itself lives in `LibraryStore` (libraryStore.ts) so it can be tested without React.
  */
 export function useLibrary(onError?: (message: string) => void): {

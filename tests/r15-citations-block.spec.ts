@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { create, para, setPageView } from "./pages-helpers";
+import { create, para, setPageView, storedFootnotes as stored } from "./pages-helpers";
+import { tabKey } from "./helpers/tab";
 import { textPdf } from "../src/research/pdf/testPdfs";
 
-// L4: "Citations and notes" is the last block of the Research panel on every tab, with "Citation rules" after it, and
+// "Citations and notes" is the last block of the Research panel on every tab, with "Citation rules" after it, and
 // Insert footnote writes the mark and its record as one step of Undo.
 
-const TAB = process.env.PW_BROWSER === "webkit" ? "Alt+Tab" : "Tab";
 const INSERT = "Insert footnote at cursor";
 
 const panelOf = (page: Page) => page.locator(".research-panel");
@@ -25,31 +25,6 @@ async function start(page: Page, title: string) {
   await create(page, title);
   await setPageView(page, false);
 }
-
-/** The open project as saved: its footnote records, the marks in its writing, and the rest. */
-const stored = (page: Page) =>
-  page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const project = JSON.parse(localStorage.getItem(key)!);
-    const marks: string[] = [];
-    let words = "";
-    const walk = (node: any) => {
-      if (node?.type === "footnoteReference") marks.push(node.attrs.id);
-      if (node?.type === "text") words += node.text;
-      node?.content?.forEach(walk);
-    };
-    project.entries.forEach((entry: any) => walk(entry.content));
-    const snapshots = JSON.parse(localStorage.getItem("folio.preview.snapshots." + project.id) ?? "[]");
-    return {
-      records: (project.research?.footnotes ?? []) as { id: string }[],
-      style: project.research?.citationStyle as string | undefined,
-      settings: project.documentSettings ?? {},
-      content: project.entries[0].content,
-      snapshots: snapshots.map((s: any) => s.name) as string[],
-      marks,
-      words,
-    };
-  });
 
 for (const where of ["Sources", "Notes"] as const) {
   const whose = where === "Sources" ? "the block's button on Sources" : "the Notes tab's own button";
@@ -233,7 +208,7 @@ test("Research 260 px wide in a 600 px window: the rules scroll into reach and n
   await expect(blockHead(page)).toHaveAttribute("aria-expanded", "true");
   await panelOf(page).locator(".research-body").evaluate((el) => { el.scrollTop = 0; });
   await rulesHead(page).focus();
-  for (let i = 0; i < 8 && !(await last.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press(TAB);
+  for (let i = 0; i < 8 && !(await last.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press(tabKey(page));
   await expect(last).toBeFocused();
 
   const room = await last.evaluate((el) => {

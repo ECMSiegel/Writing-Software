@@ -2,7 +2,6 @@ import { createElement, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { FoldSection, readFoldMap, useFoldMap, writeFoldMap } from "./FoldSection";
-import { scrollFadeObserveOptions } from "./scrollFade";
 
 const draw = (props: { open: boolean; headingLevel?: 2 | 3 }) =>
   renderToStaticMarkup(
@@ -118,7 +117,6 @@ describe("FoldSection", () => {
     expect(html).toMatch(
       /^<div class="fold-section stack" data-fold="paper"><h3><button type="button" class="fold-row" id="paper-heading" aria-expanded="true" aria-controls="paper-body"><span class="fold-title">Paper<\/span><svg [^>]*class="[^"]*\bgroup-chevron\b[^"]*"[^>]*>.*?<\/svg><\/button><\/h3>/,
     );
-    expect(html).toContain('<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"');
   });
 
   it("has a body that is a named region with no class", () => {
@@ -130,18 +128,5 @@ describe("FoldSection", () => {
 
   it("types no style of its own", () => {
     expect(draw({ open: false }) + draw({ open: true })).not.toContain("style=");
-  });
-});
-
-describe("scrollFadeObserveOptions", () => {
-  it("is today's options when hidden is not watched", () => {
-    expect(scrollFadeObserveOptions(false)).toStrictEqual({ childList: true, subtree: true, characterData: true });
-  });
-
-  it("adds the hidden attribute when asked", () => {
-    expect(scrollFadeObserveOptions(true)).toStrictEqual({
-      childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden"],
-    });
-    expect(scrollFadeObserveOptions(true).attributeFilter).toEqual(["hidden"]);
   });
 });

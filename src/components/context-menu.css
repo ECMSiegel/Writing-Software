@@ -8,7 +8,6 @@
   left: 0;
   z-index: var(--layer-modal);
   min-width: 160px;
-  transform-origin: top left;
 }
 .context-menu-icon {
   display: inline-flex;
@@ -24,10 +23,6 @@
 }
 /* Colour row (T12): eight square swatches in .slot buttons; the marked one has a 1px outline in
    the text colour, no fill change. Hover/focus magnify through icon-magnify.css (.icon-grow). */
-.context-menu-swatch {
-  border: 0;
-  background: transparent;
-}
 .context-menu-swatch .swatch-chip {
   display: inline-block;
   width: var(--icon-size);

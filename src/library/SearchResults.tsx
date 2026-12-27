@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { searchProjects, type Hit } from "../native/search";
+import { whyOf } from "../save-queue";
 import { splitMatches } from "./searchMarks";
 import "./search-results.css";
 
@@ -65,7 +66,7 @@ export function useTextSearch(query: string): TextSearch {
         }
       })
       .catch((reason: unknown) => {
-        if (current) setError(reason instanceof Error ? reason.message : "Search could not be completed.");
+        if (current) setError(whyOf("Search could not be completed", reason));
       })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
@@ -99,21 +100,20 @@ export function SearchResults({
               </div>
               <div className="search-result-list stack gap-2" role="group" aria-label={`${group.projectTitle} results`}>
                 {group.hits.map((hit) => (
-                  <div key={hit.entryId}>
-                    <button
-                      className="search-result stack gap-1"
-                      type="button"
-                      aria-label={`Open ${hit.entryTitle} in ${hit.projectTitle}`}
-                      onClick={() => onOpen(hit.projectId, hit.entryId, hit.offset)}
-                    >
-                      <span className="search-result-title">{hit.entryTitle}</span>
-                      <span className="search-result-snippet">
-                        {splitMatches(hit.snippet, normalized).map((piece, index) =>
-                          piece.hit ? <span className="search-hit" key={index}>{piece.text}</span> : piece.text,
-                        )}
-                      </span>
-                    </button>
-                  </div>
+                  <button
+                    key={hit.entryId}
+                    className="search-result stack gap-1"
+                    type="button"
+                    aria-label={`Open ${hit.entryTitle} in ${hit.projectTitle}`}
+                    onClick={() => onOpen(hit.projectId, hit.entryId, hit.offset)}
+                  >
+                    <span className="search-result-title">{hit.entryTitle}</span>
+                    <span className="search-result-snippet">
+                      {splitMatches(hit.snippet, normalized).map((piece, index) =>
+                        piece.hit ? <span className="search-hit" key={index}>{piece.text}</span> : piece.text,
+                      )}
+                    </span>
+                  </button>
                 ))}
               </div>
             </section>

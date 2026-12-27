@@ -9,7 +9,6 @@ export type GoalStatus = {
 export function manuscriptWords(p: Project): number {
   return p.entries.reduce((total, e) => total + (e.kind === "section" ? entryWords(e) : 0), 0);
 }
-export type GoalScope = "manuscript" | "manuscript-and-fragments";
 export type GoalDayMode = "local" | "utc";
 export function goalWords(p: Project): number {
   return p.goals?.scope === "manuscript-and-fragments"

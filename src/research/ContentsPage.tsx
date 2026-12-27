@@ -40,7 +40,7 @@ export function ContentsPage({ items, tail, type, layout, pageSettings, template
   // Notes at the end take no room on the pages of the text.
   const notes = pageSettings.notes === "end" ? [] : Object.keys(numbers).flatMap((id) => {
     const note = peekNote(id);
-    return note ? [{ id, number: note.number, text: "", citation: note.parts, editable: false, sourced: false }] : [];
+    return note ? [{ id, number: note.number, text: "", citation: note.parts, sourced: false }] : [];
   });
   const { labels, due, noted, counted } = useContentsPages(project, items, JSON.stringify([inline ?? null, notes]));
   // Only rebuilt when the writing has changed: this is the whole manuscript.

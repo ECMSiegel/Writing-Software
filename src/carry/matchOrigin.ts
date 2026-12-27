@@ -1,4 +1,4 @@
-/** What a file is to the projects here (CONTRACTS K4.2). It only looks; `bringBack` does. */
+/** What a file is to the projects here. It only looks; `bringBack` does. */
 import type { SyncRecord } from "./sync";
 import type { Unpacked } from "./unpack";
 
@@ -31,7 +31,10 @@ export function classify(
   { canReplace }: { canReplace: boolean },
 ): Match {
   if (!locals.length) return { kind: "unrelated" };
-  const same = locals.find((l) => l.fingerprint === fingerprint);
+  // Also what was brought from this very file and not saved since. Its own fingerprint differs: Replace has added its
+  // safety copy to History, and Keep both a second title.
+  const same = locals.find((l) => l.fingerprint === fingerprint || (l.fingerprint !== null && !l.hasJournal &&
+    l.memory?.receivedFp === fingerprint && l.revision === l.memory.asReceived));
   if (same) return { kind: "same", id: same.id };
   const [only] = locals;
   const unchanged =

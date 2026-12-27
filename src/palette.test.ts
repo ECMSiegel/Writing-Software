@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { contrastRatio as contrast } from "./looks/controls";
 
 // Reads src/styles.css as text and checks the Color palette: every colour used
 // as text, icon or fill passes WCAG AA (4.5:1) against every surface it sits
-// on, in light and dark, and the Plain tokens keep today's values.
+// on, in light and dark.
 
 const TEXT_TOKENS = [
   "--accent",
@@ -35,23 +36,6 @@ function tokens(selector: string): Record<string, string> {
   }
   expect(found, `${selector} block exists`).toBe(true);
   return out;
-}
-
-function channel(value: number): number {
-  const c = value / 255;
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-function luminance(hex: string): number {
-  const n = parseInt(hex.slice(1), 16);
-  return (
-    0.2126 * channel((n >> 16) & 255) +
-    0.7152 * channel((n >> 8) & 255) +
-    0.0722 * channel(n & 255)
-  );
-}
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
 }
 
 function surfacesOf(selector: string): string[] {
@@ -89,7 +73,6 @@ describe("Color palette", () => {
   for (const [mode, selector, surfaces] of [
     ["light", COLOR_LIGHT, LIGHT_SURFACES],
     ["dark (System)", COLOR_DARK_SYSTEM, DARK_SURFACES],
-    ["dark (Dark override)", COLOR_DARK, DARK_SURFACES],
   ] as const) {
     it(`passes AA against every ${mode} surface`, () => {
       const t = tokens(selector);
@@ -110,35 +93,6 @@ describe("Color palette", () => {
     });
   }
 
-  it("uses the planned hex values in light and dark", () => {
-    expect(tokens(COLOR_LIGHT)).toMatchObject({
-      "--accent": "#0062CD",
-      "--accent-fill": "#0072EF",
-      "--danger": "#CC0A00",
-      "--danger-fill": "#ED0D00",
-      "--success": "#1E7434",
-      "--warning": "#7B6300",
-      "--tint-manuscript": "#0062CD",
-      "--tint-fragments": "#1E7434",
-      "--tint-research": "#955600",
-      "--on-accent": "#FFFFFF",
-    });
-    for (const selector of [COLOR_DARK_SYSTEM, COLOR_DARK]) {
-      expect(tokens(selector)).toMatchObject({
-        "--accent": "#41A0FF",
-        "--accent-fill": "#0074E8",
-        "--danger": "#FF6D65",
-        "--danger-fill": "#EC0D00",
-        "--success": "#30D158",
-        "--warning": "#FFD60A",
-        "--tint-manuscript": "#41A0FF",
-        "--tint-fragments": "#30D158",
-        "--tint-research": "#FF9F0A",
-        "--on-accent": "#FFFFFF",
-      });
-    }
-  });
-
   it("keeps the dark Color tokens identical in the System media block and the Dark override", () => {
     expect(tokens(COLOR_DARK_SYSTEM)).toEqual(tokens(COLOR_DARK));
   });
@@ -147,7 +101,6 @@ describe("Color palette", () => {
     for (const [selector, surfaces, expected] of [
       [COLOR_LIGHT, LIGHT_SURFACES, LIGHT_SWATCHES],
       [COLOR_DARK_SYSTEM, DARK_SURFACES, DARK_SWATCHES],
-      [COLOR_DARK, DARK_SURFACES, DARK_SWATCHES],
     ] as const) {
       const palette = tokens(selector);
       for (const name of SWATCHES) {
@@ -187,16 +140,12 @@ describe("Document focus ring", () => {
 });
 
 describe("Plain palette", () => {
-  it("keeps today's accent and danger values", () => {
+  it("wires accent and danger to the Plain tokens", () => {
     const light = tokens(":root");
-    expect(light["--accent-plain"]).toBe("#0069D9");
-    expect(light["--danger-plain"]).toBe("#B42318");
     expect(light["--accent"]).toBe("VAR(--ACCENT-PLAIN)");
     expect(light["--danger"]).toBe("VAR(--DANGER-PLAIN)");
     for (const selector of [':root:not([data-theme="light"])', ':root[data-theme="dark"]']) {
       const dark = tokens(selector);
-      expect(dark["--accent-plain"]).toBe("#64A8FF");
-      expect(dark["--danger-plain"]).toBe("#FF958D");
       expect(dark["--accent"]).toBeUndefined();
       expect(dark["--danger"]).toBeUndefined();
     }

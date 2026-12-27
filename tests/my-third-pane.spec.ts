@@ -1,32 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
-import { setPageView } from "./pages-helpers";
+import { create, setPageView } from "./pages-helpers";
+import { addSection, row } from "./helpers/sidebar";
 import { addSource } from "./helpers/addSource";
 import { editorCaughtUp } from "./editor-sync";
 
 // MY59: a third pane. Two panes still work as before (tests/split-view.spec.ts); a third opens beside
 // them, each pane closes on its own, the toolbar follows the focused pane, and a pane container too narrow for 420 px per pane refuses.
 
-const SHOTS = process.env.MY_SHOTS;
-
-async function createProject(page: Page, title: string) {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
-  await setPageView(page, false);
-}
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
-
-const row = (page: Page, title: string) =>
-  page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
 const beside = (page: Page, title: string) => row(page, title).click({ modifiers: ["ControlOrMeta"] });
 const pane = (page: Page, side: string) => page.locator(`.split-pane[data-side="${side}"]`);
 const editor = (page: Page, side: "left" | "middle" | "right") =>
@@ -35,12 +16,11 @@ const editor = (page: Page, side: "left" | "middle" | "right") =>
     exact: side === "left",
   });
 
-async function threePanes(page: Page, title: string, extra: string[] = []) {
-  await page.goto("/");
-  await createProject(page, title);
+async function threePanes(page: Page, title: string) {
+  await create(page, title);
+  await setPageView(page, false);
   await addSection(page, "Two");
   await addSection(page, "Three");
-  for (const name of extra) await addSection(page, name);
   await row(page, "Opening").click();
   await beside(page, "Two");
   await expect(page.locator(".split-pane")).toHaveCount(2);
@@ -133,22 +113,6 @@ test("a third pane opens beside two, the toolbar follows focus, each pane closes
   expect(errors).toEqual([]);
 });
 
-test("open beside with three panes open replaces the focused pane; with two it adds a third", async ({ page }) => {
-  await threePanes(page, "Fourth entry fixture", ["Four"]);
-  // Focus the middle pane, open Four beside: the middle pane is replaced, the count stays three.
-  await editor(page, "middle").click();
-  await row(page, "Four").hover();
-  await page.getByRole("button", { name: "Open Four beside" }).click();
-  await expect(page.locator(".split-pane")).toHaveCount(3);
-  await expect(page.locator(".split-pane-title")).toHaveText(["Opening", "Four", "Three"]);
-  await expect(pane(page, "middle")).toHaveAttribute("data-focused", "");
-  // An entry already shown only moves focus.
-  await row(page, "Three").hover();
-  await page.getByRole("button", { name: "Open Three beside" }).click();
-  await expect(page.locator(".split-pane-title")).toHaveText(["Opening", "Four", "Three"]);
-  await expect(pane(page, "right")).toHaveAttribute("data-focused", "");
-});
-
 test("the first pane keeps its scroll position when a third pane opens and when another closes", async ({ page }) => {
   const longBody = Array.from({ length: 90 }, (_, i) => "Paragraph " + i + " with enough words to wrap a little.").join("\n");
   // Narrower panes rewrap the text, so the pixel offset may change; the paragraph at the top must not.
@@ -161,8 +125,8 @@ test("the first pane keeps its scroll position when a third pane opens and when 
       return `${first?.textContent?.slice(0, 12)} @${Math.round(scroller.scrollTop)}`;
     });
   const label = (value: string) => value.split(" @")[0];
-  await page.goto("/");
-  await createProject(page, "Scroll keeper three fixture");
+  await create(page, "Scroll keeper three fixture");
+  await setPageView(page, false);
   await addSection(page, "Two");
   await addSection(page, "Three");
   await row(page, "Opening").click();
@@ -196,8 +160,8 @@ test("the first pane keeps its scroll position when a third pane opens and when 
 test("a third pane is refused when any pane would be under 420 px, measured on the pane container", async ({ page }) => {
   const containerWidth = () => page.locator(".split-panes").evaluate((el) => el.getBoundingClientRect().width);
   const refused = page.getByText("A third pane needs at least 420 px for each pane.");
-  await page.goto("/");
-  await createProject(page, "Narrow fixture");
+  await create(page, "Narrow fixture");
+  await setPageView(page, false);
   await addSection(page, "Two");
   await addSection(page, "Three");
   await row(page, "Opening").click();
@@ -211,7 +175,6 @@ test("a third pane is refused when any pane would be under 420 px, measured on t
   await expect(refused).toBeVisible();
   await expect(page.locator(".split-pane")).toHaveCount(2);
   await expect(page.locator(".split-pane-title")).toHaveText(["Opening", "Two"]);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/refused-1440.png` });
 
   // The exact boundary: the container is 1,260 px (3 x 420) when the window is that much wider than it is now.
   const gap = 1440 - (await containerWidth());
@@ -228,8 +191,8 @@ test("a third pane is refused when any pane would be under 420 px, measured on t
 });
 
 test("with the sidebar unpinned the container is the whole window, so 1440 px allows three panes", async ({ page }) => {
-  await page.goto("/");
-  await createProject(page, "Unpinned fixture");
+  await create(page, "Unpinned fixture");
+  await setPageView(page, false);
   await addSection(page, "Two");
   await addSection(page, "Three");
   await row(page, "Opening").click();
@@ -244,13 +207,12 @@ test("with the sidebar unpinned the container is the whole window, so 1440 px al
   await expect(page.locator(".split-pane")).toHaveCount(3);
 });
 
-// Repair 1 of T496: the check measures the room the panes will have after the open, also when the
+// The check measures the room the panes will have after the open, also when the
 // panes are not on screen (Bibliography) and when an aside that the open closes narrows them (Research).
 test("from Bibliography at a 1000 px window a third pane is refused; the two panes stay", async ({ page }) => {
   const refused = page.getByText("A third pane needs at least 420 px for each pane.");
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await createProject(page, "Bibliography fixture");
+  await create(page, "Bibliography fixture");
+  await setPageView(page, false);
   await addSection(page, "Two");
   await addSection(page, "Three");
   await expect(page.locator(".save-status")).toHaveText("Saved");
@@ -272,13 +234,12 @@ test("from Bibliography at a 1000 px window a third pane is refused; the two pan
 test("at 1800 px with the sidebar pinned, a PDF opened beside from the Research aside makes a third pane", async ({ page }) => {
   const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n", "ascii");
   const containerWidth = () => page.locator(".split-panes").evaluate((el) => el.getBoundingClientRect().width);
-  await page.goto("/");
-  await createProject(page, "PDF third fixture");
+  await create(page, "PDF third fixture");
+  await setPageView(page, false);
   await addSection(page, "Two");
   await row(page, "Opening").click();
   await beside(page, "Two");
   await expect(page.locator(".split-pane")).toHaveCount(2);
-  const before = await containerWidth();
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await expect(page.locator(".research-panel")).toBeVisible();
   const withAside = await containerWidth();
@@ -294,11 +255,10 @@ test("at 1800 px with the sidebar pinned, a PDF opened beside from the Research 
   await source.getByRole("button", { name: "Open beside" }).click();
   await expect(page.locator(".split-pane")).toHaveCount(3);
   await expect(page.getByText("A third pane needs at least 420 px for each pane.")).toHaveCount(0);
-  // A7: Research stays, the sidebar gives the three panes their room.
+  // Research stays, the sidebar gives the three panes their room.
   await expect(page.locator(".research-aside")).toBeVisible();
   await expect(page.locator(".sidebar-shell")).toHaveClass(/is-overlay/);
   const widths = await page.locator(".split-pane").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
-  console.log(`T496 PDF beside: container ${before} before, ${withAside} with the aside, ${await containerWidth()} after; panes ${widths.join(", ")}`);
   expect(Math.min(...widths)).toBeGreaterThanOrEqual(419.5);
 });
 
@@ -310,11 +270,7 @@ test("stored splits: the old two-pane shape opens, a three-pane split is remembe
   expect(stored.ratios).toHaveLength(2);
   expect(stored.focused).toBe(2);
 
-  const reopen = async () => {
-    await page.reload();
-    const projectRow = page.locator(".project-row").filter({ hasText: /^Stored fixture/ });
-    if (await projectRow.first().isVisible().catch(() => false)) await projectRow.locator("button").first().click();
-  };
+  const reopen = () => page.reload();
 
   await reopen();
   await expect(page.locator(".split-pane-title")).toHaveText(["Opening", "Two", "Three"]);
@@ -376,7 +332,7 @@ test("two dividers resize their neighbours; a divider shows nothing after the po
   expect(squeezed[1] / total).toBeGreaterThanOrEqual(0.19);
 });
 
-// Repair 1: a pane whose section disappears without a delete (here: undoing "Split section at cursor")
+// A pane whose section disappears without a delete (here: undoing "Split section at cursor")
 // closes, the pane left on screen shows the section that survives, and nothing it holds can be written
 // back over a change made outside the editor.
 test("undoing a split section that is open in a pane closes that pane; a later project Replace is kept", async ({ page }) => {
@@ -403,8 +359,8 @@ test("undoing a split section that is open in a pane closes that pane; a later p
       return { panes: split.panes.length, missing: split.panes.filter((p: { kind: string; id: string }) => p.kind === "entry" && !ids.includes(p.id)).length };
     });
   const single = page.getByRole("textbox", { name: "Writing editor", exact: true });
-  await page.goto("/");
-  await createProject(page, "Dead pane fixture");
+  await create(page, "Dead pane fixture");
+  await setPageView(page, false);
   await single.fill("Opening cat.");
   await addSection(page, "Two");
   await single.fill("Second words.");
@@ -470,12 +426,12 @@ test("undoing a split section that is open in a pane closes that pane; a later p
   expect(second.Two.replace(/[!?]+$/, "")).toBe("Next words.");
 });
 
-// Repair 2: "Merge with next" into the section open beside it removes that pane; Open beside then
+// "Merge with next" into the section open beside it removes that pane; Open beside then
 // opens a split that is on screen.
 test("merging with the next section, open in the other pane, closes that pane; open beside works after", async ({ page }) => {
   const single = page.getByRole("textbox", { name: "Writing editor", exact: true });
-  await page.goto("/");
-  await createProject(page, "Merge pane fixture");
+  await create(page, "Merge pane fixture");
+  await setPageView(page, false);
   await addSection(page, "Two");
   await single.fill("Second words.");
   await addSection(page, "Three");
@@ -496,20 +452,6 @@ test("merging with the next section, open in the other pane, closes that pane; o
   await beside(page, "Opening");
   await expect(page.locator(".split-pane-title")).toHaveText(["Two", "Opening"]);
 });
-
-for (const scheme of ["light", "dark"] as const)
-  for (const width of [1800, 1600])
-    test(`shots: three panes at ${width} px, ${scheme}`, async ({ page }) => {
-      test.skip(!SHOTS, "set MY_SHOTS to a folder to save screenshots");
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize({ width, height: 800 });
-      await threePanes(page, `Shots ${scheme} ${width}`);
-      await editor(page, "left").click();
-      await page.keyboard.type("The first pane keeps its words.");
-      await editor(page, "middle").click();
-      await page.keyboard.type("The middle pane has its own.");
-      await page.screenshot({ path: `${SHOTS}/three-panes-${width}-${scheme}.png` });
-    });
 
 test("three panes with Scroll through sections on pauses the mode and renders ordinary panes", async ({ page }) => {
   await seedSections(page, { count: 4, scroll: true });

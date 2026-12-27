@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { entry, newProject } from "../model";
-import { footnoteLocations, placeLine } from "./footnoteLocations";
+import { footnoteLocations, footnotePlace, placeLine, refuseLostMarks } from "./footnoteLocations";
 
 function fixture() {
   const p = newProject("Locations");
@@ -10,19 +10,19 @@ function fixture() {
   return { ...p, entries: [first, second, fragment], order: [first.id, second.id] };
 }
 
-describe("footnote locations", () => {
-  it("maps a footnote to the manuscript section that holds its marker", () => {
+describe("a mark without a note", () => {
+  it("stops an export and says where to delete it; one in a fragment is not printed, so it stops nothing", () => {
     const p = fixture();
-    expect(footnoteLocations(p).get("in-section")).toEqual({ entryId: p.entries[1].id, title: "Chapter two", nth: 1, count: 1 });
+    const research = { sources: [], notes: [], footnotes: [{ id: "in-section", text: "" }] };
+    expect(() => refuseLostMarks({ ...p, research })).not.toThrow();
+    expect(() => refuseLostMarks(p)).toThrow("A footnote mark in “Chapter two” has no matching note (mark 1 of 1 there). Delete that mark in the text, then export again.");
   });
+});
 
+describe("footnote locations", () => {
   it("maps a footnote in a fragment to the fragment", () => {
     const p = fixture();
     expect(footnoteLocations(p).get("in-fragment")).toEqual({ entryId: p.entries[2].id, title: "Loose idea", nth: 1, count: 1 });
-  });
-
-  it("leaves out a footnote that no entry references", () => {
-    expect(footnoteLocations(fixture()).has("orphan")).toBe(false);
   });
 
   it("numbers three markers in one entry in document order, counting each id once", () => {
@@ -41,6 +41,21 @@ describe("footnote locations", () => {
       { entryId: main.id, title: "Main text", nth: 3, count: 3 },
       { entryId: end.id, title: "Conclusion", nth: 1, count: 1 },
     ]);
+  });
+
+  it("names the manuscript before a fragment, in the order of the sidebar, and the asked section when one is asked for", () => {
+    const p = newProject("Repeats");
+    const holding = (kind: "section" | "fragment", title: string, ...ids: string[]) => ({ ...entry(kind, title), content: { type: "doc", content: [
+      { type: "paragraph", content: ids.map((id) => ({ type: "footnoteReference", attrs: { id } })) },
+    ] } });
+    const scraps = holding("fragment", "Scraps", "a"), late = holding("section", "Late", "b", "a"), early = holding("section", "Early", "a");
+    const q = { ...p, entries: [scraps, late, early], order: [early.id, late.id] };
+    expect(footnoteLocations(q).get("a")).toEqual({ entryId: early.id, title: "Early", nth: 1, count: 1 });
+    expect(footnotePlace(q, "a", late.id)).toEqual({ entryId: late.id, title: "Late", nth: 2, count: 2 });
+    expect(footnotePlace(q, "a", scraps.id)?.title).toBe("Scraps");
+    expect(footnotePlace(q, "a")?.title).toBe("Early");
+    expect(footnotePlace(q, "b", early.id)).toBeUndefined();
+    expect(footnotePlace(q, "a", "gone")).toBeUndefined();
   });
 
   it("returns the same map object for the same project object", () => {

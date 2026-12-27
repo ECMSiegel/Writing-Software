@@ -29,7 +29,8 @@ function tagEnd(html: string, from: number): number {
  * tag (with its attributes, event handlers, forms, meta refresh and resource addresses) are dropped.
  */
 export function readablePage(html: string): string {
-  const lower = html.toLowerCase();
+  // A to Z only, so that a place in `lower` is the same place in `html`: "\u0130" in lower case is two characters.
+  const lower = html.replace(/[A-Z]+/g, (run) => run.toLowerCase());
   let out = "";
   let from = 0; // start of text not yet copied to `out`
   let i = 0;
@@ -71,11 +72,7 @@ export async function keepPageCopy(
   html: string,
   fetchedAt = new Date().toISOString(),
 ): Promise<{ assetId: string; fetchedAt: string }> {
-  const date = new Date(fetchedAt);
-  if (!projectId.trim() || !sourceId.trim() || !Number.isFinite(date.getTime()))
-    throw new Error("A project, source, and valid fetch date are required.");
   const asset = await createPendingPageCopy(html);
-  const savedAt = date.toISOString();
   await storage.stagePageCopy(projectId, sourceId, asset);
-  return { assetId: asset.id, fetchedAt: savedAt };
+  return { assetId: asset.id, fetchedAt };
 }

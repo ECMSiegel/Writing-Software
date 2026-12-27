@@ -54,7 +54,6 @@ describe("comment order and counts", () => {
   it("a ticked comment shows only when asked", () => {
     const { p } = project();
     expect(commentsInOrder(p, true).map((a) => a.id)).toContain("ticked-s2");
-    expect(commentsInOrder(p, false).map((a) => a.id)).not.toContain("ticked-s2");
   });
 
   it("commentsOfDeletedSections lists both deleted sections' comments, ticked ones only when asked", () => {

@@ -1,7 +1,7 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Mapping, StepMap } from "@tiptap/pm/transform";
 import type { Annotation, CommentAnchor } from "../model";
-import { mapAt, type PutBack, type Span } from "./commentMapping";
+import { mapAt, stepMaps, type PutBack, type Span } from "./commentMapping";
 import { onTimelineDropped } from "../undo/timeline";
 
 /** One deletion at a remembered spot: what it took before the spot, in all, and of the neighbours after it. */
@@ -31,7 +31,7 @@ export type Remembered = {
 
 const LIMIT = 200;
 // `revision`: the section's content revision `at` is right for. A project undo puts older text back without a mapping,
-// so a spot of any other revision is not carried on (K7.3). Absent after a move on purpose, until the next change.
+// so a spot of any other revision is not carried on (K7.3).
 const held = new Map<string, { memory: Remembered; revision?: number }>();
 // A duplicated project keeps its comments' ids, so the id alone is never a key.
 const keyOf = (projectId: string, entryId: string, id: string) => JSON.stringify([projectId, entryId, id]);
@@ -52,7 +52,7 @@ function keep(memory: Remembered, revision?: number) {
 export function remember(projectId: string, before: Annotation, at: number, revision = before.anchor!.entryRevision + 1, from?: ReturnType<typeof owed>, size?: number): void {
   const { id, entryId, anchor, quote } = before;
   if (!anchor || held.has(keyOf(projectId, entryId, id))) return;
-  keep({ id, projectId, entryId, anchor, quote, at, ...set({ size, ...from, beyond: Math.max(0, (from?.beyond ?? 0) - places(quote)) }) }, revision);
+  keep({ id, projectId, entryId, anchor, quote, at, ...set({ size, ...from, beyond: Math.max(0, (from?.beyond ?? 0) - places(before)) }) }, revision);
 }
 
 /** How the longest a section can get changes: by what is put in, and by what Undo takes away again. */
@@ -69,13 +69,15 @@ export function isLeftOf(part: string, whole: string): boolean {
   return i === part.length;
 }
 
-/** The places words take, at most: a paragraph break takes more than the one in `quote`. */
-export const places = (quote: string): number => quote.length + 8 * (quote.split("\n").length - 1);
+/**
+ * The places a comment's words take, at most: a paragraph break takes more than the one in `quote`, and a footnote number
+ * or a soft line break is not in it at all, so its anchor (not that of a lost comment, which has no length) counts too.
+ */
+export const places = ({ quote, anchor }: Pick<Annotation, "quote" | "anchor">): number =>
+  Math.max(quote.length + 8 * (quote.split("\n").length - 1), anchor ? anchor.to - anchor.from : 0);
 
 /** Only what says something is kept. */
 const set = (counts: Partial<Remembered>) => Object.fromEntries(Object.entries(counts).filter(([, value]) => value));
-
-const stepMaps = (mapping: Mapping | StepMap): readonly StepMap[] => ("maps" in mapping ? mapping.maps : [mapping]);
 
 /**
  * One step, for a spot: how much it deletes before the spot and after it, and what it puts in there, `size` long at
@@ -136,15 +138,15 @@ function carried(memory: Remembered, mapping: Mapping | StepMap, lost: boolean, 
       at = map.map(at, -1);
       // Put in further along the words (the letters after those still there), or on from what is fresh already.
       map.forEach((_from, _to, start, end) => {
-        if (fresh || (start >= at && start < at + memory.quote.length + 8)) fresh = joined(fresh, { from: start, to: end }, false);
+        if (fresh || (start >= at && start < at + places(memory) + 8)) fresh = joined(fresh, { from: start, to: end }, false);
       });
       continue;
     }
     const { start, size } = hit;
     behind += hit.before;
     if (lost) ahead += hit.after;
-    else beyond += Math.max(0, hit.after - places(memory.quote));
-    const more = size > Math.max(0, behind) + Math.max(0, ahead) + offset + beyond + places(memory.quote);
+    else beyond += Math.max(0, hit.after - places(memory));
+    const more = size > Math.max(0, behind) + Math.max(0, ahead) + offset + beyond + places(memory);
     // The neighbour deleted before the spot comes back first, then the one after it, and only then the comment's own.
     // Undo brings back the last deletion first, or a few made in one go: when that is what came back, no guess is needed.
     let known: Gone | undefined;
@@ -218,13 +220,4 @@ export function forgetEntry(projectId: string, entryId: string): void {
 
 export function forgetProject(projectId: string): void {
   forgetWhere((m) => m.projectId === projectId);
-}
-
-/** A comment moved on purpose takes its memory to its new section and spot. */
-export function moveMemory(projectId: string, id: string, fromEntryId: string, toEntryId: string, at: number): void {
-  const memory = recall(projectId, fromEntryId, id);
-  if (!memory) return;
-  forget(projectId, fromEntryId, id);
-  const { anchor, quote } = memory; // the counts and places are those of the old section
-  keep({ id, projectId, entryId: toEntryId, anchor, quote, at });
 }

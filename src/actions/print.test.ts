@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "./context";
 import { getAction } from "./registry";
 
-// FX-4 (ledger FX-c): File > Print used to fail in silence when the PDF could not be made.
+// File > Print used to fail in silence when the PDF could not be made.
 vi.mock("../export/pdfEngine", () => ({ exportPdfChosen: vi.fn() }));
 vi.mock("../export/exportActions", () => ({ collectAndResolveAssets: vi.fn(async () => new Map()) }));
 vi.mock("../native/shell", () => ({ printPdf: vi.fn(), openInPreview: vi.fn() }));
@@ -14,9 +14,9 @@ const exportMock = vi.mocked(exportPdfChosen);
 const printMock = vi.mocked(printPdf);
 const previewMock = vi.mocked(openInPreview);
 
-function context() {
+function context(title = "A Title") {
   const notify = vi.fn();
-  const ctx = { project: { title: "A Title", entries: [] }, notify } as unknown as AppContext;
+  const ctx = { project: { title, entries: [] }, notify } as unknown as AppContext;
   return { ctx, notify };
 }
 
@@ -45,5 +45,30 @@ describe("file.print", () => {
     await action.run(ctx);
     expect(previewMock).toHaveBeenCalledTimes(1);
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("says why when neither the Print panel nor Preview can be used", async () => {
+    exportMock.mockResolvedValue(new Blob([new Uint8Array([37, 80, 68, 70])], { type: "application/pdf" }));
+    printMock.mockRejectedValue(new Error("no print command"));
+    previewMock.mockRejectedValue("That file name cannot be opened."); // the Mac's commands reject with a string
+    const { ctx, notify } = context();
+    await action.run(ctx);
+    expect(notify).toHaveBeenCalledWith("That file name cannot be opened.");
+  });
+
+  // `preview_name` (src-tauri/src/shell.rs) takes at most 120 bytes and no leading full stop, for both ways of printing.
+  it("gives the Mac a file name it takes, whatever the title is", async () => {
+    exportMock.mockResolvedValue(new Blob([new Uint8Array([37, 80, 68, 70])], { type: "application/pdf" }));
+    for (const [title, name] of [
+      ["a".repeat(200), "a".repeat(116) + ".pdf"],
+      ["\u05d0".repeat(100), "\u05d0".repeat(58) + ".pdf"],
+      [".hidden notes", "hidden notes.pdf"],
+      ["...", "Document.pdf"],
+      ["Two\tparts", "Two parts.pdf"],
+    ]) {
+      printMock.mockClear();
+      await action.run(context(title).ctx);
+      expect([title, printMock.mock.calls[0][1]]).toEqual([title, name]);
+    }
   });
 });

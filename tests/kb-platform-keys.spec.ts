@@ -35,7 +35,6 @@ test("the keys shown are written in words and do the thing", async ({ page }) =>
   await writing(page);
   const bold = page.locator(".format-bar").getByRole("button", { name: "Bold (Ctrl+B)", exact: true });
   await expect(bold).toBeVisible();
-  // K2 replaced native title attributes with the shared tooltip.
   await bold.hover();
   await expect(page.getByRole("tooltip")).toHaveText("Bold (Ctrl+B)");
   await page.getByRole("button", { name: "Snapshot", exact: true }).hover();

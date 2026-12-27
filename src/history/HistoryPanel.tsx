@@ -11,12 +11,13 @@ type Props = {
   onSnapshot: () => void;
   onOpenVersion: (v: Version) => void;
   loadVersion: (v: Version) => Promise<Project>;
+  resolveAsset: (id: string) => Promise<string | null>;
   onRestoreLoaded: (state: Project, name: string) => void;
   onCompareLoaded: (state: Project, name: string, createdAt: string) => void;
 };
 
 /** The Versions side panel (snapshots and recovery history). */
-export function HistoryAside({ versions, history, onShow, onClose, onSnapshot, onOpenVersion, loadVersion, onRestoreLoaded, onCompareLoaded }: Props) {
+export function HistoryAside({ versions, history, onShow, onClose, onSnapshot, onOpenVersion, loadVersion, resolveAsset, onRestoreLoaded, onCompareLoaded }: Props) {
   if (!versions) return null;
   return (
     <aside className="versions stack gap-4">
@@ -27,7 +28,7 @@ export function HistoryAside({ versions, history, onShow, onClose, onSnapshot, o
             <X size={16} />
           </button>
         </div>
-        <div className="version-tabs">
+        <div className="version-tabs cluster gap-4">
           <button className={!history ? "selected" : ""} onClick={() => onShow(false, true)}>
             Snapshots
           </button>
@@ -41,16 +42,17 @@ export function HistoryAside({ versions, history, onShow, onClose, onSnapshot, o
       </div>
       {!history && (
         <div className="cluster">
-          <button onClick={onSnapshot}>
+          {/* .row with the panel's zero edge: its plus stands under the title, like the rows below. */}
+          <button className="row" onClick={onSnapshot}>
             <Plus size={16} /> Take snapshot
           </button>
         </div>
       )}
       {history && versions.length > 0 && (
-        <TimeSlider versions={versions} load={loadVersion} onRestore={onRestoreLoaded} onCompare={onCompareLoaded} />
+        <TimeSlider versions={versions} load={loadVersion} resolveAsset={resolveAsset} onRestore={onRestoreLoaded} onCompare={onCompareLoaded} />
       )}
       {versions.length === 0 && (
-        <p className="empty-hint">
+        <p className="panel-help">
           {history ? "History appears after your next save." : "Take a snapshot before taking a new direction."}
         </p>
       )}

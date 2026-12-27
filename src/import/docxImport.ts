@@ -1,16 +1,17 @@
 import JSZip from "jszip";
 import type { JSONContent } from "@tiptap/react";
 import { newProject, textOf, validateProject } from "../model";
-import { emptyResearch, type Footnote } from "../research/types";
-import { createPendingAsset, inspectImage } from "../assets/assets";
+import type { Footnote } from "../research/types";
 import type { PendingAsset } from "../assets/types";
 import {
   MAX_DOCX_COMPRESSED_BYTES,
-  MAX_IMPORT_IMAGE_BYTES,
-  MAX_IMAGE_PIXELS,
-  MAX_STAGED_IMAGES_TOTAL_BYTES,
   assertTreeDepth,
   checkAbortSignal,
+  countBlocks,
+  draftProject,
+  rectangleTable,
+  stageImage,
+  titleFromFilename,
   validateXmlSafe,
   validateZipContainer,
   type ImportDraft,
@@ -19,12 +20,12 @@ import { previewManuscript } from "./manuscript";
 import { previewHtml } from "./htmlImport";
 import { COLOURS, type ColourName } from "../editor/colours";
 import { buildNestedList, type ListItemAcc } from "./listBuild";
-import { attachWordComments, commentMarks, readAs, readWordComments, takenAway } from "./docxComments";
-import { headingLevelOf, listOfStyle, paragraphLookOf, readStyles, styleKind, runMarksOf, type StyleTable } from "./docxStyles";
+import { attachWordComments, commentMarks, readWordComments } from "./docxComments";
+import { childNamed, paragraphTakenAway, paragraphsShown, readAs, shownChildren, takenAway, wordAttr, wordsOf, wrapperContent } from "./docxWords";
+import { continuesList, headingLevelOf, listOfStyle, lookOfPPr, paragraphLookOf, readStyles, styleKind, runMarksOf, type StyleTable } from "./docxStyles";
 
-export function docxTitle(filename: string): string {
-  return filename.replace(/\.docx$/i, "").trim() || "Imported writing";
-}
+/** Elements that show words or figures this import cannot carry: said, never passed over. */
+const UNREAD = new Set(["oMath", "oMathPara", "smartArt", "altChunk", "subDoc", "object"]);
 
 /** True when an element at or below `el` has this local name (a text box can sit several wrappers deep). */
 function hasDescendantNamed(el: Element, name: string, depth: number): boolean {
@@ -33,33 +34,10 @@ function hasDescendantNamed(el: Element, name: string, depth: number): boolean {
   return Array.from(el.children).some((c) => hasDescendantNamed(c, name, depth + 1));
 }
 
-function findChildByLocalName(parent: Element | null, name: string): Element | null {
-  if (!parent) return null;
-  for (let i = 0; i < parent.children.length; i++) {
-    const child = parent.children[i];
-    if (child.localName === name) return child;
-  }
-  return null;
-}
+const findChildByLocalName = (parent: Element | null, name: string): Element | null => childNamed(parent, name) ?? null;
 
-function getChildrenByLocalName(parent: Element | Document | null, name: string): Element[] {
-  if (!parent) return [];
-  const result: Element[] = [];
-  for (let i = 0; i < parent.children.length; i++) {
-    const child = parent.children[i];
-    if (child.localName === name) result.push(child);
-  }
-  return result;
-}
-
-/** What a content control (w:sdt) or custom XML wrapper holds, or null: not a wrapper, or a control still showing Word's prompt ("Click or tap here to enter text."), which is not writing. */
-function wrapperContent(child: Element): Element | null {
-  if (child.localName === "customXml") return child;
-  if (child.localName !== "sdt") return null;
-  const placeholder = findChildByLocalName(findChildByLocalName(child, "sdtPr"), "showingPlcHdr");
-  if (placeholder && isBooleanPropTrue(placeholder)) return null;
-  return findChildByLocalName(child, "sdtContent");
-}
+const getChildrenByLocalName = (parent: Element | Document | null, name: string): Element[] =>
+  Array.from(parent?.children ?? []).filter((c) => c.localName === name);
 
 /** Children named `name`, including those Word wraps in content controls (w:sdt / w:sdtContent) or custom XML, in document order. */
 function childrenThroughControls(parent: Element, name: string): Element[] {
@@ -74,31 +52,8 @@ function childrenThroughControls(parent: Element, name: string): Element[] {
   return result;
 }
 
-/** The text of a footnote paragraph, through the wrappers Word puts around runs (controls, links, tags, insertions). */
-function noteInlineText(parent: Element, depth: number): string {
-  assertTreeDepth(depth);
-  let text = "";
-  for (const child of Array.from(parent.children)) {
-    const name = child.localName;
-    if (name === "r") {
-      for (const t of getChildrenByLocalName(child, "t")) text += t.textContent ?? "";
-    } else if (name === "sdt" || name === "customXml") {
-      const content = wrapperContent(child);
-      if (content) text += noteInlineText(content, depth + 1);
-    } else if (name === "smartTag" || name === "fldSimple" || name === "hyperlink" || name === "ins") {
-      text += noteInlineText(child, depth + 1);
-    }
-  }
-  return text;
-}
-
 function getValAttr(elem: Element | null): string | null {
-  if (!elem) return null;
-  return (
-    elem.getAttribute("w:val") ??
-    elem.getAttribute("val") ??
-    elem.getAttributeNS("http://schemas.openxmlformats.org/wordprocessingml/2006/main", "val")
-  );
+  return wordAttr(elem, "val");
 }
 
 function isBooleanPropTrue(elem: Element | null): boolean {
@@ -146,24 +101,15 @@ function firstDescendantByLocalName(root: Element, name: string): Element | null
   return null;
 }
 
-function relationshipId(el: Element): string | null {
-  return (
-    el.getAttribute("r:id") ??
-    el.getAttribute("id") ??
-    el.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id")
-  );
-}
+/** A relationship attribute (r:id, r:embed), with its prefix, without one, or by its namespace. */
+const rAttr = (el: Element, name: string): string | null =>
+  el.getAttribute(`r:${name}`) ??
+  el.getAttribute(name) ??
+  el.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", name);
 
-function blipEmbedId(blip: Element): string | null {
-  return (
-    blip.getAttribute("r:embed") ??
-    blip.getAttribute("embed") ??
-    blip.getAttributeNS(
-      "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
-      "embed",
-    )
-  );
-}
+/** Word keeps what follows "#" in a web address on the link itself, not in the address the link names. */
+const withPlace = (href: string, place: string | null | undefined): string =>
+  place && !href.includes("#") ? `${href}#${place}` : href;
 
 export async function previewDocx(
   bytes: ArrayBuffer,
@@ -177,11 +123,10 @@ export async function previewDocx(
     throw new RangeError("DOCX file exceeds 20MB compressed size limit.");
   }
 
-  // 1. Central directory pre-inflation inspection
+  // Central directory pre-inflation inspection
   validateZipContainer(bytes, signal);
   checkAbortSignal(signal);
 
-  // 2. Load zip
   const zip = await JSZip.loadAsync(bytes);
   checkAbortSignal(signal);
 
@@ -192,10 +137,8 @@ export async function previewDocx(
 
   const warnings: string[] = [];
   const stagedAssets = new Map<string, PendingAsset>();
-  const assets: PendingAsset[] = [];
   let totalStagedBytes = 0;
 
-  // 3. Parse Relationships (word/_rels/document.xml.rels)
   type Rel = { id: string; type: string; target: string; targetMode?: string };
   const relMap = new Map<string, Rel>();
   const relsEntry = zip.file("word/_rels/document.xml.rels");
@@ -203,9 +146,7 @@ export async function previewDocx(
     const relsXml = await relsEntry.async("text");
     validateXmlSafe(relsXml);
     const relsDoc = new DOMParser().parseFromString(relsXml, "application/xml");
-    const relElems = relsDoc.getElementsByTagName("Relationship");
-    for (let i = 0; i < relElems.length; i++) {
-      const el = relElems[i];
+    for (const el of getChildrenByLocalName(relsDoc.documentElement, "Relationship")) {
       const id = el.getAttribute("Id") ?? "";
       const type = el.getAttribute("Type") ?? "";
       const target = el.getAttribute("Target") ?? "";
@@ -216,21 +157,28 @@ export async function previewDocx(
     }
   }
 
-  // Check external relationships
+  const isExternal = (rel: Rel) => rel.targetMode === "External" || /^(https?:|ftp:|file:)/i.test(rel.target);
   for (const rel of relMap.values()) {
-    if (
-      rel.targetMode === "External" ||
-      /^(https?:|ftp:|file:)/i.test(rel.target)
-    ) {
-      if (rel.type.includes("image")) {
-        warnings.push(
-          `External image reference (${rel.target}) was omitted; remote network resources are never fetched.`,
-        );
-      }
+    if (isExternal(rel) && rel.type.includes("image")) {
+      warnings.push(
+        `External image reference (${rel.target}) was omitted; remote network resources are never fetched.`,
+      );
     }
   }
 
-  // 5. Footnotes and endnotes (word/footnotes.xml, word/endnotes.xml); both become notes
+  let hasUnsupportedElements = false;
+  let symbolOmitted = false;
+  let guideOmitted = false;
+  /** What a comment or a note has and cannot give as words, kept for the warnings. */
+  const leftOut = (el: Element): boolean => {
+    if (el.localName === "sym") return (symbolOmitted = true);
+    if (el.localName === "rt") return (guideOmitted = true); // the small words above ruby's own
+    return false;
+  };
+  // A note also leaves equations out, as the body does: loose letters in print would be wrong words.
+  const noteLeftOut = (el: Element) => (UNREAD.has(el.localName) ? (hasUnsupportedElements = true) : leftOut(el));
+
+  // Footnotes and endnotes (word/footnotes.xml, word/endnotes.xml); both become notes
   const docxFootnoteMap = new Map<string, string>();
   const docxEndnoteMap = new Map<string, string>();
   const footnotes: Footnote[] = [];
@@ -242,24 +190,20 @@ export async function previewDocx(
     const noteDoc = new DOMParser().parseFromString(xml, "application/xml");
     let found = 0;
     for (const noteEl of getChildrenByLocalName(noteDoc.documentElement, tag)) {
-      const wId = noteEl.getAttribute("w:id") ?? noteEl.getAttribute("id") ?? "";
-      const wType = noteEl.getAttribute("w:type") ?? noteEl.getAttribute("type") ?? "";
+      const wId = wordAttr(noteEl, "id") ?? "";
+      const wType = wordAttr(noteEl, "type") ?? "";
       if (
         wType === "separator" ||
         wType === "continuationSeparator" ||
-        wType === "continuationNotice" ||
-        Number(wId) <= 0
+        wType === "continuationNotice"
       ) {
         continue;
       }
 
-      const pTexts: string[] = [];
-      for (const p of childrenThroughControls(noteEl, "p")) {
-        const combined = noteInlineText(p, 1).trim();
-        if (combined) pTexts.push(combined);
-      }
-
-      const noteText = pTexts.join("\n\n").trim();
+      const noteText = paragraphsShown(noteEl, noteLeftOut)
+        .map((words) => words.replace(/\t/g, " ").trim()) // a tab is a gap between words, as in the text
+        .filter(Boolean)
+        .join("\n\n");
       if (noteText) {
         const internalId = crypto.randomUUID();
         idMap.set(wId, internalId);
@@ -275,11 +219,12 @@ export async function previewDocx(
     warnings.push("This file has footnotes and endnotes; all of them became notes.");
   }
 
-  const comments = await readWordComments(zip);
+  const comments = await readWordComments(zip, leftOut);
 
-  // 6. Numbering definitions (word/numbering.xml): per list and level, ordered or bullet and the first number.
-  type ListLevel = { kind: "ordered" | "bullet"; start: number };
+  // Numbering definitions (word/numbering.xml): per list and level, ordered or bullet and the first number.
+  type ListLevel = { kind: "ordered" | "bullet"; start: number; restarts?: true };
   const listLevels = new Map<string, Map<number, ListLevel>>(); // numId -> ilvl -> level
+  const definitionOf = new Map<string, string>(); // numId -> abstractNumId
   const numberingEntry = zip.file("word/numbering.xml");
   if (numberingEntry) {
     const numXml = await numberingEntry.async("text");
@@ -287,16 +232,13 @@ export async function previewDocx(
     const numDoc = new DOMParser().parseFromString(numXml, "application/xml");
     const root = numDoc.documentElement;
 
-    const wordAttr = (el: Element | null, name: string): string | null =>
-      el
-        ? (el.getAttribute(`w:${name}`) ??
-          el.getAttribute(name) ??
-          el.getAttributeNS("http://schemas.openxmlformats.org/wordprocessingml/2006/main", name))
-        : null;
-    const startOf = (lvl: Element | null): number | null => {
-      const v = Number(getValAttr(findChildByLocalName(lvl, "start")));
-      return Number.isInteger(v) && v >= 0 ? v : null;
+    /** The whole number an element says, or null when it is not there or says none (Number(null) is 0). */
+    const numberSaid = (el: Element | null): number | null => {
+      const said = getValAttr(el);
+      const v = Number(said);
+      return said && Number.isInteger(v) && v >= 0 ? v : null;
     };
+    const startOf = (lvl: Element | null) => numberSaid(findChildByLocalName(lvl, "start"));
 
     // abstractNumId -> ilvl -> level
     const abstractMap = new Map<string, Map<number, ListLevel>>();
@@ -305,7 +247,7 @@ export async function previewDocx(
       for (const lvl of getChildrenByLocalName(absEl, "lvl")) {
         const ilvl = Number(wordAttr(lvl, "ilvl") ?? "0");
         const fmt = getValAttr(findChildByLocalName(lvl, "numFmt"));
-        levels.set(ilvl, { kind: fmt === "bullet" || fmt === "none" ? "bullet" : "ordered", start: startOf(lvl) ?? 1 });
+        levels.set(ilvl, { kind: fmt === "bullet" || fmt === "none" ? "bullet" : "ordered", start: startOf(lvl) ?? 0 }); // by Word's standard, a level with no start begins at 0
       }
       abstractMap.set(wordAttr(absEl, "abstractNumId") ?? "", levels);
     }
@@ -313,21 +255,20 @@ export async function previewDocx(
     for (const numEl of getChildrenByLocalName(root, "num")) {
       const numId = wordAttr(numEl, "numId") ?? "";
       const absId = getValAttr(findChildByLocalName(numEl, "abstractNumId")) ?? "";
+      definitionOf.set(numId, absId);
       const levels = new Map<number, ListLevel>();
       for (const [ilvl, level] of abstractMap.get(absId) ?? []) levels.set(ilvl, { ...level });
       for (const ov of getChildrenByLocalName(numEl, "lvlOverride")) {
         const ilvl = Number(wordAttr(ov, "ilvl") ?? "0");
         const level = levels.get(ilvl);
-        const start = Number(getValAttr(findChildByLocalName(ov, "startOverride"))) ;
-        const own = startOf(findChildByLocalName(ov, "lvl"));
-        const value = Number.isInteger(start) && findChildByLocalName(ov, "startOverride") ? start : own;
-        if (level && value !== null && value >= 0) level.start = value;
+        const value = numberSaid(findChildByLocalName(ov, "startOverride")) ?? startOf(findChildByLocalName(ov, "lvl"));
+        if (level && value !== null) Object.assign(level, { start: value, restarts: true });
       }
       listLevels.set(numId, levels);
     }
   }
 
-  // 6b. Word styles (word/styles.xml): heading levels and the bold, italic, underline and strike a style gives.
+  // Word styles (word/styles.xml): heading levels and the bold, italic, underline and strike a style gives.
   let styleTable: StyleTable = new Map();
   const stylesEntry = zip.file("word/styles.xml");
   if (stylesEntry) {
@@ -336,7 +277,6 @@ export async function previewDocx(
     styleTable = readStyles(stylesXml);
   }
 
-  // 7. Parse word/document.xml
   const docXml = await docXmlEntry.async("text");
   validateXmlSafe(docXml);
   checkAbortSignal(signal);
@@ -355,28 +295,25 @@ export async function previewDocx(
   /** The pieces of the built text that stood between a comment's two marks. */
   const commented = new Map<JSONContent, string[]>();
 
-  // 4. Staging embedded media (PNG/JPEG). Only pictures the document body actually
+  // Staging embedded media (PNG/JPEG). Only pictures the document body actually
   // draws are staged; other embedded media would be saved as orphan assets.
   const referencedEmbeds = new Set<string>();
-  for (const tag of ["a:blip", "blip"]) {
-    const blips = doc.getElementsByTagName(tag);
-    for (let i = 0; i < blips.length; i++) {
-      const id = blipEmbedId(blips[i]);
-      if (id) referencedEmbeds.add(id);
-    }
+  // By local name, as parseDrawing reads them: a browser matches a tag's whole name, and a file may use any prefix.
+  for (const el of Array.from(doc.getElementsByTagName("*"))) {
+    const id = el.localName === "blip" ? rAttr(el, "embed") : null;
+    if (id) referencedEmbeds.add(id);
   }
   for (const rel of relMap.values()) {
     checkAbortSignal(signal);
-    if (
-      rel.type.includes("image") &&
-      rel.targetMode !== "External" &&
-      !/^(https?:|ftp:|file:)/i.test(rel.target)
-    ) {
+    if (rel.type.includes("image") && !isExternal(rel)) {
+      // A target is read from the word/ folder; one that begins with "/", from the top of the file.
       let targetPath = rel.target;
-      if (targetPath.startsWith("../")) {
+      if (targetPath.startsWith("/")) {
+        targetPath = targetPath.replace(/^\/+/, "");
+      } else if (targetPath.startsWith("../")) {
         targetPath = targetPath.replace(/^\.\.\//, "");
       } else if (!targetPath.startsWith("word/")) {
-        targetPath = `word/${targetPath.replace(/^\/+/, "")}`;
+        targetPath = `word/${targetPath}`;
       }
 
       const mediaEntry = zip.file(targetPath);
@@ -388,31 +325,16 @@ export async function previewDocx(
         const ext = targetPath.split(".").pop()?.toLowerCase() ?? "";
         try {
           const imgBytes = await mediaEntry.async("uint8array");
-          if (imgBytes.byteLength > MAX_IMPORT_IMAGE_BYTES) {
-            warnings.push(
-              `Embedded image '${rel.target}' exceeds 10MB limit and was omitted.`,
-            );
+          const pending = await stageImage(imgBytes, totalStagedBytes);
+          if (typeof pending === "string") {
+            warnings.push({
+              size: `Embedded image '${rel.target}' exceeds 10MB limit and was omitted.`,
+              total: `Total staged images exceed 50MB limit; image '${rel.target}' was omitted.`,
+              pixels: `Embedded image '${rel.target}' exceeds 25 megapixel limit and was omitted.`,
+            }[pending]);
             continue;
           }
-          if (totalStagedBytes + imgBytes.byteLength > MAX_STAGED_IMAGES_TOTAL_BYTES) {
-            warnings.push(
-              `Total staged images exceed 50MB limit; image '${rel.target}' was omitted.`,
-            );
-            continue;
-          }
-
-          // Inspect image format (PNG or JPEG only)
-          const meta = inspectImage(imgBytes);
-          if (meta.width * meta.height > MAX_IMAGE_PIXELS) {
-            warnings.push(
-              `Embedded image '${rel.target}' exceeds 25 megapixel limit and was omitted.`,
-            );
-            continue;
-          }
-
-          const pending = await createPendingAsset(imgBytes);
           stagedAssets.set(rel.id, pending);
-          assets.push(pending);
           totalStagedBytes += imgBytes.byteLength;
         } catch {
           warnings.push(
@@ -433,23 +355,24 @@ export async function previewDocx(
   const pageBreakRuns = new WeakSet<JSONContent>();
   let textBoxesOmitted = false;
   let nestedTablesFlattened = false;
-  let hasUnsupportedElements = false;
-  let symbolOmitted = false;
+  let headingNumbersLost = false;
 
-  function parseRun(r: Element, depth: number, paragraphStyle: string | null = null, inHeading = false): JSONContent[] {
+  /** `children`: the part of the run to read, when a field's character or a picture divides it. */
+  function parseRun(r: Element, depth: number, paragraphStyle: string | null = null, inHeading = false, children = shownChildren(r)): JSONContent[] {
     assertTreeDepth(depth);
     const rPr = findChildByLocalName(r, "rPr");
     const marks: { type: string; attrs?: Record<string, unknown> }[] = [];
 
     // What the paragraph style and the character style give; a property written on the run itself wins.
     const characterStyle = getValAttr(findChildByLocalName(rPr, "rStyle"));
-    const styled = styleTable.size > 0
-      ? runMarksOf(styleTable, [paragraphStyle, characterStyle].filter((id): id is string => Boolean(id)))
-      : {};
+    const stylesOf = (...ids: (string | null)[]) => runMarksOf(styleTable, ids.filter((id): id is string => Boolean(id)));
+    const styled = stylesOf(paragraphStyle, characterStyle);
     const bElem = findChildByLocalName(rPr, "b");
     const iElem = findChildByLocalName(rPr, "i");
-    // The editor draws headings bold, so a heading gains no bold mark from its style.
-    if (bElem ? isBooleanPropTrue(bElem) : !inHeading && styled.bold) marks.push({ type: "bold" });
+    // In a heading, bold is what stands out in Word: written on the run, or given by a character style where the heading's
+    // style is not bold (where it is, Word turns the two back to regular). The heading style's own bold is the look's to draw.
+    const boldByStyle = inHeading ? stylesOf(characterStyle).bold && !stylesOf(paragraphStyle).bold : styled.bold;
+    if (bElem ? isBooleanPropTrue(bElem) : boldByStyle) marks.push({ type: "bold" });
     if (iElem ? isBooleanPropTrue(iElem) : styled.italic) marks.push({ type: "italic" });
 
     const uElem = findChildByLocalName(rPr, "u");
@@ -472,7 +395,7 @@ export async function previewDocx(
     const highlight = highlightValue && Object.hasOwn(WORD_HIGHLIGHTS, highlightValue) ? WORD_HIGHLIGHTS[highlightValue] : null;
 
     const rFonts = findChildByLocalName(rPr, "rFonts");
-    const fontName = rFonts ? (rFonts.getAttribute("w:ascii") ?? rFonts.getAttribute("ascii")) : null;
+    const fontName = wordAttr(rFonts, "ascii");
     const szElem = findChildByLocalName(rPr, "sz");
     const szVal = getValAttr(szElem);
     const fontSize = szVal ? `${Number(szVal) / 2}pt` : null;
@@ -491,41 +414,38 @@ export async function previewDocx(
 
     const inlines: JSONContent[] = [];
 
-    for (let i = 0; i < r.children.length; i++) {
-      // Word for Windows wraps an emoji in mc:AlternateContent, its letter in mc:Fallback.
-      const wrapped = r.children[i].localName === "AlternateContent" ? findChildByLocalName(readAs(r.children[i]), "t") : null;
-      const child = wrapped ?? r.children[i];
+    for (const child of children) {
       const name = child.localName;
+      const words = wordsOf(child);
 
-      if (name === "t") {
-        const text = child.textContent ?? "";
-        if (text) {
-          inlines.push({
-            type: "text",
-            text,
-            ...(marks.length > 0 ? { marks } : {}),
-          });
-        }
-      } else if (name === "tab" || name === "ptab") {
+      if (name === "tab" || name === "ptab") {
         // A tab is a gap between words (Word's table of contents: title, tab, page number).
         const gap: JSONContent = { type: "text", text: " ", ...(marks.length > 0 ? { marks } : {}) };
         tabGaps.add(gap);
         inlines.push(gap);
-      } else if (name === "noBreakHyphen") {
-        // The PDF exporter has no guaranteed glyph for U+2011, so it is an ordinary hyphen (Q16).
-        inlines.push({ type: "text", text: "-", ...(marks.length > 0 ? { marks } : {}) });
       } else if (name === "cr") {
         inlines.push({ type: "hardBreak" });
-      } else if (name === "sym") {
-        symbolOmitted = true;
       } else if (name === "br") {
-        const typeAttr = child.getAttribute("w:type") ?? child.getAttribute("type");
+        const typeAttr = wordAttr(child, "type");
         const lineBreak: JSONContent = { type: "hardBreak" };
         // A page break is marked so parseParagraph can split the paragraph there; elsewhere it stays a line break.
         if (typeAttr === "page") pageBreakRuns.add(lineBreak);
         inlines.push(lineBreak);
+      } else if (words) {
+        inlines.push({ type: "text", text: words, ...(marks.length > 0 ? { marks } : {}) });
+      } else if (name === "sym") {
+        symbolOmitted = true;
+      } else if (name === "ruby") {
+        // Words with a small reading guide above them: the words come in, the guide is said.
+        guideOmitted = true;
+        const base = findChildByLocalName(child, "rubyBase");
+        for (const inner of base ? shownChildren(base) : []) {
+          if (inner.localName === "r") inlines.push(...parseRun(inner, depth + 1, paragraphStyle, inHeading));
+        }
+      } else if (UNREAD.has(name) || (name === "pict" && hasDescendantNamed(child, "textpath", depth))) {
+        hasUnsupportedElements = true; // an embedded object, or old WordArt, whose words are a drawing setting
       } else if (name === "footnoteReference" || name === "endnoteReference") {
-        const wId = child.getAttribute("w:id") ?? child.getAttribute("id") ?? "";
+        const wId = wordAttr(child, "id") ?? "";
         const isEnd = name === "endnoteReference";
         const internalId = (isEnd ? docxEndnoteMap : docxFootnoteMap).get(wId);
         if (internalId) {
@@ -543,9 +463,8 @@ export async function previewDocx(
             ...(marks.length > 0 ? { marks } : {}),
           });
         }
-      } else if (name === "drawing") {
-        // Drawings are extracted as block images
       }
+      // Drawings are extracted as block images by parseParagraph.
     }
 
     return inlines;
@@ -571,7 +490,7 @@ export async function previewDocx(
     const blip = firstDescendantByLocalName(drawingEl, "blip");
     if (!blip) return null;
 
-    const embedId = blipEmbedId(blip);
+    const embedId = rAttr(blip, "embed");
 
     if (!embedId) return null;
     const asset = stagedAssets.get(embedId);
@@ -581,7 +500,7 @@ export async function previewDocx(
     let href: string | null = linkHref;
     if (!href && docPr) {
       const click = findChildByLocalName(docPr, "hlinkClick");
-      const clickId = click ? relationshipId(click) : null;
+      const clickId = click ? rAttr(click, "id") : null;
       const target = clickId ? relMap.get(clickId)?.target ?? "" : "";
       if (/^(https?:|mailto:)/i.test(target)) href = target;
       else if (target) warnings.push(`Relative or unsupported link '${target}' was retained as plain text.`);
@@ -600,6 +519,22 @@ export async function previewDocx(
     };
   }
 
+  const listCounts = new Map<string, Map<string, number[]>>(); // abstractNumId -> count -> ilvl -> the number its next paragraph takes
+  /** Counts a numbered paragraph as Word does: the numbers of one definition together, but one that restarts it on its
+   *  own; deeper levels begin again after a higher one. `list` names the count. */
+  function countOn(numId: string, ilvl: number, level?: ListLevel): { number: number; list: string } {
+    const definition = definitionOf.get(numId) ?? `none ${numId}`;
+    const own = level?.restarts ? numId : "";
+    const ofDefinition = listCounts.get(definition) ?? new Map<string, number[]>();
+    listCounts.set(definition, ofDefinition);
+    for (const next of ofDefinition.values()) if (next.length > ilvl + 1) next.length = ilvl + 1;
+    const next = ofDefinition.get(own) ?? [];
+    ofDefinition.set(own, next);
+    const number = next[ilvl] ?? level?.start ?? 1;
+    next[ilvl] = number + 1;
+    return { number, list: `${definition}/${own}` };
+  }
+
   function parseParagraph(
     p: Element,
     depth: number,
@@ -607,13 +542,13 @@ export async function previewDocx(
   ): {
     blocks: JSONContent[];
     listItem?: ListItemAcc;
-    isPageBreak?: boolean;
+    /** The same paragraph as a later one of the list item before it, when there is one. */
+    continues?: ListItemAcc;
     quote?: boolean;
   } {
     assertTreeDepth(depth);
     const pPr = findChildByLocalName(p, "pPr");
 
-    // Check heading level
     const pStyle = findChildByLocalName(pPr, "pStyle");
     const styleVal = getValAttr(pStyle);
     let headingLevel: number | undefined = headingLevelOf(styleTable, styleVal ?? undefined, pPr);
@@ -622,7 +557,6 @@ export async function previewDocx(
       if (match) headingLevel = Number(match[1]);
     }
 
-    // Check alignment
     const jc = findChildByLocalName(pPr, "jc");
     const jcVal = getValAttr(jc);
     let textAlign: "center" | "right" | "justify" | undefined;
@@ -630,12 +564,13 @@ export async function previewDocx(
     else if (jcVal === "right") textAlign = "right";
     else if (jcVal === "both") textAlign = "justify";
 
-    // Check list: the paragraph's own numPr, else the one its paragraph style carries (never on a heading).
+    // Check list: the paragraph's own numPr, else the one its paragraph style carries. A heading is never a list item.
     const numPr = findChildByLocalName(pPr, "numPr");
-    const styleList = !numPr && headingLevel === undefined ? listOfStyle(styleTable, styleVal ?? undefined) : undefined;
+    const styleList = !numPr ? listOfStyle(styleTable, styleVal ?? undefined) : undefined;
     let listKind: "ordered" | "bullet" | null = null;
     let listIlvl = 0;
     let listStart = 1;
+    let listCount: string | undefined;
     if (numPr || styleList) {
       const ilvlEl = numPr ? findChildByLocalName(numPr, "ilvl") : null;
       const numIdEl = numPr ? findChildByLocalName(numPr, "numId") : null;
@@ -643,12 +578,18 @@ export async function previewDocx(
       listIlvl = ilvlEl ? Number(getValAttr(ilvlEl) ?? "0") : (styleList?.ilvl ?? 0);
       if (numId !== "0") {
         const level = listLevels.get(numId)?.get(listIlvl);
-        listKind = level?.kind ?? "bullet";
-        listStart = level?.start ?? 1;
+        const { number, list } = countOn(numId, listIlvl, level); // bullets and headings too: deeper levels begin again
+        if (headingLevel !== undefined) {
+          // The number Word counts for it does not come with it.
+          headingNumbersLost ||= level?.kind === "ordered";
+        } else {
+          listKind = level?.kind ?? "bullet";
+          listStart = number;
+          if (listKind === "ordered") listCount = list;
+        }
       }
     }
 
-    // Check standalone pageBreakBefore
     const pageBreakBefore = findChildByLocalName(pPr, "pageBreakBefore");
     const hasPageBreakBefore = isBooleanPropTrue(pageBreakBefore);
 
@@ -671,65 +612,67 @@ export async function previewDocx(
       if (name === "sdt" || name === "customXml") {
         const content = wrapperContent(child);
         if (content) walkInline(content, wrapDepth + 1, out);
-      } else if (name === "smartTag" || name === "fldSimple") {
+      } else if (name === "smartTag" || name === "fldSimple" || name === "dir" || name === "bdo") {
         walkInline(child, wrapDepth + 1, out);
       } else if (name === "r") {
-        // Check for drawing inside run
-        const drawings = getChildrenByLocalName(child, "drawing");
-        const runPictures: JSONContent[] = [];
-        for (const drawing of drawings) {
-          const imgBlock = parseDrawing(drawing, linkHref ?? (fieldHref || null));
-          if (imgBlock) {
-            imageBlocks.push(imgBlock);
-            runPictures.push(imgBlock);
-          }
-        }
         if (!textBoxesOmitted && Array.from(child.children).some((c) => hasDescendantNamed(c, "txbxContent", depth + wrapDepth))) {
           textBoxesOmitted = true;
         }
-        // Field characters: walk them in order; instruction text is never content.
-        for (const c of Array.from(child.children)) {
-          if (c.localName === "fldChar") {
-            const kind = c.getAttribute("w:fldCharType") ?? c.getAttribute("fldCharType");
+        // The run's children in order: one run can hold words, a field's characters and pictures.
+        const drawings = new Set(getChildrenByLocalName(child, "drawing"));
+        const inInstruction = () => fieldDepth > 0 && !fieldInResult; // the instruction part of a field shows nothing
+        let said: Element[] = [];
+        /** What has been read so far goes out, as the field around it stands now. */
+        const flush = () => {
+          const runInlines = parseRun(child, depth + 1, styleVal, headingLevel !== undefined, said);
+          said = [];
+          for (const item of runInlines) commented.set(item, commentsAt.over(child));
+          if (fieldHref && fieldDepth === 1) {
+            for (const item of runInlines) item.marks = [...(item.marks ?? []), { type: "link", attrs: { href: fieldHref } }];
+          }
+          out.push(...runInlines);
+        };
+        for (const c of shownChildren(child)) {
+          if (drawings.has(c)) {
+            flush();
+            // A chart, SmartArt or a shape has no picture to bring and is not a text box (those are said above).
+            if (!firstDescendantByLocalName(c, "blip") && !hasDescendantNamed(c, "txbxContent", depth + wrapDepth)) {
+              hasUnsupportedElements = true;
+            }
+            const imgBlock = parseDrawing(c, linkHref ?? (fieldHref || null));
+            if (!imgBlock) continue;
+            imageBlocks.push(imgBlock);
+            if (inInstruction()) continue;
+            const marker: JSONContent = { type: "pictureHere" };
+            pictureAt.set(marker, [imgBlock]);
+            out.push(marker);
+          } else if (c.localName === "fldChar") {
+            flush();
+            const kind = wordAttr(c, "fldCharType");
             if (kind === "begin") {
               if (fieldDepth++ === 0) { fieldInstr = ""; fieldInResult = false; fieldHref = ""; }
             } else if (kind === "separate") {
               if (fieldDepth === 1 && !fieldInResult) {
                 fieldInResult = true;
                 const m = /^\s*HYPERLINK\s+"([^"]*)"(.*)$/is.exec(fieldInstr);
-                if (m && !/\\[lm]\b/i.test(m[2]) && /^https?:/i.test(m[1])) fieldHref = m[1];
+                // \l gives the place in the page; \m sends the spot clicked on a picture, which no link here can.
+                const switches = new Map([...(m?.[2] ?? "").matchAll(/\\(\w)(?:\s+(?:"([^"]*)"|([^\s"\\]+)))?/g)].map((s) => [s[1].toLowerCase(), s[2] ?? s[3]]));
+                if (m && !switches.has("m") && /^https?:/i.test(m[1])) fieldHref = withPlace(m[1], switches.get("l"));
               }
             } else if (kind === "end") {
               if (fieldDepth > 0 && --fieldDepth === 0) { fieldInResult = false; fieldHref = ""; fieldInstr = ""; }
             }
-          } else if (c.localName === "instrText" && fieldDepth === 1 && !fieldInResult) {
-            fieldInstr += c.textContent ?? "";
-          }
+          } else if (c.localName === "instrText") {
+            if (fieldDepth === 1 && !fieldInResult) fieldInstr += c.textContent;
+          } else if (!inInstruction()) said.push(c);
         }
-        if (fieldDepth > 0 && !fieldInResult) continue; // the instruction part of a field shows nothing
-        // Run inlines
-        const runInlines = parseRun(child, depth + 1, styleVal, headingLevel !== undefined);
-        for (const item of runInlines) commented.set(item, commentsAt.over(child));
-        if (fieldHref && fieldDepth === 1) {
-          for (const item of runInlines) item.marks = [...(item.marks ?? []), { type: "link", attrs: { href: fieldHref } }];
-        }
-        out.push(...runInlines);
-        if (runPictures.length > 0) {
-          const marker: JSONContent = { type: "pictureHere" };
-          pictureAt.set(marker, runPictures);
-          out.push(marker);
-        }
+        flush();
       } else if (name === "hyperlink") {
-        const rId =
-          child.getAttribute("r:id") ??
-          child.getAttribute("id") ??
-          child.getAttributeNS(
-            "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
-            "id",
-          );
+        const rId = rAttr(child, "id");
         const rel = rId ? relMap.get(rId) : null;
-        const href = rel?.target ?? "";
-        const isValidLink = /^(https?:|mailto:)/i.test(href);
+        const target = rel?.target ?? "";
+        const isValidLink = /^(https?:|mailto:)/i.test(target);
+        const href = isValidLink ? withPlace(target, wordAttr(child, "anchor")) : target;
 
         if (!isValidLink && href) {
           warnings.push(
@@ -755,13 +698,16 @@ export async function previewDocx(
       } else if (takenAway(child)) {
         hasTrackedChanges = true;
         // Omitted in accepted state
-      } else if (name === "oMath" || name === "smartArt") {
+      } else if (name === "AlternateContent") {
+        const fallback = readAs(child); // whole runs in two branches
+        if (fallback) walkInline(fallback, wrapDepth + 1, out);
+      } else if (UNREAD.has(name)) {
         hasUnsupportedElements = true;
       }
     }
     };
     walkInline(p, 1, inlines);
-    // Pictures split a body paragraph where they sat; in a list item or a table cell they follow the paragraph, as before.
+    // Pictures split a body paragraph where they sat; in a list item or a table cell they follow the paragraph.
     const splitAtPictures = !listKind && !inCell && inlines.some((n) => pictureAt.has(n));
     if (!splitAtPictures) {
       for (let i = inlines.length - 1; i >= 0; i--) if (pictureAt.has(inlines[i])) inlines.splice(i, 1);
@@ -791,28 +737,7 @@ export async function previewDocx(
         delete fromStyle.indentLeft;
         delete fromStyle.indentRight;
       }
-      const ind = findChildByLocalName(pPr, "ind");
-      const sp = findChildByLocalName(pPr, "spacing");
-      const pts = (el: Element | null, ...names: string[]): number | undefined => {
-        for (const n of names) {
-          const raw = el?.getAttribute(`w:${n}`) ?? el?.getAttribute(n) ?? null;
-          if (raw !== null && raw !== "" && Number.isFinite(Number(raw))) return Number(raw) / 20;
-        }
-        return undefined;
-      };
-      const hanging = pts(ind, "hanging");
-      const lineRule = sp?.getAttribute("w:lineRule") ?? sp?.getAttribute("lineRule") ?? null;
-      const lineRaw = pts(sp, "line");
-      const direct = {
-        indentLeft: pts(ind, "left", "start"),
-        indentRight: pts(ind, "right", "end"),
-        firstLine: hanging !== undefined ? -hanging : pts(ind, "firstLine"),
-        before: pts(sp, "before"),
-        after: pts(sp, "after"),
-        line: lineRaw !== undefined && (lineRule === null || lineRule === "auto") ? lineRaw / 12 : undefined,
-      };
-      const merged = { ...fromStyle };
-      for (const [k, v] of Object.entries(direct)) if (v !== undefined) (merged as Record<string, number>)[k] = v;
+      const merged = { ...fromStyle, ...lookOfPPr(pPr, (said) => said / 20 / 12) };
       // A hanging indent (a negative first line, from the paragraph or its style) is left out: the editor and the
       // Word export take no negative first line. The first line stays where Word draws it: the left indent less the hang.
       if (merged.firstLine !== undefined && merged.firstLine < 0) {
@@ -856,7 +781,7 @@ export async function previewDocx(
     };
 
     const blocks: JSONContent[] = [];
-    if (hasPageBreakBefore) {
+    if (hasPageBreakBefore && !inCell) { // a cell holds no page break
       blocks.push({ type: "pageBreak" });
     }
 
@@ -905,6 +830,7 @@ export async function previewDocx(
             kind: listKind,
             ilvl: listIlvl,
             start: listStart,
+            list: listCount,
             paragraph: pNode,
           },
         };
@@ -926,10 +852,16 @@ export async function previewDocx(
         }
       }
     }
+    const continued = !listKind && !headingLevel && blocks.length === 1 && blocks[0].type === "paragraph" ? continuesList(styleTable, styleVal ?? undefined) : undefined;
+    if (continued !== undefined) {
+      // Like the item's first paragraph it keeps no indents or spacing: the list draws them.
+      const attrs = Object.fromEntries(Object.entries(blocks[0].attrs ?? {}).filter(([k]) => k === "textAlign"));
+      return { blocks, continues: { kind: "bullet", ilvl: continued, paragraph: { ...blocks[0], attrs }, continued: true } };
+    }
     return { blocks, ...(wrapped ? { quote: true } : {}) };
   }
 
-  type TableRowInfo = { header: boolean; cells: TableCellInfo[] };
+  type TableRowInfo = { header: boolean; gone: boolean; cells: TableCellInfo[] };
   type TableCellInfo = { colspan: number; merge: "restart" | "continue" | null; width: number | null; blocks: JSONContent[] };
 
   const isEmptyParagraph = (block: JSONContent) =>
@@ -1011,7 +943,7 @@ export async function previewDocx(
     return { type: "table", content: padded.map((cells) => ({ type: "tableRow", content: cells })) };
   }
 
-  /** The old, always-valid shape: every Word cell becomes one plain cell. */
+  /** The always-valid shape: every Word cell becomes one plain cell. */
   function flattenTable(rowInfos: TableRowInfo[]): JSONContent {
     const rows = rowInfos.map((info) =>
       info.cells.map((cell): JSONContent => ({
@@ -1020,10 +952,7 @@ export async function previewDocx(
         content: cell.blocks,
       })),
     );
-    const maxCols = Math.max(1, ...rows.map((cells) => cells.length));
-    for (const cells of rows)
-      while (cells.length < maxCols) cells.push({ type: "tableCell", attrs: { colspan: 1, rowspan: 1 }, content: [{ type: "paragraph" }] });
-    return { type: "table", content: rows.map((cells) => ({ type: "tableRow", content: cells })) };
+    return rectangleTable(rows);
   }
 
   function tableIsAccepted(table: JSONContent): boolean {
@@ -1037,7 +966,35 @@ export async function previewDocx(
     }
   }
 
-  /** A cell's paragraphs, in order, through content controls; a table nested in the cell keeps its text as paragraphs. */
+  /** The rows or cells that are still there once the tracked changes are accepted. */
+  function standing(elements: Element[]): Element[] {
+    const kept = elements.filter((el) => !takenAway(el));
+    if (kept.length < elements.length) hasTrackedChanges = true;
+    return kept;
+  }
+
+  /** The rows without the deleted ones. A merged cell that began in a deleted row begins in the next one, with what of its words was not deleted. */
+  function withoutGoneRows(rowInfos: TableRowInfo[]): TableRowInfo[] {
+    const cellAt = (info: TableRowInfo | undefined, at: number) => {
+      let column = 0;
+      return info?.cells.find((cell) => (column += cell.colspan) - cell.colspan === at);
+    };
+    rowInfos.forEach((info, i) => {
+      let column = 0;
+      for (const cell of info.gone ? info.cells : []) {
+        const below = cellAt(rowInfos[i + 1], column);
+        if (cell.merge === "restart" && below?.merge === "continue" && below.colspan === cell.colspan) {
+          below.merge = "restart";
+          const words = [...cell.blocks, ...below.blocks].filter((block) => !isEmptyParagraph(block));
+          below.blocks = words.length > 0 ? words : [{ type: "paragraph" }];
+        }
+        column += cell.colspan;
+      }
+    });
+    return rowInfos.filter((info) => !info.gone);
+  }
+
+  /** A cell's paragraphs, in order, through the body's wrappers; a table nested in the cell keeps its text as paragraphs. */
   function cellBlocks(parent: Element, depth: number): JSONContent[] {
     assertTreeDepth(depth);
     const blocks: JSONContent[] = [];
@@ -1046,24 +1003,24 @@ export async function previewDocx(
       blocks.push(...buildNestedList(items));
       items = [];
     };
-    for (const child of Array.from(parent.children)) {
+    for (const child of bodyBlocks(parent, depth)) {
       if (child.localName === "p") {
         const parsed = parseParagraph(child, depth + 1, true);
-        if (parsed.listItem) {
-          items.push(parsed.listItem);
+        const item = parsed.listItem ?? (items.length ? parsed.continues : undefined);
+        if (item) {
+          items.push(item);
           continue;
         }
         flush();
         blocks.push(...parsed.blocks);
-      } else if (child.localName === "sdt" || child.localName === "customXml") {
-        flush();
-        const content = wrapperContent(child);
-        if (content) blocks.push(...cellBlocks(content, depth + 1));
+      } else if (UNREAD.has(child.localName)) {
+        hasUnsupportedElements = true;
       } else if (child.localName === "tbl") {
         flush();
-        nestedTablesFlattened = true;
-        for (const row of childrenThroughControls(child, "tr"))
-          for (const cell of childrenThroughControls(row, "tc")) blocks.push(...cellBlocks(cell, depth + 1));
+        for (const row of standing(childrenThroughControls(child, "tr"))) {
+          nestedTablesFlattened = true;
+          for (const cell of standing(childrenThroughControls(row, "tc"))) blocks.push(...cellBlocks(cell, depth + 1));
+        }
       }
     }
     flush();
@@ -1072,19 +1029,22 @@ export async function previewDocx(
 
   function parseTable(tbl: Element, depth: number): JSONContent | null {
     assertTreeDepth(depth);
-    const rowInfos: TableRowInfo[] = [];
+    const allRows: TableRowInfo[] = [];
     const trElems = childrenThroughControls(tbl, "tr");
     let headerRun = true;
 
     for (let rIdx = 0; rIdx < trElems.length; rIdx++) {
       const tr = trElems[rIdx];
       const trPr = findChildByLocalName(tr, "trPr");
+      const allCells = childrenThroughControls(tr, "tc");
+      const cellsLeft = standing(allCells);
+      const gone = standing([tr]).length === 0 || (allCells.length > 0 && cellsLeft.length === 0);
       // A header row: every row from the top that carries tblHeader (a header row after a body row is a body row).
-      if (!headerRun || !isBooleanPropTrue(findChildByLocalName(trPr, "tblHeader"))) headerRun = false;
+      if (!gone && !isBooleanPropTrue(findChildByLocalName(trPr, "tblHeader"))) headerRun = false;
       const header = headerRun;
 
       const cells: TableCellInfo[] = [];
-      for (const tc of childrenThroughControls(tr, "tc")) {
+      for (const tc of cellsLeft.length > 0 ? cellsLeft : allCells) {
         const tcPr = findChildByLocalName(tc, "tcPr");
         const parsedSpan = Number(getValAttr(findChildByLocalName(tcPr, "gridSpan")) ?? "1");
         const colspan = Number.isInteger(parsedSpan) ? Math.max(1, Math.min(50, parsedSpan)) : 1;
@@ -1092,20 +1052,20 @@ export async function previewDocx(
         const mergeKind = vMerge ? (getValAttr(vMerge) ?? "continue") : null;
 
         const widthNode = findChildByLocalName(tcPr, "tcW");
-        const widthType = widthNode?.getAttribute("w:type") ?? widthNode?.getAttribute("type") ?? "dxa";
-        const widthValue = Number(widthNode?.getAttribute("w:w") ?? widthNode?.getAttribute("w") ?? widthNode?.getAttributeNS("http://schemas.openxmlformats.org/wordprocessingml/2006/main", "w"));
+        const widthType = wordAttr(widthNode, "type") ?? "dxa";
+        const widthValue = Number(wordAttr(widthNode, "w"));
         const width = widthType === "dxa" && Number.isFinite(widthValue) && widthValue > 0
           ? Math.min(100000, widthValue / 15)
           : null;
 
-        const blocks = cellBlocks(tc, depth);
-        // Guaranteed at least one block element
+        const blocks = gone && !vMerge ? [] : cellBlocks(tc, depth);
         if (blocks.length === 0) blocks.push({ type: "paragraph" });
 
         cells.push({ colspan, merge: mergeKind === null ? null : mergeKind === "restart" ? "restart" : "continue", width, blocks });
       }
-      rowInfos.push({ header, cells });
+      allRows.push({ header, gone, cells });
     }
+    const rowInfos = withoutGoneRows(allRows);
     if (rowInfos.length === 0) return null; // a table with no rows has nothing to import
 
     const laid = layTableOnGrid(rowInfos);
@@ -1115,7 +1075,6 @@ export async function previewDocx(
     return flattenTable(rowInfos);
   }
 
-  // Iterate body children
   const documentBlocks: JSONContent[] = [];
   let pendingListItems: ListItemAcc[] = [];
   let lastQuote: JSONContent | null = null;
@@ -1135,9 +1094,11 @@ export async function previewDocx(
       if (child.localName === "ins" || child.localName === "moveTo") {
         hasTrackedChanges = true;
         out.push(...bodyBlocks(child, depth + 1));
-      } else if (child.localName === "sdt" || child.localName === "customXml") {
-        const content = wrapperContent(child);
+      } else if (child.localName === "sdt" || child.localName === "customXml" || child.localName === "AlternateContent") {
+        const content = child.localName === "AlternateContent" ? readAs(child) : wrapperContent(child);
         if (content) out.push(...bodyBlocks(content, depth + 1));
+      } else if (child.localName === "p" && paragraphTakenAway(child)) {
+        hasTrackedChanges = true;
       } else out.push(child);
     }
     return out;
@@ -1149,19 +1110,22 @@ export async function previewDocx(
 
     if (name === "p") {
       const parsed = parseParagraph(child, 1);
-      if (parsed.listItem) {
-        pendingListItems.push(parsed.listItem);
+      const item = parsed.listItem ?? (pendingListItems.length ? parsed.continues : undefined);
+      if (item) {
+        pendingListItems.push(item);
       } else {
         flushListItems();
         const captionBlock = parsed.blocks.length === 1 && parsed.blocks[0].type === "paragraph" && parsed.blocks[0].attrs?.paragraphStyle === "caption";
         const previous = documentBlocks[documentBlocks.length - 1];
-        if (captionBlock && previous?.type === "image") {
-          const caption = textOf({ type: "doc", content: parsed.blocks[0].content ?? [] }).trim();
-          if (caption) previous.attrs = { ...(previous.attrs ?? {}), caption };
-        } else if (parsed.quote && parsed.blocks.every((b) => b.type === "paragraph")) {
+        // A caption is words only and a picture has one: a second one, or one with a note or a link, stays a paragraph.
+        const words = parsed.blocks[0]?.content ?? [];
+        const wordsOnly = words.every((n) => (n.type === "text" || n.type === "hardBreak") && !n.marks?.some((m) => m.type === "link"));
+        if (captionBlock && wordsOnly && previous?.type === "image" && !previous.attrs?.caption) {
+          const caption = textOf(parsed.blocks[0]).trim();
+          if (caption) previous.attrs = { ...previous.attrs, caption };
+        } else if (parsed.quote) {
           // Consecutive Quote paragraphs share one block quote.
-          const previousBlock = documentBlocks[documentBlocks.length - 1];
-          if (previousBlock && previousBlock === lastQuote) previousBlock.content!.push(...parsed.blocks);
+          if (previous && previous === lastQuote) previous.content!.push(...parsed.blocks);
           else documentBlocks.push((lastQuote = { type: "blockquote", content: [...parsed.blocks] }));
         } else {
           documentBlocks.push(...parsed.blocks);
@@ -1173,6 +1137,8 @@ export async function previewDocx(
       if (table) documentBlocks.push(table);
     } else if (takenAway(child)) {
       hasTrackedChanges = true;
+    } else if (UNREAD.has(name)) {
+      hasUnsupportedElements = true;
     }
   }
 
@@ -1199,16 +1165,13 @@ export async function previewDocx(
   if (symbolOmitted) {
     warnings.push("A symbol character was omitted.");
   }
-  const finalBlocks =
-    documentBlocks.length > 0 ? documentBlocks : [{ type: "paragraph" }];
-
-  let project = newProject(docxTitle(filename));
-  project.entries[0].content = { type: "doc", content: finalBlocks };
-  project.entries[0].text = textOf(project.entries[0].content);
-
-  if (footnotes.length > 0) {
-    project.research = { ...(project.research ?? emptyResearch()), footnotes };
+  if (guideOmitted) {
+    warnings.push("Reading guides above words (ruby) were left out; the words themselves came in.");
   }
+  if (headingNumbersLost) {
+    warnings.push("Heading numbers that Word counts itself were not imported.");
+  }
+  let project = draftProject(titleFromFilename(filename, /\.docx$/i), documentBlocks, footnotes);
   if (endnoteCount > 0 && footnoteCount === 0) {
     project.documentSettings = { ...project.documentSettings, notes: "end" };
   }
@@ -1236,34 +1199,11 @@ export async function previewDocx(
 
   validateProject(project);
 
-  function countItems(nodes: JSONContent[]): {
-    paragraphs: number;
-    images: number;
-    tables: number;
-  } {
-    let paragraphs = 0;
-    let images = 0;
-    let tables = 0;
-
-    function walk(n: JSONContent) {
-      if (n.type === "paragraph") paragraphs++;
-      else if (n.type === "image") images++;
-      else if (n.type === "table") tables++;
-
-      if (Array.isArray(n.content)) {
-        for (const c of n.content) walk(c);
-      }
-    }
-
-    for (const b of nodes) walk(b);
-    return { paragraphs, images, tables };
-  }
-
-  const counts = countItems(finalBlocks);
+  const counts = countBlocks([project.entries[0].content]);
 
   return {
     project,
-    assets,
+    assets: [...stagedAssets.values()],
     warnings: [...new Set(warnings)],
     counts: {
       paragraphs: counts.paragraphs,
@@ -1302,23 +1242,12 @@ export async function previewWriting(
   const preview = previewManuscript(bytes, filename);
   const content = preview.project.entries[0].content.content ?? [];
 
-  let paragraphs = 0;
-  let images = 0;
-  let tables = 0;
-  for (const n of content) {
-    if (n.type === "paragraph") paragraphs++;
-    else if (n.type === "image") images++;
-    else if (n.type === "table") tables++;
-  }
-
   return {
     project: preview.project,
     assets: [],
     warnings: preview.warnings,
     counts: {
-      paragraphs,
-      images,
-      tables,
+      ...countBlocks(content),
       notes: preview.project.research?.footnotes?.length ?? 0,
     },
     format: preview.format,

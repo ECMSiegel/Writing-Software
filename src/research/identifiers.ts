@@ -1,8 +1,8 @@
+/** A DOI without "doi:" or the doi.org address before it, valid or not. */
+export const stripDoiPrefix = (value: string) => value.trim().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, "").trim();
+
 export function normalizeDoi(value: string): string | null {
-  const stripped = value
-    .trim()
-    .replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, "")
-    .trim();
+  const stripped = stripDoiPrefix(value);
   return /^10\.\d{4,9}\/\S+$/.test(stripped) ? stripped : null;
 }
 

@@ -1,6 +1,8 @@
 //! Citation lookup: fetches a web page's HTML for the research panel's metadata reader.
 //! The webview cannot fetch arbitrary sites (CORS), so the request runs here, limited to http(s).
 
+use base64::Engine as _;
+use serde::Serialize;
 use std::io::Read;
 use std::time::Duration;
 
@@ -30,7 +32,15 @@ fn check_url(url: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn fetch(url: &str) -> Result<String, String> {
+/// A page as it was sent. The app reads its letters (src/research/lookup.ts): it knows every character set.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Page {
+    content_type: Option<String>,
+    base64: String,
+}
+
+fn fetch(url: &str) -> Result<Page, String> {
     let agent = ureq::AgentBuilder::new()
         .timeout(TIMEOUT)
         .redirects(MAX_REDIRECTS)
@@ -47,17 +57,19 @@ fn fetch(url: &str) -> Result<String, String> {
             )
         }
     };
+    let content_type = response.header("content-type").map(str::to_owned);
     let mut body = Vec::new();
     response
         .into_reader()
         .take(MAX_BYTES)
         .read_to_end(&mut body)
         .map_err(|_| "The page could not be read".to_string())?;
-    Ok(String::from_utf8_lossy(&body).into_owned())
+    let base64 = base64::engine::general_purpose::STANDARD.encode(&body);
+    Ok(Page { content_type, base64 })
 }
 
 #[tauri::command]
-pub async fn lookup_fetch(url: String) -> Result<String, String> {
+pub async fn lookup_fetch(url: String) -> Result<Page, String> {
     check_url(&url)?;
     tauri::async_runtime::spawn_blocking(move || fetch(&url))
         .await
@@ -66,7 +78,34 @@ pub async fn lookup_fetch(url: String) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::check_url;
+    use super::{check_url, fetch};
+    use base64::Engine;
+    use std::io::{Read, Write};
+
+    /// An ISO-8859-1 page served from this Mac: its letters must reach the app as they were sent.
+    #[test]
+    fn a_page_that_is_not_utf8_reaches_the_app_with_its_letters() {
+        let page: &[u8] = b"<title>Les Ann\xe9es</title><meta name=\"author\" content=\"Jos\xe9 Garc\xeda\">";
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.read(&mut [0; 4096]).unwrap();
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=ISO-8859-1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                page.len()
+            );
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(page).unwrap();
+        });
+
+        let got = serde_json::to_value(fetch(&url).unwrap()).unwrap();
+
+        server.join().unwrap();
+        let sent = base64::engine::general_purpose::STANDARD.encode(page);
+        assert_eq!(got["base64"], sent.as_str(), "the app got {got}");
+        assert_eq!(got["contentType"], "text/html; charset=ISO-8859-1");
+    }
 
     #[test]
     fn rejects_non_web_schemes_without_network() {

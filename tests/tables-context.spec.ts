@@ -1,19 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { insertAction } from "./helpers/toolbarMenus";
+import { create } from "./pages-helpers";
 
 test.use({ viewport: { width: 1280, height: 800 } });
-
-async function createProject(page: Page, title: string) {
-  await page.addInitScript(() =>
-    localStorage.setItem("personal-word.restoreTabs", "true"),
-  );
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.locator(".save-status")).toHaveText("Saved");
-}
 
 async function insertTable(page: Page) {
   await insertAction(page, "Insert table");
@@ -25,7 +14,7 @@ test("right-click opens table actions and Delete table removes the table", async
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "light" });
-  await createProject(page, "Table context menu");
+  await create(page, "Table context menu");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await insertTable(page);
   const table = editor.locator("table");
@@ -34,24 +23,6 @@ test("right-click opens table actions and Delete table removes the table", async
   await table.locator("td").first().click({ button: "right" });
   const menu = tableMenu(page);
   await expect(menu).toBeVisible();
-  const box = await menu.boundingBox();
-  expect(box).not.toBeNull();
-  const clip = {
-    x: box!.x,
-    y: box!.y,
-    width: box!.width,
-    height: box!.height,
-  };
-  await page.screenshot({
-    path: "node_modules/.cache/personal-word-beta/ui3-e3/table-menu-light.png",
-    clip,
-  });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.screenshot({
-    path: "node_modules/.cache/personal-word-beta/ui3-e3/table-menu-dark.png",
-    clip,
-  });
-  await page.emulateMedia({ colorScheme: "light" });
   for (const label of [
     "Add row below",
     "Delete row",
@@ -75,7 +46,7 @@ test("right-click opens table actions and Delete table removes the table", async
 });
 
 test("Shift+F10 opens table actions at the caret", async ({ page }) => {
-  await createProject(page, "Keyboard table context menu");
+  await create(page, "Keyboard table context menu");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await insertTable(page);
   await editor.locator("table td").first().click();
@@ -92,7 +63,7 @@ test("Shift+F10 opens table actions at the caret", async ({ page }) => {
 });
 
 test("right-click outside a table does not open table actions", async ({ page }) => {
-  await createProject(page, "Outside table context menu");
+  await create(page, "Outside table context menu");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Outside the table");
   await editor.press("End");

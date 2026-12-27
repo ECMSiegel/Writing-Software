@@ -9,8 +9,6 @@ export type SidebarRow = {
   place: "contents" | "top" | "bottom";
   /** The writer can switch this row off for a project. */
   hideable: boolean;
-  /** The "Go to ..." command's words, after "Go to ". */
-  goLabel: string;
   /** A number at the end of the row. */
   count?: (p: Project) => number;
   /** The row switches comment view on and off; it opens no page and lists nothing. */
@@ -19,13 +17,13 @@ export type SidebarRow = {
 
 /** The sidebar's built-in rows, declared once. The bottom rows are in their default order. */
 export const sidebarRows: SidebarRow[] = [
-  { id: "contents", label: "Contents", icon: List, place: "top", hideable: true, goLabel: "Contents" },
-  { id: "fragments", label: "Fragments", icon: Layers, place: "contents", hideable: true, goLabel: "Fragments" },
-  { id: "research", label: "Research", icon: BookMarked, place: "contents", hideable: true, goLabel: "Research" },
-  { id: "bibliography", label: "Bibliography", icon: Library, place: "contents", hideable: false, goLabel: "Bibliography" },
-  { id: "comments", label: "Comments", icon: MessageSquare, place: "bottom", hideable: true, goLabel: "Comments", count: commentCount, toggles: true },
-  { id: "history", label: "Snapshots & history", icon: History, place: "bottom", hideable: true, goLabel: "Snapshots & history" },
-  { id: "settings", label: "Settings", icon: null, place: "bottom", hideable: false, goLabel: "Settings" },
+  { id: "contents", label: "Contents", icon: List, place: "top", hideable: true },
+  { id: "fragments", label: "Fragments", icon: Layers, place: "contents", hideable: true },
+  { id: "research", label: "Research", icon: BookMarked, place: "contents", hideable: true },
+  { id: "bibliography", label: "Bibliography", icon: Library, place: "contents", hideable: false },
+  { id: "comments", label: "Comments", icon: MessageSquare, place: "bottom", hideable: true, count: commentCount, toggles: true },
+  { id: "history", label: "Snapshots & history", icon: History, place: "bottom", hideable: true },
+  { id: "settings", label: "Settings", icon: null, place: "bottom", hideable: false },
 ];
 
 /** The helpers below read and write `Project.sidebarHidden`. Ids this version does not know stay stored. */

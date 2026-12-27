@@ -10,9 +10,9 @@ const at = (inside: string[], field = false) => {
   };
   return el;
 };
-function click(id: "edit.undo" | "redo", focus: unknown) {
+function click(id: "edit.undo" | "redo", focus: unknown, dialogs: unknown[] = []) {
   const execCommand = vi.fn();
-  vi.stubGlobal("document", { activeElement: focus, execCommand });
+  vi.stubGlobal("document", { activeElement: focus, execCommand, querySelectorAll: () => dialogs });
   const ctx = { performUndo: vi.fn(), performRedo: vi.fn() };
   historyClick(id, ctx as unknown as AppContext);
   return { undo: ctx.performUndo.mock.calls, redo: ctx.performRedo.mock.calls, field: execCommand.mock.calls };
@@ -20,10 +20,10 @@ function click(id: "edit.undo" | "redo", focus: unknown) {
 afterEach(() => void vi.unstubAllGlobals());
 
 describe("a click on Edit > Undo or Redo", () => {
-  it.each([["nothing", null], ["the writing", at([".writing-surface"])], ["a sidebar row", at([])], ["a toolbar panel's button", at(['[role="dialog"]', "[data-toolbar-panel]"])]])(
+  it.each([["the writing", at([".writing-surface"])], ["a toolbar panel's button", at(['[role="dialog"]', "[data-toolbar-panel]"])]])(
     "with the keyboard in %s it is one press of the project's undo", (_where, focus) => {
-      expect(click("edit.undo", focus)).toEqual({ undo: [["menu"]], redo: [], field: [] });
-      expect(click("redo", focus)).toEqual({ undo: [], redo: [["menu"]], field: [] });
+      expect(click("edit.undo", focus)).toEqual({ undo: [[]], redo: [], field: [] });
+      expect(click("redo", focus)).toEqual({ undo: [], redo: [[]], field: [] });
     });
 
   it("a text field keeps its own", () => {
@@ -33,5 +33,8 @@ describe("a click on Edit > Undo or Redo", () => {
 
   it("behind an open dialog nothing is taken back", () => {
     expect(click("edit.undo", at(['[role="dialog"]']))).toEqual({ undo: [], redo: [], field: [] });
+    // Nor with the keyboard on the page itself, as after a press beside the dialog.
+    expect(click("edit.undo", null, [{}])).toEqual({ undo: [], redo: [], field: [] });
+    expect(click("edit.undo", at([], true), [{}]).field).toEqual([["undo"]]);
   });
 });

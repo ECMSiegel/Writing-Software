@@ -1,69 +1,31 @@
-// Word's comments (card D9): the one reader of word/comments.xml, the marks in the text that say which words each
+// Word's comments: the one reader of word/comments.xml, the marks in the text that say which words each
 // one is on, and the step that makes them the project's comments.
 import type JSZip from "jszip";
 import type { JSONContent } from "@tiptap/react";
-import { assertTreeDepth, validateXmlSafe } from "./importLimits";
+import { validateXmlSafe } from "./importLimits";
+import { paragraphsShown, wordAttr as attr } from "./docxWords";
 import { createCommentAnchor, migrateLegacyCommentAnchor, readEntryDocument } from "../editor/commentAnchors";
 import { addComment } from "../organization/commentOps";
 import type { Project } from "../model";
 
-export type WordComment = { id: string; author: string; date: string | null; text: string };
-
-const attr = (el: Element, name: string) => el.getAttribute(`w:${name}`) ?? el.getAttribute(name);
-
-/** Words deleted or moved away under tracked changes: not read, by the body's reader or this one. */
-export const takenAway = (el: Element): boolean => el.localName === "del" || el.localName === "moveFrom";
-
-/**
- * What both readers read in place of an element: nothing of words taken away, and of mc:AlternateContent (Word wraps
- * an emoji so) its fallback alone.
- */
-export function readAs(el: Element): Element | null {
-  if (takenAway(el)) return null;
-  if (el.localName !== "AlternateContent") return el;
-  return Array.from(el.children).find((child) => child.localName === "Fallback") ?? null;
-}
-
-/** A comment's words, its paragraphs on lines of their own. */
-function commentText(comment: Element): string {
-  let text = "";
-  let paragraphs = 0;
-  const walk = (parent: Element, depth: number): void => {
-    assertTreeDepth(depth);
-    const inRun = parent.localName === "r"; // a w:tab under w:tabs is a setting
-    for (const child of Array.from(parent.children)) {
-      const el = readAs(child);
-      if (!el) continue;
-      const name = el.localName;
-      if (name === "p") text += paragraphs++ ? "\n" : "";
-      if (name === "t") text += el.textContent ?? "";
-      else if (inRun && name === "tab") text += "\t";
-      else if (inRun && (name === "br" || name === "cr")) text += "\n";
-      else if (inRun && name === "noBreakHyphen") text += "-";
-      else walk(el, depth + 1);
-    }
-  };
-  walk(comment, 1);
-  return text.trim();
-}
+export type WordComment = { id: string; author: string; text: string };
 
 /** The comments in the file, replies among them; null when word/comments.xml is there and cannot be read. */
-export async function readWordComments(zip: JSZip): Promise<WordComment[] | null> {
+export async function readWordComments(zip: JSZip, leftOut: (el: Element) => boolean = () => false): Promise<WordComment[] | null> {
   const entry = zip.file("word/comments.xml");
   if (!entry) return [];
   const xml = await entry.async("text");
   validateXmlSafe(xml);
-  let doc: Document;
-  try {
-    doc = new DOMParser().parseFromString(xml, "application/xml");
-  } catch {
-    return null;
-  }
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
   // A browser does not throw: it hands back what it could read, with a parsererror in it.
   if (doc.querySelector("parsererror")) return null;
   return Array.from(doc.documentElement.children)
     .filter((el) => el.localName === "comment")
-    .map((el) => ({ id: attr(el, "id") ?? "", author: (attr(el, "author") ?? "").trim(), date: attr(el, "date"), text: commentText(el) }));
+    .map((el) => ({
+      id: attr(el, "id") ?? "",
+      author: (attr(el, "author") ?? "").trim(),
+      text: paragraphsShown(el, leftOut).join("\n").trim(), // its paragraphs on lines of their own
+    }));
 }
 
 /**

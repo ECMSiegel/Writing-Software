@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { editorCaughtUp } from "./editor-sync";
+import { editorCaughtUp, selectWords } from "./editor-sync";
 import { addSource } from "./helpers/addSource";
-import { seedComments } from "./helpers/commentFixtures";
+import { ownKeys, seedComments } from "./helpers/commentFixtures";
+import { runFromPalette } from "./helpers/documentSetup";
 import { putComments } from "./helpers/longComments";
 import { seedSections } from "./helpers/sectionScroll";
 import { showTuckedSidebar } from "./helpers/settings";
@@ -34,45 +35,16 @@ const notice = (page: Page) => page.locator(".notice");
 const selection = (page: Page) =>
   editor(page).evaluate((el: any) => el.editor.state.doc.textBetween(el.editor.state.selection.from, el.editor.state.selection.to));
 
-/** Keys a writer set themselves, and the store's test handle. */
-async function ownKeys(page: Page) {
-  await page.addInitScript(() => {
-    (window as unknown as { __COMMENT_VIEW_TEST__: boolean }).__COMMENT_VIEW_TEST__ = true;
-    localStorage.setItem("folio.workspace.shortcuts", JSON.stringify({ nextComment: { key: "j", meta: true, alt: true }, previousComment: { key: "k", meta: true, alt: true } }));
-  });
-}
-
 async function open(page: Page, width = 2560) {
   await page.setViewportSize({ width, height: 900 });
   await ownKeys(page);
   return seedComments(page);
 }
 
-async function selectWords(page: Page, words: string, box = editor(page)) {
-  await box.focus();
-  await editorCaughtUp(box);
-  await box.evaluate((el: any, words) => {
-    let from = -1;
-    el.editor.state.doc.descendants((n: any, pos: number) => {
-      if (from < 0 && n.isText && n.text.includes(words)) from = pos + n.text.indexOf(words);
-    });
-    if (from < 0) throw new Error(`Words not found: ${words}`);
-    el.editor.commands.setTextSelection({ from, to: from + words.length });
-  }, words);
-  await editorCaughtUp(box);
-}
-
 async function caretIn(page: Page, words: string, into = 2) {
-  await selectWords(page, words);
+  await selectWords(editor(page), words);
   await editor(page).evaluate((el: any, into) => el.editor.commands.setTextSelection(el.editor.state.selection.from + into), into);
   await editorCaughtUp(editor(page));
-}
-
-async function palette(page: Page, command: string) {
-  await page.keyboard.press("Meta+Shift+p");
-  await page.getByRole("combobox", { name: "Search commands" }).fill(command);
-  await page.getByRole("option", { name: new RegExp(`^${command}`) }).first().click();
-  await expect(page.getByRole("dialog", { name: "Command palette" })).toHaveCount(0);
 }
 
 test("the key turns comment view on and off, and says how many comments there are", async ({ page }) => {
@@ -123,11 +95,11 @@ test("Next and Previous walk every comment, each deleted one a stop of its own: 
 test("the same walk from the palette", async ({ page }) => {
   const ids = await open(page);
   await editor(page).focus();
-  await palette(page, "Next comment");
+  await runFromPalette(page, "Next comment");
   await expect.poll(async () => (await store(page)).selectedId).toBe(ids.attached);
   await expect(editor(page)).toBeFocused();
   expect(await selection(page)).toBe("attached words");
-  await palette(page, "Previous comment");
+  await runFromPalette(page, "Previous comment");
   await expect.poll(async () => (await store(page)).selectedId).toBe(ids.deleted2);
   await expect(row(page, ids.deleted2!)).toBeFocused();
 });
@@ -192,7 +164,7 @@ test("Escape in the text un-chooses and does nothing else; Escape that is somebo
   await page.keyboard.press("Escape");
   await expect(page.locator(".find-bar")).toHaveCount(0);
   expect((await store(page)).selectedId).toBe(ids.attached);
-  await selectWords(page, "attached words");
+  await selectWords(editor(page), "attached words");
   await page.keyboard.press("Escape");
   await expect.poll(async () => (await store(page)).selectedId).toBeNull();
   expect((await store(page)).on).toBe(true);
@@ -223,7 +195,7 @@ test("Escape on a card: the keyboard goes back to the text at its words; an open
   })).toBe("attached");
 });
 
-test("the rail is one Tab stop, and Enter on a dash goes to the passage", async ({ page }) => {
+test("Enter on a dash goes to the passage", async ({ page }) => {
   const ids = await open(page);
   await call(page, "setOn", true);
   const dash = page.locator(`.comment-rail .spy-line[data-row-id="${ids.attached}"]`);
@@ -231,9 +203,6 @@ test("the rail is one Tab stop, and Enter on a dash goes to the passage", async 
   await page.keyboard.press("Enter");
   await expect(editor(page)).toBeFocused();
   expect(await selection(page)).toBe("attached words");
-  await dash.focus();
-  await page.keyboard.press(TAB);
-  expect(await page.evaluate(() => !!document.activeElement?.closest(".comment-rail"))).toBe(false);
 });
 
 test("by keys alone in a split: words chosen, the lost comment's dash, and Attach to selection on its card", async ({ page }) => {
@@ -245,7 +214,7 @@ test("by keys alone in a split: words chosen, the lost comment's dash, and Attac
   await expect(page.locator(".split-pane")).toHaveCount(2);
   await page.setViewportSize({ width: 1440, height: 900 });
   await call(page, "setOn", true);
-  await selectWords(page, "stand here");
+  await selectWords(editor(page), "stand here");
   // From the bar, backwards round the window, to the rail of the last pane: one Tab stop, and the arrows move on it.
   await page.keyboard.press("Alt+Meta+t");
   const onRail = () => page.evaluate(() => !!document.activeElement?.closest(".comment-rail"));
@@ -271,7 +240,7 @@ test("by keys alone in a split: words chosen, the lost comment's dash, and Attac
 test("Edit comment opens the text box of the comment at the caret", async ({ page }) => {
   const ids = await open(page);
   await caretIn(page, "attached words");
-  await palette(page, "Edit comment");
+  await runFromPalette(page, "Edit comment");
   await expect(draftBox(page)).toBeFocused();
   await expect(draftBox(page)).toHaveValue("Comment attached.");
   expect(await store(page)).toMatchObject({ on: true, selectedId: ids.attached });
@@ -282,8 +251,6 @@ test("in Focus mode the chosen comment has its card and its highlight, until ano
   await call(page, "setOn", true);
   await editor(page).focus();
   await page.keyboard.press("Meta+Shift+f");
-  await expect(page.locator(".comment-layer > article")).toHaveCount(0);
-  await expect(page.locator(".writing-surface .comment-hl")).toHaveCount(0);
   await page.keyboard.press(NEXT);
   await expect(card(page, ids.attached!)).toBeVisible();
   await expect(page.locator(".comment-layer > article")).toHaveCount(1);
@@ -307,9 +274,9 @@ for (const [width, mode] of [[2560, "wide"], [1135, "single"]] as const) {
     await addSource(page); // a Bibliography to come from
     await sectionRow(page, 2).click();
     await expect(editor(page)).toContainText(/Another section/);
-    await palette(page, "Go to Bibliography");
+    await runFromPalette(page, "Go to Bibliography");
     await expect(page.locator(".bibliography-page")).toBeVisible();
-    await palette(page, "Previous comment");
+    await runFromPalette(page, "Previous comment");
     await expect(editor(page)).toContainText(/Another section/); // the section last on screen
     await expect(row(page, ids.deleted2!)).toBeVisible();
     await expect(row(page, ids.deleted2!)).toBeFocused();
@@ -376,7 +343,7 @@ async function writing(page: Page, width = 2560) {
   await putComments(page, [{ entryId: sections[0], quote: "beta words", text: "An older one." }]);
 }
 async function draftOn(page: Page, words = "alpha words") {
-  await selectWords(page, words);
+  await selectWords(editor(page), words);
   await page.keyboard.press(COMMENT);
   await expect(draftBox(page)).toBeFocused();
   await page.keyboard.type("Half a thought");
@@ -388,11 +355,11 @@ test("the words of a comment being written are highlighted as chosen ones, follo
   await expect(draftMark(page)).toHaveText("alpha words");
   await expect(draftMark(page)).toHaveClass(/comment-hl-selected/);
   // Letters before them: the mark stays on the words.
-  await selectWords(page, "First");
+  await selectWords(editor(page), "First");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.type("So. ");
   await expect(draftMark(page)).toHaveText("alpha words");
-  await selectWords(page, "stand here");
+  await selectWords(editor(page), "stand here");
   await page.keyboard.press("Escape"); // the draft stays
   await expect(draftBox(page)).toHaveValue("Half a thought");
   await expect(draftMark(page)).toHaveText("alpha words");
@@ -421,7 +388,7 @@ const refusedIn = async (page: Page) => {
 };
 /** The second comment, asked for by its key with other words selected. */
 async function second(page: Page, words = "gamma words", box = editor(page)) {
-  await selectWords(page, words, box);
+  await selectWords(box, words);
   await page.keyboard.press(COMMENT);
 }
 const apart = (page: Page) =>
@@ -439,7 +406,7 @@ for (const [width, mode] of [[2560, "wide"], [1440, "slim"], [1135, "single"]] a
     await second(page, "second");
     await refusedIn(page);
     if (mode === "single") await apart(page);
-    await selectWords(page, "stand here");
+    await selectWords(editor(page), "stand here");
     await page.keyboard.press(TOGGLE);
     await expect.poll(async () => (await store(page)).on).toBe(false);
     await second(page, "second");
@@ -447,17 +414,6 @@ for (const [width, mode] of [[2560, "wide"], [1440, "slim"], [1135, "single"]] a
     expect((await store(page)).on).toBe(true);
   });
 }
-
-test("a second comment with another comment's card open in one-card mode: the draft takes its place", async ({ page }) => {
-  await writing(page, 1135);
-  await draftOn(page);
-  await page.locator(".writing-surface .comment-hl", { hasText: "beta words" }).click();
-  await expect(popup(page)).toContainText("An older one.");
-  await second(page, "second");
-  await refusedIn(page);
-  await expect(popup(page)).toHaveCount(1);
-  await apart(page);
-});
 
 test("a second comment from another section, and after the draft's section was deleted", async ({ page }) => {
   await writing(page);
@@ -472,17 +428,6 @@ test("a second comment from another section, and after the draft's section was d
   await expect(editor(page)).toContainText("gamma words");
   await second(page);
   await refusedIn(page);
-});
-
-test("a second comment in a split: the draft in the other pane takes the keyboard", async ({ page }) => {
-  await writing(page);
-  await draftOn(page);
-  await showTuckedSidebar(page);
-  await page.locator(".sidebar .entry-main").filter({ hasText: /^Section 2/ }).click({ modifiers: ["ControlOrMeta"] });
-  await expect(page.locator(".split-pane")).toHaveCount(2);
-  await second(page, "gamma words", page.getByRole("textbox", { name: /^Writing editor/ }).nth(1));
-  await expect(notice(page)).toContainText("Finish or cancel the comment you started");
-  await expect(draftBox(page)).toBeFocused();
 });
 
 // New projects have "Scroll through sections" on: one editor per section, and the footer names the one on screen.

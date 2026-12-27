@@ -14,7 +14,8 @@ export function drawPageLabel(
   margins: { top: number; right: number; bottom: number; left: number },
   segment: (r: Inline, useCustomFont?: boolean) => Inline[],
   font: (r: Inline) => PDFFont,
-  embeddedFonts: Map<string, PDFFont>,
+  // The bundled regular face, for a number that stands alone. A chosen font is the body's, not the margin's.
+  numberFont: PDFFont,
 ) {
   const position = pageLabelPosition(s);
   const room = paperWidth - margins.left - margins.right;
@@ -39,7 +40,7 @@ export function drawPageLabel(
           (w, c) => w + font(c).widthOfTextAtSize(c.text, 10),
           0,
         )
-      : embeddedFonts.values().next().value!.widthOfTextAtSize(text, 10);
+      : numberFont.widthOfTextAtSize(text, 10);
   while (head.length > 1 && widthOf(label) > room) {
     head = head.slice(0, -1);
     label = head.trimEnd() + "..." + tail;
@@ -51,7 +52,6 @@ export function drawPageLabel(
       x += font(c).widthOfTextAtSize(c.text, 10);
     }
   } else {
-    const numberFont = embeddedFonts.values().next().value!;
     page.drawText(label, {
       x: placeX(numberFont.widthOfTextAtSize(label, 10)),
       y,

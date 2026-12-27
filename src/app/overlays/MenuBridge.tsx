@@ -7,9 +7,12 @@ import { buildMenuModel, createMenuSender, MENU_REFRESH, observeMenuEditor } fro
 import { capabilities } from "../../web/capabilities";
 import { defineOverlay } from "../overlays";
 import { onMenuClick, setAppMenu } from "../../native/menu";
+import { whileMounted } from "../whileMounted";
 import { inTextField } from "../../undo/undoKeys";
 import { noteInput } from "../../inputMode";
 import { useShortcutOverrides } from "../../shortcuts/store";
+import { dialogUp } from "../dialogUp";
+import { onFramesChange } from "../ProjectDialogs";
 import { RECENT_CHANGED } from "../recent";
 import { editsHeld, noteRefusedEdit } from "../saveGate";
 
@@ -65,9 +68,12 @@ function MenuBridge({ ctx }: { ctx: AppContext }) {
     document.addEventListener(RECENT_CHANGED, scheduleRefresh);
     // MN-10: a writer's Page view or Focus mode changed (its check mark), however it was changed.
     document.addEventListener(MENU_REFRESH, scheduleRefresh);
+    // A dialog greys what does not run behind it, also one that App knows nothing of.
+    const stopFrames = onFramesChange(scheduleRefresh);
     findEditor();
 
     return () => {
+      stopFrames();
       document.removeEventListener("focusin", editorStateChanged);
       document.removeEventListener("selectionchange", editorStateChanged);
       document.removeEventListener(RECENT_CHANGED, scheduleRefresh);
@@ -82,9 +88,7 @@ function MenuBridge({ ctx }: { ctx: AppContext }) {
   // is only touched when the model really differs.
   useEffect(() => requestRefresh.current());
   useEffect(() => {
-    let stop: (() => void) | undefined;
-    let cancelled = false;
-    void onMenuClick((id) => {
+    return whileMounted(onMenuClick((id) => {
       // A menu bar command counts as a key, clicked or typed: the page gets no keydown for a Mac accelerator.
       noteInput("key");
       const ctx = currentContext.current;
@@ -98,16 +102,7 @@ function MenuBridge({ ctx }: { ctx: AppContext }) {
       else runAction(id, ctx);
       // A menu item that changes what the menu shows (a check mark) is drawn again at once.
       requestRefresh.current();
-    }).then(
-      (unlisten) => {
-        if (cancelled) unlisten();
-        else stop = unlisten;
-      },
-    );
-    return () => {
-      cancelled = true;
-      stop?.();
-    };
+    }));
   }, []);
   return null;
 }
@@ -119,9 +114,9 @@ function MenuBridge({ ctx }: { ctx: AppContext }) {
 export function historyClick(id: "edit.undo" | "redo", ctx: AppContext): void {
   const focus = document.activeElement;
   if (inTextField(focus)) document.execCommand(id === "redo" ? "redo" : "undo");
-  else if (focus?.closest('[role="dialog"]') && !focus.closest(".writing-surface, [data-toolbar-panel]")) return;
-  else if (id === "redo") ctx.performRedo("menu");
-  else ctx.performUndo("menu");
+  else if (dialogUp() || focus?.closest('[role="dialog"]') && !focus.closest(".writing-surface, [data-toolbar-panel]")) return;
+  else if (id === "redo") ctx.performRedo();
+  else ctx.performUndo();
 }
 
 defineOverlay({ id: "menuBridge", render: (ctx) => (capabilities.menuBar() ? <MenuBridge ctx={ctx} /> : null) });

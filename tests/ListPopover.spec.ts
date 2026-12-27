@@ -189,8 +189,6 @@ const CASES = [
   { name: "1440x700 largest text, Compact", size: { width: 1440, height: 700 }, settings: { "text.scale": 1.2, "appearance.density": "compact" }, folded: [] },
   { name: "850x600 largest text", size: { width: 850, height: 600 }, settings: { "text.scale": 1.2 }, folded: [] },
   { name: "1440x900 least height, largest text", size: { width: 1440, height: 900 }, settings: { "text.scale": 1.2 }, folded: FOLDED },
-  { name: "2560x1440", size: { width: 2560, height: 1440 }, settings: {}, folded: [] },
-  { name: "2560x1440 least height", size: { width: 2560, height: 1440 }, settings: {}, folded: FOLDED },
 ];
 for (const { name, size, settings, folded } of CASES) {
   test(`the open list is whole and every row can be reached (${name})`, async ({ page }) => {

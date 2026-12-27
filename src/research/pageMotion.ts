@@ -30,6 +30,5 @@ export function useProjectSwapMotion(projectOpen: boolean, wasPointer: () => boo
     staggerIn([...library.querySelectorAll<HTMLElement>(".project-row")]);
     return () => fade?.cancel();
     // wasPointer reads a ref; only a change of `projectOpen` starts an entrance.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectOpen]);
 }

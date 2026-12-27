@@ -1,10 +1,12 @@
 /* The PDF viewer (PLAN part PV). No margin, padding, gap or height here: spacing comes from .panel and .gap-4 on the page list. */
-.pdf-viewer {
+.pdf-viewer,
+.pdf-empty { /* a pane with a message and no viewer */
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  background: var(--desk); /* a pane with only a message, or the built-in viewer, stands where the pages would */
 }
 /* The desk colour of the editor's Page view, so the white pages read as sheets in both themes. */
 .pdf-scroll {
@@ -32,7 +34,6 @@
 .pdf-page-draw canvas {
   position: absolute;
   inset: 0;
-  display: block;
 }
 .pdf-viewer[data-dimmed] .pdf-page-draw canvas {
   filter: brightness(var(--pdf-brightness));
@@ -67,21 +68,12 @@
   user-select: text;
   -webkit-user-select: text;
 }
-.textLayer > :not(.markedContent),
-.textLayer .markedContent span:not(.markedContent) {
+.textLayer > :not(.markedContent) {
   --font-height: 0;
   --scale-x: 1;
   --rotate: 0deg;
   font-size: calc(var(--text-scale-factor) * var(--font-height));
   transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
-}
-.textLayer .markedContent {
-  display: contents;
-}
-.textLayer span[role="img"] {
-  cursor: default;
-  user-select: none;
-  -webkit-user-select: none;
 }
 /* The text is transparent, so the selection must be too: it tints the page, it does not cover it. */
 .textLayer ::selection {
@@ -104,9 +96,6 @@
 .pdf-find-input {
   width: 16ch;
   max-height: 100%;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  color: inherit;
 }
 .pdf-page-input {
   width: 7ch;
@@ -121,14 +110,11 @@
 }
 .pdf-toolbar .pdf-find {
   flex: 1 1 auto;
-  flex-wrap: wrap;
-  min-width: 0;
 }
 .pdf-toolbar .pdf-find-input {
   flex: 1 1 12ch;
-  /* WS-18: 12ch, not auto: a field's own width is its default size (about 20 characters), and the find group
-     counted that when deciding whether it fits beside the page box and zoom (three rows at a 584 px pane once
-     PD-2 gave the count its 9ch box). The field still grows into the room its row has. */
+  /* 12ch, not auto: a field's default width counts when deciding whether the find group fits.
+     The field still grows into the room its row has. */
   width: 12ch;
   min-width: 12ch;
 }

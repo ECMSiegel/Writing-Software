@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { X } from "lucide-react";
 import type { Entry, Project } from "../model";
 import type { ResearchData, ResearchNote, Source } from "../research/types";
-import { PdfPane } from "../research/PdfPane";
+import { PdfMissing, PdfPane } from "../research/PdfPane";
 import { SplitDivider } from "../components/SplitDivider";
 import { OverflowTip } from "../components/OverflowTip";
 import { formatDate } from "../dates";
@@ -35,7 +35,7 @@ export function EditorArea({
   paneFooter: (entry: Entry, side: PaneName, first: boolean) => ReactNode;
   project: Project;
   renderWriter: (entry: Entry, pane?: { index: number; count: number }, scroll?: ScrollProps) => ReactNode;
-  /** SC-7: set only while the mode is "on"; the one entry pane then shows every section. */
+  /** Set only while the mode is "on"; the one entry pane then shows every section. */
   scroll?: ScrollProps;
   resizePanes: (index: number, position: number) => void;
   setSplitToolbar: (element: HTMLElement | null) => void;
@@ -139,7 +139,7 @@ export function EditorArea({
                     )
                   : pdfSource
                     ? <PdfPane projectId={project.id} source={pdfSource} research={project.research} onResearchChange={onResearchChange} onInsertQuote={onInsertQuote} />
-                    : <p role="alert">This PDF is not stored in this project.</p>}
+                    : <PdfMissing />}
             </section>
           );
         })}

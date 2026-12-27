@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { setPageView } from "./pages-helpers";
-import { closeSettings, openSettings, showTuckedSidebar } from "./helpers/settings";
+import { showTuckedSidebar } from "./helpers/settings";
+import { addSection } from "./helpers/sidebar";
 
 // KB-17: each sidebar section (its heading and rows) is one Tab stop. Up and Down move between the heading and
 // the rows, Right and Left reach a row's own buttons, Home and End go to the ends.
@@ -16,15 +17,6 @@ async function create(page: Page, title: string) {
   await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
   await setPageView(page, false);
-}
-
-async function addSection(page: Page, title: string) {
-  await showTuckedSidebar(page);
-  await page.locator(`${MS} .group-heading`).hover();
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
 /** Opening, Alpha, Beta, Gamma; Alpha is the open section. */
@@ -215,7 +207,6 @@ test("arrows move focus only: the open row, the picked rows and the title stay",
   await expect(title).toHaveText("Beta");
 });
 
-// KB-18: the bottom rows (Comments, History, Settings) are one Tab stop.
 test("the bottom rows are one Tab stop: Up and Down move between them, Alt+Down moves one, Enter presses", async ({ page }) => {
   await create(page, "Bottom rows keys");
   await showTuckedSidebar(page);
@@ -256,45 +247,3 @@ test("the bottom rows are one Tab stop: Up and Down move between them, Alt+Down 
   await page.keyboard.press("Enter");
   await expect(page.locator(`${bottom} [data-group="comments"] .group-title`)).toHaveAttribute("aria-pressed", "true");
 });
-
-// Pictures for the reviewer: "Which row is open, which is picked, which has keyboard focus?"
-const SIZES = [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }, { width: 862, height: 682 }, { width: 850, height: 600 }];
-for (const size of SIZES) {
-  test(`pictures: a row with keyboard focus at ${size.width} x ${size.height}`, async ({ page }, testInfo) => {
-    test.setTimeout(240_000);
-    await page.setViewportSize(size);
-    await seed(page, "Sidebar pictures");
-    await entry(page, "Opening").focus();
-    await page.keyboard.press("Shift+Enter");
-    for (const scheme of ["light", "dark"] as const) {
-      for (const palette of ["Plain", "Color"]) {
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: palette === "Color" ? "reduce" : "no-preference" });
-        const dialog = await openSettings(page, "Appearance");
-        await dialog.getByRole("radio", { name: palette, exact: true }).or(dialog.getByRole("button", { name: palette, exact: true })).first().click();
-        await closeSettings(page);
-        await showTuckedSidebar(page);
-        // Reached by keys, as a keyboard writer would: Tab into the section, Home to its heading, then Down to Beta.
-        await page.getByPlaceholder("Find in project").focus();
-        await page.keyboard.press("Tab");
-        expect(await where(page)).toBe("manuscript:list");
-        await page.keyboard.press("Home");
-        for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
-        await expect(entry(page, "Beta")).toBeFocused();
-        expect(await entry(page, "Beta").evaluate((el) => el.matches(":focus-visible"))).toBe(true);
-        await page.screenshot({ path: testInfo.outputPath(`row-${size.width}x${size.height}-${scheme}-${palette}-row.png`) });
-        await page.keyboard.press("ArrowRight");
-        await page.screenshot({ path: testInfo.outputPath(`row-${size.width}x${size.height}-${scheme}-${palette}-more.png`) });
-        await page.keyboard.press("ArrowRight");
-        await expect(page.getByRole("button", { name: "Open Beta beside" })).toBeFocused();
-        await page.screenshot({ path: testInfo.outputPath(`row-${size.width}x${size.height}-${scheme}-${palette}-beside.png`) });
-        // KB-18: a bottom row with keyboard focus after ArrowDown.
-        await page.locator(".add-top-section").focus();
-        await page.keyboard.press("Tab");
-        await page.keyboard.press("Home");
-        await page.keyboard.press("ArrowDown");
-        await expect(page.locator('.sidebar-bottom-groups [data-group="history"] .group-title')).toBeFocused();
-        await page.screenshot({ path: testInfo.outputPath(`row-${size.width}x${size.height}-${scheme}-${palette}-bottom.png`) });
-      }
-    }
-  });
-}

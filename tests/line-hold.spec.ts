@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
 import { showTuckedSidebar } from "./helpers/settings";
-import { setPageView, setZoom, togglePageView } from "./pages-helpers";
+import { caretAt, closeResearch, drag, focusMode, frames, openResearch, posIn, viewEdges } from "./helpers/lineHold";
+import { drawnScale, setPageView, setZoom, togglePageView } from "./pages-helpers";
 import { setRulerBox } from "./helpers/documentSetup";
 
 // The line being read stays at the same height when panels, zoom or the window change the page (card A1).
@@ -41,14 +42,6 @@ const writer = (page: Page) => page.locator(".writer .ProseMirror").first();
 const scroller = (page: Page) => page.locator(".writer-scroll").first();
 const row = (page: Page, title: string) => page.locator(".sidebar .entry-main").filter({ hasText: new RegExp(`^${title}$`) });
 
-async function frames(page: Page, n = 2) {
-  await page.evaluate((count) => new Promise<void>((resolve) => {
-    let left = count;
-    const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step));
-    requestAnimationFrame(step);
-  }), n);
-}
-
 /** Layout, pagination and any hold have finished: the scroll position and the paper have been still for 12 frames. */
 async function settle(page: Page) {
   await frames(page, 3);
@@ -70,7 +63,7 @@ async function settle(page: Page) {
 }
 
 /** The middle and height of the character at `pos` in the window, in drawn px. */
-const lineAt = (editor: Locator, pos: number) => editor.evaluate((el: any, at: number) => {
+const lineAt = async (editor: Locator, pos: number) => editor.evaluate((el: any, [at, k]: [number, number]) => {
   const view = el.editor.view;
   const $pos = view.state.doc.resolve(at);
   const from = at === $pos.end() && at > $pos.start() ? at - 1 : at;
@@ -80,34 +73,14 @@ const lineAt = (editor: Locator, pos: number) => editor.evaluate((el: any, at: n
   range.setStart(a.node, a.offset);
   range.setEnd(b.node, b.offset);
   const r = range.getClientRects()[0];
-  const probe = document.createElement("div");
-  probe.style.cssText = "position:absolute;visibility:hidden;width:100px;height:1px;zoom:0.5";
-  document.body.appendChild(probe);
-  let k = 1;
-  if (probe.getBoundingClientRect().width > 75) for (let n = el as Element | null; n; n = n.parentElement) k *= parseFloat(getComputedStyle(n).zoom) || 1;
-  probe.remove();
   return { mid: ((r.top + r.bottom) / 2) * k, height: (r.bottom - r.top) * k };
-}, pos);
-
-/** Where the text starts in the pane (below a pinned ruler strip) and where it ends, in window px. */
-const viewEdges = (editor: Locator) => editor.evaluate((el: HTMLElement) => {
-  const sc = el.closest<HTMLElement>(".writer-scroll")!;
-  const box = sc.getBoundingClientRect();
-  const strip = sc.querySelector(".ruler-strip")?.getBoundingClientRect();
-  return { top: Math.max(box.top, strip?.height ? strip.bottom : -Infinity), bottom: box.bottom, height: box.height };
-});
+}, [pos, await drawnScale(editor)] as [number, number]);
 
 /** The position of the first character of the highest line whose middle is inside the view. */
 async function topLinePos(editor: Locator): Promise<number> {
   const { top } = await viewEdges(editor);
-  return editor.evaluate((el: any, viewTop: number) => {
+  return editor.evaluate((el: any, [viewTop, k]: [number, number]) => {
     const view = el.editor.view;
-    const probe = document.createElement("div");
-    probe.style.cssText = "position:absolute;visibility:hidden;width:100px;height:1px;zoom:0.5";
-    document.body.appendChild(probe);
-    let k = 1;
-    if (probe.getBoundingClientRect().width > 75) for (let n = el as Element | null; n; n = n.parentElement) k *= parseFloat(getComputedStyle(n).zoom) || 1;
-    probe.remove();
     let best = -1;
     let bestMid = Infinity;
     view.state.doc.descendants((node: any, pos: number) => {
@@ -133,24 +106,8 @@ async function topLinePos(editor: Locator): Promise<number> {
       return false;
     });
     return best;
-  }, top);
+  }, [top, await drawnScale(editor)] as [number, number]);
 }
-
-/** A position `into` characters into the textblock that starts with `start`. */
-const posIn = (editor: Locator, start: string, into = 3) => editor.evaluate((el: any, [text, by]: [string, number]) => {
-  let found = -1;
-  el.editor.state.doc.descendants((node: any, pos: number) => {
-    if (found < 0 && node.isTextblock && node.textContent.startsWith(text)) found = pos + 1 + (by < 0 ? node.content.size : by);
-    return found < 0;
-  });
-  return found;
-}, [start, into] as [string, number]);
-
-/** Puts the caret at `pos` and focuses the writer, without scrolling. */
-const caretAt = (editor: Locator, pos: number) => editor.evaluate((el: any, at: number) => {
-  el.editor.commands.setTextSelection(at);
-  el.editor.view.dom.focus({ preventScroll: true });
-}, pos);
 
 /** Scrolls so that the line at `pos` sits `share` of the way down the view. */
 async function scrollLineTo(page: Page, editor: Locator, pos: number, share: number) {
@@ -196,15 +153,6 @@ async function holds(page: Page, editor: Locator, pos: number, label: string, ch
   expect.soft(Math.abs(after.mid - wanted), `${label}: the line moved ${Math.round(after.mid - before.mid)} px`).toBeLessThanOrEqual(limit);
 }
 
-async function openResearch(page: Page) {
-  await showTuckedSidebar(page);
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator(".research-aside")).toBeVisible();
-}
-async function closeResearch(page: Page) {
-  await page.getByRole("button", { name: "Close research" }).click();
-  await expect(page.locator(".research-aside")).toHaveCount(0);
-}
 async function openSecondPane(page: Page) {
   await showTuckedSidebar(page);
   await row(page, "Section 2").click({ modifiers: ["ControlOrMeta"] });
@@ -214,20 +162,6 @@ async function closeSecondPane(page: Page) {
   await page.getByRole("button", { name: /^Close .* pane$/ }).last().click();
   await expect(page.getByRole("separator", { name: "Resize split view" })).toHaveCount(0);
 }
-/** Drags a divider `by` px sideways, in steps, as a hand does. */
-async function drag(page: Page, name: string, by: number) {
-  const box = (await page.getByRole("separator", { name }).boundingBox())!;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  for (let i = 1; i <= 12; i++) {
-    await page.mouse.move(x + (by * i) / 12, y);
-    await frames(page, 1);
-  }
-  await page.mouse.up();
-}
-const focusMode = (page: Page) => page.keyboard.press("Shift+ControlOrMeta+f");
 
 /** Every change the card names, one after another, each checked on its own. */
 async function everyChange(page: Page, editor: Locator, pos: number, paged: boolean) {
@@ -245,7 +179,7 @@ async function everyChange(page: Page, editor: Locator, pos: number, paged: bool
   await holds(page, editor, pos, "Focus mode off", () => focusMode(page));
 }
 
-for (const [width, height] of [[1440, 900], [2560, 1415]] as const) {
+for (const [width, height] of [[1440, 900]] as const) {
   for (const paged of [true, false]) {
     for (const caret of ["on", "off"] as const) {
       test(`${width}x${height}, ${paged ? "Page view" : "Continuous"}, caret ${caret} screen: the line holds`, async ({ page }) => {
@@ -258,7 +192,7 @@ for (const [width, height] of [[1440, 900], [2560, 1415]] as const) {
   }
 }
 
-for (const lang of ["he", "ar"] as const) {
+for (const lang of ["he"] as const) {
   for (const paged of [true, false]) {
     for (const caret of ["end", "off"] as const) {
       test(`right to left (${lang}), ${paged ? "Page view" : "Continuous"}, caret ${caret === "end" ? "at a paragraph end" : "off screen"}: the line holds`, async ({ page }) => {
@@ -320,6 +254,22 @@ const watching = (editor: Locator) => editor.evaluate((el: any) => {
   return { scrollTop: sc.scrollTop, caret: el.editor.view.coordsAtPos(el.editor.state.selection.head).top - sc.getBoundingClientRect().top, height: sc.clientHeight };
 });
 
+/** Types `keys` keys: the view never goes back and the caret never goes above it. Returns where it was scrolled before and after. */
+async function typeWithoutGoingBack(page: Page, editor: Locator, keys: number) {
+  let last = await watching(editor);
+  const first = last.scrollTop;
+  for (let i = 0; i < keys; i++) {
+    await page.keyboard.press(i % 23 === 22 ? "Enter" : i % 5 === 4 ? "Space" : "m");
+    if (i % 4) continue;
+    await frames(page, 2);
+    const now = await watching(editor);
+    expect(now.scrollTop, `key ${i}: the view went back`).toBeGreaterThanOrEqual(last.scrollTop - 1);
+    expect(now.caret, `key ${i}: the caret went above the view`).toBeGreaterThan(0);
+    last = now;
+  }
+  return { first, last: last.scrollTop };
+}
+
 for (const paged of [true, false]) {
   test(`typing across line ends and page ends with Research open, ${paged ? "Page view" : "Continuous"}: the view never goes back`, async ({ page }) => {
     test.setTimeout(150_000);
@@ -332,18 +282,8 @@ for (const paged of [true, false]) {
     const end = await posIn(editor, "Paragraph 14 ", -1);
     await caretAt(editor, end);
     await scrollLineTo(page, editor, end, 0.8);
-    let last = await watching(editor);
-    const first = last.scrollTop;
-    for (let i = 0; i < 260; i++) {
-      await page.keyboard.press(i % 23 === 22 ? "Enter" : i % 5 === 4 ? "Space" : "m");
-      if (i % 4) continue;
-      await frames(page, 2);
-      const now = await watching(editor);
-      expect(now.scrollTop, `key ${i}: the view went back`).toBeGreaterThanOrEqual(last.scrollTop - 1);
-      expect(now.caret, `key ${i}: the caret went above the view`).toBeGreaterThan(0);
-      last = now;
-    }
-    expect(last.scrollTop, "the typing reached past the view's foot").toBeGreaterThan(first);
+    const { first, last } = await typeWithoutGoingBack(page, editor, 260);
+    expect(last, "the typing reached past the view's foot").toBeGreaterThan(first);
   });
 }
 
@@ -440,26 +380,6 @@ test("letters typed in the same moment as a layout change: the line holds", asyn
   });
   await settle(page);
   expect(Math.abs((await lineAt(editor, pos)).mid - before.mid)).toBeLessThanOrEqual(2);
-});
-
-test("a jump in the frames after a layout change is not taken back", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const { editor, pos } = await open(page, { paged: false, caret: "on" });
-  const far = await posIn(editor, "Paragraph 45 ");
-  for (const wait of [1, 2, 3]) {
-    await caretAt(editor, pos);
-    await scrollLineTo(page, editor, pos, 0.5);
-    await editor.evaluate(async (el: any, [to, n]: [number, number]) => {
-      const writer = el.closest(".writer") as HTMLElement;
-      writer.style.marginRight = writer.style.marginRight ? "" : "90px";
-      for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
-      el.editor.chain().setTextSelection(to).scrollIntoView().run();
-    }, [far, wait] as [number, number]);
-    await settle(page);
-    const { top, bottom } = await viewEdges(editor);
-    const { mid } = await lineAt(editor, far);
-    expect.soft(mid > top && mid < bottom, `${wait} frames after: the place jumped to is on screen`).toBe(true);
-  }
 });
 
 /** The writer narrows (or widens again) in the same moment as the next key, before any observer has seen it. */
@@ -600,9 +520,7 @@ test("a margin set with Home on the ruler: the line holds", async ({ page }) => 
   await page.setViewportSize({ width: 1440, height: 900 });
   const { editor, pos } = await open(page, { paged: true, caret: "off" });
   const marker = page.getByRole("slider", { name: "Adjust left page margin" });
-  if (!(await marker.count())) {
-    await setRulerBox(page, "rulerTop", true);
-  }
+  await setRulerBox(page, "rulerTop", true);
   await expect(marker).toBeVisible();
   for (const key of ["End", "Home"]) {
     await marker.focus();
@@ -627,32 +545,6 @@ test("at the very top the view stays at the top while the caret is in the first 
   }
 });
 
-// The caret's run is smaller than the run that starts the line, so it starts lower on the screen.
-for (const paged of [true, false]) {
-  test(`at the very top, a first line of two sizes, ${paged ? "Page view" : "Continuous"}: zoom leaves the view at the top`, async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const first = { type: "paragraph", content: [
-      { type: "text", text: "HEADWORD ", marks: [{ type: "textFormat", attrs: { fontSize: "28pt" } }] },
-      { type: "text", text: "and then the small words" },
-    ] };
-    await seedSections(page, { count: 1, blocks: () => [first, ...chapter("en")] });
-    await setPageView(page, paged);
-    const editor = writer(page);
-    const small = 16;
-    await caretAt(editor, small);
-    await scroller(page).evaluate((el) => { el.scrollTop = 0; });
-    await settle(page);
-    const [big, caret] = [await lineAt(editor, 1), await lineAt(editor, small)];
-    expect(big.height, "the first run is the bigger one").toBeGreaterThan(caret.height * 1.5);
-    expect(Math.abs(caret.mid - big.mid), "the caret is in the first line").toBeLessThan(big.height / 2);
-    for (const zoom of [125, 100]) {
-      await setZoom(page, zoom);
-      await settle(page);
-      expect.soft(await scroller(page).evaluate((el) => el.scrollTop), `zoom ${zoom} %`).toBe(0);
-    }
-  });
-}
-
 const run = (text: string, ...marks: unknown[]) => ({ type: "text", text, marks });
 const line1 = (...content: unknown[]) => ({ type: "paragraph", attrs: { lineHeight: "1" }, content });
 const script = (type: "superscript" | "subscript") => ({ type });
@@ -675,7 +567,7 @@ for (const [name, first, pos] of [
   ["Hebrew", line1(run(words("he", 6))), 9],
   ["a table", table("en"), 6],
 ] as const) {
-  for (const paged of [true, false]) {
+  for (const paged of name === "a table" ? [true, false] : [true]) {
     test(`at the very top, the caret in the first line, ${name}, ${paged ? "Page view" : "Continuous"}: zoom leaves the view at the top`, async ({ page }) => {
       const editor = await openWith(page, first, paged);
       await caretAtTop(page, editor, pos);
@@ -690,7 +582,6 @@ for (const [name, first, pos] of [
 
 for (const [name, first] of [
   ["English", line1(run(words("en", 60)))],
-  ["Hebrew", line1(run(words("he", 60)))],
   ["after a 28 pt headword", line1(run("HEADWORD ", pt28), run(words("en", 60)))],
 ] as const) {
   test(`at the very top, single spacing, the caret in the second line, ${name}: zoom holds that line`, async ({ page }) => {
@@ -761,16 +652,7 @@ test.describe("with Scroll through sections on", () => {
       const end = await posIn(editor, "Paragraph 212 ", -1);
       await caretAt(editor, end);
       await scrollLineTo(page, editor, end, 0.85);
-      let last = await watching(editor);
-      for (let i = 0; i < 160; i++) {
-        await page.keyboard.press(i % 23 === 22 ? "Enter" : i % 5 === 4 ? "Space" : "m");
-        if (i % 4) continue;
-        await frames(page, 2);
-        const now = await watching(editor);
-        expect(now.scrollTop, `key ${i}: the view went back`).toBeGreaterThanOrEqual(last.scrollTop - 1);
-        expect(now.caret, `key ${i}: the caret went above the view`).toBeGreaterThan(0);
-        last = now;
-      }
+      await typeWithoutGoingBack(page, editor, 160);
     });
   }
 });

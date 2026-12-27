@@ -1,5 +1,7 @@
 import type { RefObject } from "react";
+import { canonical } from "../carry/fingerprint";
 import { requestArrival } from "../editor/arrival";
+import { defaultPageLayout } from "../editor/formatting";
 import { previewWriting } from "../import/docxImport";
 import { fileProject, parseLibrary } from "../library/folders";
 import { now, validateProject, type Entry, type Project } from "../model";
@@ -46,11 +48,6 @@ type ProjectActionDeps = Pick<ImportDialogsProps, "run" | "importPreview" | "set
   importAbort: RefObject<AbortController | null>;
   setImportBusy(value: ImportDialogsProps["importBusy"]): void;
 };
-
-// Compares complete JSON state without relying on Rust/JavaScript key order.
-const signature = (value: unknown) => JSON.stringify(value, (_key, item) =>
-  item && typeof item === "object" && !Array.isArray(item)
-    ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]])) : item);
 
 /**
  * Whether a safety copy holds what is on screen. The copy is as stored, the screen as shown (tasks as comments, anchors
@@ -173,7 +170,7 @@ export function useProjectActions({
     });
 
   const importWriting = async (file: File) => {
-    // Mid-parse cancellation (Gate B F1 / T032): the preview may take a while
+    // Mid-parse cancellation: the preview may take a while
     // for large DOCX/HTML files, so show a cancellable "Importing writing"
     // dialog and pass an AbortSignal into previewWriting.
     const controller = new AbortController();
@@ -206,14 +203,9 @@ export function useProjectActions({
     if (!importPreview) return;
     const imported = startsFromBlank({ ...importPreview.project, title });
     if (!imported.pageLayout)
-      imported.pageLayout = {
-        mode: "pages",
-        paper: "letter",
-        margin: (imported.documentSettings?.marginInches ?? 1) * 96,
-        zoom: 100,
-      };
+      imported.pageLayout = { ...defaultPageLayout, mode: "pages", margin: (imported.documentSettings?.marginInches ?? 1) * 96 };
     await queue.flush();
-    const assets = ("assets" in importPreview && Array.isArray(importPreview.assets)) ? importPreview.assets : [];
+    const assets = "assets" in importPreview ? importPreview.assets : [];
     await storage.createProjectWithAssets(imported, assets);
     queue.open(imported.id, imported);
     enter(imported, false);
@@ -226,9 +218,9 @@ export function useProjectActions({
       const historical = preview;
       if (!before || !historical || historical.id !== before.id || !historical.entries.some((e) => e.id === old.id))
         throw new Error("Open a snapshot of this project before restoring a passage.");
-      const original = signature(before);
+      const original = canonical(before);
       const unchanged = () => {
-        if (!current.current || signature(current.current) !== original)
+        if (!current.current || canonical(current.current) !== original)
           throw new Error("The project changed. Compare it again before restoring.");
       };
       const restoredAsIs = (p: Project): Project => {

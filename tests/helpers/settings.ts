@@ -14,6 +14,27 @@ export async function showTuckedSidebar(page: Page) {
   await expect(page.locator(".sidebar-shell.is-revealed .sidebar")).toBeVisible();
 }
 
+// WS-17: below about 996 px the workspace fit tucks the sidebar (WS-1), which gives the bar the whole window, and a
+// window resize tucks it again. "Toggle sidebar" brings it back docked for the session (W3), so the bar is as narrow
+// as these widths had it.
+export async function dockTuckedSidebar(page: Page) {
+  await expect(page.locator(".sidebar-shell.is-overlay:not(.is-revealed)")).toHaveCount(1);
+  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
+  await expect(page.locator(".sidebar-shell.is-pinned")).toHaveCount(1);
+}
+
+/** Shortcuts' groups start closed: open every one so any row can be reached. */
+export async function openAllGroups(section: Locator) {
+  const closed = section.locator('button[aria-expanded="false"]');
+  while ((await closed.count()) > 0) await closed.first().click();
+}
+
+/** Lays `patch` over the stored settings before every page load. */
+export const seedSettings = (page: Page, patch: Record<string, unknown>) =>
+  page.addInitScript((patch) => {
+    localStorage.setItem("folio.workspace.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("folio.workspace.settings") ?? "{}"), ...patch }));
+  }, patch);
+
 /** Settings is one dialog, over the Projects page and over a project. Opens it from the visible Settings button. */
 export async function openSettings(page: Page, tab?: string) {
   await showTuckedSidebar(page);

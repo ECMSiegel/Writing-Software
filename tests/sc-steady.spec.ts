@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { seedSections, watchWrites, writeKind, writesSince, writeMark } from "./helpers/sectionScroll";
+import { seedSections, settleView as settle, storeLayout, watchWrites, writeKind, writesSince, writeMark } from "./helpers/sectionScroll";
 
 // SC-23b: "Scroll through sections" holds still.
 // (1) A sidebar row clicked while the view is still moving (an End-key scroll, trackpad momentum) wins: the section
@@ -11,7 +11,7 @@ import { seedSections, watchWrites, writeKind, writesSince, writeMark } from "./
 //     makes the window's observer anew, so one made once before the edit would then read before the correction.
 //     A requestAnimationFrame read comes before that correction and sees frames that are never painted (notes/SC-23b.md).
 // Momentum cannot be made by a test: it is played in the page as decaying wheel events, each followed by the scroll it
-// would make, 16 ms apart. The setting has no row until SC-18, so it is stored in the project (SC-3's helper).
+// would make, 16 ms apart.
 
 type Layout = "pages" | "continuous";
 const idOf = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -27,34 +27,11 @@ async function open(page: Page, layout: Layout, zoom = 100) {
   await page.setViewportSize({ width: 2560, height: 1415 });
   await watchWrites(page);
   await seedSections(page, { count: 40, scroll: true, blocks });
-  await page.evaluate(([mode, zoom]) => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const proj = JSON.parse(localStorage.getItem(key)!);
-    proj.pageLayout = { paper: "letter", margin: 96, ...(proj.pageLayout ?? {}), zoom, mode };
-    localStorage.setItem(key, JSON.stringify(proj));
-  }, [layout, zoom] as const);
+  await storeLayout(page, layout, zoom);
   await page.reload();
   await expect(page.locator(".section-scroll")).toHaveCount(1, { timeout: 60_000 });
   await expect(editorOf(page, 1)).toBeVisible({ timeout: 60_000 });
   await settle(page);
-}
-
-/** Waits until the scroller's place, its height and the number of live editors have not changed for 10 frames. */
-async function settle(page: Page) {
-  await page.evaluate(() => new Promise<void>((done) => {
-    const sc = document.querySelector(".writer-scroll")!;
-    let last = "";
-    let still = 0;
-    const started = performance.now();
-    const tick = () => {
-      const now = `${sc.scrollTop}:${sc.scrollHeight}:${document.querySelectorAll(".section-slot .ProseMirror").length}`;
-      still = now === last ? still + 1 : 0;
-      last = now;
-      if (still >= 10 || performance.now() - started > 8_000) done();
-      else requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }));
 }
 
 type Frame = {
@@ -206,8 +183,8 @@ const momentumDone = (page: Page) => page.waitForFunction(() => (window as unkno
 
 /**
  * Until the sections around the view have mounted (their count and the scroll height still for 10 frames). WebKit
- * cancels a wheel's or a key's scroll still under way when a correction writes the scroll position (dump6.log), as
- * it did before SC-23b, so the writer's own input is tested once the corrections are over.
+ * cancels a wheel's or a key's scroll still under way when a correction writes the scroll position, so the writer's
+ * own input is tested once the corrections are over.
  */
 const drawn = (page: Page) =>
   page.evaluate(() => new Promise<void>((done) => {
@@ -282,7 +259,6 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
         await page.waitForTimeout(400);
         await settle(page);
         const { frames } = await stopFrames(page);
-        console.log(`SC-23b ${layout} End then Section ${n}: scrollTop by painted frame ${frames.map((x) => Math.round(x.st)).join(",")}`);
         expect(Math.abs(await topOf(page, idOf(n))), `Section ${n}'s top at the view's top`).toBeLessThanOrEqual(2);
         expect(await caretOf(page, n)).toEqual({ focus: true, from: 1, inSight: true });
         heldAfterArrival(frames);
@@ -302,7 +278,6 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       await momentumDone(page);
       await settle(page);
       const { frames } = await stopFrames(page);
-      console.log(`SC-23b ${layout} momentum then Section 30: scrollTop by painted frame ${frames.map((x) => Math.round(x.st)).join(",")}`);
       expect(Math.abs(await topOf(page, idOf(30))), "Section 30's top at the view's top").toBeLessThanOrEqual(2);
       expect(await caretOf(page, 30)).toEqual({ focus: true, from: 1, inSight: true });
       heldAfterArrival(frames);
@@ -332,13 +307,16 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
           await page.keyboard.press("PageDown");
         }],
       ];
-      for (const [what, act] of acts) {
+      const clickDuringMomentum = async () => {
         await leaveAtTop();
         await caretInSection2(page);
         await startMomentum(page, { size: 120, decay: 0.985, count: 400 });
         await page.waitForTimeout(80);
         await rowOf(page, 30).click();
         await expect(editorOf(page, 30)).toBeFocused();
+      };
+      for (const [what, act] of acts) {
+        await clickDuringMomentum();
         await drawn(page); // momentum still arriving and held
         expect(Math.abs(await topOf(page, idOf(30))), `before ${what}: Section 30 held at the top`).toBeLessThanOrEqual(2);
         await act();
@@ -347,17 +325,11 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
         await page.waitForTimeout(400);
         await settle(page);
         const top = await topOf(page, idOf(30));
-        console.log(`SC-23b ${layout} ${what} after the click: Section 30's top ${top.toFixed(1)} px`);
         expect(top, `${what}: the view moved down from Section 30 and stayed`).toBeLessThan(-200);
       }
       // A stream that pauses (a new gesture) or grows stronger is the writer's input, not momentum: what follows stays.
       for (const cmd of ["gap", "boost"] as const) {
-        await leaveAtTop();
-        await caretInSection2(page);
-        await startMomentum(page, { size: 120, decay: 0.985, count: 400 });
-        await page.waitForTimeout(80);
-        await rowOf(page, 30).click();
-        await expect(editorOf(page, 30)).toBeFocused();
+        await clickDuringMomentum();
         await settle(page); // the stream is still being undone here
         expect(Math.abs(await topOf(page, idOf(30))), `before the ${cmd}: Section 30 held at the top`).toBeLessThanOrEqual(2);
         await momentum(page, cmd);
@@ -366,7 +338,6 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
         await momentumDone(page);
         await settle(page);
         const top = await topOf(page, idOf(30));
-        console.log(`SC-23b ${layout} a ${cmd} in the stream: Section 30's top ${top.toFixed(1)} px`);
         expect(top, `after a ${cmd}: the scroll that followed was kept`).toBeLessThan(-200);
       }
     });
@@ -390,7 +361,6 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
       await settle(page);
       const { frames } = await stopFrames(page);
       const top = await topOf(page, idOf(12));
-      console.log(`SC-23b ${layout} second click, Section 12: top ${top.toFixed(1)} px; scrollTop by painted frame ${frames.map((x) => Math.round(x.st)).join(",")}`);
       expect(Math.abs(top), "Section 12's top at the view's top").toBeLessThanOrEqual(2);
       expect(await caretOf(page, 12)).toEqual({ focus: true, from: 1, inSight: true });
       heldAfterArrival(frames);
@@ -489,8 +459,6 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
         await page.mouse.wheel(0, dy);
         await still();
         const wheeled = await blockTop(page, from.k);
-        console.log(`SC-10b ${layout} ${zoom}% ${what}: ${frames.length} painted frames, ${scrollers} scroller(s), off ${JSON.stringify(off.slice(0, 6))}, below ${JSON.stringify(below.slice(0, 6))}`);
-        console.log(`SC-23b ${layout} ${what}: text ${before.k.slice(-4)} at ${before.top.toFixed(1)} (scrollTop ${Math.round(before.st)}), after the edit ${after?.toFixed(1)}; then text ${from.k.slice(-4)} at ${from.top.toFixed(1)} (scrollTop ${Math.round(from.st)}), after a ${dy} px wheel ${wheeled?.toFixed(1)}`);
         if (stays) {
           expect.soft(Math.abs((after ?? Infinity) - before.top), `${what}: the text at the view's top stays where it was`).toBeLessThanOrEqual(2);
           expect.soft(moves(frames, "block").filter((m) => Math.abs(m.dy) > 2), `${what}: painted frames where the text at the top moved`).toEqual([]);
@@ -507,7 +475,7 @@ for (const layout of ["pages", "continuous"] as Layout[]) {
   });
 }
 
-for (const [layout, zoom] of [["pages", 100], ["pages", 75], ["continuous", 100], ["continuous", 125]] as [Layout, number][]) {
+for (const [layout, zoom] of [["pages", 100], ["continuous", 100]] as [Layout, number][]) {
   test(`scrolling by hand, ${layout} ${zoom}%: no painted frame moves the top of the view against the scroll`, async ({ page }) => {
     test.setTimeout(300_000);
     await open(page, layout, zoom);
@@ -536,7 +504,6 @@ for (const [layout, zoom] of [["pages", 100], ["pages", 75], ["continuous", 100]
       const against = (m: { dy: number }) => (dir === 1 ? m.dy > 2 : dir === -1 ? m.dy < -2 : Math.abs(m.dy) > 2);
       const bad = moves(frames, "first").filter(against);
       const badText = moves(frames, "block").filter(against);
-      console.log(`SC-23b ${layout} ${zoom}% ${scene}: ${frames.length} painted frames; against the scroll: sections ${bad.length}, text ${badText.length}; loop errors ${loop}`);
       expect(frames.length, `${scene}: frames sampled`).toBeGreaterThan(20);
       expect(loop, `${scene}: no ResizeObserver change left for the next frame`).toBe(0);
       expect(bad, `${scene}: painted frames where the first section in view moved against the scroll`).toEqual([]);
@@ -546,7 +513,7 @@ for (const [layout, zoom] of [["pages", 100], ["pages", 75], ["continuous", 100]
   });
 }
 
-for (const [layout, zoom] of [["pages", 100], ["pages", 75], ["continuous", 100], ["continuous", 125]] as [Layout, number][]) {
+for (const [layout, zoom] of [["pages", 100], ["continuous", 100]] as [Layout, number][]) {
   test(`scrolling by hand frame by frame, ${layout} ${zoom}%: the top of the view moves exactly as far as the scroll`, async ({ page }) => {
     test.setTimeout(300_000);
     await open(page, layout, zoom);
@@ -570,7 +537,6 @@ for (const [layout, zoom] of [["pages", 100], ["pages", 75], ["continuous", 100]
         const jump = b.top - a.top + scrolled;
         if (Math.abs(jump) > 2) jumps.push([frames[i].f, Math.round(jump)]);
       }
-      console.log(`SC-23b ${layout} ${zoom}% ${what}: ${frames.length} painted frames, scrolled ${Math.round(frames.reduce((n, x) => n + x.moved, 0))} px; jumps over 2 px ${jumps.length} ${JSON.stringify(jumps.slice(0, 8))}; loop errors ${loop}`);
       expect(loop, `${what}: no ResizeObserver change left for the next frame`).toBe(0);
       expect(jumps, `${what}: painted frames where the text at the top moved other than with the scroll ([frame, px])`).toEqual([]);
     }

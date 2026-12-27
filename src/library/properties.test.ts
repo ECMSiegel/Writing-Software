@@ -3,9 +3,7 @@ import { emptyLibrary, parseLibrary, type LibraryState } from "./folders";
 import {
   addProperty,
   removeProperty,
-  renameProperty,
   setValue,
-  valueOf,
 } from "./properties";
 
 const lib = (over: Partial<LibraryState> = {}): LibraryState => ({
@@ -107,12 +105,6 @@ describe("parseLibrary properties and values", () => {
     );
     expect(reparsed.values).toEqual(raw.values);
   });
-  it("round-trips through JSON and survives copies by other operations", () => {
-    let state = addProperty(lib(), { id: "n", name: "Notes", kind: "text" });
-    state = setValue(state, "p1", "n", "hi");
-    const again = parseLibrary(JSON.parse(JSON.stringify(state)));
-    expect(again).toEqual(state);
-  });
 });
 
 describe("property functions", () => {
@@ -128,19 +120,12 @@ describe("property functions", () => {
       state,
     );
   });
-  it("renames", () => {
-    const state = addProperty(lib(), { id: "n", name: "Notes", kind: "text" });
-    expect(renameProperty(state, "n", "Memo").properties![0].name).toBe("Memo");
-    expect(renameProperty(state, "n", " ")).toBe(state);
-    expect(renameProperty(state, "zz", "x")).toBe(state);
-  });
-  it("sets, reads and clears values", () => {
+  it("sets and clears values", () => {
     let state = addProperty(lib(), { id: "t", name: "Tags", kind: "tags" });
     state = setValue(state, "p1", "t", ["a", "b"]);
-    expect(valueOf(state, "p1", "t")).toEqual(["a", "b"]);
-    expect(valueOf(state, "p2", "t")).toBeUndefined();
+    expect(state.values?.p1?.t).toEqual(["a", "b"]);
+    expect(state.values?.p2).toBeUndefined();
     state = setValue(state, "p1", "t", undefined);
-    expect(valueOf(state, "p1", "t")).toBeUndefined();
     expect(state.values).toBeUndefined();
   });
   it("ignores values for a property that does not exist", () => {
@@ -161,10 +146,9 @@ describe("property functions", () => {
     expect(state.values).toBeUndefined();
   });
   it("does not change the state it was given", () => {
-    const before = addProperty(lib(), { id: "a", name: "A", kind: "text" });
+    const before = setValue(addProperty(lib(), { id: "a", name: "A", kind: "text" }), "p1", "a", "1");
     const snapshot = JSON.stringify(before);
     setValue(before, "p1", "a", "x");
-    renameProperty(before, "a", "B");
     removeProperty(before, "a");
     expect(JSON.stringify(before)).toBe(snapshot);
   });

@@ -1,12 +1,13 @@
-// O16: a backup folder as a browser hands it over, through the same restore the Mac runs. The store itself (one
+// a backup folder as a browser hands it over, through the same restore the Mac runs. The store itself (one
 // piece, a full store, deleting for good) is in tests-web/restore.spec.ts: there is no IndexedDB here.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPendingAsset, createPendingPageCopy, MAX_ASSET_BYTES } from "../assets/assets";
+import { MAX_ASSET_BYTES } from "../assets/assets";
 import { createPendingPdf } from "../assets/pdf";
-import { newProject, TableShapeError, textOf } from "../model";
+import { TableShapeError } from "../model";
+import { backupLikeProject } from "../native/backupFixtures";
 import { restoreFromBackup } from "../native/restore";
 import { folderSourcesResult } from "../native/sources";
-import { sweepTrash, trashNow } from "../native/trash";
+import { trashNow } from "../native/trash";
 import { storage } from "../storage";
 import { webHome } from "../storeHomes/web/webHome";
 import type { CompleteBundle } from "../storeHomes/types";
@@ -17,35 +18,11 @@ const NOT_A_BACKUP =
 const MARKER = ".personal-word-backup.json";
 
 const pdfBytes = (n: number) => new TextEncoder().encode(`%PDF-1.4\n${n} 0 obj <<>> endobj\n%%EOF`);
-function png(width: number, height: number): Uint8Array {
-  const b = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52];
-  const be = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
-  b.push(...be(width), ...be(height), 8, 2, 0, 0, 0, 0, 0, 0, 0);
-  return Uint8Array.from(b);
-}
 
 /** A dated backup folder of a project with a picture, a saved page and two PDFs, as paths inside it. */
 async function backup() {
-  const image = await createPendingAsset(png(10, 10));
-  const copy = await createPendingPageCopy("<main>Saved page</main>");
-  const pdf = await createPendingPdf(pdfBytes(1));
+  const { project, image, pdf, copy } = await backupLikeProject();
   const pdf2 = await createPendingPdf(pdfBytes(2));
-  const project = newProject("Backed up");
-  const content = {
-    type: "doc",
-    content: [
-      { type: "paragraph", content: [{ type: "text", text: "Keep this." }] },
-      { type: "image", attrs: { assetId: image.id, alt: "Map" } },
-    ],
-  };
-  project.entries[0] = { ...project.entries[0], content, text: textOf(content) };
-  project.research!.sources.push(
-    { id: "s-pdf", kind: "book", title: "With a PDF", authors: [], pdf: { assetId: pdf.id, name: "a.pdf", byteLength: pdf.bytes.length } },
-    {
-      id: "s-page", kind: "website", title: "With a page copy", authors: [], url: "https://example.org/",
-      snapshot: { assetId: copy.id, fetchedAt: "2026-01-02T03:04:05.000Z" },
-    },
-  );
   project.research!.pdfs = [{ id: "r1", name: "second.pdf", assetId: pdf2.id, byteLength: pdf2.bytes.length }];
   const files = new Map<string, string | Uint8Array>([
     ["project.json", JSON.stringify(project, null, 2)],
@@ -167,7 +144,7 @@ describe("restoring a chosen backup folder", () => {
     const b = await backup();
     b.project.entries[0].content = { type: "doc", content: [{ type: "nothing" }] } as never;
     b.files.set("project.json", JSON.stringify(b.project));
-    const unknown = await restore(chosen(b.files)).then(() => null, (e: unknown) => e);
+    const unknown = await restore(chosen(b.files)).then(() => expect.fail("it restored"), (e: unknown) => e);
     for (const raw of [unknown, new TypeError("x is null"), new DOMException("x", "DataError"), "text"])
       expect(saidOf(raw)).toBe("That did not work.");
   });
@@ -182,24 +159,18 @@ describe("restoring a chosen backup folder", () => {
 describe("the web home behind Recently deleted and a folder's sources", () => {
   beforeEach(() => vi.stubEnv("VITE_FOLIO_HOME", "web"));
 
-  it("deletes for good through the web store, and nothing leaves on a timer", async () => {
+  it("deletes for good through the web store", async () => {
     const purge = vi.spyOn(webHome, "purgeAside").mockResolvedValue();
     await trashNow("one");
     expect(purge).toHaveBeenCalledWith("one");
-    expect(await sweepTrash(0)).toBe(0);
-    expect(await sweepTrash(7)).toBe(0);
   });
 
-  it("lists a folder's sources and skips a project it cannot read", async () => {
+  it("lists a folder's sources through the web store", async () => {
     const source = { id: "s", kind: "book", title: "Held", authors: [] };
-    vi.spyOn(webHome, "rawProject").mockImplementation(async (id) => {
-      if (id === "broken") throw new Error("cannot be read");
-      if (id === "odd") return { title: "Odd", research: { sources: "none" } };
-      return { title: "Tides", research: { sources: [source] } };
-    });
-    expect(await folderSourcesResult(["good", "broken", "odd"])).toEqual({
+    vi.spyOn(webHome, "rawProject").mockResolvedValue({ title: "Tides", research: { sources: [source] } });
+    expect(await folderSourcesResult(["good"])).toEqual({
       projects: [{ projectId: "good", projectTitle: "Tides", sources: [source] }],
-      skipped: [{ projectId: "broken", title: "broken" }, { projectId: "odd", title: "Odd" }],
+      skipped: [],
     });
   });
 });

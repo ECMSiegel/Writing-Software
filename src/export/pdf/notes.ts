@@ -1,6 +1,6 @@
 import type { PDFFont, PDFPage } from "pdf-lib";
 import type { Inline } from "../document";
-import type { Line } from "./geometry";
+import type { Flow, Line } from "./geometry";
 
 // A footnote's text may hold blank-line paragraph breaks (the model, Markdown and plain
 // text keep them). Split into paragraphs on blank lines; a single newline is a soft wrap
@@ -95,11 +95,11 @@ export function createNotes(
   // placed right after it, which paginate moves to the next page where the piece comes first, ahead of
   // the body text. Notes that fit are left alone, so their output is byte-identical. A note of more than
   // three pages is left whole, so paginate still raises its "too long" error.
-  const expandLines = (lines: (Line | "break")[], height: number) => {
+  const expandLines = (lines: Flow[], height: number) => {
     const seen = new Set<number>();
-    const out: (Line | "break")[] = [];
+    const out: Flow[] = [];
     for (const line of lines) {
-      if (line === "break" || !line.notes.length) {
+      if (typeof line === "string" || !line.notes.length) {
         out.push(line);
         continue;
       }
@@ -108,20 +108,15 @@ export function createNotes(
       for (const n of new Set(line.notes)) {
         if (seen.has(n)) continue;
         const count = fullLines(n).length;
-        const room = (spare: number) => Math.floor((spare - 20) / 12);
         // Piece 1 shares the page with the notes already kept on this line and the other notes it cites.
         const others = [...new Set(line.notes)].filter(
           (m) => m !== n && !seen.has(m) && !ids.includes(m) && line.height + noteHeight([m]) <= height,
         );
         const taken = [...ids, ...others];
         const first = Math.floor((height - line.height - noteHeight(taken) - (taken.length ? 4 : 20)) / 12);
-        const rest = room(height);
-        if (line.height + noteHeight([n]) <= height || rest < 4) {
-          ids.push(n);
-          continue;
-        }
+        const rest = Math.floor((height - 20) / 12);
         // Fewer than two lines on the first piece would be an orphan: leave the note whole.
-        if (first < 2) {
+        if (line.height + noteHeight([n]) <= height || rest < 4 || first < 2) {
           ids.push(n);
           continue;
         }

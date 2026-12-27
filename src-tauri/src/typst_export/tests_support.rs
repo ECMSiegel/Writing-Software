@@ -1,14 +1,11 @@
 //! Helpers every template test uses (card TY-6): build a document, compile it with the real
 //! template, and read the PDF back with poppler (`pdftotext`, `pdffonts`, `pdfimages`).
-//! poppler is installed on this Mac with brew; the tools are looked up in `/usr/local/bin`,
-//! `/opt/homebrew/bin`, then `PATH`.
-#![allow(dead_code)]
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{json, Value};
 
-use super::{compile_pdf, EngineError, TEMPLATE};
+use super::{compile_pdf, TEMPLATE};
 
 /// One word as `pdftotext -bbox` reports it. `page` counts from 1; `y_min` grows downwards.
 #[derive(Debug, Clone)]
@@ -72,8 +69,7 @@ fn unescape(text: &str) -> String {
     text.replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&#x27;", "'")
+        .replace("&apos;", "'")
         .replace("&amp;", "&")
 }
 
@@ -143,7 +139,7 @@ pub fn lines(words: &[Word]) -> Vec<Vec<Word>> {
     out
 }
 
-/// A paragraph block with today's plain defaults (letter page, 12 pt, single spacing).
+/// A paragraph block with plain defaults (single spacing, no indents).
 pub fn paragraph(runs: Value) -> Value {
     json!({
         "kind": "paragraph", "runs": runs, "lang": "en", "dir": "ltr",
@@ -182,19 +178,46 @@ pub fn document(blocks: Vec<Value>) -> Value {
     })
 }
 
-/// Compiles `doc` with the real template.
-pub fn compile(doc: &Value) -> Result<Vec<u8>, EngineError> {
-    compile_pdf(TEMPLATE, &doc.to_string(), vec![], vec![])
-}
-
 /// Compiles `doc` with the real template and panics with the engine's message on failure.
 pub fn compile_ok(doc: &Value) -> Vec<u8> {
-    compile(doc).unwrap_or_else(|e| panic!("the template failed: {}", e.to_wire()))
+    compile_pdf(TEMPLATE, &doc.to_string(), vec![], vec![]).unwrap_or_else(|e| panic!("the template failed: {}", e.to_wire()))
 }
 
-/// Where a tool-readable copy of a PDF is kept for a person to open (the "Mac-only check").
-pub fn keep_for_a_person(pdf: &[u8], name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(name);
-    std::fs::write(&path, pdf).expect("write the PDF into the temp folder");
-    path
+pub fn words_of(doc: &Value) -> Vec<Word> {
+    pdf_words(&compile_ok(doc))
+}
+
+pub fn close(a: f64, b: f64, tolerance: f64, what: &str) {
+    assert!((a - b).abs() <= tolerance, "{what}: {a:.2} is not within {tolerance} of {b:.2}");
+}
+
+/// About `n` words of plain text (no word starts with "L" and a digit).
+pub fn words(n: usize) -> String {
+    let pool = ["quick", "brown", "fox", "jumps", "over", "the", "lazy", "dog", "while", "wizards", "box"];
+    (0..n).map(|i| pool[i % pool.len()]).collect::<Vec<_>>().join(" ")
+}
+
+/// `n` single-line paragraphs "L001", "L002", ...
+pub fn singles(n: usize) -> Vec<Value> {
+    (1..=n).map(|i| text_paragraph(&format!("L{i:03}"))).collect()
+}
+
+pub fn is_single(word: &str) -> bool {
+    word.len() == 4 && word.starts_with('L') && word[1..].chars().all(|c| c.is_ascii_digit())
+}
+
+/// How many single-line paragraphs fill the first page (a probe compile).
+pub fn page_fill() -> usize {
+    let pdf = compile_ok(&document(singles(120)));
+    let on_first = pdf_words(&pdf).iter().filter(|w| w.page == 1 && is_single(&w.text)).count();
+    assert!((40..=70).contains(&on_first), "a letter page held {on_first} lines");
+    on_first
+}
+
+pub fn compile_with(template: &str, doc: &Value) -> Vec<u8> {
+    compile_pdf(template, &doc.to_string(), vec![], vec![]).unwrap_or_else(|e| panic!("{}", e.to_wire()))
+}
+
+pub fn squeezed(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }

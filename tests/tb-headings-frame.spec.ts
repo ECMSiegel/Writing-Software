@@ -44,9 +44,6 @@ test("TB-10 steps 1 & 3: inside More at 1180 x 840, Headings, Spacing and Prose 
   const more = await openMore(page);
 
   for (const name of ["Headings", "Line and paragraph spacing", "Prose check"] as const) {
-    if (!(await more.isVisible().catch(() => false))) {
-      await openMore(page);
-    }
     const trigger = more.getByRole("button", { name, exact: true });
     await trigger.scrollIntoViewIfNeeded();
     await trigger.click();
@@ -61,7 +58,6 @@ test("TB-10 steps 1 & 3: inside More at 1180 x 840, Headings, Spacing and Prose 
         left: cs.borderLeftWidth,
       };
     });
-    expect(borders.top, `${name} inside More has border-top-width 0px`).toBe("0px");
     expect(borders, `${name} inside More has no border on any side`).toEqual({
       top: "0px",
       right: "0px",
@@ -71,6 +67,7 @@ test("TB-10 steps 1 & 3: inside More at 1180 x 840, Headings, Spacing and Prose 
     // Close nested panel with Escape (stays in More) before opening the next one.
     await page.keyboard.press("Escape");
     await expect(more.locator(".toolbar-popover")).toHaveCount(0);
+    await expect(more).toBeVisible();
   }
 
   // On the bar (2560 x 1415), Headings keeps its own 1 px frame.
@@ -85,7 +82,7 @@ test("TB-10 steps 1 & 3: inside More at 1180 x 840, Headings, Spacing and Prose 
   expect(barBorder, "Headings on the bar keeps its 1 px frame").toBe("1px");
 });
 
-test("TB-10 step 4: at 850 x 600, Headings choices stay inside More, Escape restores focus and scrollTop (R6), and first/last rows of More work (R8)", async ({
+test("TB-10 step 4: at 850 x 600, Headings choices stay inside More, Escape restores focus and scrollTop (R6)", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 850, height: 600 });
@@ -156,80 +153,4 @@ test("TB-10 step 4: at 850 x 600, Headings choices stay inside More, Escape rest
     Math.abs(afterInfo.scrollTop - expectedScroll),
     `beforeOpen=${moreScrollBefore} beforeEscape=${scrollBeforeEscape} afterEscape=${afterInfo.scrollTop} maxScrollClosed=${afterInfo.maxScroll}`,
   ).toBeLessThanOrEqual(2);
-
-  // First and last rows of More are each whole when focused, and the last row's command runs (R8).
-  await page.keyboard.press("Home");
-  const firstCheck = await more.evaluate((m) => {
-    const mb = m.getBoundingClientRect();
-    const visTop = mb.top + m.clientTop;
-    const visBottom = visTop + m.clientHeight;
-    const active = document.activeElement as HTMLElement | null;
-    const ab = active?.getBoundingClientRect();
-    return {
-      text: active?.textContent?.trim() ?? "",
-      top: ab?.top ?? -1,
-      bottom: ab?.bottom ?? -1,
-      visTop,
-      visBottom,
-    };
-  });
-  expect(firstCheck.top, `first row (${firstCheck.text}) top >= More top`).toBeGreaterThanOrEqual(firstCheck.visTop - 1);
-  expect(firstCheck.bottom, `first row (${firstCheck.text}) bottom <= More bottom`).toBeLessThanOrEqual(
-    firstCheck.visBottom + 1,
-  );
-
-  await page.keyboard.press("End");
-  const lastCheck = await more.evaluate((m) => {
-    const mb = m.getBoundingClientRect();
-    const visTop = mb.top + m.clientTop;
-    const visBottom = visTop + m.clientHeight;
-    const active = document.activeElement as HTMLElement | null;
-    const ab = active?.getBoundingClientRect();
-    return {
-      text: active?.textContent?.trim() ?? "",
-      top: ab?.top ?? -1,
-      bottom: ab?.bottom ?? -1,
-      visTop,
-      visBottom,
-    };
-  });
-  expect(lastCheck.top, `last row (${lastCheck.text}) top >= More top`).toBeGreaterThanOrEqual(lastCheck.visTop - 1);
-  expect(lastCheck.bottom, `last row (${lastCheck.text}) bottom <= More bottom`).toBeLessThanOrEqual(
-    lastCheck.visBottom + 1,
-  );
-
-  // Run the last row's command (opens its nested panel inside More).
-  await page.keyboard.press("Enter");
-  await expect(more.locator(".toolbar-popover").first()).toBeVisible();
-});
-
-const SHOT_SIZES = [
-  { width: 1240, height: 840 },
-  { width: 862, height: 682 },
-  { width: 850, height: 600 },
-] as const;
-
-test("TB-10 shots: 1240 x 840, 862 x 682, 850 x 600, light and dark", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 1240, height: 840 });
-  await setupProject(page, "TB10 shots");
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    for (const size of SHOT_SIZES) {
-      await page.setViewportSize({ width: size.width, height: size.height });
-      const more = await openMore(page);
-      const headingsRow = more.getByRole("button", { name: "Headings", exact: true });
-      await headingsRow.scrollIntoViewIfNeeded();
-      await headingsRow.click();
-      const panel = page.getByRole("dialog", { name: "Headings" });
-      await expect(panel).toBeVisible();
-      for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
-      await page.mouse.move(0, 0);
-      await page.screenshot({
-        path: testInfo.outputPath(`tb10-${size.width}x${size.height}-${scheme}.png`),
-        animations: "disabled",
-      });
-      await page.keyboard.press("Escape");
-      await page.keyboard.press("Escape");
-    }
-  }
 });

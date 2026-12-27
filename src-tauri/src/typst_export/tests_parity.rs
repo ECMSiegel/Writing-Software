@@ -118,11 +118,10 @@ fn underlined(pdf: &[u8], run: &Run) -> bool {
     })
 }
 
-/// What the PDF of `doc` does not show as its `facts` say. The PDF is kept as `name` for a person to open.
-fn problems(doc: &Value, name: &str) -> Vec<String> {
+/// What the PDF of `doc` does not show as its `facts` say.
+fn problems(doc: &Value) -> Vec<String> {
     let facts = &doc["facts"];
     let pdf = compile_ok(doc);
-    keep_for_a_person(&pdf, name);
     let all = runs(&pdf);
     let lines = text_lines(&all);
     let pages = pdf_text(&pdf).matches('\u{c}').count();
@@ -241,17 +240,17 @@ fn fixture(json: &str) -> Value {
 
 #[test]
 fn the_blank_project_prints_as_the_facts_say() {
-    assert_eq!(problems(&fixture(BLANK), "x4-blank.pdf"), Vec::<String>::new());
+    assert_eq!(problems(&fixture(BLANK)), Vec::<String>::new());
 }
 
 #[test]
 fn the_screenplay_project_prints_as_the_facts_say() {
-    assert_eq!(problems(&fixture(SCREENPLAY), "x4-screenplay.pdf"), Vec::<String>::new());
+    assert_eq!(problems(&fixture(SCREENPLAY)), Vec::<String>::new());
 }
 
 #[test]
 fn the_chicago_project_prints_as_the_facts_say() {
-    assert_eq!(problems(&fixture(CHICAGO), "x4-chicago.pdf"), Vec::<String>::new());
+    assert_eq!(problems(&fixture(CHICAGO)), Vec::<String>::new());
 }
 
 /// The model already leaves the names out, so these two checks are shown failing on a doctored file.
@@ -261,7 +260,7 @@ fn the_name_checks_notice_a_printed_name() {
     for words in ["Zebra notes", "Parity Project"] {
         doc["blocks"].as_array_mut().unwrap().push(text_paragraph(words));
     }
-    let wrong = problems(&doc, "x4-doctored.pdf");
+    let wrong = problems(&doc);
     assert!(wrong.iter().any(|w| w.starts_with("P1")) && wrong.iter().any(|w| w.starts_with("P2")), "{wrong:?}");
 }
 
@@ -272,7 +271,6 @@ fn front_and_labels(blocks: Vec<Value>) -> (u32, Vec<String>) {
     let answer = compile_answer(TEMPLATE, &doc.to_string(), vec![], vec![]).unwrap_or_else(|e| panic!("{}", e.to_wire()));
     let (front, pdf) = answer.split_at(4);
     assert!(pdf.starts_with(b"%PDF-"), "the PDF follows the four bytes");
-    keep_for_a_person(pdf, "x4-body-break.pdf");
     let words = pdf_words(pdf);
     let pages = pdf_text(pdf).matches('\u{c}').count();
     let label = |page| words.iter().filter(|w| w.page == page && w.y_min >= 719.5).map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");

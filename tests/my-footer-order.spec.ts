@@ -1,13 +1,9 @@
-import { mkdir } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { closeSettings, openSettings, openList } from "./helpers/settings";
 
 // MY55b: the footer items in Settings > Writing > Footer can be put in order, by drag or by keyboard.
 // The footer shows them in that order, and the order survives a reload.
-
-const SHOTS = process.env.MY_SHOTS;
-const SCHEME = process.env.MY_SCHEME === "dark" ? "dark" : "light";
 
 const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ");
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
@@ -23,12 +19,6 @@ async function closeFooterSettings(page: Page) {
   await closeSettings(page);
 }
 
-async function shot(page: Page, name: string) {
-  if (!SHOTS) return;
-  await mkdir(SHOTS, { recursive: true });
-  await page.screenshot({ path: `${SHOTS}/${name}-${SCHEME}.png` });
-}
-
 /** Real pointer drag from the middle of a row (its body, not the checkbox) to the top half of another row. */
 async function dragRow(page: Page, from: Locator, to: Locator) {
   const f = await from.boundingBox();
@@ -42,10 +32,6 @@ async function dragRow(page: Page, from: Locator, to: Locator) {
   await page.mouse.move(t.x + t.width / 2, t.y + 4, { steps: 12 });
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.emulateMedia({ colorScheme: SCHEME });
-});
-
 test("dragging a footer item in Settings changes the footer order", async ({ page }) => {
   await create(page, "Footer drag order");
   await editor(page).click();
@@ -58,14 +44,12 @@ test("dragging a footer item in Settings changes the footer order", async ({ pag
   const reading = page.locator('[data-footer-item="readingTime"]');
   const wordCount = page.locator('[data-footer-item="words"]');
   await dragRow(page, reading, wordCount);
-  await shot(page, "footer-order-mid-drag");
   await page.mouse.up();
 
   await expect(footer).toHaveText(/2 min read\s*251 words/);
   expect(await page.locator(".pane-footer > *").filter({ hasNotText: /page \d+ of \d+/i }).allInnerTexts()).toEqual(["2 min read", "251 words"]);
   await closeFooterSettings(page);
   await expect(footer).toHaveText(/2 min read\s*251 words/);
-  await shot(page, "footer-order");
 });
 
 test("Alt+Arrow on a footer item in Settings changes the footer order from the keyboard", async ({ page }) => {
@@ -121,7 +105,4 @@ test("Space on a footer item checkbox keeps focus on it, and every checkbox shar
   const b = await wordCount.boundingBox();
   if (!a || !b) throw new Error("footer checkboxes not laid out");
   expect(Math.abs(a.x - b.x)).toBeLessThan(1);
-  // Focus scrolled the Footer heading and the "Footer items" line under the tabs: bring them back for the shot.
-  await page.locator('[data-setting="footer.items"]').evaluate((el) => el.closest(".settings-section")?.scrollIntoView());
-  await shot(page, "footer-settings-900");
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseBibtex } from "./bibtexImport";
 import { parseCslJson } from "./cslImport";
 import type { Source } from "./types";
 
@@ -25,7 +26,6 @@ describe("Zotero CSL JSON import", () => {
     const result = parseCslJson(JSON.stringify(["__proto__", "constructor", "toString"].map((type) => ({ type, title: type }))), []);
     expect(result.sources.map((source) => source.kind)).toEqual(["other", "other", "other"]);
     expect(result.sources.map((source) => source.cslData!.type)).toEqual(["__proto__", "constructor", "toString"]);
-    expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
   });
   it("reports exact DOI matches for review without discarding any candidate", () => {
     const existing: Source[] = [
@@ -35,7 +35,7 @@ describe("Zotero CSL JSON import", () => {
     ];
     const items = [book, { type: "book", title: "Different", DOI: "https://dx.doi.org/10.1234/DOI" }, { type: "webpage", title: "Known title", author: [{ family: "Doe", given: "Alex" }] }, { type: "book", title: "New", author: [] }];
     const result = parseCslJson(JSON.stringify(items), existing);
-    expect(result.duplicates).toBe(1);
+    expect(result.review.exactDuplicates.length).toBe(1);
     expect(result.sources.map((source) => source.title)).toEqual(["A Book", "Different", "Known title", "New"]);
     expect(result.review.exactDuplicates[0]).toMatchObject({ candidateIndex: 1, existingSourceIds: ["e2"], matchedBy: ["doi"] });
     expect(existing.map((source) => source.id)).toEqual(["e1", "e2", "e3"]);
@@ -68,6 +68,14 @@ describe("Zotero CSL JSON import", () => {
   it("reads raw-only dates and title-short", () => {
     const result = parseCslJson(JSON.stringify({ items: [{ type: "post-weblog", title: "Post", "title-short": "Short", issued: { raw: "2019" }, accessed: { raw: "2024-01-02" } }] }), []);
     expect(result.sources[0]).toMatchObject({ kind: "website", title: "Post", shortTitle: "Short", year: "2019", accessed: "2024-01-02" });
+  });
+  it("takes no whole day from a date whose parts hold words", () => {
+    for (const parts of [["2020", "April"], ["circa 1850"]]) {
+      const date = { "date-parts": [parts] };
+      const [source] = parseCslJson(JSON.stringify([{ type: "webpage", title: "T", issued: date, accessed: date }]), []).sources;
+      expect(source.accessed).toBeUndefined();
+      expect(source.publishedDate).toBeUndefined();
+    }
   });
   describe("new source details (CH-15)", () => {
     const one = (item: Record<string, unknown>) => parseCslJson(JSON.stringify([item]), []).sources[0];
@@ -107,5 +115,40 @@ describe("Zotero CSL JSON import", () => {
       const result = parseCslJson(JSON.stringify([{ type: "dataset", title: "Tides" }]), []);
       expect(result.warnings).toContain("“Tides” uses dataset; it is filed as Other and printed in a general form. Check it before citing.");
     });
+  });
+});
+
+describe("an issued range of years", () => {
+  const year = (issued: unknown) => parseCslJson(JSON.stringify([{ id: "a", type: "book", title: "Set", issued }]), []).sources[0].year;
+  it("keeps both years, as they would be typed", () => {
+    expect(year({ "date-parts": [[2019], [2022]] })).toBe("2019–2022");
+    expect(year({ "date-parts": [["2019", "5", "1"], ["2022", "1", "1"]] })).toBe("2019–2022");
+    const [bib] = parseBibtex("@book{k, title={Set}, date={2019/2022}}", []).sources;
+    expect(bib.year).toBe("2019–2022");
+  });
+  it("is one year when the two ends say the same, or the second says nothing", () => {
+    expect(year({ "date-parts": [[2019, 5, 1], [2019, 5, 3]] })).toBe("2019");
+    expect(year({ "date-parts": [[2019], []] })).toBe("2019");
+    expect(year({ "date-parts": [[2019], [0]] })).toBe("2019");
+    const [bib] = parseBibtex("@book{k, title={Set}, date={2019/}}", []).sources;
+    expect(bib.year).toBe("2019");
+  });
+});
+
+// The form's Date box is what prints for these kinds, and what Chicago asks for.
+describe("the Date box of an imported source", () => {
+  const one = (item: object) => parseCslJson(JSON.stringify([{ id: "a", title: "T", ...item }]), []).sources[0];
+  const on = (...parts: number[]) => ({ "date-parts": [parts] });
+  it("holds the issued date of a video or audio item that has no date of its own for that box", () => {
+    expect(one({ type: "motion_picture", issued: on(2019, 5, 6) }).eventDate).toBe("2019-05-06");
+    expect(one({ type: "broadcast", medium: "Video recording", issued: on(2019) }).eventDate).toBe("2019");
+    expect(one({ type: "speech", issued: on(2019), "event-date": on(2018, 1, 2) }).eventDate).toBe("2018-01-02");
+    for (const medium of ["film", "Podcast"]) expect(one({ type: "motion_picture", medium, issued: on(2019, 5, 6) })).not.toHaveProperty("eventDate");
+    expect(one({ type: "book", issued: on(2019, 5, 6) })).not.toHaveProperty("eventDate");
+  });
+  it("holds a year alone for a newspaper, an interview or a podcast", () => {
+    for (const item of [{ type: "article-newspaper" }, { type: "interview" }, { type: "broadcast", medium: "podcast" }])
+      expect(one({ ...item, issued: on(2019) }).publishedDate).toBe("2019");
+    expect(one({ type: "book", issued: on(2019) })).not.toHaveProperty("publishedDate");
   });
 });

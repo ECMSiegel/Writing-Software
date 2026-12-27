@@ -1,5 +1,4 @@
 import { useEffect, type MutableRefObject } from "react";
-import type { Editor } from "@tiptap/react";
 import type { Project } from "../model";
 import { parseChord } from "../shortcuts/chords";
 import { resolveChord, type ShortcutOverrides } from "../shortcuts/store";
@@ -13,10 +12,9 @@ import { capabilities } from "../web/capabilities";
 export function useGlobalKeys(input: {
   shortcuts: ShortcutOverrides;
   getCtx: () => AppContext;
-  editorRef: MutableRefObject<Editor | null>;
   current: MutableRefObject<Project | null>;
 }): void {
-  const { shortcuts, getCtx, editorRef, current } = input;
+  const { shortcuts, getCtx, current } = input;
   // App-scope keys run through the actions list. Editor-scope keys (focus mode and the like) run
   // from the editor's own key handler, so they are not run twice here.
   useEffect(() => {
@@ -51,9 +49,8 @@ export function useGlobalKeys(input: {
       }
       handleUndoRedoKey(event, {
         getProject: () => current.current,
-        getEditor: () => editorRef.current,
         chordOf: (e) => resolveChord(e, shortcuts),
-        perform: (id) => (id === "redo" ? getCtx().performRedo("key") : getCtx().performUndo("key")),
+        perform: (id) => (id === "redo" ? getCtx().performRedo() : getCtx().performUndo()),
       });
     };
     window.addEventListener("keydown", handler, true);

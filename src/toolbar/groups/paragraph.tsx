@@ -1,8 +1,10 @@
 import { Dropdown } from "../../components/Dropdown";
-import { hintForLabel, runAction } from "../../actions/registry";
+import { getAction, hintFor, runAction } from "../../actions/registry";
 import { screenplayStyles, screenplayAttributes } from "../../editor/formatting";
 import { onScreenFace } from "../../editor/documentFont";
 import { defineToolbarGroup } from "../core";
+
+const STYLES = ["normalText", "heading1", "heading2"];
 
 defineToolbarGroup({
   id: "paragraph",
@@ -14,25 +16,9 @@ defineToolbarGroup({
       <>
         <Dropdown
           value={paragraphValue}
-          options={[
-            {
-              value: "0",
-              label: "Normal text",
-              shortcut: hintForLabel("Normal text"),
-            },
-            {
-              value: "1",
-              label: "Heading 1",
-              shortcut: hintForLabel("Heading 1"),
-            },
-            {
-              value: "2",
-              label: "Heading 2",
-              shortcut: hintForLabel("Heading 2"),
-            },
-          ]}
+          options={STYLES.map((id, i) => ({ value: String(i), label: getAction(id)!.label, shortcut: hintFor(id) }))}
           onChange={(value) => {
-            runAction(["normalText", "heading1", "heading2"][Number(value)], actionCtx);
+            runAction(STYLES[Number(value)], actionCtx);
             // Tiptap's focus() defers view.focus() one frame; focus now so keys
             // typed right after choosing reach the editor, not the dropdown button.
             editor.view.focus();

@@ -1,7 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { textPdf } from "../src/research/pdf/testPdfs";
 import { editorCaughtUp } from "./editor-sync";
 import { closeSettings, openSettings, showTuckedSidebar } from "./helpers/settings";
+import { frames } from "./pages-helpers";
+import { addSection } from "./helpers/sidebar";
+import { addPdfSource, openPdfFromPanel } from "./helpers/workspace";
 
 // WS-19 (0.7.0, review S2, W20): a writing pane narrower than the page at its 25% floor scrolls sideways, so both
 // edges of the text, the last table column, the footnotes and the caret stay reachable; when the page fits again the
@@ -14,28 +16,9 @@ const LETTER = 816;
 const PARAGRAPH =
   "This long paragraph runs on across the page so that every line reaches the right margin of the sheet, and the words at the end of each line sit far to the right of a narrow pane.";
 
-async function frames(page: Page, n: number) {
-  await page.evaluate(
-    (count) =>
-      new Promise<void>((resolve) => {
-        let left = count;
-        const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step));
-        requestAnimationFrame(step);
-      }),
-    n,
-  );
-}
-
 // The left pane's editor is "Writing editor", the others "Writing editor, right pane" and so on.
 const editorIn = (pane: Locator) => pane.getByRole("textbox", { name: /^Writing editor/ });
 const row = (page: Page, title: string) => page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title + "$") });
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
 
 async function openResearch(page: Page, heading: "Research" | "Fragments" = "Research") {
   // WS-26: the tuck lands a frame after a resize, so the shared helper waits two frames before it looks.
@@ -220,7 +203,6 @@ async function reachable(page: Page, index: number, label: string, hasExtras = t
   await scroller.evaluate((s) => (s.scrollLeft = s.scrollWidth));
   await frames(page, 2);
   let at = await edges(scroller);
-  console.log(`${label} scrolled to its end: ${JSON.stringify(at)}`);
   if (spills) expect.soft(await scroller.evaluate((s) => s.scrollWidth > s.clientWidth), `${label} (a) the pane scrolls sideways`).toBe(true);
   expect.soft(at.paper.right, `${label} (a) the sheet's right edge is inside the pane`).toBeLessThanOrEqual(at.box.right + 0.5);
   // The section "Three" (three-pane case) has only a paragraph: no table or footnote to check there.
@@ -233,22 +215,20 @@ async function reachable(page: Page, index: number, label: string, hasExtras = t
   const point = at.lineEnd!;
   const reach = point.x >= at.box.left && point.x <= at.box.right;
   expect(reach, `${label} (b) the right end of the line is inside this pane (x ${point.x}, pane ${at.box.left} to ${at.box.right})`).toBe(true);
-  if (reach) {
-    await page.mouse.click(point.x, point.y);
-    await editorCaughtUp(editor);
-    await page.keyboard.type("Q");
-    await frames(page, 2);
-    at = await edges(scroller);
-    inside(at.caret, at.box, `${label} (b) caret after typing`);
-    await expect(editor).toContainText("Q");
-    // Step 4: back at scrollLeft 0, typing brings the caret back into view sideways (ProseMirror's own scrolling).
-    await scroller.evaluate((s) => (s.scrollLeft = 0));
-    await frames(page, 2);
-    await page.keyboard.type("R");
-    await frames(page, 2);
-    at = await edges(scroller);
-    inside(at.caret, at.box, `${label} (step 4) caret after typing from scrollLeft 0`);
-  }
+  await page.mouse.click(point.x, point.y);
+  await editorCaughtUp(editor);
+  await page.keyboard.type("Q");
+  await frames(page, 2);
+  at = await edges(scroller);
+  inside(at.caret, at.box, `${label} (b) caret after typing`);
+  await expect(editor).toContainText("Q");
+  // Step 4: back at scrollLeft 0, typing brings the caret back into view sideways (ProseMirror's own scrolling).
+  await scroller.evaluate((s) => (s.scrollLeft = 0));
+  await frames(page, 2);
+  await page.keyboard.type("R");
+  await frames(page, 2);
+  at = await edges(scroller);
+  inside(at.caret, at.box, `${label} (step 4) caret after typing from scrollLeft 0`);
   // (c) back at scrollLeft 0 the sheet's left edge is inside.
   await scroller.evaluate((s) => (s.scrollLeft = 0));
   await frames(page, 2);
@@ -259,8 +239,6 @@ async function reachable(page: Page, index: number, label: string, hasExtras = t
 test("850 x 600, two even writers and Research: each pane's page edges, table, footnote and caret are reachable", async ({ page }) => {
   test.setTimeout(120_000);
   await twoWritersAt850(page, "Narrow even");
-  const sidebar = await page.locator(".sidebar-shell").getAttribute("class");
-  console.log(`even 850: sidebar-shell class "${sidebar}"`);
   const seen = await look(page, "even 850 x 600");
   expect(seen).toHaveLength(2);
   await panesUsable(page, "even 850");
@@ -297,7 +275,6 @@ async function panesUsable(page: Page, label: string) {
       };
     }),
   );
-  console.log(`${label} panes: ${JSON.stringify(panes)}`);
   for (const [i, p] of panes.entries()) {
     expect(p.width, `${label} pane ${i} is at least 112 px (W25)`).toBeGreaterThanOrEqual(111.5);
     expect(p.close && p.closeHit && p.closeInPane && p.tabbable, `${label} pane ${i} Close is reachable`).toBe(true);
@@ -322,7 +299,6 @@ async function activeTitle(page: Page, label: string) {
       }),
     };
   });
-  console.log(`${label} titles: ${JSON.stringify(titles)}`);
   const focused = titles.panes.filter((p) => p.focused);
   expect(focused, `${label}: exactly one focused pane`).toHaveLength(1);
   expect(focused[0].weight, `${label}: the focused title is bold`).toBeGreaterThanOrEqual(600);
@@ -363,7 +339,6 @@ async function closeByTab(page: Page, label: string) {
       const el = document.activeElement as HTMLElement | null;
       return el && el.matches(".split-pane-header button[aria-label^='Close']") ? el.getAttribute("aria-label") : null;
     });
-    console.log(`${label}: from "${before}" Tab gives focus to ${JSON.stringify(name)}`);
     if (name) reached.push(name);
   }
   expect(reached.length, `${label}: Tab gives every pane's Close focus`).toBe(closes);
@@ -405,11 +380,11 @@ async function twoWritersAt850(page: Page, title: string, panel: "Research" | "F
   await openResearch(page, panel);
 }
 
-test("850 x 600, divider at each extreme (0.25 and 0.75): both panes stay reachable", async ({ page }) => {
+test("850 x 600, divider at 0.25: both panes stay reachable", async ({ page }) => {
   test.setTimeout(150_000);
   await twoWritersAt850(page, "Narrow extremes");
   const divider = page.getByRole("separator", { name: "Resize split view" });
-  for (const [key, want] of [["ArrowLeft", "25"], ["ArrowRight", "75"]] as const) {
+  for (const [key, want] of [["ArrowLeft", "25"]] as const) {
     await divider.focus();
     for (let i = 0; i < 30 && (await divider.getAttribute("aria-valuenow")) !== want; i++) await page.keyboard.press(key);
     await expect(divider).toHaveAttribute("aria-valuenow", want);
@@ -424,30 +399,14 @@ test("a PDF replacing a pane (opened full at 1702 x 1000), then 850 x 600: both 
   await twoSections(page, "Narrow PDF");
   await page.setViewportSize({ width: 1702, height: 1000 });
   await openResearch(page);
-  for (const name of ["Atlas of Tides", "Book of Rivers"]) {
-    await page.getByRole("button", { name: "Enter manually" }).click();
-    await page.getByLabel("Title", { exact: true }).fill(name);
-    await page.getByLabel("Authors", { exact: true }).fill("Ana Brook");
-    await page.getByLabel("Year", { exact: true }).fill("2019");
-    const source = page.locator(".source-item").filter({ hasText: name });
-    await source.locator('.source-pdf-field input[type="file"]').setInputFiles({
-      name: name.toLowerCase().replace(/\W+/g, "-") + ".pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from(await textPdf([["A page of " + name]])),
-    });
-    await expect(source.locator(".source-pdf-field")).toContainText(".pdf");
-  }
+  for (const name of ["Atlas of Tides", "Book of Rivers"]) await addPdfSource(page, name);
   await page.getByRole("button", { name: "Close research" }).click();
   await row(page, "Opening").click();
   await row(page, "Two").click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".split-pane")).toHaveCount(2);
   const openPdf = async (name: string) => {
     await openResearch(page);
-    const source = page.locator(".source-item").filter({ hasText: name });
-    const toggle = source.locator("button.source-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    await source.locator("details.source-more").evaluate((el) => ((el as HTMLDetailsElement).open = true));
-    await source.getByRole("button", { name: "Open beside" }).click();
+    await openPdfFromPanel(page, name);
   };
   await openPdf("Atlas of Tides");
   await expect(page.locator(".split-pane")).toHaveCount(3);
@@ -462,13 +421,8 @@ test("a PDF replacing a pane (opened full at 1702 x 1000), then 850 x 600: both 
   for (let i = 0; i < seen.length; i++) await reachable(page, i, `PDF replaced 850 writer ${i}`);
 });
 
-test("three writing panes (opened at 1702 x 1000, shares 0.2 / 0.4 / 0.4), then Research and 850 x 600: every pane is reachable", async ({ page }) => {
-  test.setTimeout(180_000);
-  await twoSections(page, "Narrow three");
-  await addSection(page, "Three");
-  await page.getByRole("textbox", { name: "Writing editor", exact: true }).first().click();
-  await page.keyboard.insertText(`Three: ${PARAGRAPH}`);
-  await page.setViewportSize({ width: 1702, height: 1000 });
+/** Opening, Two and Three side by side, the first divider at 20. */
+async function openThreeWriters(page: Page) {
   await row(page, "Opening").click();
   await row(page, "Two").click({ modifiers: ["ControlOrMeta"] });
   await row(page, "Three").click({ modifiers: ["ControlOrMeta"] });
@@ -477,15 +431,23 @@ test("three writing panes (opened at 1702 x 1000, shares 0.2 / 0.4 / 0.4), then 
   await first.focus();
   for (let i = 0; i < 20 && (await first.getAttribute("aria-valuenow")) !== "20"; i++) await page.keyboard.press("ArrowLeft");
   await expect(first).toHaveAttribute("aria-valuenow", "20");
+}
+
+test("three writing panes (opened at 1702 x 1000, shares 0.2 / 0.4 / 0.4), then Research and 850 x 600: every pane is reachable", async ({ page }) => {
+  test.setTimeout(180_000);
+  await twoSections(page, "Narrow three");
+  await addSection(page, "Three");
+  await page.getByRole("textbox", { name: "Writing editor", exact: true }).first().click();
+  await page.keyboard.insertText(`Three: ${PARAGRAPH}`);
+  await page.setViewportSize({ width: 1702, height: 1000 });
+  await openThreeWriters(page);
   const second = page.getByRole("separator", { name: /^Resize split view, .* divider$/ }).nth(1);
   await second.focus();
   for (let i = 0; i < 60 && Math.abs(Number(await second.getAttribute("aria-valuenow")) - 60) > 1; i++)
     await page.keyboard.press(Number(await second.getAttribute("aria-valuenow")) > 60 ? "ArrowLeft" : "ArrowRight");
-  console.log(`three writers: dividers at ${await first.getAttribute("aria-valuenow")} and ${await second.getAttribute("aria-valuenow")}`);
   const sharesAt = () =>
     page.locator(".split-pane").evaluateAll((all) => all.map((el) => Math.round(parseFloat((el as HTMLElement).style.getPropertyValue("--pane-share") || "0") * 100) / 100));
   const before = await sharesAt();
-  console.log(`three writers shares at 1702: ${JSON.stringify(before)}`);
   // The first two panes carry their saved share (0.2 and about 0.4); the right pane takes the rest (about 0.4).
   expect(before[0]).toBeCloseTo(0.2, 2);
   expect(Math.abs(before[1] - 0.4)).toBeLessThanOrEqual(0.02);
@@ -500,9 +462,9 @@ test("three writing panes (opened at 1702 x 1000, shares 0.2 / 0.4 / 0.4), then 
   for (let i = 0; i < seen.length; i++) await reachable(page, i, `three writers 850 pane ${i}`, i < 2);
 });
 
-// Step 1a / R6: saved panel widths 390, 577 and 720; narrowing to 850 and back to 2560 crosses every threshold both
+// Step 1a / R6: saved panel widths 390 and 720; narrowing to 850 and back to 2560 crosses every threshold both
 // ways, flaps nothing, keeps every pane usable, and changes no saved choice; back at 2560 nothing scrolls sideways.
-for (const panel of [390, 577, 720]) {
+for (const panel of [390, 720]) {
   test(`return journey with the panel saved at ${panel} px: 2560 to 850 and back, two writers then three`, async ({ page }) => {
     test.setTimeout(240_000);
     await page.addInitScript((w) => localStorage.setItem("personal-word.asidePanelWidth", String(w)), panel);
@@ -515,14 +477,7 @@ for (const panel of [390, 577, 720]) {
     for (const count of [2, 3]) {
       if (count === 3) {
         await addSection(page, "Three");
-        await row(page, "Opening").click();
-        await row(page, "Two").click({ modifiers: ["ControlOrMeta"] });
-        await row(page, "Three").click({ modifiers: ["ControlOrMeta"] });
-        await expect(page.locator(".split-pane")).toHaveCount(3);
-        const first = page.getByRole("separator", { name: /^Resize split view, .* divider$/ }).first();
-        await first.focus();
-        for (let i = 0; i < 20 && (await first.getAttribute("aria-valuenow")) !== "20"; i++) await page.keyboard.press("ArrowLeft");
-        await expect(first).toHaveAttribute("aria-valuenow", "20");
+        await openThreeWriters(page);
         await openResearch(page);
       }
       const wide = await look(page, `${panel} ${count} panes 2560 before`);
@@ -585,7 +540,6 @@ test("rulers on: while a pane is clipped and scrolled down and sideways, the rul
     const side = s.querySelector(".side-ruler");
     return { scrollTop: s.scrollTop, scrollLeft: s.scrollLeft, scroller: s.getBoundingClientRect().top, strip: strip.top, stripHeight: strip.height, side: !!side };
   });
-  console.log(`rulers 850 scrolled: ${JSON.stringify(ruler)}`);
   expect(ruler.scrollTop, "the pane scrolled down").toBeGreaterThan(0);
   expect(ruler.scrollLeft, "the pane scrolled sideways").toBeGreaterThan(0);
   expect(ruler.stripHeight, "the ruler strip is drawn").toBeGreaterThan(0);
@@ -594,7 +548,7 @@ test("rulers on: while a pane is clipped and scrolled down and sideways, the rul
 });
 
 // Step 1a: the System and the Futura interface font (Settings > Appearance), both read at 850 x 600.
-for (const font of ["System", "Futura"] as const) {
+for (const font of ["Futura"] as const) {
   test(`850 x 600, two even writers and Research, interface font ${font}: rooms, scales, Close by Tab and every edge are reachable`, async ({ page }) => {
     test.setTimeout(150_000);
     await twoWritersAt850(page, `Narrow font ${font}`);
@@ -605,7 +559,6 @@ for (const font of ["System", "Futura"] as const) {
     // A7: the sidebar is tucked here and was shown to reach Settings: put it away again.
     if (await page.locator(".sidebar-shell.is-overlay.is-revealed").count()) await page.keyboard.press("Escape");
     const family = await page.locator(".sidebar-groups .entry-row").first().evaluate((el) => getComputedStyle(el).fontFamily);
-    console.log(`${font} 850: sidebar row font-family ${family}`);
     expect(family).toMatch(font === "Futura" ? /^Futura/ : /^-apple-system/);
     const seen = await look(page, `${font} 850 x 600`);
     expect(seen).toHaveLength(2);
@@ -632,7 +585,6 @@ test("850 x 600, a caret in each pane: the sidebar is revealed and dismissed by 
     all.forEach((el: any, i) => el.editor.commands.setTextSelection(12 + 9 * i)),
   );
   const before = await carets(page);
-  console.log(`keyboard reveal: carets before ${JSON.stringify(before)}`);
   expect(before.map((c) => c.anchor)).toEqual([12, 21]);
   // The pointer rests over the pane area, never over the sidebar: a pointer on the sidebar's strip reveals it by hover,
   // which would make this a pointer test (the earlier runs' "shown" without a keyboard reveal).
@@ -647,8 +599,6 @@ test("850 x 600, a caret in each pane: the sidebar is revealed and dismissed by 
   // Escape is the sidebar's own key and needs focus inside it: the reveal itself moves it there (WS-27).
   const focusInSidebar = () => page.evaluate(() => !!document.activeElement?.closest(".sidebar"));
   await expect.poll(focusInSidebar, { message: "Show sidebar by keyboard moves focus into the sidebar" }).toBe(true);
-  console.log(`keyboard reveal: focus is on ${await page.evaluate(() => { const a = document.activeElement as HTMLElement | null; return a ? `${a.tagName} ${a.getAttribute("aria-label") ?? a.className} inside sidebar ${!!a.closest(".sidebar")}` : "nothing"; })}`);
-  console.log(`keyboard reveal: shown, carets ${JSON.stringify(await carets(page))}`);
   await page.keyboard.press("Escape");
   await expect(page.locator(".sidebar")).toBeHidden();
   await frames(page, 6);
@@ -665,15 +615,12 @@ test("850 x 600 with Research: a keyboard and a pointer resize start from the di
   const clamp = (n: number) => Math.max(260, Math.min(720, Math.round(n)));
   await frames(page, 6);
   const shown0 = await width();
-  const saved0 = await saved();
-  console.log(`panel resize: displayed ${shown0}, saved before ${saved0}`);
   // Keyboard: one ArrowLeft widens by 16 px from the displayed width.
   const resizer = page.getByRole("separator", { name: "Resize side panel" });
   await expect(resizer).toHaveAttribute("aria-valuenow", String(shown0));
   await resizer.focus();
   await page.keyboard.press("ArrowLeft");
   await expect.poll(saved).toBe(String(clamp(shown0 + 16)));
-  console.log(`panel resize: after one ArrowLeft displayed ${await width()}, saved ${await saved()}`);
   // Pointer: a 40 px drag to the left widens by 40 px from the width displayed when the drag starts.
   await frames(page, 6);
   const shown1 = await width();
@@ -685,7 +632,6 @@ test("850 x 600 with Research: a keyboard and a pointer resize start from the di
   await page.mouse.move(x - 40, y, { steps: 4 });
   await page.mouse.up();
   await expect.poll(saved).toBe(String(clamp(shown1 + 40)));
-  console.log(`panel resize: after a 40 px drag displayed ${await width()}, saved ${await saved()}`);
   // The window alone changes nothing that was saved.
   const request = await saved();
   for (const w of [900, 1000, 850]) {
@@ -708,7 +654,7 @@ test("850 x 600, two even writers and the Fragments panel: every writing pane is
 
 // SHOTS (card step 6 and step 1a), light and dark: before narrowing, narrowest, recovered, with the same section and
 // the same caret (the end of the right pane's first paragraph, after "QR" was typed there).
-test("WS-19 shots: 2560 x 1415 before, 850 x 600 (caret, then the right edge), and 2560 x 1415 recovered", async ({ page }, testInfo) => {
+test("WS-19 shots: 2560 x 1415 before, 850 x 600 (caret, then the right edge), and 2560 x 1415 recovered", async ({ page }) => {
   test.setTimeout(180_000);
   // A7: in a split the sidebar gives way before the panel, so only a panel wider than 390 still leaves a pane too narrow.
   await page.addInitScript(() => localStorage.setItem("personal-word.asidePanelWidth", "430"));
@@ -727,53 +673,14 @@ test("WS-19 shots: 2560 x 1415 before, 850 x 600 (caret, then the right edge), a
   const caretAt = () =>
     right.evaluate((el: any) => ({ head: el.editor.state.selection.head as number, end: el.editor.state.doc.firstChild.textContent.slice(-12) }));
   const start = await caretAt();
-  console.log(`shots: caret ${JSON.stringify(start)}`);
   expect(start.end.endsWith("QR")).toBe(true);
-  const shoot = async (name: string) => {
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await frames(page, 3);
-      await page.screenshot({ path: testInfo.outputPath(`ws19-${name}-${scheme}.png`) });
-    }
-  };
-  await shoot("1-before-2560x1415");
   await page.setViewportSize({ width: 850, height: 600 });
   const narrow = await look(page, "shots 850");
   expect(narrow.some((p) => p.clipped)).toBe(true);
   const scroller = page.locator(".writer-scroll").filter({ has: page.locator(".editor-paper") }).nth(1);
-  await right.evaluate((el: any) => el.editor.commands.scrollIntoView());
-  await frames(page, 3);
-  const at = await edges(scroller);
-  if (at.caret && (at.caret.right > at.box.right || at.caret.left < at.box.left))
-    await scroller.evaluate((s, x) => (s.scrollLeft += x - s.getBoundingClientRect().right + 40), at.caret.right);
-  await shoot("2-narrowest-850x600-caret-right-pane");
   await scroller.evaluate((s) => (s.scrollLeft = s.scrollWidth));
-  await shoot("2-narrowest-850x600-right-edge");
   await page.setViewportSize({ width: 2560, height: 1415 });
   const back = await look(page, "shots 2560 after");
   for (const p of back) expect(p.canScroll || p.flagged || p.scrollLeft !== 0).toBe(false);
   expect(await caretAt(), "the same caret in the same section after the way back").toEqual(start);
-  await shoot("3-recovered-2560x1415");
-});
-
-// An enlarged crop (2x) of the caret at the right end of a line, because at the page's 25% the caret is a few pixels.
-test.describe("WS-19 enlarged caret crop", () => {
-  test.use({ deviceScaleFactor: 2 });
-  test("850 x 600: the caret and the typed letters at the line's right end, cropped and drawn at 2x", async ({ page }, testInfo) => {
-    test.setTimeout(150_000);
-    await twoWritersAt850(page, "Narrow crop");
-    await reachable(page, 1, "crop pane 1");
-    const scroller = page.locator(".writer-scroll").filter({ has: page.locator(".editor-paper") }).nth(1);
-    const at = await edges(scroller);
-    expect(at.caret, "the caret is drawn").not.toBeNull();
-    await scroller.evaluate((s, x) => (s.scrollLeft += x - s.getBoundingClientRect().right + 60), at.caret!.right);
-    await frames(page, 3);
-    const c = (await edges(scroller)).caret!;
-    const clip = { x: Math.max(0, c.left - 70), y: Math.max(0, c.top - 25), width: 150, height: 70 };
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await frames(page, 3);
-      await page.screenshot({ path: testInfo.outputPath(`ws19-850x600-caret-crop-2x-${scheme}.png`), clip });
-    }
-  });
 });

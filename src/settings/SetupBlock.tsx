@@ -1,10 +1,13 @@
-import { saveFile } from "../native/saveFile";
+import { saveJson } from "../native/saveFile";
 import { FilePicker } from "../components/controls/FilePicker";
 import { useState } from "react";
+import { useOptionalAppContext } from "../actions/context";
 import { Dropdown } from "../components/Dropdown";
 import { setInterfaceFont } from "../fonts/registry";
 import { readTemplates } from "../app/sessionState";
-import { BUILT_IN_LOOKS, applyLook, customLooks, deleteCustomLook, resolveLook, saveCustomLook } from "../looks/looks";
+import { whyOf } from "../save-queue";
+import { BUILT_IN_LOOKS } from "../looks/builtin";
+import { applyLook, customLooks, deleteCustomLook, resolveLook, saveCustomLook } from "../looks/looks";
 import { exportLookFile, loadLookFile } from "../looks/lookFile";
 import { MAX_FILE_BYTES, exportTemplateFile, readTemplateFile } from "../templates/templateFile";
 import { writingTemplates, type WritingTemplate } from "../templates";
@@ -19,12 +22,6 @@ import { readSetting, useSetting, writeSetting } from "./store";
 
 const TOO_LARGE = "Nothing was changed. The file is over 1 MB.";
 const UNREADABLE = "Nothing was changed. That file could not be read.";
-
-async function saveJson(name: string, data: string): Promise<boolean> {
-  const result = await saveFile({ name, data, type: "application/json" });
-  if (result.outcome === "failed") throw result.message;
-  return result.outcome !== "cancelled";
-}
 
 /** A button that opens a file chooser; the chosen file's text goes to `onText`, or `onRefused` says why it was not read. */
 function LoadButton({ label, accept, fileLabel, onText, onRefused }: { label: string; accept: string; fileLabel: string; onText: (text: string) => void; onRefused: (text: string) => void }) {
@@ -46,7 +43,7 @@ function Status({ note }: { note: { text: string; error: boolean } | null }) {
   return note ? <p className="settings-status" role="status" data-error={note.error || undefined}>{note.text}</p> : null;
 }
 type Note = { text: string; error: boolean } | null;
-const failed = (error: unknown): Note => ({ text: error instanceof Error ? error.message : "That did not work.", error: true });
+const failed = (error: unknown): Note => ({ text: whyOf("That did not work", error), error: true });
 
 /** Run a load; any throw leaves everything as it was and says so. */
 function guarded(setNote: (n: Note) => void, run: () => void) {
@@ -76,10 +73,7 @@ export function SetupBlock() {
       const result = loadSetup(text);
       if (!result.ok) return refused(`Nothing was changed. ${result.reason}`);
       refresh();
-      let used = false;
       const run = () => {
-        if (used) return;
-        used = true;
         setUndo(null);
         const back = result.undo();
         if (back.ok) refresh();
@@ -101,6 +95,8 @@ export function SetupBlock() {
 }
 
 export function NewProjectBlock() {
+  // As "Back up now": with no project open there are no settings to take.
+  const project = useOptionalAppContext()?.project ?? null;
   const [defaults] = useSetting(newProjectDefaults);
   const [note, setNote] = useState<Note>(null);
   const empty = Object.keys(defaults).length === 0;
@@ -111,7 +107,7 @@ export function NewProjectBlock() {
   return (
     <div className="stack gap-3 settings-block">
       <div className="cluster gap-3 settings-actions">
-        <button type="button" className="settings-button" onClick={useThis}>{L.useThisProject}</button>
+        <button type="button" className="settings-button" disabled={!project} onClick={useThis}>{L.useThisProject}</button>
         <button type="button" className="settings-text-action" disabled={empty} onClick={() => { writeSetting(newProjectDefaults, {}); setNote({ text: "New projects start as before.", error: false }); }}>{L.clearDefaults}</button>
       </div>
       <Status note={note} />
@@ -144,10 +140,7 @@ export function LookFileButtons() {
     writeSetting(lookId, BUILT_IN_LOOKS[0].id);
     deleteCustomLook(id);
     repaintLook();
-    let used = false;
     const run = () => {
-      if (used) return;
-      used = true;
       setUndo(null);
       saveCustomLook(look);
       writeSetting(lookId, look.id);

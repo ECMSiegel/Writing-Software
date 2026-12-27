@@ -2,7 +2,7 @@ import { newProject } from "../model";
 import { defaultDocumentSettings, type DocumentSettings } from "../research/types";
 import type { ExportProject, HeaderBand } from "./document";
 
-/** One small project that shows everything a page can print, and what every export must print of it (X1 to X5). */
+/** One small project that shows everything a page can print, and what every export must print of it. */
 export type ParityCase = "blank" | "screenplay" | "chicago";
 /** The two section names in the sidebar: no export prints them. */
 export const PARITY_SIDEBAR_NAMES = ["Zebra notes", "Quokka draft"] as const;
@@ -87,7 +87,7 @@ const PLAIN: ParityFacts = {
   ],
   headerBand: { text: "Siegel", alone: true, side: "left" },
 };
-/** Written by hand from the card, never computed. */
+/** Written by hand, never computed. */
 export const parityFacts: Record<ParityCase, ParityFacts> = {
   blank: PLAIN,
   screenplay: { ...PLAIN, titleLine: true },

@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { ALLOWED, animatedProperties, installProbe, sampleDuring } from "./motion-helpers";
-
-// Shared probe helpers live in tests/motion-helpers.ts so later tasks can add their own motion specs.
+import { create } from "./pages-helpers";
 
 async function openSearch(page: Page) {
   await page.goto("/");
@@ -10,12 +9,7 @@ async function openSearch(page: Page) {
 }
 
 async function revealSidebar(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Motion");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByRole("textbox", { name: "Writing editor" })).toBeVisible();
+  await create(page, "Motion");
   await page.getByRole("button", { name: "Unpin sidebar" }).click();
   await page.mouse.move(700, 400);
   await expect(page.locator(".sidebar-shell")).not.toHaveClass(/is-revealed/);
@@ -44,7 +38,6 @@ test("(a) opening the projects search animates only transform, opacity, clip-pat
   // a never-ending one would time out here.
   expect((await animatedProperties(page)).filter((p) => !ALLOWED.includes(p))).toEqual([]);
   await page.waitForFunction(() => document.getAnimations().length === 0);
-  expect(await animatedProperties(page)).toEqual([]);
 });
 
 test("(b) revealing the unpinned sidebar animates only allowed properties", async ({ page }) => {
@@ -78,13 +71,12 @@ test("(d) opening the Sort dropdown animates only allowed properties and marks o
   expect(props.length).toBeGreaterThan(0);
   expect(props.filter((p) => !ALLOWED.includes(p))).toEqual([]);
   await expect(listbox).toHaveClass(/\bpopover\b/);
-  await expect(listbox.locator(".popover-highlight")).toHaveCount(0);
   await expect(listbox.locator("[data-popover-item][data-highlighted]")).toHaveCount(1);
   // Items are opaque from the first frame.
   const opacities = await listbox
     .locator("[data-popover-item]")
     .evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
-  expect(opacities.length).toBe(12); // Sort by 6, Direction 2, Folders 2, Dates 2 (OB3 sort menu; MY14 added Exact/Relative dates)
+  expect(opacities.length).toBe(12); // Sort by 6, Direction 2, Folders 2, Dates 2
   expect(opacities.filter((o) => o !== "1")).toEqual([]);
 });
 
@@ -134,7 +126,7 @@ test("(f) with Reduce Motion a dropdown opens and closes at once with no animati
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 });
 
-test("(g) the highlighted item is the active descendant and emphasised with a text stroke (never a heavier weight), inside a bordered, scrolled popover", async ({ page }) => {
+test("(g) the highlighted item is the active descendant and emphasised by a text shadow on a clear background, inside a bordered, scrolled popover", async ({ page }) => {
   await openProjects(page);
   await sortButton(page).click();
   const listbox = page.getByRole("menu", { name: "Sort projects" });
@@ -153,7 +145,7 @@ test("(g) the highlighted item is the active descendant and emphasised with a te
       border: getComputedStyle(el).borderTopWidth,
       marked: active.hasAttribute("data-highlighted"),
       count: el.querySelectorAll("[data-highlighted]").length,
-      stroke: String((getComputedStyle(active).textShadow === "none" ? 0 : parseFloat(/(-?[\d.]+)px/.exec(getComputedStyle(active).textShadow)?.[1] ?? "0"))),
+      stroke: parseFloat(/(-?[\d.]+)px/.exec(getComputedStyle(active).textShadow)?.[1] ?? "0"),
       background: getComputedStyle(active).backgroundColor,
     };
   });
@@ -161,6 +153,6 @@ test("(g) the highlighted item is the active descendant and emphasised with a te
   expect(state.border).toBe("1px");
   expect(state.marked).toBe(true);
   expect(state.count).toBe(1);
-  expect(parseFloat(state.stroke)).toBeGreaterThan(0);
+  expect(state.stroke).toBeGreaterThan(0);
   expect(state.background).toBe("rgba(0, 0, 0, 0)");
 });

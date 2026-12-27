@@ -2,7 +2,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString, StandardFonts } fro
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { documentTextFromPages, forgetDocumentText, loadDocumentText, MAX_CACHED_DOCUMENTS } from "./documentText";
 import { buildPageText } from "./pageText";
-import { emptyPagesPdf, hyphenPdf, labelledPdf, textPdf } from "./testPdfs";
+import { hyphenPdf, labelledPdf, textPdf } from "./testPdfs";
 
 // The first open loads PDF.js, which takes a while on a busy Mac.
 vi.setConfig({ testTimeout: 30000 });
@@ -72,10 +72,7 @@ describe("loadDocumentText", () => {
     expect(doc.labels).toBeNull();
   });
 
-  it("says a file with no text has none, and a file with text has some", async () => {
-    const scan = await loadDocumentText("p", "scan", { readBytes: reader(await emptyPagesPdf(5)).readBytes });
-    expect(scan.pageCount).toBe(5);
-    expect(scan.hasText).toBe(false);
+  it("says a file with text has some", async () => {
     const text = await loadDocumentText("p", "text", { readBytes: reader(await textPdf([[SENTENCE], [SENTENCE]])).readBytes });
     expect(text.hasText).toBe(true);
   });

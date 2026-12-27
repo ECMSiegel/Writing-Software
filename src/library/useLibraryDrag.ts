@@ -45,7 +45,7 @@ export function useLibraryDrag({
   tree: RefObject<HTMLElement | null>;
   /** Off while searching or before the library has loaded. */
   enabled: boolean;
-  /** The model's facts about a drawn row (container, depth, ancestors, pinned band...). */
+  /** The model's facts about a drawn row (container, ancestors, pinned band...). */
   info: (key: ItemKey) => DragRowInfo | undefined;
   /** Folders on top: a before/after of the other kind is not offered (outlineDropTarget). */
   foldersFirst: boolean;

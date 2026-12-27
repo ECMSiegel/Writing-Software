@@ -1,5 +1,5 @@
 // Where the writer was in each section, kept in memory until the app quits (K11). Nothing is written to storage
-// and nothing is forgotten when the project changes. `recordPlace` and `applyPlace` in restorePlace.ts fill and use it.
+// and nothing is forgotten when the project changes. `trackPlace` and `applyArrival` in arrival.ts fill and use it.
 import type { JSONContent } from "@tiptap/react";
 
 export type Place = {
@@ -23,6 +23,3 @@ export const placeMemory = {
     places.set(key(projectId, entryId), place);
   },
 };
-
-/** The stored place of a section; null only for a section never opened. */
-export const capturePlace = (projectId: string, entryId: string): Place | null => placeMemory.get(projectId, entryId) ?? null;

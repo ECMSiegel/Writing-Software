@@ -1,4 +1,4 @@
-import { parseProperties, parseValues, type PropertyDef, type PropertyValues } from "./properties";
+import { parseProperties, parseValues, record, type PropertyDef, type PropertyValues } from "./properties";
 
 export type LibraryFolder = {
   id: string;
@@ -34,8 +34,6 @@ export function parseKey(key: ItemKey): { kind: "folder" | "project"; id: string
 const isItemKey = (value: unknown): value is ItemKey =>
   typeof value === "string" && value.length > 2 && (value.startsWith("f:") || value.startsWith("p:"));
 
-export type Summary = { id: string };
-
 export const ROOT = "root";
 export const emptyLibrary: LibraryState = {
   version: 1,
@@ -43,23 +41,6 @@ export const emptyLibrary: LibraryState = {
   placement: {},
   order: {},
 };
-
-const record = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
-function copyState(state: LibraryState): LibraryState {
-  return {
-    version: 1,
-    folders: state.folders.map((folder) => ({ ...folder })),
-    placement: { ...state.placement },
-    order: Object.fromEntries(
-      Object.entries(state.order).map(([key, ids]) => [key, [...ids]]),
-    ),
-    ...(state.pins ? { pins: [...state.pins] } : {}),
-    ...(state.properties ? { properties: state.properties.map((p) => ({ ...p, ...(p.options ? { options: [...p.options] } : {}) })) } : {}),
-    ...(state.values ? { values: Object.fromEntries(Object.entries(state.values).map(([id, v]) => [id, Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Array.isArray(x) ? [...x] : x]))])) } : {}),
-  };
-}
 
 /** A library object written by another version of the app: callers treat it as a read error and
  *  never write over it (reading it as empty would lose its folders on the next save). */
@@ -160,6 +141,17 @@ export function containerOf(state: LibraryState, projectId: string): string {
     : ROOT;
 }
 
+/** The folder and those around it, from the top level down; a loop stops it. */
+export function folderChain(state: LibraryState, id: string | null): LibraryFolder[] {
+  const chain: LibraryFolder[] = [];
+  for (let at = state.folders.find((f) => f.id === id); at && !chain.includes(at); at = state.folders.find((f) => f.id === chain[0].parent))
+    chain.unshift(at);
+  return chain;
+}
+
+/** "Essays / Drafts": the folder's names from the top level down. */
+export const folderPath = (state: LibraryState, id: string): string => folderChain(state, id).map((f) => f.name).join(" / ");
+
 export function childFolders(state: LibraryState, parent: string | null): LibraryFolder[] {
   return state.folders.filter((folder) => folder.parent === parent);
 }
@@ -170,23 +162,22 @@ export function addFolder(
   parent: string | null,
 ): { state: LibraryState; id: string } {
   const id = crypto.randomUUID();
-  return {
-    state: { ...copyState(state), folders: [...state.folders.map((folder) => ({ ...folder })), { id, name: name.trim(), parent }] },
-    id,
-  };
+  const next = structuredClone(state);
+  next.folders.push({ id, name: name.trim(), parent });
+  return { state: next, id };
 }
 
 export function renameFolder(state: LibraryState, id: string, name: string): LibraryState {
   const trimmed = name.trim();
   if (!trimmed || !state.folders.some((folder) => folder.id === id)) return state;
-  const next = copyState(state);
+  const next = structuredClone(state);
   next.folders = next.folders.map((folder) => folder.id === id ? { ...folder, name: trimmed } : folder);
   return next;
 }
 
 export function setFolderColour(state: LibraryState, id: string, colour: string | undefined): LibraryState {
   if (!state.folders.some((folder) => folder.id === id)) return state;
-  const next = copyState(state);
+  const next = structuredClone(state);
   next.folders = next.folders.map((folder) => {
     if (folder.id !== id) return folder;
     const updated = { ...folder };
@@ -199,7 +190,7 @@ export function setFolderColour(state: LibraryState, id: string, colour: string 
 
 export function setFolderCollapsed(state: LibraryState, id: string, collapsed: boolean): LibraryState {
   if (!state.folders.some((folder) => folder.id === id)) return state;
-  const next = copyState(state);
+  const next = structuredClone(state);
   next.folders = next.folders.map((folder) => folder.id === id ? { ...folder, collapsed } : folder);
   return next;
 }
@@ -207,13 +198,8 @@ export function setFolderCollapsed(state: LibraryState, id: string, collapsed: b
 export function moveFolder(state: LibraryState, id: string, parent: string | null): LibraryState {
   const folder = state.folders.find((item) => item.id === id);
   if (!folder || (parent !== null && !state.folders.some((item) => item.id === parent))) return state;
-  if (parent === id) return state;
-  let ancestor = parent;
-  while (ancestor !== null) {
-    if (ancestor === id) return state;
-    ancestor = state.folders.find((item) => item.id === ancestor)?.parent ?? null;
-  }
-  const next = copyState(state);
+  if (folderChain(state, parent).some((item) => item.id === id)) return state;
+  const next = structuredClone(state);
   next.folders = next.folders.map((item) => item.id === id ? { ...item, parent } : item);
   return next;
 }
@@ -227,38 +213,10 @@ function setPins(state: LibraryState, pins: ItemKey[]) {
 
 const folderOrderKey = (parent: string | null) => `folders:${parent ?? ROOT}`;
 
-export function orderedFolders(state: LibraryState, parent: string | null, shown: LibraryFolder[]): LibraryFolder[] {
-  const order = state.order[folderOrderKey(parent)];
-  if (!order) return shown;
-  const rank = new Map(order.map((id, index) => [id, index]));
-  return [...shown].sort((a, b) => {
-    const ar = rank.get(a.id);
-    const br = rank.get(b.id);
-    if (ar === undefined && br === undefined) return shown.indexOf(a) - shown.indexOf(b);
-    if (ar === undefined) return -1;
-    if (br === undefined) return 1;
-    return ar - br;
-  });
-}
-
-export function reorderFolder(
-  state: LibraryState,
-  parent: string | null,
-  shownFolderIds: string[],
-  id: string,
-  toIndex: number,
-): LibraryState {
-  const rest = shownFolderIds.filter((item) => item !== id);
-  rest.splice(Math.max(0, Math.min(toIndex, rest.length)), 0, id);
-  const next = copyState(state);
-  next.order[folderOrderKey(parent)] = rest;
-  return next;
-}
-
 export function deleteFolder(state: LibraryState, id: string): LibraryState {
   const folder = state.folders.find((item) => item.id === id);
   if (!folder) return state;
-  const next = copyState(state);
+  const next = structuredClone(state);
   next.folders = next.folders.map((item) => item.parent === id ? { ...item, parent: folder.parent } : item).filter((item) => item.id !== id);
   for (const [projectId, folderId] of Object.entries(next.placement)) {
     if (folderId !== id) continue;
@@ -277,43 +235,12 @@ export function deleteFolder(state: LibraryState, id: string): LibraryState {
 }
 
 export function fileProject(state: LibraryState, projectId: string, folder: string | null): LibraryState {
-  const next = copyState(state);
+  const next = structuredClone(state);
   if (folder === null) delete next.placement[projectId];
   else next.placement[projectId] = folder;
-  for (const key of Object.keys(next.order))
-    next.order[key] = next.order[key].filter((id) => id !== projectId);
   const gone = itemKey("project", projectId);
   for (const key of Object.keys(next.order))
-    if (key.startsWith("items:")) next.order[key] = next.order[key].filter((item) => item !== gone);
-  return next;
-}
-
-export function orderedProjects<T extends Summary>(state: LibraryState, container: string, shown: T[]): T[] {
-  const order = state.order[container];
-  if (!order) return shown;
-  const shownById = new Map(shown.map((project) => [project.id, project]));
-  const listed = new Set(order);
-  return [
-    ...shown.filter((project) => !listed.has(project.id)),
-    ...order.flatMap((id) => shownById.has(id) ? [shownById.get(id)!] : []),
-  ];
-}
-
-export function hasCustomOrder(state: LibraryState, container: string): boolean {
-  return Object.prototype.hasOwnProperty.call(state.order, container);
-}
-
-export function moveProject(
-  state: LibraryState,
-  container: string,
-  shownIds: string[],
-  projectId: string,
-  toIndex: number,
-): LibraryState {
-  const order = shownIds.filter((id) => id !== projectId);
-  order.splice(Math.max(0, Math.min(toIndex, order.length)), 0, projectId);
-  const next = copyState(state);
-  next.order[container] = order;
+    next.order[key] = next.order[key].filter((item) => item !== projectId && item !== gone);
   return next;
 }
 
@@ -348,7 +275,7 @@ export function placeBeside(
   const at = neighbour === null ? -1 : list.indexOf(neighbour);
   if (at < 0) list.push(key);
   else list.splice(side === "before" ? at : at + 1, 0, key);
-  const next = copyState(state);
+  const next = structuredClone(state);
   next.order[itemsKey(container)] = [...new Set(list)];
   return next;
 }
@@ -356,7 +283,7 @@ export function placeBeside(
 export function togglePin(state: LibraryState, key: ItemKey): LibraryState {
   const pins = state.pins ?? [];
   if (!pins.includes(key) && pins.length >= PIN_LIMIT) return state;
-  const next = copyState(state);
+  const next = structuredClone(state);
   setPins(next, pins.includes(key) ? pins.filter((item) => item !== key) : [...pins, key]);
   return next;
 }

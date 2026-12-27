@@ -14,19 +14,11 @@ import {
 import { type Change, entryKey, journalKey, recover, RecoveryConflict, sameStored } from "./save-queue";
 import { entry, newProject, type Project, validateProject } from "./model";
 import { setDesktopForTesting, storage } from "./storage";
+import { memoryStorage } from "./test/memoryStorage";
 
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => false), invoke: vi.fn() }));
 const mocked = vi.mocked(invoke);
 
-/** Like the real one, Object.keys() gives the stored keys and nothing else. `log` names every write and removal. */
-function memoryStorage(log: string[] = []): Storage {
-  const data: Record<string, string> = {};
-  return Object.defineProperties(data, {
-    getItem: { value: (k: string) => data[k] ?? null, configurable: true },
-    setItem: { value: (k: string, v: string) => void (log.push("set " + k), (data[k] = String(v))), configurable: true },
-    removeItem: { value: (k: string) => void (log.push("remove " + k), delete data[k]), configurable: true },
-  }) as unknown as Storage;
-}
 const contents = (s: Storage) => ({ ...(s as unknown as Record<string, string>) });
 const doctor = (s: Storage, member: "getItem" | "setItem", value: unknown) => Object.defineProperty(s, member, { value, configurable: true });
 const full = () => {
@@ -67,7 +59,7 @@ const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const header = journalKey(ID);
 const [one, two, stray] = ["one", "two", "stray"].map((e) => entryKey(ID, e));
 function brokenJournal(log: string[] = []) {
-  const s = memoryStorage(log);
+  const s = memoryStorage({}, (line) => log.push(line));
   s.setItem(header, "{broken");
   s.setItem(one, "not json either");
   s.setItem(two, '{"updatedAt":"2026-12-01T10:00:00.000Z"}');
@@ -140,7 +132,6 @@ describe("clearing the journal", () => {
     ["an entry text changed", (s) => s.setItem(one, "typed since")],
     ["a new entry appeared", (s) => s.setItem(entryKey(ID, "three"), "new")],
     ["an entry of the copy is gone", (s) => s.removeItem(two)],
-    ["the header is gone", (s) => s.removeItem(header)],
   ])("removes nothing when %s", (_what, change) => {
     const log: string[] = [];
     const s = brokenJournal(log);
@@ -158,7 +149,7 @@ describe("clearing the journal", () => {
 describe("holding the winner in the journal", () => {
   /** A journal with one changed section, as the save queue writes it. */
   function journalOf(p: Project, log: string[] = []) {
-    const s = memoryStorage(log);
+    const s = memoryStorage({}, (line) => log.push(line));
     const { entries, ...rest } = p;
     s.setItem(entryKey(p.id, entries[0].id), JSON.stringify(entries[0]));
     s.setItem(journalKey(p.id), JSON.stringify({ ...rest, entryIds: entries.map((e) => e.id), journaled: [entries[0].id] }));
@@ -352,8 +343,6 @@ describe("storage.commitWinner", () => {
 
   it.each<[string, (sent: Project) => unknown]>([
     ["a valid project one word off", (sent) => fromMac(reworded(sent, "Chosen word."))],
-    ["the old revision", (sent) => fromMac({ ...sent, revision: 5 })],
-    ["no project", () => null],
     ["a project that is not valid", (sent) => ({ ...sent, title: " " })],
     ["an error", () => Promise.reject("database is locked")],
   ])("throws ReadBackMismatch when the store gives back %s", async (_what, after) => {

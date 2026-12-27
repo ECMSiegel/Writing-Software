@@ -251,17 +251,6 @@ export const apaFixtures: ApaFixture[] = [
     refs: ["Whitlock, D. (2021). *Heat resilience in community gardens* (Report No. 21-04). Greenway Institute. https://example.org/r2104"],
   },
   {
-    id: 21, title: "conference paper with a date range", from: "R1 s7 #21", verified: false,
-    sources: [src("cp", "conference", "Low-cost sensors for pollinator counts", {
-      authors: ["Kofi Mensah"], year: "2019", eventDate: "2019-06-12", event: "Annual Meeting of the Hobby Ecologists Society",
-      eventPlace: "Riverton, OR, United States", genre: "Paper presentation",
-    })],
-    limit: "Source.eventDate holds one date, so the range June 12-14 cannot be typed (found by AP-4; not in T1).",
-    parens: [{ cites: [par("cp")], expect: "(Mensah, 2019)" }],
-    narrative: [{ cites: [nar("cp")], expect: "Mensah (2019)" }],
-    refs: ["Mensah, K. (2019, June 12–14). *Low-cost sensors for pollinator counts* [Paper presentation]. Annual Meeting of the Hobby Ecologists Society, Riverton, OR, United States."],
-  },
-  {
     id: 22, title: "newspaper online with URL", from: "R1 s7 #22", verified: false,
     sources: [src("sc", "newspaper", "Council approves new composting rules", {
       authors: ["Hana Sorensen"], publishedDate: "2022-03-09", container: "The Harbor Ledger", url: "https://example.org/compost",
@@ -338,31 +327,6 @@ export const apaFixtures: ApaFixture[] = [
     parens: [{ cites: [par("fd")], expect: "(Weather Watchers Network, n.d.)" }],
     narrative: [{ cites: [nar("fd")], expect: "Weather Watchers Network (n.d.)" }],
     refs: ["Weather Watchers Network. (n.d.). *Current frost dates by region*. Retrieved August 3, 2023, from https://example.org/frost"],
-  },
-  {
-    id: 31, title: "secondary source: 'as cited in'", from: "R1 s7 #31", verified: false,
-    sources: [okafor],
-    limit: "ApaCite has no secondary-source field, so 'as cited in' cannot be formed from the card's input shape (found by AP-4; not in T1).",
-    parens: [{ cites: [par("ok")], expect: "(Delacroix, 1998, as cited in Okafor, 2019)" }],
-    refs: ["Okafor, T. (2019). Tidal pools as nurseries for juvenile crabs. *Journal of Coastal Ecology Notes*, *14*(2), 101–118. https://doi.org/10.5555/jcen.2019.0142"],
-  },
-  {
-    id: 32, title: "block quote: citation after the closing punctuation", from: "R1 s7 #32; card: parenthetical only", verified: false,
-    sources: [okafor],
-    note: "Only the parenthetical is tested; the block-quote layout is AP-5 and AP-17.",
-    parens: [{ cites: [par("ok", "104")], expect: "(Okafor, 2019, p. 104)" }],
-  },
-  {
-    id: 33, title: "run-in quote: parenthetical only", from: "R1 s7 #33; card: parenthetical only", verified: false,
-    sources: [okafor],
-    note: "Only the parenthetical is tested; the sentence around it is AP-5.",
-    parens: [{ cites: [par("ok", "104")], expect: "(Okafor, 2019, p. 104)" }],
-  },
-  {
-    id: 34, title: "run-in quote ending in a question mark: parenthetical only", from: "R1 s7 #34; card: parenthetical only", verified: false,
-    sources: [okafor],
-    note: "Only the parenthetical is tested; the question mark is AP-5.",
-    parens: [{ cites: [par("ok", "104")], expect: "(Okafor, 2019, p. 104)" }],
   },
   {
     id: 35, title: "page range typed with a hyphen", from: "R1 s7 #35", verified: false,

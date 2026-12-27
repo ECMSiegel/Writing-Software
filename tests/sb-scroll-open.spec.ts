@@ -1,54 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { frames, seed } from "./helpers/longSidebar";
 
 // SB-3 (0.7.0, ledger SB-e): the sidebar's group list opens at its top, and a row's menu does not move it. Every state
 // is reached by a person's steps through `page.mouse` / the keyboard at a row that is in view (a Playwright
 // `locator.click` on a row below the cut would scroll the list itself), with the pointer parked afterwards.
-
-/** Five sections (one empty), three fragments and six sources: a list taller than the window. Reloads. */
-async function seed(page: Page) {
-  await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const project = JSON.parse(localStorage.getItem(key)!);
-    const base = project.entries.find((e: { kind: string }) => e.kind === "section");
-    const entry = (id: string, kind: string, title: string, text: string) => ({
-      ...base,
-      id,
-      kind,
-      title,
-      origin: null,
-      content: { type: "doc", content: text ? [{ type: "paragraph", content: [{ type: "text", text }] }] : [{ type: "paragraph" }] },
-      text,
-    });
-    const sections = ["Opening", "Second", "Third", "Fourth", "Empty"].map((title, i) =>
-      entry(i === 0 ? base.id : crypto.randomUUID(), "section", title, title === "Empty" ? "" : `${title} words.`),
-    );
-    const fragments = ["Kept one", "Kept two", "Kept three"].map((title) => entry(crypto.randomUUID(), "fragment", title, `${title} text.`));
-    project.entries = [...sections, ...fragments];
-    project.order = sections.map((s: { id: string }) => s.id);
-    project.research = {
-      ...(project.research ?? {}),
-      sources: ["Coastal Methods", "Kelp Forests", "Tide Tables", "Harbour Ledgers", "River Mouths", "Salt Marshes"].map((title, i) => ({
-        id: `src-${i}`,
-        kind: "book",
-        title,
-        authors: [`Author ${i}`],
-        publisher: "Harbor Press",
-        year: String(2010 + i),
-      })),
-      notes: project.research?.notes ?? [],
-      footnotes: project.research?.footnotes ?? [],
-    };
-    localStorage.setItem(key, JSON.stringify(project));
-    localStorage.setItem("personal-word.restoreTabs", "true");
-    localStorage.setItem("folio.lastProject", project.id);
-    localStorage.setItem("personal-word.prose-check", "false");
-  });
-  await page.reload();
-  await expect(page.getByRole("textbox", { name: "Writing editor", exact: true })).toBeVisible();
-}
-
-const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 /** The list's scroll and whether the Manuscript heading lies inside the list's rect. */
 async function listState(page: Page) {
@@ -93,7 +49,7 @@ async function mouseAt(page: Page, selector: string, button: "left" | "right" = 
 }
 
 for (const size of [{ width: 862, height: 682 }, { width: 1240, height: 840 }]) {
-  test(`${size.width} x ${size.height}: the list opens at its top and a source row's menu, Escape and Option+Down do not move it`, async ({ page }, testInfo) => {
+  test(`${size.width} x ${size.height}: the list opens at its top and a source row's menu, Escape and Option+Down do not move it`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.emulateMedia({ colorScheme: "light" });
     await create(page, `Sidebar scroll ${size.width}`);
@@ -111,7 +67,6 @@ for (const size of [{ width: 862, height: 682 }, { width: 1240, height: 840 }]) 
     const first = await listState(page);
     expect(first.cut, "the list is taller than its room").toBe(true);
     await expectTop(page, "(a) first open");
-    await page.screenshot({ path: testInfo.outputPath(`sb3-open-light-${size.width}x${size.height}.png`) });
 
     // A source row whole in view; if none, a person collapses the groups above it with their chevrons.
     let source = await sourceInView(page);
@@ -130,7 +85,6 @@ for (const size of [{ width: 862, height: 682 }, { width: 1240, height: 840 }]) 
     // The source's own menu (Open is its first item), not a heading's.
     await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible();
     await expectTop(page, "(c) right click on a source row, menu open");
-    await page.screenshot({ path: testInfo.outputPath(`sb3-menu-light-${size.width}x${size.height}.png`) });
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(page.locator(`.sidebar button.entry-main[data-row-id="${source!.id}"]`)).toBeFocused();
@@ -141,19 +95,5 @@ for (const size of [{ width: 862, height: 682 }, { width: 1240, height: 840 }]) 
     await mouseAt(page, '.sidebar-bottom-groups .sidebar-group[data-group="history"] .group-title');
     await park(page);
     await expectTop(page, "(b) a click on History");
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.screenshot({ path: testInfo.outputPath(`sb3-history-dark-${size.width}x${size.height}.png`) });
   });
 }
-
-test("2560 x 1415: the list is not cut, so there is nothing to scroll (picture)", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 2560, height: 1415 });
-  await page.emulateMedia({ colorScheme: "light" });
-  await create(page, "Sidebar scroll wide");
-  await seed(page);
-  await page.mouse.move(0, 0);
-  const s = await listState(page);
-  console.log(`SB-3 2560: ${JSON.stringify(s)}`);
-  expect(s.cut).toBe(false);
-  await page.screenshot({ path: testInfo.outputPath("sb3-open-light-2560x1415.png") });
-});

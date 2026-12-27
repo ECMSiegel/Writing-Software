@@ -1,31 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { allActions } from "../actions/registry";
+import type { AppContext } from "../actions/context";
+import { allActions, getAction } from "../actions/registry";
 import { newProject, type Project } from "../model";
-import { sidebarHidden } from "../settings/defs/sidebar";
-import { rowShown, sidebarRows, withRowHidden, withRowShown } from "./sidebarRows";
+import { rowShown, withRowHidden, withRowShown } from "./sidebarRows";
 
 const stored = (hidden: string[]): Project => ({ ...newProject("Rows"), sidebarHidden: hidden });
 
-describe("sidebar rows", () => {
-  it("declares each row once with today's labels and places", () => {
-    expect(sidebarRows.map((r) => [r.id, r.place, r.label, r.goLabel])).toEqual([
-      ["contents", "top", "Contents", "Contents"],
-      ["fragments", "contents", "Fragments", "Fragments"],
-      ["research", "contents", "Research", "Research"],
-      ["bibliography", "contents", "Bibliography", "Bibliography"],
-      ["comments", "bottom", "Comments", "Comments"],
-      ["history", "bottom", "Snapshots & history", "Snapshots & history"],
-      ["settings", "bottom", "Settings", "Settings"],
-    ]);
-    expect(sidebarRows.filter((r) => r.hideable).map((r) => r.id)).toEqual(["contents", "fragments", "research", "comments", "history"]);
-  });
-});
-
 describe("the command palette, which lists every action", () => {
-  it('has no "Go to Read"', () => {
+  // Without it, hiding the Fragments row removes the only way into the Fragment library (area 3, finding 7).
+  it('opens the Fragment library by "Go to Fragments", listed before Research, also when its row is hidden', () => {
     const go = allActions().filter((a) => a.id.startsWith("go:"));
-    expect(go.map((a) => a.id)).toContain("go:history");
-    expect(go.map((a) => a.label)).not.toContain("Go to Read");
+    expect(go.map((a) => a.label)).toEqual([
+      "Go to Contents", "Go to Fragments", "Go to Research", "Go to Snapshots & history", "Go to Bibliography",
+    ]);
+    const fragments = getAction("go:fragments")!;
+    const went: string[] = [];
+    const ctx = { project: withRowHidden(newProject("Rows"), "fragments"), go: (to: string) => went.push(to) } as unknown as AppContext;
+    expect(fragments.enabled!(ctx)).toBe(true);
+    void fragments.run(ctx);
+    expect(went).toEqual(["fragments"]);
+    expect(fragments.enabled!({ ...ctx, project: null })).toBe(false);
   });
 });
 
@@ -42,12 +36,5 @@ describe("hiding a row", () => {
     const p = newProject("Rows");
     expect(rowShown(p, "comments")).toBe(true);
     expect(rowShown(withRowHidden(p, "comments"), "comments")).toBe(false);
-  });
-});
-
-describe("hidden filter of the sidebar.hidden setting", () => {
-  it("keeps every stored id, also ones this version does not know", () => {
-    const next = sidebarHidden.project!.set(newProject("Rows"), ["comments", "fragments", "zzz", "history"]);
-    expect(next.sidebarHidden).toEqual(["comments", "fragments", "zzz", "history"]);
   });
 });

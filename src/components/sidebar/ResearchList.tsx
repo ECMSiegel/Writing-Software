@@ -6,38 +6,26 @@ import { onRow } from "./useSidebarMenu";
 
 /** The leading 16 px icon of a collection row. Every row in the three list
  *  groups carries one, so their labels start where Manuscript rows start.
- *  Sources and notes are only distinguishable here by `detail`, which App.tsx
+ *  Sources and notes are only distinguishable here by `detail`, which sidebarCollections
  *  sets from `ResearchNote["kind"]` (wave-5 plan, A1). */
-function collectionRowIcon(group: string, item: CollectionRow) {
+function collectionRowIcon(item: CollectionRow) {
   if (item.id.startsWith("pdf:")) return FileText;
   if (item.id === "bibliography") return rowById.get("bibliography")!.icon!;
-  if (group === "comments" || group === "history") return rowById.get(group)!.icon!;
   return item.detail && NOTE_KINDS.has(item.detail) ? StickyNote : Book;
 }
 
-function CollectionRowIcon({
-  group,
-  item,
-}: {
-  group: string;
-  item: CollectionRow;
-}) {
-  const Icon = collectionRowIcon(group, item);
-  return <Icon size={16} />;
-}
-
-/** One Research, Comments or History row. Research passes the chord handler
+/** One Research row. Research passes the chord handler
  *  (sources, notes) and, for a note, its drag props (a source's unit carries its own). */
-export function collectionRow(
+function collectionRow(
   ctx: SidebarCtx,
-  group: string,
   item: CollectionRow,
   onKeyDown?: (e: React.KeyboardEvent) => void,
   drag?: ReturnType<DragHandle["rowProps"]>,
   moves?: () => ContextMenuItem[],
 ) {
   const { props, menu } = ctx;
-  const open = () => ctx.openCollectionItem(group, item);
+  const open = () => ctx.openCollectionItem("research", item);
+  const Icon = collectionRowIcon(item);
   return (
     <div
       className={
@@ -56,36 +44,34 @@ export function collectionRow(
       <button
         className="entry-main row"
         data-row-id={item.id}
-        {...(group === "research"
-          ? menu.menuProps(
-              item.id,
-              item.title,
-              () => [
-                { label: "Open", run: open },
-                ...(item.beside && props.onOpenBeside
-                  ? [menu.openBesideItem(item.beside, () => props.onOpenBeside?.(item.beside!))]
-                  : []),
-                ...(moves?.() ?? []),
-                ...(group === "research" && item.id !== "bibliography" && !item.beside && !item.detail && props.onDeleteSource
-                  ? [{ label: "Delete source", danger: true, run: () => props.onDeleteSource?.(item.id) }]
-                  : []),
-              ],
-              onKeyDown,
-            )
-          : { onKeyDown })}
+        {...menu.menuProps(
+          item.id,
+          item.title,
+          () => [
+            { label: "Open", run: open },
+            ...(item.beside
+              ? [menu.openBesideItem(item.beside, () => props.onOpenBeside(item.beside!))]
+              : []),
+            ...(moves?.() ?? []),
+            ...(item.id !== "bibliography" && !item.beside && !item.detail
+              ? [{ label: "Delete source", danger: true, run: () => props.onDeleteSource(item.id) }]
+              : []),
+          ],
+          onKeyDown,
+        )}
         onClick={open}
       >
-        <CollectionRowIcon group={group} item={item} />
+        <Icon size={16} />
         <OverflowTip label={item.title} rowFocus><span>{item.title}</span></OverflowTip>
       </button>
-      {item.beside && props.onOpenBeside && (
+      {item.beside && (
         <div className="entry-trail row-trail cluster gap-0 flush-end">
           <button
             className="collection-open-beside slot"
             type="button"
             aria-label={`Open ${item.title} beside`}
             title="Open beside"
-            onClick={() => props.onOpenBeside?.(item.beside!)}
+            onClick={() => props.onOpenBeside(item.beside!)}
           >
             <Columns2 size={16} />
           </button>
@@ -99,14 +85,18 @@ export function collectionRow(
 export function ResearchList({ ctx }: { ctx: SidebarCtx }) {
   const { props, find, menu, sourceDrag, noteDrag } = ctx;
   const { bibliographyRow, shownItem, shownSources, shownLoose, shownNotes, allSourceIds, allNoteIds } = find;
-  const id = "research";
   const chord = menu.chord;
   const moveItems = menu.moveItems;
+  const reorder = (list: "sources" | "notes") =>
+    props.onReorderResearch && ((x: string, to: number) => props.onReorderResearch?.(list, x, to));
+  // The rows shown, all of them, and the move: what a list hands to the chord and the Move items.
+  const sources = [shownSources.map((u) => u.id), allSourceIds, reorder("sources")] as const;
+  const notes = [shownNotes.map((n) => n.id), allNoteIds, reorder("notes")] as const;
   return (
     <>
       {bibliographyRow &&
         shownItem(bibliographyRow) &&
-        collectionRow(ctx, id, bibliographyRow)}
+        collectionRow(ctx, bibliographyRow)}
       <div className="entry-sublist" data-list="sources">
         {shownSources.map((unit, i) => {
           const drag = sourceDrag.rowProps(i);
@@ -120,32 +110,11 @@ export function ResearchList({ ctx }: { ctx: SidebarCtx }) {
               {unit.rows.map((row) =>
                 collectionRow(
                   ctx,
-                  id,
                   row,
-                  row.id === unit.id
-                    ? (e) =>
-                        chord(
-                          e,
-                          row.id,
-                          row.title,
-                          shownSources.map((u) => u.id),
-                          allSourceIds,
-                          props.onReorderResearch &&
-                            ((x, to) => props.onReorderResearch?.("sources", x, to)),
-                        )
-                    : undefined,
+                  row.id === unit.id ? (e) => chord(e, row.id, row.title, ...sources) : undefined,
                   undefined,
                   // A PDF row's Move items move its source (the unit), like a drag.
-                  () =>
-                    moveItems(
-                      unit.id,
-                      unit.rows[0].title,
-                      shownSources.map((u) => u.id),
-                      allSourceIds,
-                      props.onReorderResearch &&
-                        ((x, to) => props.onReorderResearch?.("sources", x, to)),
-                      row.id,
-                    ),
+                  () => moveItems(unit.id, unit.rows[0].title, ...sources, row.id),
                 ),
               )}
             </div>
@@ -154,35 +123,17 @@ export function ResearchList({ ctx }: { ctx: SidebarCtx }) {
       </div>
       {shownLoose.length > 0 && (
         <div className="entry-sublist" data-list="pdfs">
-          {shownLoose.map((row) => collectionRow(ctx, id, row))}
+          {shownLoose.map((row) => collectionRow(ctx, row))}
         </div>
       )}
       <div className="entry-sublist" data-list="notes">
         {shownNotes.map((note, i) =>
           collectionRow(
             ctx,
-            id,
             note,
-            (e) =>
-              chord(
-                e,
-                note.id,
-                note.title,
-                shownNotes.map((n) => n.id),
-                allNoteIds,
-                props.onReorderResearch &&
-                  ((x, to) => props.onReorderResearch?.("notes", x, to)),
-              ),
+            (e) => chord(e, note.id, note.title, ...notes),
             noteDrag.rowProps(i),
-            () =>
-              moveItems(
-                note.id,
-                note.title,
-                shownNotes.map((n) => n.id),
-                allNoteIds,
-                props.onReorderResearch &&
-                  ((x, to) => props.onReorderResearch?.("notes", x, to)),
-              ),
+            () => moveItems(note.id, note.title, ...notes),
           ),
         )}
       </div>

@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
-import { useAppContext } from "../actions/context";
 import { HistoryAside } from "../history/HistoryPanel";
 import { animatesNow } from "../inputMode";
 import { play } from "../motion";
@@ -41,7 +40,6 @@ type Drawn = Props & { swap: boolean };
 function SetupAside({ setup, project, mutate, asideWidth, open, instant }: Props & { open: boolean; instant: boolean }) {
   const shell = useRef<HTMLDivElement>(null);
   const { mounted, closing } = useAsidePresence(open, shell, "aside", { instant });
-  const { snapshot } = useAppContext();
   if (!mounted) return null;
   return (
     <div
@@ -53,7 +51,7 @@ function SetupAside({ setup, project, mutate, asideWidth, open, instant }: Props
       style={{ display: "grid", gridTemplate: "minmax(0, 1fr) / minmax(0, 1fr)", flex: "none", width: closing ? undefined : asideWidth }}
     >
       <AsideFrame shell={shell} closing={closing}>
-        <DocumentSetupPanel project={project} mutate={mutate} snapshot={snapshot} section={setup.section} field={setup.field} ask={setup.ask} onClose={() => closeDocumentSetup()} />
+        <DocumentSetupPanel project={project} mutate={mutate} section={setup.section} field={setup.field} ask={setup.ask} onClose={() => closeDocumentSetup()} />
       </AsideFrame>
     </div>
   );

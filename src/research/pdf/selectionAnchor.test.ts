@@ -12,14 +12,6 @@ function item(str: string, x: number, y: number, eol: boolean): PdfTextItem {
 const PHRASE = "interpretation of historical documents";
 
 describe("chooseOccurrence", () => {
-  it("finds the one occurrence", () => {
-    const page = buildPageText(0, [item(`A close ${PHRASE} helps.`, 60, 700, true)], SIZE);
-    const found = chooseOccurrence(page, PHRASE, null);
-    expect(found).not.toBeNull();
-    expect(found!.variant).toBe("joined");
-    expect(page.joined.text.slice(found!.start, found!.end)).toBe(PHRASE);
-  });
-
   it("picks the copy nearest the hint when there are two", () => {
     const page = buildPageText(0, [item(`First ${PHRASE} here.`, 60, 700, true), item(`Later ${PHRASE} again.`, 60, 300, true)], SIZE);
     const second = chooseOccurrence(page, PHRASE, { x: 0.2, y: 0.6 });

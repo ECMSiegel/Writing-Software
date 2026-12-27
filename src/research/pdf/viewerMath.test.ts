@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ZOOM_STEPS, drawScale, fitPercent, livePages, nextZoom, scaleFor } from "./viewerMath";
+import { drawScale, fitPercent, livePages, nextZoom, scaleFor } from "./viewerMath";
 
 describe("viewerMath", () => {
-  it("lists the zoom steps", () => {
-    expect(ZOOM_STEPS).toEqual([50, 75, 100, 125, 150, 200, 300]);
-  });
-
   it("moves to the next zoom step", () => {
     expect(nextZoom(100, 1)).toBe(125);
     expect(nextZoom(300, 1)).toBe(300);

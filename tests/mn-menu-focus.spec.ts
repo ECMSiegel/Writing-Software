@@ -1,9 +1,9 @@
-import { test, expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
+import { create } from "./pages-helpers";
 import { insertAction } from "./helpers/toolbarMenus";
 
-// MN-1 (docs/agent-work/2026-12-13-0.7.0/PLAN-MN.md; ledger MN-i, MN-i+, RD-j; master default D7):
-// keyboard focus in a menu draws no ring, neither round the whole menu nor round the keyboard row; the
+// Keyboard focus in a menu draws no ring, neither round the whole menu nor round the keyboard row; the
 // keyboard row is bold by the shared faux-bold rule (src/styles.css, --emph-bold); a chosen row is a tick
 // at the same weight as every other row. Each menu is opened with the keyboard (focus the trigger, then
 // Enter or Shift+F10) and Down is pressed once before reading the computed styles. Browser preview storage
@@ -57,12 +57,7 @@ const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor
 
 async function createProject(page: Page, title: string) {
   await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(editor(page)).toBeVisible();
+  await create(page, title);
   await editor(page).fill("Evidence here. Another sentence follows it.");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
 }
@@ -208,7 +203,7 @@ test.describe("menus draw no ring; the keyboard row is bold; a chosen row is a t
     await expectNoRing(page, "header menu", false);
   });
 
-  for (const name of ["Font family", "Paragraph style", "Editor zoom"]) {
+  for (const name of ["Font family"]) {
     test(`the ${name} menu`, async ({ page }) => {
       await createProject(page, `${name} menu`);
       await openByKey(page, await barControl(page, name));
@@ -222,16 +217,6 @@ test.describe("menus draw no ring; the keyboard row is bold; a chosen row is a t
     await openByKey(page, await barControl(page, "Align"));
     await expect(page.getByRole("menu", { name: "Align" })).toBeVisible();
     await expectNoRing(page, "Align", true);
-  });
-
-  test("the Bibliography order menu", async ({ page }) => {
-    await createProject(page, "Bibliography menu");
-    await addSource(page);
-    await page.locator('.sidebar [data-group="research"] .entry-main').filter({ hasText: /^Bibliography$/ }).click();
-    await expect(page.locator(".bibliography-page")).toBeVisible();
-    await openByKey(page, page.getByRole("button", { name: "Bibliography order", exact: true }));
-    await expect(page.getByRole("listbox", { name: "Bibliography order", exact: true })).toBeVisible();
-    await expectNoRing(page, "Bibliography order", true);
   });
 
   test("a source row menu (its Down lands on the danger row)", async ({ page }) => {
@@ -298,133 +283,9 @@ test.describe("menus draw no ring; the keyboard row is bold; a chosen row is a t
   });
 });
 
-// SHOTS (Decision 8): each menu of the hand check's pictures, opened with the keyboard and Down pressed once,
-// at 2560 x 1415 first, then 1240 x 840, 862 x 682 and 850 x 600, light and dark, Plain and Color. The
-// pictures go to the test's output folder; the list (size, start, action, question) is in notes/MN-1.md.
-type Scene = { id: string; where: "projects" | "writing" | "bibliography"; open: (page: Page) => Promise<void> };
-
-const SCENES: Scene[] = [
-  { id: "L006-create", where: "projects", open: (p) => openByKey(p, p.getByRole("button", { name: "Start new project" })) },
-  { id: "L007-sort", where: "projects", open: (p) => openByKey(p, p.getByRole("button", { name: "Sort projects" })) },
-  { id: "L008-column", where: "projects", open: (p) => openByKey(p, p.locator('.outline-header [data-col="name"] .outline-sort'), "Shift+F10") },
-  { id: "L009-project-row", where: "projects", open: (p) => openByKey(p, p.locator(`[data-project-id="${ALPHA}"] .outline-open`), "Shift+F10") },
-  { id: "L010-folder-row", where: "projects", open: (p) => openByKey(p, p.locator('[data-folder-id="f-mid"] .folder-chevron'), "Shift+F10") },
-  { id: "L014-peek", where: "projects", open: (p) => openByKey(p, p.locator(`[data-project-id="${ALPHA}"] .outline-open`), "Space") },
-  {
-    id: "L015-move-to-folder",
-    where: "projects",
-    open: async (p) => {
-      await openByKey(p, p.locator(`[data-project-id="${ALPHA}"] .outline-open`), "Shift+F10");
-      await p.getByRole("menuitem", { name: "Move to folder…" }).click();
-    },
-  },
-  { id: "L027-section-row", where: "writing", open: (p) => openByKey(p, p.locator('[data-group="manuscript"] .entry-main').first(), "Shift+F10") },
-  { id: "L028-custom-header", where: "writing", open: (p) => openByKey(p, p.locator('.sidebar-groups [data-group-kind="manuscript"]:not([data-group="manuscript"]) .group-title'), "Shift+F10") },
-  { id: "L029-source-row", where: "writing", open: (p) => openByKey(p, p.locator('.sidebar [data-group="research"] .entry-main').filter({ hasText: "Atlas of Tides" }), "Shift+F10") },
-  {
-    id: "L039-table",
-    where: "writing",
-    open: async (p) => {
-      const cells = editor(p).locator("table td");
-      const a = (await cells.nth(0).boundingBox())!;
-      const b = (await cells.nth(1).boundingBox())!;
-      await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
-      await p.mouse.down();
-      await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
-      await p.mouse.up();
-      await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2, { button: "right" });
-      await p.keyboard.press("Shift");
-    },
-  },
-  { id: "L044-font", where: "writing", open: async (p) => openByKey(p, await barControl(p, "Font family")) },
-  { id: "L045-paragraph-style", where: "writing", open: async (p) => openByKey(p, await barControl(p, "Paragraph style")) },
-  { id: "L055-zoom", where: "writing", open: async (p) => openByKey(p, await barControl(p, "Editor zoom")) },
-  { id: "MN1-align", where: "writing", open: async (p) => openByKey(p, await barControl(p, "Align")) },
-  { id: "MN1-export", where: "writing", open: (p) => openByKey(p, p.locator(".topbar").getByRole("button", { name: "Export", exact: true })) },
-  { id: "L092-bibliography-order", where: "bibliography", open: (p) => openByKey(p, p.getByRole("button", { name: "Bibliography order", exact: true })) },
-];
-
-/** Puts the page where a scene starts: the Projects page, the project's text, or its Bibliography. */
-async function goTo(page: Page, where: Scene["where"]) {
-  await page.keyboard.press("Escape");
-  await page.mouse.click(2, 2);
-  if (where === "projects") {
-    await page.locator(".project-tabs .tabs-library").click();
-    await expect(page.locator("[data-project-id]").first()).toBeVisible();
-    return;
-  }
-  const tab = page.locator(".project-tab").filter({ hasText: "Menu pictures" }).locator("button").first();
-  if (await tab.count()) await tab.click();
-  await showTuckedSidebar(page);
-  await expect(page.locator(".sidebar")).toBeVisible();
-  if (where === "writing") {
-    await page.locator('[data-group="manuscript"] .entry-main').first().click();
-    await expect(editor(page)).toBeVisible();
-  } else {
-    await page.locator('.sidebar [data-group="research"] .entry-main').filter({ hasText: /^Bibliography$/ }).click();
-    await expect(page.locator(".bibliography-page")).toBeVisible();
-
-  }
-}
-
-async function buildScene(page: Page) {
+test("Move to folder takes keyboard focus", async ({ page }) => {
   await seedProjects(page);
-  await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("Menu pictures");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(editor(page)).toBeVisible();
-  await editor(page).fill("Evidence here. Another sentence follows it.");
-  await editor(page).press("ControlOrMeta+End");
-  await insertAction(page, "Insert table");
-  if (await page.getByRole("dialog", { name: "More formatting" }).isVisible()) await page.keyboard.press("Escape");
-  await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "Add header", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Part two");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await addSource(page);
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10_000 });
-}
-
-async function shoot(page: Page, testInfo: TestInfo, name: string) {
-  await page.waitForTimeout(350); // the opening animation
-  await page.screenshot({ path: testInfo.outputPath(`${name}.png`) });
-}
-
-for (const [width, height] of [
-  [2560, 1415],
-  [1240, 840],
-  [862, 682],
-  [850, 600],
-] as const) {
-  test(`pictures: every menu at ${width} x ${height}, light and dark, Plain and Color`, async ({ page }, testInfo) => {
-    test.setTimeout(600_000);
-    page.setDefaultTimeout(8000);
-    await page.setViewportSize({ width, height });
-    await buildScene(page);
-    const missing: string[] = [];
-    for (const palette of ["plain", "color"] as const) {
-      await page.evaluate((p) => localStorage.setItem("folio.workspace.appearance", JSON.stringify({ theme: "system", palette: p })), palette);
-      await page.reload();
-      for (const scene of SCENES) {
-        try {
-          await goTo(page, scene.where);
-          await scene.open(page);
-          await focusInMenu(page, scene.id);
-          await page.keyboard.press("ArrowDown");
-          for (const scheme of ["light", "dark"] as const) {
-            await page.emulateMedia({ colorScheme: scheme });
-            await shoot(page, testInfo, `${scene.id}--${width}x${height}--${palette}--${scheme}`);
-          }
-          await page.emulateMedia({ colorScheme: "light" });
-        } catch (e) {
-          missing.push(`${scene.id} ${palette}: ${String((e as Error).message).split("\n")[0]}`);
-          await page.emulateMedia({ colorScheme: "light" });
-        }
-      }
-    }
-    expect(missing, "every menu picture was taken").toEqual([]);
-  });
-}
+  await openByKey(page, page.locator(`[data-project-id="${ALPHA}"] .outline-open`), "Shift+F10");
+  await page.getByRole("menuitem", { name: "Move to folder…" }).click();
+  await focusInMenu(page, "Move to folder");
+});

@@ -6,6 +6,7 @@ import { footnoteLocations } from "../derived/footnoteLocations";
 import { CitationCard } from "../research/CitationCard";
 import type { CitationContext } from "../research/noteForms";
 import { forgetTyped } from "../research/useLookup";
+import { emptyResearch } from "../research/types";
 import type { ProjectRider } from "../editor/projectRider";
 import type { ChangeOptions } from "../undo/stack";
 
@@ -68,35 +69,32 @@ function CitationCardFloatBody({
   width: number;
   setFocusSource: Dispatch<SetStateAction<string | undefined>>;
   setFocusFootnote: Dispatch<SetStateAction<string | undefined>>;
-  setResearchTab: Dispatch<SetStateAction<"sources" | "notes" | "footnotes">>;
+  setResearchTab: Dispatch<SetStateAction<"sources" | "notes">>;
   setResearchEpoch: Dispatch<SetStateAction<number>>;
   setFullResearch: Dispatch<SetStateAction<boolean>>;
   onClose: () => void;
 }) {
   const live = usePanelLifetime();
   return (
-    <>
-      <CitationCard
-        key={cardEpoch}
-        projectId={project.id}
-        data={project.research ?? { sources: [], notes: [], footnotes: [] }}
-        onChange={(research, step) => { if (!live() || currentRef.current?.id !== project.id) return; mutate((p) => ({ ...p, research }), undefined, { ...step, undo: true }); }}
-        takeKeyboard={takeKeyboard}
-        onInsertFootnote={onInsertFootnote}
-        footnoteId={cardFootnote}
-        citationContext={citationContext}
-        width={width}
-        animateIn={false}
-        placeOf={(id) => footnoteLocations(project).get(id)?.title}
-        onOpenFullPanel={(target) => {
-          setFocusSource(target.sourceId);
-          setFocusFootnote(target.footnoteId);
-          setResearchTab("sources");
-          setResearchEpoch((n) => n + 1);
-          setFullResearch(true);
-        }}
-        onClose={() => { forgetTyped(); onClose(); }}
-      />
-    </>
+    <CitationCard
+      key={cardEpoch}
+      projectId={project.id}
+      data={project.research ?? emptyResearch()}
+      onChange={(research, step) => { if (!live() || currentRef.current?.id !== project.id) return; mutate((p) => ({ ...p, research }), undefined, { ...step, undo: true }); }}
+      takeKeyboard={takeKeyboard}
+      onInsertFootnote={onInsertFootnote}
+      footnoteId={cardFootnote}
+      citationContext={citationContext}
+      width={width}
+      placeOf={(id) => footnoteLocations(project).get(id)?.title}
+      onOpenFullPanel={(target) => {
+        setFocusSource(target.sourceId);
+        setFocusFootnote(target.footnoteId);
+        setResearchTab("sources");
+        setResearchEpoch((n) => n + 1);
+        setFullResearch(true);
+      }}
+      onClose={() => { forgetTyped(); onClose(); }}
+    />
   );
 }

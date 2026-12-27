@@ -10,7 +10,6 @@ export const appearance = defineSetting<Appearance>({
   label: "Appearance",
   tab: "appearance",
   group: "Theme",
-  keywords: ["theme", "dark", "light", "palette", "colour", "color"],
   control: { kind: "custom", render: () => null },
   legacy: {
     key: "folio.workspace.appearance",

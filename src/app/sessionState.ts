@@ -43,13 +43,7 @@ export const writeTemplates = (templates: unknown): void => remember("personal-w
 
 export type GoalBaseline = { date: string; words: number; timeZone?: string };
 export const readGoalBaseline = (key: string): GoalBaseline | null => readJson<GoalBaseline | null>(key, null);
-export function writeGoalBaseline(key: string, value: GoalBaseline): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Progress remains available for this session.
-  }
-}
+export const writeGoalBaseline = (key: string, value: GoalBaseline): void => remember(key, JSON.stringify(value));
 
 export const loadSplit = (projectId: string, entryIds: string[], sourceIds: string[]): Split | null =>
   readSplit(localStorage, projectId, entryIds, sourceIds);
@@ -58,7 +52,7 @@ export const saveSplit = (projectId: string, split: Split | null): void => write
 /** Saved-but-unfinished writing kept by the save queue: its raw entries, and whether one exists for a project. */
 export function recoveryEntries(): [key: string, raw: string][] {
   return Object.keys(localStorage)
-    .filter((k) => k.startsWith("folio.recovery."))
+    .filter((k) => k.startsWith(journalKey("")))
     .map((k) => [k, localStorage.getItem(k)!]);
 }
 export const hasJournal = (id: string): boolean => !!localStorage.getItem(journalKey(id));

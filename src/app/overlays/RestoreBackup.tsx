@@ -1,13 +1,36 @@
 import { useEffect, useRef, useState } from "react";
 import type { AppContext } from "../../actions/context";
 import { FilePicker } from "../../components/controls/FilePicker";
-import { RESTORE_BACKUP_EVENT, restoreFromBackup } from "../../native/restore";
+import { backupError } from "../../native/backup";
+import { withdrawNotice } from "../../components/noticeQueue";
+import { RESTORE_BACKUP_EVENT, RESTORE_FAILED_EVENT, restoreFromBackup } from "../../native/restore";
 import { backupFolder } from "../../settings/defs/backup";
 import { useSetting } from "../../settings/store";
 import { saidOf, webRestoreIo } from "../../web/webRestore";
+import { whyOf } from "../../save-queue";
 import { DialogResult, ModalFrame } from "../ProjectDialogs";
 import { working } from "../atWork";
 import { defineOverlay } from "../overlays";
+
+const RESTORING = "Restoring...";
+
+/** The restored project is there, whatever happens here: it is opened if it can be, and the words say where it is. */
+export async function showRestored(
+  ctx: () => AppContext,
+  { id, title, missingPdfs: lost, unattached }: Awaited<ReturnType<typeof restoreFromBackup>>,
+) {
+  let opened = false;
+  try {
+    await ctx().refreshLibrary();
+    opened = await ctx().app.openRestored(id);
+  } finally {
+    const missing = lost > 0 ? ` ${lost} PDF${lost === 1 ? " was" : "s were"} not in the backup.` : "";
+    const failed = unattached.length
+      ? ` Could not attach ${unattached.length} PDF${unattached.length === 1 ? "" : "s"}: ${unattached.join(", ")}.`
+      : "";
+    ctx().notify(`Restored as "${title}".${opened ? "" : " It is on the Projects page."}${missing}${failed}`);
+  }
+}
 
 function RestoreBackup({ ctx }: { ctx: AppContext }) {
   const [folder] = useSetting(backupFolder);
@@ -19,25 +42,25 @@ function RestoreBackup({ ctx }: { ctx: AppContext }) {
     const run = async () => {
       if (running.current) return;
       running.current = true;
-      const { ctx: app, folder: start } = latest.current;
+      let failed = "That did not work";
       try {
         const { open } = await import("@tauri-apps/plugin-dialog");
         const chosen = await open({
           directory: true,
           multiple: false,
           title: "Choose a dated backup folder to restore",
-          defaultPath: start || undefined,
+          defaultPath: latest.current.folder || undefined,
         });
-        const path = Array.isArray(chosen) ? chosen[0] : chosen;
-        if (!path) return;
-        app.notify("Restoring...");
-        const restored = await restoreFromBackup(path);
-        await app.refreshLibrary();
-        await app.app.openProjectLink?.(restored.id, null);
-        const missing = restored.missingPdfs > 0 ? ` ${restored.missingPdfs} PDF${restored.missingPdfs === 1 ? " was" : "s were"} not in the backup.` : "";
-        app.notify(`Restored as "${restored.title}".${missing}`);
+        if (!chosen) return;
+        latest.current.ctx.notify(RESTORING);
+        const restored = await restoreFromBackup(chosen);
+        withdrawNotice(RESTORING); // Settings hides it: it would only show once this is over
+        failed = "The backup was restored, but the list of projects could not be read";
+        await showRestored(() => latest.current.ctx, restored);
       } catch (error) {
-        app.notify(error instanceof Error ? error.message : "That did not work.");
+        withdrawNotice(RESTORING);
+        const why = whyOf(failed, backupError(error));
+        if (window.dispatchEvent(new CustomEvent(RESTORE_FAILED_EVENT, { detail: why, cancelable: true }))) latest.current.ctx.notify(why);
       } finally {
         running.current = false;
       }
@@ -92,12 +115,10 @@ function RestoreInBrowser({ ctx }: { ctx: AppContext }) {
     }
     setOpen(false);
     try {
-      await latest.current.refreshLibrary();
-      await latest.current.app.openProjectLink?.(restored.id, null);
+      await showRestored(() => latest.current, restored);
+    } catch (error) {
+      latest.current.notify(whyOf("The backup was restored, but the list of projects could not be read", error));
     } finally {
-      const { title, missingPdfs: lost } = restored;
-      const missing = lost > 0 ? ` ${lost} PDF${lost === 1 ? " was" : "s were"} not in the backup.` : "";
-      latest.current.notify(`Restored as "${title}".${missing}`);
       end();
     }
   };

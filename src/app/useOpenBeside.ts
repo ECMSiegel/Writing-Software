@@ -1,6 +1,6 @@
 import { useLayoutEffect } from "react";
 import type { Split, PaneContent } from "../split";
-import { besideOutcome, MIN_PANE_WIDTH, openBeside } from "../split";
+import { MIN_PANE_WIDTH, openBeside } from "../split";
 import { paneNames } from "./panes";
 import { fullPanes, panesOf, pdfBesideChoice, type WorkspaceFit } from "./useWorkspaceFit";
 import { useDividerDrag } from "./asideResizer";
@@ -44,16 +44,18 @@ export function useOpenBeside(deps: OpenBesideDeps): {
   const planBeside = (target: PaneContent) => {
     const open = splitRef.current;
     const opened = openBeside(open, active, target, splitRatio);
-    const choice = opened ? pdfBesideChoice({ open, proposed: opened, target, panelWidth, predict: workspace.predict }) : "keep";
-    return { opened, outcome: besideOutcome(open, active, target), choice };
+    const choice = opened ? pdfBesideChoice({ open, proposed: opened, panelWidth, predict: workspace.predict }) : "keep";
+    return { open, opened, choice };
   };
   const describeBeside = (target: PaneContent) => {
-    const { outcome, choice } = planBeside(target);
+    const { open, opened, choice } = planBeside(target);
     if (choice === "refuse") return refusal;
-    if (outcome.kind === "replaces-pdf" || outcome.kind === "replaces-pane") {
-      const panes = splitRef.current!.panes;
-      const title = titleOf(panes[outcome.pane]);
-      const side = paneNames(panes.length)[outcome.pane];
+    // Only a replace leaves a different pane where one was.
+    const at = open && opened ? open.panes.findIndex((pane, index) => pane !== opened.panes[index]) : -1;
+    if (at >= 0) {
+      const panes = open!.panes;
+      const title = titleOf(panes[at]);
+      const side = paneNames(panes.length)[at];
       return title ? `Replaces ${title} ${side === "middle" ? "in" : "on"} the ${side}` : null;
     }
     return choice === "aside" ? "Research steps aside and comes back when there is room" : null;

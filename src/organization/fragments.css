@@ -1,5 +1,5 @@
 /* Spacing comes from the layout primitives on the markup (FragmentLibrary.tsx): the library is a
-   .stack.gap-3, controls/across/tags are clusters, the head and actions are rows, icons are slots.
+   .stack.gap-3, tags are clusters, the head and actions are rows, icons are slots.
    Rows here sit on the panel's own edge, so their inline edge is 0. */
 .fragment-library {
   --edge: 0px;
@@ -7,24 +7,15 @@
   font-size: 13px;
   color: var(--text);
 }
-.fragment-controls {
-  flex-wrap: wrap;
-}
-.fragment-library input[type="text"],
-.fragment-library input:not([type]),
-.fragment-tags input {
+.fragment-library input:not([type]) {
   border: 0;
   border-bottom: 1px solid var(--line);
-  border-radius: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 13px;
   padding: var(--space-1) 0;
   min-width: 0;
-}
-.fragment-search {
-  flex: 1 1 160px;
 }
 .fragment-count {
   font-size: var(--type-small);
@@ -50,17 +41,10 @@
   display: block;
   max-width: 100%;
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
   text-align: left;
-  cursor: pointer;
   overflow-wrap: anywhere;
 }
 .fragment-preview {
-  margin: 0;
   color: var(--muted);
   font-size: var(--type-body);
   line-height: 1.4;
@@ -100,30 +84,9 @@
 }
 .fragment-link {
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
   color: var(--accent);
-  font: inherit;
   font-size: 12px;
   text-align: left;
-  cursor: pointer;
-}
-.fragment-link:disabled {
-  color: var(--muted);
-  cursor: default;
-  text-decoration: none;
-}
-.fragment-icon {
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-.fragment-icon:hover,
-.fragment-icon:focus-visible {
-  color: var(--text);
 }
 .fragment-icon.fragment-danger:hover,
 .fragment-icon.fragment-danger:focus-visible {

@@ -1,4 +1,3 @@
-import type { Dispatch, SetStateAction } from "react";
 import { AlertCircle, X } from "lucide-react";
 import type { SaveStatus } from "../save-queue";
 
@@ -7,9 +6,9 @@ export type ErrorBannerProps = {
   status: SaveStatus;
   mirrorError: string;
   run: (action: () => Promise<void>) => Promise<void>;
-  saveAll: () => Promise<void>;
+  saveAll: (all: boolean) => Promise<void>;
   refreshLibrary: () => Promise<void>;
-  setError: Dispatch<SetStateAction<string>>;
+  dismiss: () => void;
 };
 
 export function ErrorBanner({
@@ -19,7 +18,7 @@ export function ErrorBanner({
   run,
   saveAll,
   refreshLibrary,
-  setError,
+  dismiss,
 }: ErrorBannerProps) {
   return (
     <div className="error-banner" role="alert">
@@ -31,14 +30,14 @@ export function ErrorBanner({
       <button
         onClick={() =>
           void run(async () => {
-            await saveAll();
+            await saveAll(true);
             await refreshLibrary();
           })
         }
       >
         Retry
       </button>
-      <button aria-label="Dismiss error" onClick={() => setError("")}>
+      <button aria-label="Dismiss error" onClick={dismiss}>
         <X size={16} />
       </button>
     </div>

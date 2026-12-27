@@ -4,6 +4,7 @@ import type { Source } from "../types";
 import { buildPageText, type DocumentText, type PdfTextItem } from "./pageText";
 import { PdfReaderUnavailableError } from "./pdfjs";
 import { searchProject } from "./projectSearch";
+import { loadDocumentText } from "./documentText";
 
 const SIZE = { width: 600, height: 800 };
 const line = (str: string, n: number): PdfTextItem => ({ str, hasEOL: true, transform: [12, 0, 0, 12, 50, 700 - n * 14], width: str.length * 6, height: 12 });
@@ -52,7 +53,6 @@ describe("searchProject", () => {
     const result = await searchProject(build(), async (assetId) => big(assetId), "archive");
     expect(result.groups[0].hits).toHaveLength(200);
     expect(result.groups[0].truncated).toBe(true);
-    expect(result.groups.reduce((sum, g) => sum + g.hits.length, 0)).toBeLessThanOrEqual(1000);
     const project = build();
     const sources = Array.from({ length: 8 }, (_, i) => source(`m${i}`, `M${i}`));
     const crowded: Project = { ...project, research: { ...project.research!, sources, pdfs: [] } };
@@ -90,4 +90,29 @@ describe("searchProject", () => {
     expect(empty.groups).toEqual([]);
     expect(called).toBe(false);
   });
+});
+
+describe("a PDF that is stored but cannot be read", () => {
+  const bytesOf = (text: string) => new TextEncoder().encode(text);
+  // Stored, with the PDF header that attaching checks: one with a broken body, one locked with a password.
+  const DAMAGED = bytesOf("%PDF-1.4\nnot a body");
+  const LOCKED = bytesOf(`%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj
+3 0 obj << /Filter /Standard /V 1 /R 2 /O <${"11".repeat(32)}> /U <${"22".repeat(32)}> /P -4 >> endobj
+trailer << /Root 1 0 R /Encrypt 3 0 R /ID [<${"00".repeat(16)}> <${"00".repeat(16)}>] >>
+%%EOF`);
+  const files: Record<string, Uint8Array> = { A: DAMAGED, B: LOCKED };
+  const load = (assetId: string) =>
+    loadDocumentText("p", assetId, {
+      readBytes: async () => {
+        if (!files[assetId]) throw new Error("This PDF is not stored in this project.");
+        return files[assetId];
+      },
+    });
+
+  it("is called unreadable, not missing", async () => {
+    const result = await searchProject(build(), load, "archive");
+    expect(result.groups.map((g) => [g.name, g.unreadable])).toEqual([["A.pdf", "cannot-read"], ["B.pdf", "cannot-read"], ["loose.pdf", "not-stored"]]);
+  }, 30000);
 });

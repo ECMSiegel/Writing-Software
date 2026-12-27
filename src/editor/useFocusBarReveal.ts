@@ -93,7 +93,5 @@ export function useFocusBarReveal({
     const bar = barRef.current;
     focusByKey(bar?.querySelector<HTMLElement>('[tabindex="0"]:not(.popover *)') ?? bar?.querySelector<HTMLElement>("button:not(:disabled)"));
   };
-  const focusToolbarRef = useRef(focusToolbarNow);
-  focusToolbarRef.current = focusToolbarNow;
-  return { hidesBar, revealed, revealByKey, reveal, scheduleHide, hideNow, focusToolbarRef };
+  return { hidesBar, revealed, revealByKey, reveal, scheduleHide, hideNow, focusToolbarNow };
 }

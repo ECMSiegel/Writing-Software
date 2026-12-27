@@ -3,8 +3,8 @@ import type { Entry } from "../model";
 import type { SectionBinding } from "../editor/WriterShell";
 import { makeWriterHandlers, type WriterBridge } from "./writerBridge";
 
-/** One attachment of one section's body in the mode (SC-7): who may publish for that section. */
-export type MountToken = { projectId: string; entryId: string; epoch: number; mount: number };
+/** One attachment of one section's body in the mode: who may publish for that section. */
+export type MountToken = { entryId: string; epoch: number; mount: number };
 export type Mounts = ReturnType<typeof createMounts>;
 
 /**
@@ -19,8 +19,8 @@ export function createMounts(epoch: () => number) {
   const holders = new Map<string, MountToken>();
   const isLive = (t: MountToken) => holders.get(t.entryId) === t && t.epoch === epoch();
   return {
-    open(projectId: string, entryId: string, at: number = epoch()): MountToken {
-      const token = { projectId, entryId, epoch: at, mount: ++counter };
+    open(entryId: string, at: number = epoch()): MountToken {
+      const token = { entryId, epoch: at, mount: ++counter };
       holders.set(entryId, token);
       return token;
     },
@@ -31,16 +31,11 @@ export function createMounts(epoch: () => number) {
     revokeAll() {
       holders.clear();
     },
-    holder(entryId: string): MountToken | null {
-      const t = holders.get(entryId);
-      return t && isLive(t) ? t : null;
-    },
   };
 }
 
 /**
- * App's editor registration for one entry (`registerEditor`, SC-7 step 4). Without a token it is today's: the slot
- * takes what it is given. With one, a positive registration stores the token with the editor (the binding has already
+ * App's editor registration for one entry (`registerEditor`). Without a token the slot takes what it is given. With one, a positive registration stores the token with the editor (the binding has already
  * checked it is the live holder), and a `null` clears the slot only when its token is the stored one: a retired
  * mount's late cleanup cannot blank its replacement. Returns whether the registration was taken.
  */
@@ -66,19 +61,18 @@ export type BindDeps = {
   /** The epoch the pane's Writer was rendered under (its key), never the ref's later value. */
   mountEpoch: number;
   registerEditor: (id: string, editor: Editor | null, token: MountToken) => void;
-  setPageStatus: (id: string, status: { current: number; total: number }) => void;
   onCaret: (id: string) => void;
 };
 
 /**
- * One attachment of `entry`'s body (SC-7 step 3): it opens a mount and binds the section writes, the editor
- * registration, the page status and focus to it. Every one of them does nothing once the mount is not live, except
+ * One attachment of `entry`'s body: it opens a mount and binds the section writes, the editor
+ * registration and focus to it. Every one of them does nothing once the mount is not live, except
  * the `null` registration, which `claimSlot` matches by identity (a slot's cleanup revokes before its body's
  * editor sends `null`).
  */
 export function bindSection(deps: BindDeps, entry: Entry): SectionBinding {
   const { mounts, projectId, mountEpoch } = deps;
-  const token = mounts.open(projectId, entry.id, mountEpoch);
+  const token = mounts.open(entry.id, mountEpoch);
   const isLive = () => mounts.isLive(token);
   const handlers = makeWriterHandlers(deps.bridge, { mountEpoch, projectId, entryId: entry.id, isLive, mount: token.mount });
   return {
@@ -91,9 +85,6 @@ export function bindSection(deps: BindDeps, entry: Entry): SectionBinding {
     onEditorReady: (editor) => {
       if (editor && !isLive()) return;
       deps.registerEditor(entry.id, editor, token);
-    },
-    onPageStatus: (status) => {
-      if (isLive()) deps.setPageStatus(entry.id, status);
     },
     revoke: () => mounts.revoke(token),
     isLive,

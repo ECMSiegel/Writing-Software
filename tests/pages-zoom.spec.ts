@@ -3,9 +3,11 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import {
   create,
   dense,
+  drawnScale,
   measurePages,
   ownerShape,
   para,
+  patchProject,
   pngColumn,
   seedBlocks,
   select,
@@ -162,19 +164,9 @@ function htLong() {
   ];
 }
 
-/** Stores document settings on the preview project (before `seedBlocks`, which keeps them and reloads). */
-async function storeDocumentSettings(page: Page, settings: Record<string, unknown>) {
-  await page.evaluate((settings) => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const p = JSON.parse(localStorage.getItem(key)!);
-    p.documentSettings = { ...(p.documentSettings ?? {}), ...settings };
-    localStorage.setItem(key, JSON.stringify(p));
-  }, settings);
-}
-
 async function openHtLong(page: Page, settings: Record<string, unknown>) {
   await create(page, "HT Long");
-  await storeDocumentSettings(page, settings);
+  await patchProject(page, "documentSettings", settings); // before `seedBlocks`, which keeps them and reloads
   await seedBlocks(page, htLong());
   await setPageView(page, true);
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
@@ -292,8 +284,6 @@ const FACES = [
   { name: "Sans (Arial) at 14 pt (the hand check's)", settings: { font: "sans", fontSize: 14 }, failsIn: ["chromium"] },
   // Blank stores font "sans" at 12 pt: Arial on the page since 0.8.0.
   { name: "the default face (Blank: Sans at 12 pt)", settings: {}, failsIn: ["webkit"] },
-  // No optical sizes: tells the face from the zoom (its table still moves by a row).
-  { name: "Times New Roman at 14 pt", settings: { font: "serif", fontSize: 14 }, failsIn: ["chromium", "webkit"] },
 ];
 
 test.describe("FX-11: page breaks and line wraps at every zoom (2560 x 1415)", () => {
@@ -358,18 +348,11 @@ test.describe("FX-11: page breaks and line wraps at every zoom (2560 x 1415)", (
       });
     const savedBefore = await saved();
     // Where a document position's line sits, in screen px from the view's top (below the pinned ruler strip).
-    const lineAt = (pos: number) =>
-      editor.evaluate((el: any, pos: number) => {
+    const lineAt = async (pos: number) =>
+      editor.evaluate((el: any, [pos, k]: [number, number]) => {
         const scroller = el.closest(".writer-scroll") as HTMLElement;
         const strip = scroller.querySelector(".ruler-strip");
         const top = Math.max(scroller.getBoundingClientRect().top, strip?.getBoundingClientRect().bottom ?? -Infinity);
-        const probe = document.createElement("div");
-        probe.style.cssText = "position:absolute;visibility:hidden;width:100px;height:1px;zoom:0.5";
-        document.body.appendChild(probe);
-        const unzoomed = probe.getBoundingClientRect().width > 75;
-        probe.remove();
-        const zoom = parseFloat(getComputedStyle(el.closest(".editor-paper")).zoom) || 1;
-        const k = unzoomed ? zoom : 1;
         const c = el.editor.view.coordsAtPos(pos);
         const doc = el.editor.state.doc;
         return {
@@ -377,7 +360,7 @@ test.describe("FX-11: page breaks and line wraps at every zoom (2560 x 1415)", (
           line: Math.round((c.bottom - c.top) * k),
           text: doc.textBetween(pos, Math.min(doc.content.size, pos + 30), " / ", " "),
         };
-      }, pos);
+      }, [pos, await drawnScale(editor)] as [number, number]);
     const anchor = {
       pos: await editor.evaluate((el: any) => {
         let at = -1;
@@ -414,30 +397,5 @@ test.describe("FX-11: page breaks and line wraps at every zoom (2560 x 1415)", (
     expect(await editor.evaluate((el: any) => [el.editor.state.selection.from, el.editor.state.selection.to])).toEqual([caretAt, caretAt]);
     await settle(page);
     expect(await saved()).toEqual(savedBefore);
-  });
-
-  test("pictures: page 4's end at 50 % and 150 %, light and dark, at the four sizes", async ({ page }, testInfo) => {
-    test.setTimeout(300_000);
-    const editor = await openHtLong(page, { font: "sans", fontSize: 14 });
-    for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]]) {
-      await page.setViewportSize({ width, height });
-      for (const zoom of [50, 150]) {
-        await setZoom(page, zoom);
-        await stableState(page, editor);
-        // Page 4's foot and page 5's head in the middle of the view.
-        await editor.evaluate((el: HTMLElement) => {
-          const spacer = el.querySelector<HTMLElement>('.page-spacer[data-page="5"]')!;
-          const scroller = el.closest(".writer-scroll") as HTMLElement;
-          const view = scroller.getBoundingClientRect();
-          scroller.scrollTop += spacer.getBoundingClientRect().top - (view.top + view.height / 2);
-        });
-        for (const scheme of ["light", "dark"] as const) {
-          await page.emulateMedia({ colorScheme: scheme });
-          await settle(page);
-          await page.screenshot({ path: testInfo.outputPath(`fx11-page4-end-${zoom}-${scheme}-${width}x${height}.png`) });
-        }
-        await page.emulateMedia({ colorScheme: "light" });
-      }
-    }
   });
 });

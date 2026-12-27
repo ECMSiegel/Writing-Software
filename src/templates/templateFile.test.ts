@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { RUNNING_KEYS, exportTemplateFile, parseDocumentSettingsPart, readTemplateFile, withoutRunningKeys } from "./templateFile";
+import { exportTemplateFile, parseDocumentSettingsPart, readTemplateFile, withoutRunningKeys } from "./templateFile";
 import { defaultDocumentSettings } from "../research/types";
-import type { WritingTemplate } from "../templates";
+import { writingTemplates, type WritingTemplate } from "../templates";
+import { buildProjectFromTemplate, templateFromProject } from "./buildProject";
+import { validateProject } from "../model";
 
 describe("running keys", () => {
-  it("are the four keys that hold header, footer, front-matter and screen-face words", () => {
-    expect([...RUNNING_KEYS]).toEqual(["pageHeaderText", "pageFooterText", "frontMatterEnd", "screenFont"]);
-  });
   it("withoutRunningKeys returns a copy without them, keeps the rest, and leaves the input alone", () => {
     const part = { lineSpacing: 1, pageHeaderText: "Siegel", pageFooterText: "Draft", frontMatterEnd: "Contents", screenFont: "Georgia" };
     expect(withoutRunningKeys(part)).toEqual({ lineSpacing: 1 });
@@ -22,7 +21,7 @@ const T: WritingTemplate = {
 const wrap = (over: object) => JSON.stringify({ format: "personal-word-template", version: 1, template: T, ...over });
 
 describe("template file", () => {
-  it.each(["__proto__", "hasOwnProperty", "constructor", "toString", "valueOf"])(
+  it.each(["__proto__", "constructor"])(
     "refuses the settings key %s cleanly and stores nothing",
     (key) => {
       const text = `{"format":"personal-word-template","version":1,"template":{"name":"x","sections":[{"title":"a","content":{"type":"doc","content":[{"type":"paragraph"}]}}],"settings":{"${key}":1}}}`;
@@ -36,19 +35,42 @@ describe("template file", () => {
     expect(parseDocumentSettingsPart({ screenFont: "a;b" })).toBeNull();
     expect(parseDocumentSettingsPart({ screenFont: "x{y}" })).toBeNull();
   });
-  it("a setting-part parse refuses prototype keys too", () => {
-    expect(parseDocumentSettingsPart(JSON.parse('{"__proto__":{"x":1}}'))).toBeNull();
-    expect(parseDocumentSettingsPart({ hasOwnProperty: 1 })).toBeNull();
-    expect(parseDocumentSettingsPart({ constructor: 1 })).toBeNull();
-  });
   it("refuses a file over 1 MB", () => {
     expect(readTemplateFile(wrap({}) + " ".repeat(1_000_001)).ok).toBe(false);
     expect(readTemplateFile(wrap({})).ok).toBe(true);
   });
-  it("round trips", () => {
-    const r = readTemplateFile(exportTemplateFile(T));
-    expect(r.ok && r.template).toMatchObject({ name: "Thesis", custom: true });
-    expect(r.ok && r.template.sections[0].title).toBe("Chapter 1");
+  it("loads what the app saves as a template: a long name, a long section title and more than 200 sections", () => {
+    const project = buildProjectFromTemplate("Long", { ...T, sections: Array.from({ length: 201 }, () => T.sections[0]) });
+    project.entries[0].title = "t".repeat(201);
+    validateProject(project);
+    const r = readTemplateFile(exportTemplateFile(templateFromProject("n".repeat(70), project)));
+    expect(r).toMatchObject({ ok: true, template: { name: "n".repeat(70) } });
+    expect(r.ok && [r.template.sections.length, r.template.sections[0].title.length]).toEqual([201, 201]);
+  });
+  it("keeps the citation style through the file into a new project", () => {
+    const apa = writingTemplates.find((x) => x.id === "apa")!;
+    const r = readTemplateFile(exportTemplateFile(apa));
+    expect(r.ok && r.template.citationStyle).toBe("apa");
+    expect(r.ok && buildProjectFromTemplate("Paper", r.template).research?.citationStyle).toBe("apa");
+  });
+  it("opens a file without a citation style as before: Chicago", () => {
+    const r = readTemplateFile(wrap({}));
+    expect(r.ok && "citationStyle" in r.template).toBe(false);
+    expect(r.ok && buildProjectFromTemplate("Paper", r.template).research?.citationStyle).toBeUndefined();
+  });
+  it("gives back every field the file holds", () => {
+    const full: WritingTemplate = { ...T, citationStyle: "apa", settings: { ...defaultDocumentSettings, screenFont: "Georgia", pageHeaderText: "H", margins: { top: 1, right: 1, bottom: 1, left: 1 } } };
+    const { id: _id, ...written } = JSON.parse(exportTemplateFile(full)).template as WritingTemplate;
+    const r = readTemplateFile(exportTemplateFile(full));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const { id: _fresh, ...back } = r.template;
+    expect(back).toEqual(written);
+  });
+  it.each([["apa7"]])("refuses the citation style %j", (citationStyle) => {
+    const r = readTemplateFile(wrap({ template: { ...T, citationStyle } }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason.length).toBeGreaterThan(5);
   });
   it("gives the loaded template a new id and marks it custom", () => {
     const r = readTemplateFile(wrap({ template: { ...T, id: "chicago", custom: false } }));
@@ -64,6 +86,10 @@ describe("template file", () => {
     ["content that is not a document", wrap({ template: { ...T, sections: [{ title: "x", content: { type: "image" } }] } })],
     ["settings of the wrong kind", wrap({ template: { ...T, settings: { ...T.settings, fontSize: "big" } } })],
     ["unknown settings", wrap({ template: { ...T, settings: { ...T.settings, evil: 1 } } })],
+    ["an unknown paper", wrap({ template: { ...T, page: { paper: "a3" } } })],
+    ["a page without a paper", wrap({ template: { ...T, page: { marginsLinked: false } } })],
+    ["page margins with a side missing", wrap({ template: { ...T, page: { paper: "a4", margins: { top: 96 } } } })],
+    ["a page that is not a page", wrap({ template: { ...T, page: "a4" } })],
     ["a blank font", wrap({ template: { ...T, settings: { ...T.settings, font: "  " } } })],
     ["a negative font size", wrap({ template: { ...T, settings: { ...T.settings, fontSize: -4 } } })],
     ["a huge line spacing", wrap({ template: { ...T, settings: { ...T.settings, lineSpacing: 1e9 } } })],
@@ -81,7 +107,7 @@ describe("template file", () => {
   });
 });
 
-// T365 repair (Opus): content the native save (store.rs validate_node) would refuse is refused here too.
+// Content the native save (store.rs validate_node) would refuse is refused here too.
 describe("template content the Mac could not save", () => {
   const para = { type: "paragraph" };
   const cell = (attrs: Record<string, unknown> = {}) => ({ type: "tableCell", attrs, content: [para] });

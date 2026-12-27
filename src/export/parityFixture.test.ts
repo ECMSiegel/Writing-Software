@@ -6,7 +6,6 @@ import { documentBlocks, headerBandOf, type Block, type Inline } from "./documen
 import { placeCitations } from "./document/blocks";
 import { createEndnoteBlocks } from "./document/notes";
 import { contentsEntries, tocEntries } from "./document/toc";
-import { pageHeaderBand } from "./pageLabel";
 import { PARITY_SIDEBAR_NAMES, PARITY_TITLE, parityFacts, parityProject, type ParityCase } from "./parityFixture";
 
 const CASES: ParityCase[] = ["blank", "screenplay", "chicago"];
@@ -14,8 +13,7 @@ const words = (b: Block) => b.runs.map((r) => r.text).join("");
 /** The model's blocks with the notes gathered after them, as Classic and Typst print them. */
 const printed = (project: ReturnType<typeof parityProject>) => {
   const d = documentBlocks(project);
-  const names = Object.fromEntries(project.entries.map((e) => [e.id, e.title]));
-  return [...d.blocks, ...createEndnoteBlocks(d.notes, names, d.settings.noteNumbering)];
+  return [...d.blocks, ...createEndnoteBlocks(d.notes)];
 };
 
 for (const which of CASES)
@@ -111,8 +109,6 @@ describe("headerBandOf", () => {
         const s: Pick<DocumentSettings, "pageNumbers" | "pageHeaderText" | "pageNumberPosition"> = { pageNumbers, pageNumberPosition, pageHeaderText: " Siegel " };
         const band = headerBandOf(s);
         expect(band, `${pageNumberPosition} ${pageNumbers}`).toEqual({ text: "Siegel", side, alone: alone || !pageNumbers });
-        const page = pageHeaderBand(s, "blank", 1)!;
-        expect(band).toEqual({ text: page.text, side: page.side, alone: !page.withNumber });
       }
   });
 });
@@ -140,7 +136,7 @@ describe("heading looks beside the fixture", () => {
   });
   it("a heading of the body's size carries no size, and one stored without a level is level 1", () => {
     const [, same, none, four] = headingsOf([heading({ level: 2 }, text("Same")), heading(undefined, text("None")), heading({ level: 4 }, text("Four"))], { fontSize: 16 });
-    expect(same.runs[0]).not.toHaveProperty("fontSize", 16);
+    expect(same.runs[0].fontSize).toBeUndefined();
     expect(none.runs[0].fontSize).toBe(20);
     expect(four.runs[0].fontSize).toBeUndefined();
   });
@@ -157,7 +153,38 @@ describe("heading looks beside the fixture", () => {
   it("a raised or lowered space between two APA citations is the writer's own, so they stay apart", () => {
     const cite = { text: "(A, 2019)", apaCite: true as const };
     const run = [cite, { text: " " }, cite];
-    expect(placeCitations(run, false)).toHaveLength(2);
-    for (const key of ["superscript", "subscript"]) expect(placeCitations([cite, { text: " ", [key]: true }, cite], false), key).toHaveLength(3);
+    // Two with brackets of their own (one of them stands elsewhere too) get one plain space, however many were typed.
+    expect(placeCitations(run, false)).toEqual([cite, { text: " " }, cite]);
+    expect(placeCitations([cite, { text: "  " }, cite], false)).toEqual([cite, { text: " " }, cite]);
+    for (const key of ["superscript", "subscript"]) expect(placeCitations([cite, { text: "  ", [key]: true }, cite], false)[1], key).toMatchObject({ text: "  ", [key]: true });
+  });
+  it.each([
+    ["He lives in the U.S.", " Then he moved.", "He lives in the U.S. (A, 2019). Then he moved."],
+    ["He lives in the U.S.", "", "He lives in the U.S. (A, 2019)."],
+    ["and so on...", " “Then” it rained.", "and so on... (A, 2019). “Then” it rained."],
+    ["He lives in the U.S.", " and works.", "He lives in the U.S. (A, 2019) and works."],
+    ["He lives in the U.S.", ", and works.", "He lives in the U.S. (A, 2019), and works."],
+    ["He lives in the U.S.", ". Then he moved.", "He lives in the U.S. (A, 2019). Then he moved."],
+    ...[" ‘Then’ it rained.", " (Then he moved.)", " [Then] he moved.", " 然后他走了。", "然后他走了。", " 「然后」他走了。", " それから。", " 2019 was dry.", " ¿Then?", " #Then", "” Then", "”"].map((next) => ["He lives in the U.S.", next, `He lives in the U.S. (A, 2019).${next}`]),
+    ...[" ‘and’ works.", " (and works).", " — Then.", "; Then.", "” and works.", "’s laws.", " & Canada."].map((next) => ["He lives in the U.S.", next, `He lives in the U.S. (A, 2019)${next}`]),
+  ])("a sentence that ends in an abbreviation keeps that stop and gets its own after the citation: %j + %j", (before, next, printed) => {
+    const runs = [{ text: before }, { text: "(A, 2019)", apaCite: true as const }, ...(next ? [{ text: next.slice(0, 1) }, { text: next.slice(1), italic: true }] : [])];
+    expect(placeCitations(runs, false).map((run) => run.text).join("")).toBe(printed);
+  });
+  it("a note's number after the citation is not the next words of the sentence", () => {
+    const [cite, number] = [{ text: "(A, 2019)", apaCite: true as const }, { text: "1", superscript: true, footnote: 1 }];
+    const print = (...after: { text: string }[]) => placeCitations([{ text: "in the U.S." }, cite, number, ...after], false).map((run) => run.text).join("");
+    expect(print({ text: " Then" })).toBe("in the U.S. (A, 2019).1 Then");
+    expect(print()).toBe("in the U.S. (A, 2019).1");
+    expect(print({ text: " and" })).toBe("in the U.S. (A, 2019)1 and");
+  });
+  it("an abbreviation in italics keeps the plain full stop behind it", () => {
+    const cite = { text: "(A, 2019)", apaCite: true as const };
+    const print = (...before: Parameters<typeof placeCitations>[0]) => placeCitations([...before, cite, { text: " Then" }], false).map((run) => run.text).join("");
+    expect(print({ text: "Smith " }, { text: "et al", italic: true }, { text: "." })).toBe("Smith et al. (A, 2019). Then");
+    expect(print({ text: "Smith " }, { text: "et", bold: true }, { text: " al." })).toBe("Smith et al. (A, 2019). Then");
+    expect(print({ text: "He " }, { text: "left", italic: true }, { text: "." })).toBe("He left (A, 2019). Then");
+    // Read no further back than a line break.
+    expect(print({ text: "et al" }, { text: "", lineBreak: true }, { text: "." })).toBe("et al (A, 2019). Then");
   });
 });

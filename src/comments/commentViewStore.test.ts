@@ -8,7 +8,7 @@ import { documentExtensions } from "../editor/extensions";
 import { newProject, type Annotation } from "../model";
 import {
   beginDraft, carryDraft, clearForProject, draftAnchorIn, endDraft, getCommentView, selectComment, setCardsMode, setCommentView,
-  hasTypedComment, setDraftPlace, setDraftText, setEdit, typedCommentIn,
+  hasTypedComment, keepAsItStands, setDraftPlace, setDraftText, setEdit, takenAway, typedCommentIn,
 } from "./commentViewStore";
 
 const schema = getSchema(documentExtensions());
@@ -209,6 +209,32 @@ describe("what a page that goes away would lose", () => {
     expect(hasTypedComment()).toBe(true);
     leftBehind();
     expect(hasTypedComment()).toBe(false);
+  });
+
+  it("is not there for a comment whose id is a name every object has", async () => {
+    // One card holds the text it had, so the cards are looked through; the others are not open.
+    setEdit("c1", "said");
+    expect(await typed({ [P]: { c1: "said", constructor: "said", toString: "said" } })).toBeUndefined();
+    leftBehind();
+  });
+
+  it("is the words of an open edit whose comment a restore or an Undo took away, until they are saved or cancelled", async () => {
+    const said = [{ id: "c9", text: "said" } as Annotation];
+    clearForProject(P);
+    setEdit("c9", "said, and more");
+    keepAsItStands(P, said); // as the cards do while it is open
+    expect(takenAway(P, said)).toEqual([]);
+    expect(takenAway(P, [])).toEqual(said);
+    expect(await typed({ [P]: {} })).toBe(P.toUpperCase());
+    clearForProject("p2"); // and while its project is not on screen
+    expect(await typed({ [P]: {} })).toBe(P.toUpperCase());
+    expect(takenAway("p2", [])).toEqual([]);
+    clearForProject(P);
+    setEdit("c9", "said"); // typed back: its card stays while it is open, and nothing would be lost
+    expect(takenAway(P, [])).toEqual(said);
+    expect(await typed({ [P]: {} })).toBeUndefined();
+    leftBehind();
+    expect(takenAway(P, [])).toEqual([]);
   });
 
   it("is nothing once the comment is gone, or the project, on screen or not", async () => {

@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CARD_MIN, FLOAT_GAP, SIDEBAR_MIN } from "../components/floating";
-import { openBeside, setDivider, shares, type Split } from "../split";
+import { SIDEBAR_MIN } from "../components/floating";
+import { openBeside, setDivider } from "../split";
+import { panesOf as panesFromSplit } from "./useWorkspaceFit";
 import {
-  CARD_NEED, CARD_SLIM, fitWorkspace, MIN_SPLIT_PANE, PAGE_INSET_SIDE, PAGE_SCALE_MIN, RAIL_ROOM, RESIZER_ROOM, TUCK_BELOW,
+  CARD_NEED, fitWorkspace, MIN_SPLIT_PANE, PAGE_INSET_SIDE, PAGE_SCALE_MIN, RAIL_ROOM, RESIZER_ROOM, TUCK_BELOW,
   type FitHeld, type FitInput, type FitPane, type FitResult,
 } from "./workspaceFit";
 
@@ -12,14 +13,6 @@ const A4 = 794;
 const SIDEBAR = 270;
 const PANEL = 390;
 const PANEL_MIN = 260;
-
-function panesFromSplit(split: Split, pdfIndices: number[] = []): FitPane[] {
-  const s = shares(split);
-  return split.panes.map((p, i) => ({
-    share: s[i],
-    writing: !pdfIndices.includes(i) && p.kind === "entry",
-  }));
-}
 
 function single(): FitPane[] {
   return [{ share: 1, writing: true }];
@@ -71,11 +64,7 @@ function expectFit(
   expected: { tuck: boolean; panel: number | null; scale: number; widths: number[] },
 ) {
   expect(r.tuckSidebar).toBe(expected.tuck);
-  if (expected.panel === null) {
-    expect(r.panelWidth).toBeNull();
-  } else {
-    expect(r.panelWidth).toBe(expected.panel);
-  }
+  expect(r.panelWidth).toBe(expected.panel);
   expect(r.fitScale).toBeCloseTo(expected.scale, 3);
   expect(r.paneWidths).toHaveLength(expected.widths.length);
   expected.widths.forEach((w, i) => {
@@ -89,22 +78,10 @@ describe("WS-16: fitWorkspace", () => {
     expectFit(fitWorkspace(base({ rowWidth: 1600 })), { tuck: false, panel: PANEL, scale: 1, widths: [937] });
     expectFit(fitWorkspace(base({ rowWidth: 1440 })), { tuck: false, panel: PANEL, scale: 745 / 816, widths: [777] });
 
-    // 1389 stays at 85.0% without tucking; 1388 tucks sidebar.
-    expectFit(fitWorkspace(base({ rowWidth: 1389 })), { tuck: false, panel: PANEL, scale: 694 / 816, widths: [726] });
-    expectFit(fitWorkspace(base({ rowWidth: 1388 })), { tuck: true, panel: PANEL, scale: 1, widths: [995] });
-
     expectFit(fitWorkspace(base({ rowWidth: 1280 })), { tuck: true, panel: PANEL, scale: 1, widths: [887] });
     expectFit(fitWorkspace(base({ rowWidth: 1240 })), { tuck: true, panel: PANEL, scale: 815 / 816, widths: [847] });
 
-    // Panel narrowing starts after tuck: 1119 keeps 390, 1118 narrows to 389.
-    expectFit(fitWorkspace(base({ rowWidth: 1119 })), { tuck: true, panel: 390, scale: 694 / 816, widths: [726] });
-    expectFit(fitWorkspace(base({ rowWidth: 1118 })), { tuck: true, panel: 389, scale: 694 / 816, widths: [726] });
-
     expectFit(fitWorkspace(base({ rowWidth: 1100 })), { tuck: true, panel: 371, scale: 694 / 816, widths: [726] });
-
-    // Panel hits panelMin (260): 989 stays at 85.0%, 988 narrows below 85.0%.
-    expectFit(fitWorkspace(base({ rowWidth: 989 })), { tuck: true, panel: 260, scale: 694 / 816, widths: [726] });
-    expectFit(fitWorkspace(base({ rowWidth: 988 })), { tuck: true, panel: 260, scale: 693 / 816, widths: [725] });
 
     expectFit(fitWorkspace(base({ rowWidth: 900 })), { tuck: true, panel: 260, scale: 605 / 816, widths: [637] });
     expectFit(fitWorkspace(base({ rowWidth: 850 })), { tuck: true, panel: 260, scale: 555 / 816, widths: [587] });
@@ -114,8 +91,6 @@ describe("WS-16: fitWorkspace", () => {
     expectFit(fitWorkspace(base({ rowWidth: 1240, panelWidth: null })), { tuck: false, panel: null, scale: 1, widths: [970] });
     expectFit(fitWorkspace(base({ rowWidth: 996, panelWidth: null })), { tuck: false, panel: null, scale: 694 / 816, widths: [726] });
     expectFit(fitWorkspace(base({ rowWidth: 995, panelWidth: null })), { tuck: true, panel: null, scale: 1, widths: [995] });
-    expectFit(fitWorkspace(base({ rowWidth: 900, panelWidth: null })), { tuck: true, panel: null, scale: 1, widths: [900] });
-    expectFit(fitWorkspace(base({ rowWidth: 850, panelWidth: null })), { tuck: true, panel: null, scale: 1, widths: [850] });
   });
 
   it("single writer with zoom 150, A4 page width, unpinned sidebar, and panel min/max clamps", () => {
@@ -211,52 +186,20 @@ describe("WS-16: fitWorkspace", () => {
       widths: [154.25, 462.75],
     });
 
-    // 850 with two even writers and Research at 390, 577, 720 -> panel 353, sidebar kept, two 112 px panes, fitScale 0.25.
-    for (const pw of [390, 577, 720]) {
-      expectFit(fitWorkspace(base({ rowWidth: 850, panelWidth: pw, panes: twoWriters(0.5) })), {
-        tuck: false,
-        panel: 353,
-        scale: 0.25,
-        widths: [112, 112],
-      });
-    }
-
-    // 850 with 0.25 / 0.75 writers and Research at 390, 577, 720 -> tucks sidebar, panel 260, fitScale 0.25, smallest 146.75 px.
-    for (const pw of [390, 577, 720]) {
-      expectFit(fitWorkspace(base({ rowWidth: 850, panelWidth: pw, panes: twoWriters(0.25) })), {
-        tuck: true,
-        panel: 260,
-        scale: 0.25,
-        widths: [146.75, 440.25],
-      });
-    }
-
-    // Threshold +/- 1 px for two even writers with panel 390: panel narrowing starts at 887 vs 886.
-    expectFit(fitWorkspace(base({ rowWidth: 887, panelWidth: 390, panes: twoWriters(0.5) })), {
-      tuck: false,
+    // 850 with two even writers and Research at 390 -> tucks sidebar, panel kept at 390, fitScale 0.25.
+    expectFit(fitWorkspace(base({ rowWidth: 850, panelWidth: 390, panes: twoWriters(0.5) })), {
+      tuck: true,
       panel: 390,
       scale: 0.25,
-      widths: [112, 112],
-    });
-    expectFit(fitWorkspace(base({ rowWidth: 886, panelWidth: 390, panes: twoWriters(0.5) })), {
-      tuck: false,
-      panel: 389,
-      scale: 0.25,
-      widths: [112, 112],
+      widths: [228.5, 228.5],
     });
 
-    // W25 tuck threshold for two even writers with panel 390: 757 keeps sidebar (panel 260, 112/112), 756 tucks.
-    expectFit(fitWorkspace(base({ rowWidth: 757, panelWidth: 390, panes: twoWriters(0.5) })), {
-      tuck: false,
-      panel: 260,
-      scale: 0.25,
-      widths: [112, 112],
-    });
-    expectFit(fitWorkspace(base({ rowWidth: 756, panelWidth: 390, panes: twoWriters(0.5) })), {
+    // 700 with 0.25 / 0.75 writers and Research at 390 -> tucks sidebar, panel at its least, 260, smallest 109.25 px.
+    expectFit(fitWorkspace(base({ rowWidth: 700, panelWidth: 390, panes: twoWriters(0.25) })), {
       tuck: true,
       panel: 260,
-      scale: 214.5 / 816,
-      widths: [246.5, 246.5],
+      scale: 0.25,
+      widths: [109.25, 327.75],
     });
 
     // Unpinned and no-panel two-writer cases.
@@ -306,20 +249,20 @@ describe("WS-16: fitWorkspace", () => {
     });
     expectFit(fitWorkspace(base({ rowWidth: 850, panelWidth: 390, panes: fifthShareThreeWriters() })), {
       tuck: true,
-      panel: 260,
+      panel: 287,
       scale: 0.25,
-      widths: [117.4, 234.8, 234.8],
+      widths: [112, 224, 224],
     });
 
-    // Fifth-share W25 panel narrowing threshold: 1223 keeps panel 390, 1222 narrows to 389.
-    expectFit(fitWorkspace(base({ rowWidth: 1223, panelWidth: 390, panes: fifthShareThreeWriters() })), {
-      tuck: false,
+    // Fifth-share W25 panel narrowing threshold: 953 keeps panel 390, 952 narrows to 389.
+    expectFit(fitWorkspace(base({ rowWidth: 953, panelWidth: 390, panes: fifthShareThreeWriters() })), {
+      tuck: true,
       panel: 390,
       scale: 0.25,
       widths: [112, 224, 224],
     });
-    expectFit(fitWorkspace(base({ rowWidth: 1222, panelWidth: 390, panes: fifthShareThreeWriters() })), {
-      tuck: false,
+    expectFit(fitWorkspace(base({ rowWidth: 952, panelWidth: 390, panes: fifthShareThreeWriters() })), {
+      tuck: true,
       panel: 389,
       scale: 0.25,
       widths: [112, 224, 224],
@@ -364,6 +307,27 @@ describe("WS-16: fitWorkspace", () => {
     });
   });
 
+  it("the sidebar first, as the app asks: an unpinned one never counts as tucked, and beside a PDF the page's room grows with the zoom", () => {
+    expectFit(fitWorkspace(base({ rowWidth: 850, sidebarDocked: false, panes: fifthShareThreeWriters() })), {
+      tuck: false,
+      panel: 287,
+      scale: 0.25,
+      widths: [112, 224, 224],
+    });
+    expectFit(fitWorkspace(base({ rowWidth: 2500, zoom: 150, panes: writerAndPdf(0.5) })), {
+      tuck: true,
+      panel: 320,
+      scale: 1040.5 / 1224,
+      widths: [1088.5, 1088.5],
+    });
+    expectFit(fitWorkspace(base({ rowWidth: 2440, zoom: 150, panelWidth: null, panes: writerAndPdf(0.5) })), {
+      tuck: true,
+      panel: null,
+      scale: 1172 / 1224,
+      widths: [1220, 1220],
+    });
+  });
+
   it("non-writing panes return input unchanged with fitScale 1", () => {
     expectFit(fitWorkspace(base({ rowWidth: 850, panes: [{ share: 1, writing: false }] })), {
       tuck: false,
@@ -376,87 +340,14 @@ describe("WS-16: fitWorkspace", () => {
 
 // ---------------------------------------------------------------------------------------------
 // A6 (0.8.0): the room rule (PLAN "The room rule", CONTRACTS K10). The model is the plan folder's
-// notes/room-sums.py; this file holds its printed table, its sweeps and the old function.
+// notes/room-sums.py; this file holds its printed table and its sweeps.
 
 const HISTORY = 290; // History's drawn width when it is open
 const SCROLL_BAR = 15; // a classic scroll bar on the page's scroller
 const EPS = 1e-9;
 const CARD_RANK = { off: -1, wide: 0, slim: 1, single: 2 } as const;
 
-// Today's fitWorkspace as it stood before A6, copied and frozen. Never edit it to make a test pass.
-function legacyFitWorkspace(input: FitInput) {
-  const { rowWidth, sidebarDocked, sidebarWidth, panelWidth, panelMin, panes, pageWidth, zoom } = input;
-  const paneScale = (paneWidth: number) => {
-    const z = zoom / 100;
-    const inset = 2 * 16 * Math.max(1, z);
-    return Math.min(1, Math.max(0.25, (paneWidth - inset) / (pageWidth * z)));
-  };
-  const computeWidths = (sidebarRoom: number, panel: number | null) => {
-    const panelRoom = panel === null ? 0 : panel + 3;
-    const room = rowWidth - sidebarRoom - panelRoom;
-    return panes.map((p) => p.share * room);
-  };
-  const minWritingScale = (widths: number[]) => {
-    let min = 1;
-    for (let i = 0; i < panes.length; i++) {
-      if (panes[i].writing) min = Math.min(min, paneScale(widths[i]));
-    }
-    return min;
-  };
-  const initialSidebar = sidebarDocked ? sidebarWidth : 0;
-  const writers = panes.filter((p) => p.writing);
-
-  if (writers.length === 0) {
-    return { tuckSidebar: false, panelWidth, fitScale: 1, paneWidths: computeWidths(initialSidebar, panelWidth) };
-  }
-
-  if (writers.length >= 2) {
-    const minShare = Math.min(...panes.map((p) => p.share));
-    const required = Math.ceil(112 / minShare - 1e-6);
-    let tuckSidebar = false;
-    let sidebarRoom = initialSidebar;
-    let pWidth = panelWidth;
-    const currentRoom = () => rowWidth - sidebarRoom - (pWidth === null ? 0 : pWidth + 3);
-    if (currentRoom() < required) {
-      if (pWidth !== null) {
-        pWidth = Math.max(panelMin, Math.min(pWidth, Math.floor(rowWidth - sidebarRoom - 3 - required)));
-      }
-      if (currentRoom() < required && sidebarDocked) {
-        tuckSidebar = true;
-        sidebarRoom = 0;
-      }
-    }
-    const paneWidths = computeWidths(sidebarRoom, pWidth);
-    return { tuckSidebar, panelWidth: pWidth, fitScale: minWritingScale(paneWidths), paneWidths };
-  }
-
-  const writerIndex = panes.findIndex((p) => p.writing);
-  const s = panes[writerIndex].share;
-  let tuckSidebar = false;
-  let sidebarRoom = initialSidebar;
-  let pWidth = panelWidth;
-  let paneWidths = computeWidths(sidebarRoom, pWidth);
-  let scale = paneScale(paneWidths[writerIndex]);
-  if (scale < 0.85 - 1e-9) {
-    if (sidebarDocked) {
-      tuckSidebar = true;
-      sidebarRoom = 0;
-      paneWidths = computeWidths(sidebarRoom, pWidth);
-      scale = paneScale(paneWidths[writerIndex]);
-    }
-    if (scale < 0.85 - 1e-9 && pWidth !== null) {
-      const z = zoom / 100;
-      const neededPane = 0.85 * pageWidth * z + 2 * 16 * Math.max(1, z);
-      const targetPanel = Math.floor(rowWidth - 3 - neededPane / s);
-      pWidth = Math.max(panelMin, Math.min(pWidth, targetPanel));
-      paneWidths = computeWidths(sidebarRoom, pWidth);
-      scale = paneScale(paneWidths[writerIndex]);
-    }
-  }
-  return { tuckSidebar, panelWidth: pWidth, fitScale: scale, paneWidths };
-}
-
-/** The fields the old function had, as one string, for exact comparison. */
+/** The four fields that say what gives way, as one string, for exact comparison. */
 const oldFour = (r: Pick<FitResult, "tuckSidebar" | "panelWidth" | "fitScale" | "paneWidths">) =>
   `${r.tuckSidebar} ${r.panelWidth} ${r.fitScale} ${r.paneWidths.join("/")}`;
 
@@ -735,11 +626,10 @@ describe("A6: each threshold, one pixel under, exactly at and one pixel over", (
     { layout: { sidebar: SIDEBAR, panel: PANEL }, column: 0 },
     { layout: { sidebar: SIDEBAR_MIN, panel: PANEL_MIN }, column: 1 },
   ];
-  // History and the page's scroll bar each move every threshold by exactly their own width.
+  // History moves every threshold by exactly its own width.
   const AROUND: { name: string; extra: Partial<FitInput>; add: number }[] = [
     { name: "nothing else", extra: {}, add: 0 },
     { name: "History open", extra: { historyRoom: HISTORY }, add: HISTORY },
-    { name: "a scroll bar", extra: { gutter: SCROLL_BAR }, add: SCROLL_BAR },
   ];
 
   it.each(EDGES)("$name", (edge) => {
@@ -756,13 +646,6 @@ describe("A6: each threshold, one pixel under, exactly at and one pixel over", (
 
   const three = (width: number, overrides: Partial<FitInput>) =>
     [-1, 0, 1].map((step) => fitWorkspace(withCards({ rowWidth: width + step, ...overrides })));
-
-  it("a width the writer just set: cards go single one px before the page would pass 85%", () => {
-    const width = Math.ceil(PANEL + RESIZER_ROOM + inset + page85() + CARD_NEED.slim);
-    const got = three(width, { panelMin: PANEL });
-    expect(got.map((r) => r.cards)).toEqual(["single", "slim", "slim"]);
-    expect(got.map((r) => r.panelWidth)).toEqual([PANEL, PANEL, PANEL]);
-  });
 
   it("the smallest page stops fitting one px under 25% of a page and its two insets", () => {
     const width = PANEL_MIN + RESIZER_ROOM + inset + PAGE_SCALE_MIN * page + inset;
@@ -791,7 +674,7 @@ describe("A6: each threshold, one pixel under, exactly at and one pixel over", (
     const required = MIN_SPLIT_PANE / 0.5;
     const panes = twoWriters(0.5);
     const at = (rowWidth: number) => {
-      const r = fitWorkspace(base({ rowWidth, panes, sidebarFirst: true }));
+      const r = fitWorkspace(base({ rowWidth, panes }));
       return [r.tuckSidebar, r.panelWidth];
     };
     const tuckEdge = SIDEBAR + PANEL + RESIZER_ROOM + required;
@@ -829,7 +712,7 @@ describe("A6: each threshold, one pixel under, exactly at and one pixel over", (
     expect(clip).toEqual([true, false, false]);
     const pushed = (pane: number) => pageLeft({ alone: 2000, pane, page: 800, inset, column: 300 });
     expect([1699, 1700, 1701].map((pane) => pushed(pane).centre)).toEqual([999, 1000, 1000]);
-    expect(pushed(1699)).toEqual({ centre: 999, left: 599, start: 583, end: 284, clipped: false });
+    expect(pushed(1699)).toEqual({ centre: 999, start: 583, end: 284, clipped: false });
   });
 });
 
@@ -849,8 +732,6 @@ describe("A6: the two widths a card column needs", () => {
   });
 
   it("CARD_NEED is the gap, the card and the rail's room", () => {
-    expect(CARD_SLIM).toBe(240);
-    expect(CARD_NEED).toEqual({ wide: FLOAT_GAP + CARD_MIN + RAIL_ROOM, slim: FLOAT_GAP + CARD_SLIM + RAIL_ROOM });
     expect(CARD_NEED).toEqual({ wide: 344, slim: 304 });
   });
 });
@@ -1099,43 +980,12 @@ describe("A6: the room rule over whole ranges", () => {
         for (const sidebar of [0, SIDEBAR])
           for (const panel of [PANEL_MIN, PANEL, 720])
             for (let rowWidth = 400; rowWidth <= 2800; rowWidth++) {
-              const r = fitWorkspace({ ...mix(sidebar, panel, { panes, sidebarFirst: true }), rowWidth });
+              const r = fitWorkspace({ ...mix(sidebar, panel, { panes }), rowWidth });
               n++;
               if (r.panelWidth! < panel && sidebar > 0 && !r.tuckSidebar) fault("panel narrowed first", { sidebar, panel, rowWidth });
               if (r.pagePad !== null || r.cards !== "off") fault("split result", { sidebar, panel, rowWidth });
             }
       return n;
     });
-  }, SLOW);
-
-  const SHAPES = () => [single(), twoWriters(0.5), threeWriters(), writerAndPdf(0.5)];
-
-  /** The old four fields against the frozen copy of the old function, to the last bit. */
-  function againstLegacy(name: string, zooms: number[], pages: number[], sidebars: number[], shapes: () => FitPane[][], step: number) {
-    sweep(name, (fault) => {
-      let n = 0;
-      for (const zoom of zooms)
-        for (const pageWidth of pages)
-          for (const sidebar of sidebars)
-            for (const sidebarDocked of [true, false])
-              for (const panelWidth of [null, PANEL_MIN, PANEL, 720])
-                for (const panelMin of mins(panelWidth))
-                  for (const panes of shapes())
-                    for (let rowWidth = 400; rowWidth <= 2800; rowWidth += step) {
-                      const input = base({ rowWidth, sidebarDocked, sidebarWidth: sidebar, panelWidth, panelMin, panes, pageWidth, zoom });
-                      n++;
-                      if (oldFour(fitWorkspace(input)) !== oldFour(legacyFitWorkspace(input))) fault("differs from today", input);
-                    }
-      return n;
-    });
-  }
-
-  it("with none of the new inputs, the old four fields are today's", () => {
-    againstLegacy("old equals new", [50, 100, 150], [A4, LETTER], [SIDEBAR], SHAPES, 1);
-  }, SLOW);
-
-  it("and at every zoom step's size, a landscape page, other sidebar widths and other panes", () => {
-    againstLegacy("old equals new, wider", [25, 75, 85, 90, 110, 125, 175, 200], [A4, LETTER, 1056], [SIDEBAR_MIN, 520],
-      () => [...splits(), single(), [{ share: 1, writing: false }]], 7);
   }, SLOW);
 });

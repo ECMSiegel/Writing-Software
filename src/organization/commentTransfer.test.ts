@@ -6,6 +6,7 @@ import type { Annotation, Entry, Project } from "../model";
 import { createCommentAnchor, withCommentRevisions } from "../editor/commentAnchors";
 import { documentExtensions } from "../editor/extensions";
 import { repairTables } from "../editor/tables";
+import { posOf } from "../test/posOf";
 import { applyPatch, diffProject } from "../undo/patch";
 import { commentsForExtraction, withAppended } from "./commentTransfer";
 
@@ -16,10 +17,7 @@ const STAMP = "2026-12-22T12:00:00.000Z";
 
 /** The first place of `words` in `doc`. */
 function at(doc: ProseMirrorNode, words: string) {
-  let from = -1;
-  doc.descendants((node, pos) => {
-    if (from < 0 && node.isText && node.text!.includes(words)) from = pos + node.text!.indexOf(words);
-  });
+  const from = posOf(doc, words);
   return { from, to: from + words.length };
 }
 

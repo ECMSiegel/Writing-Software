@@ -1,21 +1,37 @@
+import { flushSync } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { readSidebarPreferences } from "../../sidebarPreferences";
+import { settingsStorage } from "../../settings/store";
 import { dragDivider } from "../../app/asideResizer";
+import { SIDEBAR_MAX, SIDEBAR_MIN } from "../floating";
 import type { Props } from "./types";
 
 export const SIDEBAR_LEAVE_MS = 300;
+
+/** Focus mode can hide a pinned sidebar, and a hidden field takes no keyboard: it is shown until the keyboard, or a
+ *  press, goes outside it. A press on a result inside may take the focus from the field (WebKit), so no `focusout`. */
+function showForSearch(shell: Element) {
+  shell.setAttribute("data-searching", "");
+  const leave = (event: Event) => {
+    if (shell.contains(event.target as Node)) return;
+    shell.removeAttribute("data-searching");
+    document.removeEventListener("focusin", leave);
+    document.removeEventListener("pointerdown", leave, true);
+  };
+  document.addEventListener("focusin", leave);
+  document.addEventListener("pointerdown", leave, true);
+}
 export type SidebarPrefs = { width: number; pinned: boolean };
 
 /** The stored width and pin of the sidebar. Settings "Reset everything" rewrites them and fires one event. */
 export function useSidebarPrefs(): { prefs: SidebarPrefs; setPrefs: Dispatch<SetStateAction<SidebarPrefs>> } {
   const [prefs, setPrefs] = useState(() => {
-    const { width, pinned } = readSidebarPreferences(localStorage);
+    const { width, pinned } = readSidebarPreferences(settingsStorage);
     return { width, pinned };
   });
-  // Settings "Reset everything" rewrites the stored width and pin, then fires this event.
   useEffect(() => {
     const reread = () => {
-      const { width, pinned } = readSidebarPreferences(localStorage);
+      const { width, pinned } = readSidebarPreferences(settingsStorage);
       setPrefs((old) => (old.width === width && old.pinned === pinned ? old : { width, pinned }));
     };
     window.addEventListener("personal-word:sidebar-prefs-changed", reread);
@@ -38,7 +54,7 @@ export function useSidebarDock({
 }) {
   const [revealed, setRevealed] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
-  // Docked on screen: pinned and not tucked by the workspace fit (WS-1). A tucked sidebar acts unpinned.
+  // Docked on screen: pinned and not tucked by the workspace fit. A tucked sidebar acts unpinned.
   const docked = prefs.pinned && !props.tucked;
   const pinnedRef = useRef(docked);
   const tuckedRef = useRef(props.tucked);
@@ -71,7 +87,7 @@ export function useSidebarDock({
         ?.querySelector<HTMLElement>(".sidebar-title-row .sidebar-pin")
         ?.focus();
   }, [focusKey]);
-  // Bring a tucked sidebar back (W3): docked if it fits, else shown as an overlay; nothing is saved.
+  // Bring a tucked sidebar back: docked if it fits, else shown as an overlay; nothing is saved.
   const bringBack = () => {
     cancelLeave();
     bringBackRef.current?.();
@@ -91,19 +107,26 @@ export function useSidebarDock({
       setPrefs((p) => ({ ...p, pinned: !p.pinned }));
       setRevealed(false);
     };
-    const revealSidebar = () => {
-      if (pinnedRef.current || tuckedRef.current) toggle();
-      else reveal(true);
+    // Find in project: a hidden sidebar is shown for the search, over the page; neither the pin nor a width changes.
+    // Drawn at once: a hidden field takes no keyboard, and the next letter would go into the writing.
+    const search = () => {
+      if (!pinnedRef.current) flushSync(() => reveal());
+      const field = aside.current?.querySelector<HTMLElement>(".search input");
+      field?.focus();
+      if (field && document.activeElement !== field) {
+        showForSearch(field.closest(".sidebar-shell")!);
+        field.focus();
+      }
     };
+    window.addEventListener("personal-word:find-in-project", search);
     window.addEventListener("personal-word:toggle-sidebar", toggle);
-    window.addEventListener("personal-word:reveal-sidebar", revealSidebar);
     return () => {
+      window.removeEventListener("personal-word:find-in-project", search);
       window.removeEventListener("personal-word:toggle-sidebar", toggle);
-      window.removeEventListener("personal-word:reveal-sidebar", revealSidebar);
     };
   }, []);
   const expanded = docked || revealed;
-  // Floating (wave 5, C3): only when the setting is on and the left margin has
+  // Floating: only when the setting is on and the left margin has
   // room; otherwise the normal pinned panel or overlay.
   const isFloating = !!(props.floating && props.floatFit?.fits);
   const floatWidth = Math.min(prefs.width, props.floatFit?.width ?? prefs.width);
@@ -114,11 +137,11 @@ export function useSidebarDock({
     const start = event.clientX,
       stored = prefs.width,
       width = isFloating ? floatWidth : stored,
-      max = isFloating ? Math.max(190, floatWidth, props.floatFit!.width) : Math.min(520, props.sidebarMax ?? 520);
+      max = isFloating ? Math.max(SIDEBAR_MIN, floatWidth, props.floatFit!.width) : Math.min(SIDEBAR_MAX, props.sidebarMax ?? SIDEBAR_MAX);
     const set = (next: number) => setPrefs((p) => ({ ...p, width: next }));
     dragDivider(
       event, "sidebar",
-      (e) => set(Math.max(190, Math.min(max, width + e.clientX - start))),
+      (e) => set(Math.max(SIDEBAR_MIN, Math.min(max, width + e.clientX - start))),
       () => set(stored),
     );
   };

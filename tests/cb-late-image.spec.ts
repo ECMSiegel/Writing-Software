@@ -1,8 +1,10 @@
-import { test, expect, type Page } from "@playwright/test";
-import { insertAction } from "./helpers/toolbarMenus";
+import { test, expect } from "@playwright/test";
+import { allPainted, insertImage, png } from "./helpers/docImages";
+import { create } from "./pages-helpers";
+import { addSection, row } from "./helpers/sidebar";
 
 // CB-1 (T649): the owner saw a picture inserted late draw as an empty frame, in the editor and in
-// Read view (HANDOFF.md "Bugs for 0.6.0", first line). These tests walk the moves a person makes
+// Read view. These tests walk the moves a person makes
 // and, after each move, check that every picture on screen has really painted.
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -11,91 +13,8 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("personal-word.restoreTabs", "true"));
 });
 
-async function createProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.locator(".save-status")).toHaveText("Saved");
-}
-
-async function addSection(page: Page, title: string) {
-  await page.getByRole("button", { name: "New section", exact: true }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
-
-const row = (page: Page, title: string) =>
-  page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + title) });
-
-/** A small PNG of one colour, drawn in the page, so each picture has its own bytes and asset id. */
-async function png(page: Page, colour: string, width: number, height: number, type = "image/png") {
-  const b64 = await page.evaluate(
-    ({ colour, width, height, type }) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = colour;
-      ctx.fillRect(0, 0, width, height);
-      return canvas.toDataURL(type).split(",")[1];
-    },
-    { colour, width, height, type },
-  );
-  return Buffer.from(b64, "base64");
-}
-
-async function insertImage(page: Page, name: string, bytes: Buffer, alt: string) {
-  const chooser = page.waitForEvent("filechooser");
-  await insertAction(page, "Insert image");
-  const mimeType = name.endsWith(".jpg") ? "image/jpeg" : "image/png";
-  await (await chooser).setFiles({ name, mimeType, buffer: bytes });
-  const altBox = page.getByRole("textbox", { name: "Image alternative text" });
-  await altBox.fill(alt);
-  await altBox.press("Enter");
-}
-
-/** One line per picture on screen: "ok" only when its img is shown, finished loading and has pixels. */
-async function pictureStates(page: Page) {
-  return page.evaluate(() =>
-    Array.from(document.querySelectorAll("figure.doc-image")).map((figure) => {
-      const img = figure.querySelector("img");
-      const label = `editor ${figure.getAttribute("data-asset-id")?.slice(0, 8)}`;
-      if (!img || img.hidden) return `${label}: stand-in, no picture`;
-      if (!img.getAttribute("src")) return `${label}: no src`;
-      if (!img.complete) return `${label}: still loading`;
-      if (img.naturalWidth === 0) return `${label}: empty frame (src did not load)`;
-      return `${label}: ok`;
-    }),
-  );
-}
-
-/** After `move`, `count` pictures are on screen and every one of them has painted. */
-async function allPainted(page: Page, move: string, count: number | null) {
-  if (count !== null)
-    await expect
-      .soft(page.locator("figure.doc-image"), `after "${move}": pictures on screen`)
-      .toHaveCount(count);
-  await expect
-    .soft
-    .poll(async () => (await pictureStates(page)).filter((s) => !s.endsWith(": ok")), {
-      message: `after "${move}": every picture painted`,
-      timeout: 15000,
-    })
-    .toEqual([]);
-  // A failure names its move; the run keeps going so the notes can list every move that failed.
-  return pictureStates(page);
-}
-
-test("a picture inserted late paints after section switches and a split pane", async ({ page }, testInfo) => {
-  const log: string[] = [];
-  const record = async (move: string, count: number | null) => {
-    const states = await allPainted(page, move, count);
-    log.push(`${move}: ${states.join(" | ") || "(none)"}`);
-  };
-  await createProject(page, "Late picture");
+test("a picture inserted late paints after section switches and a split pane", async ({ page }) => {
+  await create(page, "Late picture");
   await addSection(page, "One");
   await addSection(page, "Two");
 
@@ -105,28 +24,28 @@ test("a picture inserted late paints after section switches and a split pane", a
   await page.keyboard.type("Words in section one.");
   await insertImage(page, "red.png", await png(page, "#c00", 40, 30), "Red picture");
   await expect(page.locator("figure.doc-image")).toHaveCount(1);
-  await record("1. insert a picture in section One", 1);
+  await allPainted(page, "1. insert a picture in section One", 1);
 
   await row(page, "Two").click();
   await editor.click();
   await page.keyboard.type("Words in section two.");
   await insertImage(page, "blue.jpg", await png(page, "#00c", 50, 20, "image/jpeg"), "Blue picture");
   await expect(page.locator("figure.doc-image")).toHaveCount(1);
-  await record("2. insert a different picture in section Two", 1);
+  await allPainted(page, "2. insert a different picture in section Two", 1);
   await expect(page.locator(".save-status")).toHaveText("Saved");
 
   await row(page, "One").click();
-  await record("3. switch to section One", 1);
+  await allPainted(page, "3. switch to section One", 1);
   await row(page, "Two").click();
-  await record("4. switch back to section Two", 1);
+  await allPainted(page, "4. switch back to section Two", 1);
 
   await row(page, "One").click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".split-pane")).toHaveCount(2);
-  await record("5. open section One in a split pane beside Two", 2);
+  await allPainted(page, "5. open section One in a split pane beside Two", 2);
 
   await page.getByRole("button", { name: "Close right pane" }).click();
   await expect(page.locator('.split-pane[data-side="right"]')).toHaveCount(0);
-  await record("6. close the split pane", 1);
+  await allPainted(page, "6. close the split pane", 1);
 
   // The owner had two projects open in tabs: leave for another project and come back.
   const tabs = page.getByRole("navigation", { name: "Open projects" });
@@ -138,17 +57,14 @@ test("a picture inserted late paints after section switches and a split pane", a
   await expect(page.locator(".save-status")).toHaveText("Saved");
   await tabs.getByRole("button", { name: "Late picture", exact: true }).click();
   await expect(page.locator("figure.doc-image").first()).toBeVisible();
-  await record("7. open a second project in a tab, then come back", null);
+  await allPainted(page, "7. open a second project in a tab, then come back", null);
 
   await row(page, "One").click();
   await expect(page.locator("figure.doc-image")).toHaveCount(1);
-  await record("8. back in the editor, section One", 1);
-
-  await testInfo.attach("moves.txt", { body: log.join("\n"), contentType: "text/plain" });
-  console.log(log.join("\n"));
+  await allPainted(page, "8. back in the editor, section One", 1);
 });
 
-// Card step 2 (a) and (b). src/editor/media.test.ts has no DOM (vitest runs without a DOM
+// src/editor/media.test.ts has no DOM (vitest runs without a DOM
 // library), so it cannot build a node view: both checks live here and drive the real node view.
 
 test("(a) a picture shown in the pane that stays never keeps an address another pane revoked", async ({ page }) => {
@@ -161,7 +77,7 @@ test("(a) a picture shown in the pane that stays never keeps an address another 
       revoke(url);
     };
   });
-  await createProject(page, "Revoked picture");
+  await create(page, "Revoked picture");
   await addSection(page, "One");
   await addSection(page, "Two");
   await row(page, "One").click();
@@ -182,7 +98,7 @@ test("(a) a picture shown in the pane that stays never keeps an address another 
 });
 
 test("(b) a picture whose resolver found nothing is asked again when the resolver is installed again", async ({ page }) => {
-  await createProject(page, "Missing then found");
+  await create(page, "Missing then found");
   await addSection(page, "One");
   await addSection(page, "Two");
   await row(page, "One").click();
@@ -212,10 +128,8 @@ test("(b) a picture whose resolver found nothing is asked again when the resolve
       r.onsuccess = () => res(r.result);
     });
     sessionStorage.setItem("cb1-key", String(key));
-    (window as unknown as { cb1Value: unknown }).cb1Value = value;
     store.delete(key);
     await new Promise((res) => (store.transaction.oncomplete = res));
-    // Keep the bytes across the reload in a second store-free place: a data URL of the bytes.
     const bytes = (value as { bytes: Uint8Array }).bytes;
     sessionStorage.setItem("cb1-bytes", btoa(String.fromCharCode(...bytes)));
     sessionStorage.setItem("cb1-meta", JSON.stringify((value as { meta: unknown }).meta));
@@ -226,7 +140,7 @@ test("(b) a picture whose resolver found nothing is asked again when the resolve
   await expect(page.locator("figure.doc-image .doc-image-alt")).toBeVisible();
 
   // Put the bytes back, then leave for the Projects page and come back: the project's resolver is
-  // cleared and installed again (after CB-1 only a project change replaces it), and the picture is asked again.
+  // cleared and installed again (only a project change replaces it), and the picture is asked again.
   await page.evaluate(async () => {
     const key = sessionStorage.getItem("cb1-key")!;
     const bytes = Uint8Array.from(atob(sessionStorage.getItem("cb1-bytes")!), (c) => c.charCodeAt(0));

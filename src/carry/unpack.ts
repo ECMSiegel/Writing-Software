@@ -105,8 +105,8 @@ export async function unpackCarryFile(source: File | Uint8Array): Promise<Unpack
   }
 
   const project = read(data.get("project.json")!, "the project in it", (value) => {
-    validateProject(value as Project);
-    return value as Project;
+    validateProject(value);
+    return value;
   });
   if (project.originId !== manifest.originId) throw new Error(MISMATCH);
   const versions = manifest.versions.map((v) => ({

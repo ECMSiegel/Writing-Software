@@ -1,19 +1,13 @@
-import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { openTwoSections } from "./helpers/sidebar";
+import { chordOf } from "./helpers/pictures";
+import { frames } from "./pages-helpers";
 
 // WS-11 (0.7.0, ledger WS-m; owner decision 14): Focus mode hides split view's shared formatting bar too. "Go to
 // formatting bar" (the focusToolbar action) draws it over the top of the panes and focuses it; Escape hides it and
 // returns the caret; the pointer at the top edge of the editor area reveals it. Revealing and hiding it moves nothing
 // else: not the top bar's section name, not the footers, not the caret, not either page (review V7).
 
-/** An action's default chord, read from its definition (src/actions/defs/view.ts), never typed here. */
-function chordOf(id: string): string {
-  const defs = readFileSync("src/actions/defs/view.ts", "utf8");
-  const m = new RegExp(`id: "${id}",[\\s\\S]*?defaultChord: \\{ ([^}]*)\\}`).exec(defs)!;
-  const key = /key: "([^"]+)"/.exec(m[1])![1];
-  const mods = [/meta: true/.test(m[1]) && "ControlOrMeta", /alt: true/.test(m[1]) && "Alt", /shift: true/.test(m[1]) && "Shift"].filter(Boolean);
-  return [...mods, key.length === 1 ? key.toUpperCase() : key].join("+");
-}
 const focusToolbarChord = () => chordOf("focusToolbar");
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
@@ -25,18 +19,6 @@ async function leaveBar(page: Page) {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("tooltip")).toHaveCount(0);
   await page.keyboard.press("Escape");
-}
-
-async function frames(page: Page, n = 3) {
-  await page.evaluate(
-    (count) =>
-      new Promise<void>((resolve) => {
-        let left = count;
-        const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step));
-        requestAnimationFrame(step);
-      }),
-    n,
-  );
 }
 
 async function start(page: Page, title: string, panes: 1 | 2, size = { width: 1800, height: 900 }) {
@@ -52,14 +34,7 @@ async function start(page: Page, title: string, panes: 1 | 2, size = { width: 18
   await page.keyboard.press("Enter");
   await page.keyboard.insertText("A second paragraph where the caret rests.");
   if (panes === 2) {
-    await page.getByRole("button", { name: "New section", exact: true }).click();
-    await page.getByLabel("Title", { exact: true }).fill("Two");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    const row = (t: string) => page.locator(".sidebar .entry-main").filter({ hasText: new RegExp("^" + t) });
-    await row("Opening").click();
-    await row("Two").click({ modifiers: ["ControlOrMeta"] });
-    await expect(page.locator(".split-pane")).toHaveCount(2);
+    await openTwoSections(page);
     await editor(page).click();
     await page.keyboard.press("ControlOrMeta+End");
   }
@@ -74,12 +49,12 @@ async function focusOn(page: Page, on: boolean) {
   if (on) await expect(page.locator(".writer .focus-dim").first()).toBeAttached();
   else await expect(page.locator(".writer .focus-dim")).toHaveCount(0);
   await page.mouse.move(900, 600);
-  await frames(page);
+  await frames(page, 3);
 }
 
 /** What must not move while the bar is revealed and hidden (review V7). */
 async function still(page: Page) {
-  await frames(page);
+  await frames(page, 3);
   return page.evaluate(() => {
     const round = (n: number) => Math.round(n * 10) / 10;
     const sel = window.getSelection();
@@ -139,9 +114,7 @@ test("two panes at 1800 x 900: Focus mode hides the shared bar; the key and the 
   // (a) the shared bar is hidden (once its slide out, --duration-base, has ended).
   await expect.poll(async () => (await barState(page)).opacity).toBe("0");
   const hidden = await barState(page);
-  console.log(`WS-11 (a) split, Focus on: ${JSON.stringify(hidden)}`);
   expect(hidden.hidden, "(a) the shared bar has data-focus-hidden").toBe(true);
-  expect(hidden.opacity, "(a) and is not drawn").toBe("0");
   expect(hidden.pointer, "(a) and takes no clicks").toBe("none");
   // (b) no reserved band in either pane.
   await expect(page.locator(".split-pane .writer[data-focus-toolbar], .writer[data-focus-toolbar]"), "(b) no pane reserves a band").toHaveCount(0);
@@ -151,7 +124,6 @@ test("two panes at 1800 x 900: Focus mode hides the shared bar; the key and the 
   await page.keyboard.press(chord);
   await expect.poll(async () => (await barState(page)).revealed).toBe(true);
   const shown = await barState(page);
-  console.log(`WS-11 (c) split, revealed by key: ${JSON.stringify(shown)}`);
   expect(shown.opacity).toBe("1");
   expect(shown.focused, "(c) keyboard focus is in the bar").toBe(true);
   const header = (await page.locator(".split-pane-header").first().boundingBox())!;
@@ -175,7 +147,6 @@ test("two panes at 1800 x 900: Focus mode hides the shared bar; the key and the 
   // (e) Focus mode off: the bar is back in the layout above the panes.
   await focusOn(page, false);
   const back = await barState(page);
-  console.log(`WS-11 (e) split, Focus off: ${JSON.stringify(back)}`);
   expect(back.hidden).toBe(false);
   expect(back.position, "(e) the bar is in the layout, not an overlay").not.toBe("absolute");
   const header2 = (await page.locator(".split-pane-header").first().boundingBox())!;
@@ -203,70 +174,4 @@ test("one pane at 1800 x 900: revealing and hiding the bar in Focus mode moves n
   await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
   await expect.poll(async () => (await barState(page)).revealed).toBe(false);
   same(await still(page), before, "(f) one pane, hidden after the pointer left", false);
-});
-
-// SHOTS (card step 5), light and dark. Question: "Did anything but the bar move?"
-for (const size of [{ width: 2560, height: 1415 }, { width: 1240, height: 840 }]) {
-  test(`WS-11 shots: two panes in Focus mode at ${size.width} x ${size.height}, bar hidden, then revealed by key`, async ({ page }, testInfo) => {
-    await start(page, `Focus shots ${size.width}`, 2, size);
-    await focusOn(page, true);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      // The bar's slide out has ended (a picture mid-fade shows it over the top bar).
-      await expect.poll(async () => (await barState(page)).opacity).toBe("0");
-      await frames(page);
-      await page.screenshot({ path: testInfo.outputPath(`ws11-split-focus-hidden-${size.width}x${size.height}-${scheme}.png`) });
-      await page.keyboard.press(focusToolbarChord());
-      await expect.poll(async () => (await barState(page)).revealed).toBe(true);
-      await frames(page);
-      await page.screenshot({ path: testInfo.outputPath(`ws11-split-focus-revealed-${size.width}x${size.height}-${scheme}.png`) });
-      await leaveBar(page);
-      await expect.poll(async () => (await barState(page)).revealed).toBe(false);
-    }
-  });
-}
-
-// SHOTS (review V7, for the owner; no default changes): a dense manuscript in Focus mode at 2560 x 1415, the sidebar
-// shown and hidden. Question: "Which is calmer to write in?"
-test("WS-11 shots: a dense manuscript in Focus mode at 2560 x 1415, sidebar shown and hidden", async ({ page }, testInfo) => {
-  test.setTimeout(120_000);
-  await start(page, "Focus dense", 1, { width: 2560, height: 1415 });
-  for (let i = 2; i <= 12; i++) {
-    await page.getByRole("button", { name: "New section", exact: true }).click();
-    await page.getByLabel("Title", { exact: true }).fill(`Section ${i}`);
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-  }
-  await page.locator(".sidebar .entry-main").filter({ hasText: /^Opening/ }).click();
-  await editor(page).click();
-  await page.keyboard.press("ControlOrMeta+End");
-  for (let i = 0; i < 12; i++) {
-    await page.keyboard.press("Enter");
-    await page.keyboard.insertText(`Paragraph ${i + 3} of a dense opening, with enough words in it to fill most of a line on the page at this size.`);
-  }
-  // Two footnotes, through the Research panel's Notes tab (as tests/accessibility.spec.ts does).
-  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  for (let i = 0; i < 2; i++) {
-    await editor(page).click();
-    await page.keyboard.press("ControlOrMeta+End");
-    await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
-    await page.getByLabel("Footnote text", { exact: true }).last().fill(`A footnote, number ${i + 1}, with a sentence of note text.`);
-  }
-  await expect(editor(page).locator("[data-footnote-id]:not(.cite-inline)")).toHaveCount(2);
-  await page.getByRole("button", { name: "Close research", exact: true }).click();
-  await focusOn(page, true);
-  for (const sidebar of ["shown", "hidden"] as const) {
-    if (sidebar === "hidden") {
-      await page.keyboard.press("Meta+Backslash");
-      await expect(page.locator(".sidebar-shell")).toHaveClass(/is-overlay/);
-      await page.mouse.move(1400, 700);
-      await editor(page).click();
-    }
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await frames(page, 4);
-      await page.screenshot({ path: testInfo.outputPath(`ws11-dense-focus-sidebar-${sidebar}-2560x1415-${scheme}.png`) });
-    }
-  }
 });

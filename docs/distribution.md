@@ -5,11 +5,12 @@ license-reviewed download is not ready. There is no paid Apple Developer
 account available for this preparation. Since 2026-12-17 the development Mac
 is Apple silicon and builds an Apple silicon (arm64) app (an ad-hoc-signed
 trial and a build of commit d500a12b, `docs/agent-work/2026-12-13-0.7.0/notes/T250.md`;
-neither has been launched, and the 0.7.0 version number is not set yet). Nothing
-for 0.7.0 is released or downloadable. No download link should be published
+neither has been launched, and both were made before the version number
+reached 0.7.0). The version is now 0.8.0. Nothing for 0.8.0 is released or
+downloadable. No download link should be published
 until the binary, license, signing, and install gates are complete.
 
-On 2026-11-03 the owner chose to publish v0.2.0 as an unsigned, ad-hoc-signed Intel `.dmg` on GitHub Releases (that older release was built on an Intel Mac; it is not a 0.7.0 download). The blockers below still apply to a signed general-user release.
+On 2026-11-03 the owner chose to publish v0.2.0 as an unsigned, ad-hoc-signed Intel `.dmg` on GitHub Releases (that older release was built on an Intel Mac; it is not a 0.8.0 download). The blockers below still apply to a signed general-user release.
 
 The owner removed signing and downloadable distribution from beta scope on 2026-10-23. The preparation below is retained for possible future use; it is not active beta delivery work. Pushing source changes does not publish an app download.
 
@@ -17,7 +18,7 @@ The owner removed signing and downloadable distribution from beta scope on 2026-
 
 The release verifier checks an app bundle's `com.folio.writing` identity,
 version, executable name, single requested architecture, absence of native
-smoke-test markers, bundled Noto OFL text, notices, and source manifest. It
+smoke-test markers, the bundled fonts' OFL texts (`tinos-OFL-1.1.txt`, `arimo-OFL-1.1.txt`, `cousine-OFL-1.1.txt`), notices, and source manifest. It
 requires a clean tracked checkout at the repository root, requires the plain
 repo-path-to-SHA-256 map to cover exactly the safe Git-tracked regular files, verifies
 those hashes, reports the current Git revision, and checks that `package.json`,
@@ -25,7 +26,7 @@ those hashes, reports the current Git revision, and checks that `package.json`,
 the application package entry in `Cargo.lock` all match the requested version.
 It also requires the executable to be newer
 than the captured manifest and byte-compares the bundled notice and required
-Noto license texts with their exact checked-out resource files. Candidate mode always reports
+font license texts with their exact checked-out resource files. Candidate mode always reports
 `distribution_ready: false`: structural checks do not establish signing,
 notarization, independent review, or legal completeness, even if the current
 blocker list is empty. The executable timestamp is a freshness signal only; it

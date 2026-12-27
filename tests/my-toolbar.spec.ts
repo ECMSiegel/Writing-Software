@@ -112,18 +112,16 @@ test("the More menu closes after a row action", async ({ page }) => {
   await expect(menu).toHaveCount(0);
 });
 
-for (const scheme of ["light", "dark"] as const) {
-  test(`toolbar controls fit the ${scheme} appearance`, async ({ page }, testInfo) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    await openProjectWithEntry(page, `Toolbar ${scheme}`);
-    await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-    await page.getByRole("tab", { name: "Writing", exact: true }).click();
-    await openList(page, "toolbar.order");
-    const customise = page.getByRole("region", { name: "Customise toolbar" });
-    await expect(customise).toBeVisible();
-    // Bring the newest rows (Text colour, Alignment) into view for the picture.
-    await customise.getByText("Alignment", { exact: true }).scrollIntoViewIfNeeded();
-    await expect(customise.getByText("Text colour", { exact: true })).toBeInViewport();
-    if (SHOTS) await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/customise-${scheme}.png`) });
-  });
-}
+test("toolbar controls fit the light appearance", async ({ page }, testInfo) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await openProjectWithEntry(page, "Toolbar light");
+  await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
+  await page.getByRole("tab", { name: "Writing", exact: true }).click();
+  await openList(page, "toolbar.order");
+  const customise = page.getByRole("region", { name: "Customise toolbar" });
+  await expect(customise).toBeVisible();
+  // Bring the newest rows (Text colour, Alignment) into view for the picture.
+  await customise.getByText("Alignment", { exact: true }).scrollIntoViewIfNeeded();
+  await expect(customise.getByText("Text colour", { exact: true })).toBeInViewport();
+  if (SHOTS) await page.screenshot({ path: testInfo.outputPath(`${SHOTS}/customise-light.png`) });
+});

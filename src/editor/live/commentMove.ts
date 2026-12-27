@@ -1,5 +1,5 @@
-// Cutting words and pasting them elsewhere moves their comment (CONTRACTS K7.5). The cut leaves a ticket in memory; the
-// paste that holds exactly the cut words takes the comments along, in the paste's own step of undo (K6.9).
+// Cutting words and pasting them elsewhere moves their comment. The cut leaves a ticket in memory; the
+// paste that holds exactly the cut words takes the comments along, in the paste's own step of undo.
 import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { isHistoryTransaction } from "@tiptap/pm/history";
@@ -23,7 +23,7 @@ const moved = new Set<string>();
 
 /**
  * Before a change to the words of a moved comment: a memory of its old place would stand in the way of one of its new
- * place, and Undo could not bring back the letters deleted there (K7.2). Until then it is kept: Undo of the cut needs it.
+ * place, and Undo could not bring back the letters deleted there. Until then it is kept: Undo of the cut needs it.
  */
 function forgetOldPlace({ id: projectId, annotations }: Project, entryId: string, tr: Transaction): void {
   for (const a of annotations ?? []) {
@@ -65,12 +65,11 @@ function ticketFor({ doc, selection }: EditorState, annotations: Annotation[], p
 }
 
 export const part: LivePart = {
-  order: 0,
   build: (ports) =>
     Extension.create({
       name: "commentMove",
       addProseMirrorPlugins() {
-        const project = () => ports().actionCtxRef?.current?.project;
+        const project = () => ports().actionCtxRef.current?.project;
 
         return [new Plugin({
           view(view) {
@@ -88,15 +87,15 @@ export const part: LivePart = {
                 return false;
               },
               cut(view) {
-                const open = project(), entry = ports().itemRef?.current;
+                const open = project(), entry = ports().itemRef.current;
                 ticket = open && entry ? ticketFor(view.state, open.annotations ?? [], open.id, entry.id) : null;
                 return false;
               },
             },
           },
-          // D4 has marked the paste by now, and the history has not taken it in yet. Never refuses.
+          // paste.ts has marked the paste by now, and the history has not taken it in yet. Never refuses.
           filterTransaction(tr) {
-            const open = project(), entry = ports().itemRef?.current;
+            const open = project(), entry = ports().itemRef.current;
             if (!tr.docChanged || !open || !entry) return true;
             if (!isHistoryTransaction(tr)) forgetOldPlace(open, entry.id, tr);
             const cut = ticket;

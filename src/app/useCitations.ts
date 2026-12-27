@@ -1,14 +1,16 @@
 import { useMemo, useRef, type MutableRefObject } from "react";
 import type { Editor } from "@tiptap/react";
-import type { Project } from "../model";
+import type { Entry, Project } from "../model";
 import type { ProjectSummary } from "../derived/projectIndex";
 import type { FootnoteNote } from "../editor/FootnoteArea";
 import type { BibliographyItem } from "../research/bibliography";
 import type { CitationPart } from "../research/citations";
 import { citationStyleOf, inlineParts, markKind, noteParts, referenceItems } from "../research/citationStyle";
 import { apaInput } from "../research/apa/input";
+import { emptyListText } from "../research/apa/references";
 import { useApaFormatted } from "../research/apa/useApaFormatted";
-import type { ApaFormatted } from "../research/apa/types";
+import type { ApaFormatted, ApaInput } from "../research/apa/types";
+import { fragmentApaInput, fragmentCitations } from "../research/fragmentCitations";
 import type { PeekNote } from "../research/NotePeek.tsx";
 import { insertFootnoteMarker } from "./citationInsert";
 import { editsHeld, noteRefusedEdit } from "./saveGate";
@@ -29,6 +31,13 @@ export function sectionReferenceList(project: Project | null, summary: ProjectSu
     : [];
 }
 
+/** The reference ids of every fragment. */
+export function fragmentReferenceList(project: Project | null, summary: ProjectSummary | null): SectionReferences {
+  return project && summary
+    ? project.entries.flatMap((e) => e.kind === "fragment" ? [{ sectionId: e.id, ids: summary.entries.get(e.id)?.referenceOrder ?? [] }] : [])
+    : [];
+}
+
 export function sameSectionReferences(previous: SectionReferences, next: SectionReferences): boolean {
   return !(next.length !== previous.length || next.some((s, i) => s.sectionId !== previous[i].sectionId ||
     s.ids.length !== previous[i].ids.length || s.ids.some((id, j) => id !== previous[i].ids[j])));
@@ -37,6 +46,14 @@ export function sameSectionReferences(previous: SectionReferences, next: Section
 /** `previous` itself while nothing changed, so the memos downstream keep their result. */
 export function keepPreviousSections(previous: SectionReferences, next: SectionReferences): SectionReferences {
   return sameSectionReferences(previous, next) ? previous : next;
+}
+
+/** The engine's answer, never another project's: the hook keeps its last result while the next one runs. */
+function useProjectApa(input: ApaInput | undefined, projectId: string | undefined): ApaFormatted | undefined {
+  const formatted = useApaFormatted(input);
+  const owner = useRef<{ result?: ApaFormatted; projectId?: string }>({});
+  if (formatted !== owner.current.result) owner.current = { result: formatted, projectId };
+  return formatted && owner.current.projectId === projectId ? formatted : undefined;
 }
 
 export function useCitations({ project, projectSummary, destination, editorRef, latestProject }: {
@@ -48,13 +65,23 @@ export function useCitations({ project, projectSummary, destination, editorRef, 
   editorRef: MutableRefObject<Editor | null>;
 }): {
   bibliography: BibliographyItem[];
+  /** What stands there while `bibliography` has no entry. */
+  bibliographyEmpty: string;
   footnoteNumbers: Record<string, number>;
   /** APA: what each in-text citation marker shows (undefined in a Chicago project, where every marker is a numbered note). */
   inlineCitations: Record<string, CitationPart[]> | undefined;
   citationContext: CitationContext;
+  /** The same, with the notes of the fragments: for the citation card, which opens those too. */
+  cardContext: CitationContext;
   peekNote: PeekNote;
   insertFootnote: (id: string, rider: ProjectRider) => boolean;
-  writerFootnotes: () => FootnoteNote[];
+  /** What the editor of one entry shows: a section the manuscript's numbers, a fragment its own. */
+  citationsIn: (entry: Entry) => {
+    footnoteNumbers: Record<string, number>;
+    inlineCitations: Record<string, CitationPart[]> | undefined;
+    peekNote: PeekNote;
+    footnotes: FootnoteNote[];
+  };
 } {
   // APA: the engine formats the whole paper off the typing path; Chicago never builds an input.
   const isApa = citationStyleOf(project?.research) === "apa";
@@ -62,11 +89,9 @@ export function useCitations({ project, projectSummary, destination, editorRef, 
     () => (isApa && project ? apaInput(project, project.documentSettings) : undefined),
     [isApa, project?.order, project?.entries, project?.research, project?.documentSettings?.bibliographyScope],
   );
-  const formatted = useApaFormatted(apaIn);
-  // The hook keeps its last result while the next one runs; it must not outlive a switch to another project.
-  const owner = useRef<{ result?: ApaFormatted; projectId?: string }>({});
-  if (formatted !== owner.current.result) owner.current = { result: formatted, projectId: project?.id };
-  const apa = formatted && owner.current.projectId === project?.id ? formatted : undefined;
+  const apa = useProjectApa(apaIn, project?.id);
+  const fragmentsIn = useMemo(() => project ? fragmentApaInput(project) : undefined, [project?.entries, project?.research]);
+  const fragmentsApa = useProjectApa(fragmentsIn, project?.id);
   // One list of sources for the page and the Research panel (the Chicago bibliography, or the APA
   // References); built only where it is shown so typing elsewhere does not rebuild it.
   const showsBibliography = destination === "bibliography" || destination === "research";
@@ -116,21 +141,36 @@ export function useCitations({ project, projectSummary, destination, editorRef, 
   const citationContext = useMemo(() => project
     ? resolveCitationContext({ order: project.order, entries: project.entries, research: project.research }, citationSections)
     : {}, [citationSections, project?.research]);
+  const fragmentRefs = useRef<SectionReferences>([]);
+  fragmentRefs.current = keepPreviousSections(fragmentRefs.current, fragmentReferenceList(project, projectSummary));
+  const fragments = useMemo(
+    () => fragmentCitations(fragmentRefs.current, project?.research, fragmentsApa),
+    [fragmentRefs.current, project?.research, fragmentsApa],
+  );
+  const cardContext = useMemo(
+    () => Object.assign({}, ...Object.values(fragments).map((f) => f.context), citationContext) as CitationContext,
+    [fragments, citationContext],
+  );
   // The note a footnote number shows when the pointer rests on it: the same words the citation card and the exports print.
-  const peekNote: PeekNote = (id) => {
+  const peekIn = (numbers: Record<string, number>, context: CitationContext, answer?: ApaFormatted): PeekNote => (id) => {
     const note = project?.research?.footnotes.find((n) => n.id === id);
-    const number = footnoteNumbers[id];
-    return note && number ? { number, parts: noteParts(note, project!.research!, citationContext[id]?.form, citationContext[id]?.locator, apa) } : null;
+    const number = numbers[id];
+    return note && number ? { number, parts: noteParts(note, project!.research!, context[id]?.form, context[id]?.locator, answer) } : null;
   };
-  const writerFootnotes = (): FootnoteNote[] => (project?.research?.footnotes ?? [])
-    .filter((n) => footnoteNumbers[n.id])
-    .map((n) => ({
-      id: n.id,
-      number: footnoteNumbers[n.id],
-      text: n.text,
-      citation: noteParts(n, project!.research!, citationContext[n.id]?.form, citationContext[n.id]?.locator, apa),
-      editable: true,
-      sourced: !!n.sourceId,
-    }));
-  return { bibliography, footnoteNumbers, inlineCitations, citationContext, peekNote, insertFootnote, writerFootnotes };
+  const peekNote = peekIn(footnoteNumbers, citationContext, apa);
+  const citationsIn = (entry: Entry) => {
+    const own = entry.kind === "fragment" ? fragments[entry.id] : undefined;
+    const numbers = own?.numbers ?? footnoteNumbers;
+    const peek = own ? peekIn(numbers, own.context, fragmentsApa) : peekNote;
+    return {
+      footnoteNumbers: numbers,
+      inlineCitations: own ? own.inline : inlineCitations,
+      peekNote: peek,
+      footnotes: (project?.research?.footnotes ?? []).flatMap((n): FootnoteNote[] => {
+        const shown = peek(n.id);
+        return shown ? [{ id: n.id, number: shown.number, text: n.text, citation: shown.parts, sourced: !!n.sourceId }] : [];
+      }),
+    };
+  };
+  return { bibliography, bibliographyEmpty: emptyListText(apaIn, apa), footnoteNumbers, inlineCitations, citationContext, cardContext, peekNote, insertFootnote, citationsIn };
 }

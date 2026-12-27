@@ -13,7 +13,7 @@ type Live = {
   sectionId: string;
   editor: Editor;
   /** Puts these words in the editor; false when it cannot. */
-  sync?: (content: JSONContent) => boolean;
+  sync: (content: JSONContent) => boolean;
   onScreen: boolean;
   depth: number;
   /** The next change starts an event of its own: something else was done since the last one. */
@@ -28,7 +28,7 @@ const byEditor = new WeakMap<Editor, Live>();
 let lastId = 0;
 
 /** Enters a section editor, before its state is made. The returned stop is for when it is destroyed: its history is gone. */
-export function registerLiveEditor(projectId: string, sectionId: string, editor: Editor, sync?: Live["sync"]): () => void {
+export function registerLiveEditor(projectId: string, sectionId: string, editor: Editor, sync: Live["sync"]): () => void {
   const own: Live = { id: `editor-${++lastId}`, projectId, sectionId, editor, sync, onScreen: true, depth: 0, close: false, kept: [] };
   live.set(own.id, own);
   byEditor.set(editor, own);
@@ -89,7 +89,7 @@ function syncWords(own: Live, content: JSONContent): boolean {
   const plugin = editor.state.plugins.find((p) => (p as unknown as { key: string }).key.startsWith("history$"))!;
   const now = () => ({ doc: editor.state.doc, history: plugin.getState(editor.state) as History, undos: undoDepth(editor.state), redos: redoDepth(editor.state) });
   const was = now();
-  if (!own.sync?.(content)) return false;
+  if (!own.sync(content)) return false;
   const is = now();
   if (is.doc.eq(was.doc)) return true;
   const same = own.kept.filter(({ doc }) => doc.eq(is.doc)).reverse();

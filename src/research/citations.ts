@@ -2,10 +2,9 @@ import type { Footnote, ResearchData, ResolvedNoteForm, Source } from "./types";
 import type { CitationPart } from "./chicago/types";
 import { kinds } from "./chicago";
 import { leadingName } from "./chicago/names";
-import { end, shortTitle } from "./chicago/text";
+import { end } from "./chicago/text";
 import { manualPlaceholders, manualRequired } from "./chicago/manual";
 export type { CitationPart };
-export { shortTitle };
 /** True when the source's note form is still the manual-required placeholder. */
 export const needsManualNote = (s: Source, mode: "full" | "short", locator = "") =>
   manualPlaceholders.has(citationParts(s, mode, locator));
@@ -16,7 +15,7 @@ export function citationParts(
 ): CitationPart[] {
   const manual = mode === "bibliography" ? s.manualBibliography : mode === "short" ? s.manualShort : s.manualFull;
   if (manual?.trim()) return [{ text: manual }];
-  return kinds[s.kind].build(s, mode, locator) ?? manualRequired(s, mode);
+  return kinds[s.kind].build(s, mode, locator.trim()) ?? manualRequired(s, mode);
 }
 export const formatCitation = (
   s: Source,
@@ -55,7 +54,7 @@ export function bibliography(data: ResearchData) {
   return [...data.sources]
     .map((s) => ({
       s,
-      key: dropArticle(kinds[s.kind].sortKey?.(s) ?? (leadingName(s, true) || s.title)),
+      key: dropArticle(kinds[s.kind].sortKey?.(s) ?? (leadingName(s, true) || s.title.trimStart())),
     }))
     .sort((a, b) => a.key.localeCompare(b.key))
     .map(({ s }) => {

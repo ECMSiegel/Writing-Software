@@ -3,9 +3,8 @@ import { flushSync } from "react-dom";
 import ReactDOM from "react-dom/client";
 import App from "../App";
 import { ChoiceList } from "../app/ProjectDialogs";
-import { saveCompleteCopy } from "../carry/saveCopy";
+import { lackedWords, saveCompleteCopy } from "../carry/saveCopy";
 import { LogoMark } from "../components/LogoMark";
-import { migrateInterfaceFont } from "../fonts/migrateInterfaceFont";
 import { initFonts, useInterfaceFont } from "../fonts/registry";
 import type { Summary } from "../model";
 import { wordsOf } from "../save-queue";
@@ -14,7 +13,7 @@ import { openWebDb } from "../storeHomes/web/idb";
 import { doneThisSession, isPrivateWindow, noteDone } from "./browserFacts";
 import { handOver, requestHandoff, serveHandoff } from "./handoff";
 import { BlockedStoragePage, PrivateWindowPage } from "./PrivateWindowPage";
-import { watchUpdates } from "./registerSw";
+import { mayShowApp, watchUpdates } from "./registerSw";
 import { acquireWriterLock, type WriterLock } from "./writerLock";
 
 const PRIVATE_SEEN = "folio.web.privateContinue";
@@ -58,16 +57,16 @@ export async function startWeb(root: HTMLElement): Promise<void> {
   );
 }
 
-/** The start-up calls that write storage: only a tab that is about to show the app makes them. */
-function ready(lock: WriterLock): WriterLock {
-  migrateInterfaceFont();
+/** The start-up work of the tab that is about to show the app; the gate page has no use for it. */
+function ready(lock: WriterLock): WriterLock | null {
+  // The app of an old version is never put over what a newer one has written: the page is on its way to that one.
+  if (!mayShowApp()) return null;
   void initFonts();
   return lock;
 }
 
 /** The app in the one tab that holds the writer lock, the gate page in every other. */
-export function WebRoot({ lock, privateHint = false }: { lock: WriterLock | null; privateHint?: boolean }) {
-  // ---- private-window (card O14): show PrivateWindowPage before mounting App or running ready() ----
+function WebRoot({ lock, privateHint = false }: { lock: WriterLock | null; privateHint?: boolean }) {
   const [continued, setContinued] = useState(() => !privateHint || doneThisSession(PRIVATE_SEEN));
   const [held, setHeld] = useState(() => (lock && continued ? ready(lock) : null));
   useEffect(() => {
@@ -98,7 +97,7 @@ export function WebRoot({ lock, privateHint = false }: { lock: WriterLock | null
 const TITLE = "Writing Software is open in another tab";
 
 /** A whole page, not a dialog. This tab writes nothing: it reads the list, and one whole project for a copy (K3.6). */
-export function WriterGate({ onHeld }: { onHeld(lock: WriterLock): void }) {
+function WriterGate({ onHeld }: { onHeld(lock: WriterLock): void }) {
   const [projects, setProjects] = useState<Summary[]>([]);
   const [line, setLine] = useState("");
   const [again, setAgain] = useState(false);
@@ -128,9 +127,8 @@ export function WriterGate({ onHeld }: { onHeld(lock: WriterLock): void }) {
     setLine("Making a copy…");
     try {
       const { result, missing } = await saveCompleteCopy({ id, title, record: false });
-      const lacked = missing.length ? ` The project itself lacked: ${missing.join(", ")}.` : "";
       setLine(result.outcome === "cancelled" ? "" : result.outcome === "failed" ? result.message
-        : `A copy as last saved in this browser was ${result.outcome === "handed" ? "handed to your browser" : "saved"}.${lacked}`);
+        : `A copy as last saved in this browser was ${result.outcome === "handed" ? "handed to your browser" : "saved"}.${lackedWords(missing)}`);
     } catch (e) {
       setLine(wordsOf(e));
     }

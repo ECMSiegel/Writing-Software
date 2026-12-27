@@ -1,7 +1,6 @@
 // Measuring helpers for page view: where an element sits, where a paragraph's
-// lines end, and which character starts below a given y. Moved out of
-// pagination.ts unchanged (card RP-1). This file imports nothing from
-// pagination.ts, so no import cycle can form.
+// lines end, and which character starts below a given y. This file imports
+// nothing from pagination.ts, so no import cycle can form.
 import type { EditorView } from "@tiptap/pm/view";
 
 /**
@@ -91,6 +90,18 @@ export function glyphLines(el: HTMLElement, natural: (y: number) => number) {
   return { bottoms, lineHeight };
 }
 
+/** The first index below `n` that `accepts`, which is false up to some index and true from it on; else the last one. */
+export function firstIndex(n: number, accepts: (index: number) => boolean) {
+  let lo = 0;
+  let hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (accepts(mid)) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
 /** Document position of the first character, or footnote number, below client y `below` in `el`. */
 export function firstCharBelow(
   view: EditorView,
@@ -112,15 +123,9 @@ export function firstCharBelow(
     const atom = node.parentElement!.closest('[contenteditable="false"]');
     const n = atom && el.contains(atom) ? 1 : node.data.length;
     if (!n || bottom(node, n - 1) <= below) continue;
-    let lo = 0;
-    let hi = n - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (bottom(node, mid) > below) hi = mid;
-      else lo = mid + 1;
-    }
+    const at = firstIndex(n, (k) => bottom(node, k) > below);
     try {
-      return view.posAtDOM(node, lo);
+      return view.posAtDOM(node, at);
     } catch {
       return null;
     }

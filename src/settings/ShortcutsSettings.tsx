@@ -1,5 +1,6 @@
-import { saveFile } from "../native/saveFile";
+import { saveJson } from "../native/saveFile";
 import { FilePicker } from "../components/controls/FilePicker";
+import { composingKey } from "../components/boxKeys";
 import "./shortcuts-settings.css";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -17,6 +18,7 @@ import {
 import { matchTier } from "../search/match";
 import { wordsFor } from "../search/words";
 import { exportKeySet, importKeySet } from "../actions/keyset";
+import { whyOf } from "../save-queue";
 
 const OPEN_GROUPS_KEY = "personal-word.shortcuts.openGroups";
 const readOpenGroups = (): string[] => {
@@ -46,13 +48,16 @@ const refusalText = (refusals: string[]) =>
 
 export function ShortcutsSettings({ overrides, onChange }: Props) {
   const [recording, setRecording] = useState<ActionId | null>(null);
-  const [message, setMessage] = useState("");
-  const [messageIsError, setMessageIsError] = useState(false);
-  const [messageAction, setMessageAction] = useState<ActionId | null>(null);
+  const [note, setNote] = useState<{ text: string; error: boolean; row: ActionId | null }>({ text: "", error: false, row: null });
+  /** The one message. `row` shows it at that action's row; with nothing given it is cleared. */
+  const say = (text = "", error = false, row: ActionId | null = null) => setNote({ text, error, row });
   const [query, setQuery] = useState("");
   const listRef = useRef<HTMLElement>(null);
   const [openGroups, setOpenGroups] = useState<string[]>(readOpenGroups);
+  const searching = query.trim() !== "";
   const toggleGroup = (group: string) => {
+    // A filtered list shows every group open: a press would only change what is kept for later.
+    if (searching) return;
     const next = openGroups.includes(group)
       ? openGroups.filter((g) => g !== group)
       : [...openGroups, group];
@@ -66,12 +71,12 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
 
   // Recording, and a refusal at a row, bring that row (with its message) into view and keep focus on its button.
   useEffect(() => {
-    const id = messageAction ?? recording;
+    const id = note.row ?? recording;
     if (!id) return;
     const row = listRef.current?.querySelector<HTMLElement>(`li[data-shortcut="${id}"]`);
     row?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
     row?.scrollIntoView({ block: "nearest" });
-  }, [recording, messageAction, message]);
+  }, [recording, note.row, note.text]);
 
   useEffect(() => {
     if (!recording) return;
@@ -81,9 +86,7 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
       event.stopPropagation();
       if (event.key === "Escape") {
         setRecording(null);
-        setMessage("");
-        setMessageIsError(false);
-        setMessageAction(null);
+        say();
         return;
       }
       const chord = parseChord(event);
@@ -93,17 +96,13 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
         onChange,
       );
       if (result.refused.length) {
-        setMessage(refusalText(result.refused));
-        setMessageIsError(true);
-        setMessageAction(recording);
+        say(refusalText(result.refused), true, recording);
         return;
       }
       setRecording(null);
       // Saved all the same: this browser let the key through, but another may keep it, and the row says so.
       const lost = !isMacPlatform() && BROWSER_RESERVED.some((r) => sameChord(r, chord));
-      setMessage(lost ? `Some browsers keep ${formatChord(chord)} for themselves, so it may not work everywhere.` : "");
-      setMessageIsError(lost);
-      setMessageAction(lost ? recording : null);
+      say(lost ? `Some browsers keep ${formatChord(chord)} for themselves, so it may not work everywhere.` : "", lost, lost ? recording : null);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -115,51 +114,29 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
       overrides,
       onChange,
     );
-    if (result.refused.length) {
-      setMessage(refusalText(result.refused));
-      setMessageIsError(true);
-      setMessageAction(id);
-      return;
-    }
-    setMessage("");
-    setMessageIsError(false);
-    setMessageAction(null);
+    if (result.refused.length) say(refusalText(result.refused), true, id);
+    else say();
   };
 
-  const searching = query.trim() !== "";
   const actions = listedShortcutActions().filter((action) =>
     matchTier(query, [action.group, action.label, ...(action.words ?? []), ...wordsFor(action.id)]),
   );
   const groups = [...new Set(actions.map((action) => action.group))];
   const saveKeys = async () => {
-    const filename = "Writing Software Key Set.pwkeys";
-    const data = exportKeySet();
     try {
-      const result = await saveFile({ name: filename, data, type: "application/json" });
-      if (result.outcome === "failed") throw result.message;
-      if (result.outcome !== "cancelled") {
-        setMessage("Key set saved.");
-        setMessageIsError(false);
-        setMessageAction(null);
-      }
+      if (await saveJson("Writing Software Key Set.pwkeys", exportKeySet())) say("Key set saved.");
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "Could not save the key set.",
-      );
-      setMessageIsError(true);
-      setMessageAction(null);
+      say(whyOf("Could not save the key set", error), true);
     }
   };
-  const loadKeys = async (file?: File) => {
-    if (!file) return;
-    const result = importKeySet(await file.text());
-    setMessage(
+  const loadKeys = async (file: File) => {
+    const result = await file.text().then(importKeySet, () => ({ applied: 0, refused: ["Nothing was changed. That file could not be read."] }));
+    say(
       result.refused.length
         ? result.refused.join(" ")
         : `Loaded ${result.applied} shortcut${result.applied === 1 ? "" : "s"}.`,
+      result.refused.length > 0,
     );
-    setMessageIsError(result.refused.length > 0);
-    setMessageAction(null);
   };
 
   return (
@@ -172,6 +149,14 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
             className="settings-search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              // As in Search settings: with words typed, Escape only empties the box.
+              if (composingKey(e)) return e.stopPropagation();
+              if (e.key !== "Escape" || query === "") return;
+              e.preventDefault();
+              e.stopPropagation();
+              setQuery("");
+            }}
           />
         </label>
         <div className="settings-field row gap-3">
@@ -179,7 +164,7 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
           <button type="button" className="settings-text-action" onClick={() => void saveKeys()}>
             Save key set...
           </button>
-          <FilePicker label="Choose key set file" accept=".pwkeys,application/json" className="shortcut-file" onFiles={([file]) => void loadKeys(file)}>
+          <FilePicker label="Choose key set file" accept=".pwkeys,application/json" onFiles={([file]) => void loadKeys(file!)}>
             {(open) => (
               <button type="button" className="settings-text-action" onClick={open}>
                 Load key set...
@@ -188,8 +173,8 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
           </FilePicker>
         </div>
       </div>
-      <p role="status" className={message && !messageAction ? (messageIsError ? "shortcut-error" : "") : "visually-hidden"}>
-        {message}
+      <p role="status" className={note.text && !note.row ? (note.error ? "shortcut-error" : "") : "visually-hidden"}>
+        {note.text}
       </p>
       {groups.map((group) => (
         <section className="shortcut-group stack gap-2" key={group} aria-label={group}>
@@ -232,9 +217,7 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
                         className="settings-button"
                         aria-pressed={recording === action.id}
                         onClick={() => {
-                          setMessage("");
-                          setMessageIsError(false);
-                          setMessageAction(null);
+                          say();
                           setRecording(
                             recording === action.id ? null : action.id,
                           );
@@ -252,12 +235,11 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
                       </button>
                     </>
                   )}
-                  {!action.fixedChord &&
-                    messageAction === action.id &&
-                    messageIsError &&
-                    message && (
+                  {note.row === action.id &&
+                    note.error &&
+                    note.text && (
                       <span className="shortcut-clash" role="alert">
-                        {message}
+                        {note.text}
                       </span>
                     )}
                 </li>
@@ -274,18 +256,8 @@ export function ShortcutsSettings({ overrides, onChange }: Props) {
           disabled={Object.keys(overrides).length === 0}
           onClick={() => {
             setRecording(null);
-            setMessage("");
-            setMessageIsError(false);
-            setMessageAction(null);
-            const result = updateShortcutSet(
-              { type: "reset-all" },
-              overrides,
-              onChange,
-            );
-            if (result.refused.length) {
-              setMessage(result.refused.join(" "));
-              setMessageIsError(true);
-            }
+            say();
+            updateShortcutSet({ type: "reset-all" }, overrides, onChange);
           }}
         >
           Reset all

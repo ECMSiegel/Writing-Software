@@ -8,10 +8,14 @@ import { recoveredProject } from "../organization/duplicate";
 import { readProjectArchive } from "../projectArchive";
 import { desktop, storage } from "../storage";
 
-/** Sent by the Restore action (card CB-18) to open the overlay that runs a restore. */
+/** Sent by the Restore action to open the overlay that runs a restore. */
 export const RESTORE_BACKUP_EVENT = "personal-word:restore-backup";
 
-/** What the app can read from a dated backup folder (native `read_backup`, card CB-16). */
+/** A restore that failed, with why as its detail. Settings > Storage says it itself and cancels the event; else a
+ *  notice does, which would wait until Settings is closed. */
+export const RESTORE_FAILED_EVENT = "personal-word:restore-failed";
+
+/** What the app can read from a dated backup folder (native `read_backup`). */
 export type BackupContents = { projectJson: string; files: { name: string; byteLength: number }[] };
 
 /** The native reads and the two storage writes, injectable so the tests can fake them. */
@@ -32,7 +36,6 @@ const realRestoreIo: RestoreIo = {
   stagePdf: (projectId, pdf) => storage.stagePdf(projectId, pdf),
 };
 
-const FILE_NAME = /^([0-9a-f]{64})\.(png|jpg|pdf|html)$/;
 const IMAGE_TYPES = ["png", "jpg"];
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -41,12 +44,13 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
  * Builds a NEW project (new ids, "(recovered)" after the title) from a backup folder and
  * brings the project's pictures, saved pages and PDFs back with it. Nothing existing is
  * touched, and everything the backup holds is read and checked before the project is
- * created, so a refused restore leaves nothing behind.
+ * created, so a refused restore leaves nothing behind. Once it is created nothing throws:
+ * `unattached` names the PDFs that could not be put with it.
  */
 export async function restoreFromBackup(
   folder: string,
   io?: RestoreIo,
-): Promise<{ id: string; title: string; missingPdfs: number }> {
+): Promise<{ id: string; title: string; missingPdfs: number; unattached: string[] }> {
   if (!io && !desktop) throw new Error("Restore needs the Mac app.");
   const use = io ?? realRestoreIo;
 
@@ -54,12 +58,8 @@ export async function restoreFromBackup(
   const project = recoveredProject((await readProjectArchive(contents.projectJson)).project);
 
   // Backup files by the id in their name; a file that does not look like an attachment is ignored.
-  const named = new Map<string, { name: string; kind: string }[]>();
-  for (const file of contents.files) {
-    const match = FILE_NAME.exec(file.name);
-    if (match) named.set(match[1], [...(named.get(match[1]) ?? []), { name: file.name, kind: match[2] }]);
-  }
-  const fileFor = (id: string, kinds: string[]) => named.get(id)?.find((f) => kinds.includes(f.kind))?.name;
+  const held = new Set(contents.files.map((file) => file.name));
+  const fileFor = (id: string, kinds: string[]) => kinds.map((kind) => `${id}.${kind}`).find((name) => held.has(name));
 
   // Only what the project names is read; every other file in the backup is left alone.
   const refs = projectAssetRefs(project);
@@ -108,15 +108,13 @@ export async function restoreFromBackup(
   await use.createProjectWithAssets(project, uploads);
 
   // The project exists now; a PDF that will not attach is reported, the project stays.
-  const failed: string[] = [];
+  const unattached: string[] = [];
   for (const { pdf, label } of pdfs) {
     try {
       await use.stagePdf(project.id, pdf);
     } catch {
-      failed.push(label);
+      unattached.push(label);
     }
   }
-  if (failed.length)
-    throw new Error(`Restored "${project.title}" but could not attach ${plural(failed.length, "PDF")}: ${failed.join(", ")}.`);
-  return { id: project.id, title: project.title, missingPdfs };
+  return { id: project.id, title: project.title, missingPdfs, unattached };
 }

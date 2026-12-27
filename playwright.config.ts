@@ -9,7 +9,7 @@ const command = isPreview
   ? `npm run preview -- --port ${port} --strictPort${outDir}`
   : `npm run dev -- --port ${port}`;
 
-// Old specs were written for today's Blank: it is saved as their new-project default. PW_NO_SEED=1 turns this off,
+// Old specs were written for the Blank of 0.7.0: it is saved as their new-project default. PW_NO_SEED=1 turns this off,
 // for the before/after pictures and for checking that a spec does not depend on it.
 const storageState = process.env.PW_NO_SEED === "1" ? undefined : {
   cookies: [],
@@ -36,7 +36,8 @@ export default defineConfig({
     // WebKit only when a card asks for it: PW_BROWSER=webkit
     browserName: process.env.PW_BROWSER === "webkit" ? "webkit" : "chromium",
     ...(process.env.PW_BROWSER === "webkit" && { launchOptions: webkitLaunch() }),
-    trace: "retain-on-failure",
+    // Recording every test costs a third of the processor time. To see one that failed here, run it again with --trace on.
+    trace: "on-first-retry",
     storageState,
   },
   webServer: {

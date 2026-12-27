@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { entry, newProject, validateProject } from "./model";
-import { goalStatus, manuscriptWords, goalDate, goalBaselineKey, chooseBaseline } from "./goals";
+import { goalStatus, goalDate, goalBaselineKey, chooseBaseline } from "./goals";
 
 function project() {
   const p = newProject("Goals");
@@ -10,9 +10,6 @@ function project() {
 }
 
 describe("writing goals", () => {
-  it("counts manuscript sections only, not fragments", () => {
-    expect(manuscriptWords(project())).toBe(5);
-  });
   it("daily progress never goes negative after deleting text", () => {
     expect(goalStatus({ ...project(), goals: { dailyWords: 10 } }, "2026-10-18", 8).daily)
       .toEqual({ done: 0, target: 10 });
@@ -41,9 +38,6 @@ describe("explicit goal scope", () => {
   it("includes fragments only when selected", () => {
     const p = { ...project(), goals: { totalWords: 20, dailyWords: 10, scope: "manuscript-and-fragments" as const } };
     expect(goalStatus(p, "2026-10-22", 6)).toEqual({total:{done:8,target:20},daily:{done:2,target:10}});
-  });
-  it("keeps old projects on manuscript scope", () => {
-    expect(goalStatus({...project(),goals:{totalWords:20}},"2026-10-22",0).total?.done).toBe(5);
   });
 });
 

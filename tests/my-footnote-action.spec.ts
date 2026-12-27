@@ -1,38 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import { create, storedFootnotes as stored } from "./pages-helpers";
 
 // K9: "Insert footnote" in the palette (and assignable in Settings > Shortcuts), backed by L4's insertTextFootnote.
 
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 const paletteOf = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
 const optionsOf = (page: Page) => paletteOf(page).getByRole("option");
-
-async function createProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
-
-const stored = (page: Page) =>
-  page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    const project = JSON.parse(localStorage.getItem(key)!);
-    const marks: string[] = [];
-    let words = "";
-    const walk = (node: any) => {
-      if (node?.type === "footnoteReference") marks.push(node.attrs.id);
-      if (node?.type === "text") words += node.text;
-      node?.content?.forEach(walk);
-    };
-    project.entries.forEach((entry: any) => walk(entry.content));
-    return {
-      records: (project.research?.footnotes ?? []) as { id: string }[],
-      marks,
-      words,
-    };
-  });
 
 async function runPaletteFootnote(page: Page) {
   await page.keyboard.press("Meta+Shift+p");
@@ -45,7 +18,7 @@ async function runPaletteFootnote(page: Page) {
 }
 
 test("palette \"footnote\" inserts a mark and record as one Undo step and focuses the note box", async ({ page }) => {
-  await createProject(page, "K9 palette footnote");
+  await create(page, "K9 palette footnote");
   await editorOf(page).click();
   await page.keyboard.type("word");
   await expect.poll(async () => (await stored(page)).words).toBe("word");
@@ -81,7 +54,7 @@ test("palette \"footnote\" inserts a mark and record as one Undo step and focuse
 });
 
 test("when the editor refuses the change, the palette command leaves text and saved records untouched", async ({ page }) => {
-  await createProject(page, "K9 refused");
+  await create(page, "K9 refused");
   await editorOf(page).click();
   await page.keyboard.type("word");
   await expect.poll(async () => (await stored(page)).words).toBe("word");
@@ -101,7 +74,7 @@ test("when the editor refuses the change, the palette command leaves text and sa
 
 test("a key assigned in Settings > Shortcuts inserts a footnote and shows in the palette", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 });
-  await createProject(page, "K9 shortcut");
+  await create(page, "K9 shortcut");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
   const shortcuts = page.getByRole("region", { name: "Shortcuts" });
@@ -130,3 +103,40 @@ test("a key assigned in Settings > Shortcuts inserts a footnote and shows in the
   await expect(optionsOf(page).first().locator(".command-palette-hint")).toHaveText("⌥⌘J");
   await page.keyboard.press("Escape");
 });
+
+// A1: the mark goes right after the selected words, which stay (they were deleted before).
+for (const way of ["Insert footnote", "Cite here"] as const)
+  test(`${way} with words selected keeps them, and one Undo takes only the mark back`, async ({ page }) => {
+    await create(page, "A1 selected words");
+    const editor = editorOf(page);
+    await editor.click();
+    await page.keyboard.type("He left. All men are free");
+    // Chosen backwards, by key.
+    for (let i = 0; i < "All men are free".length; i++) await page.keyboard.press("Shift+ArrowLeft");
+    await expect.poll(async () => (await stored(page)).words).toBe("He left. All men are free");
+
+    if (way === "Insert footnote") {
+      await runPaletteFootnote(page);
+      await expect(page.getByLabel("Footnote 1 text")).toBeFocused();
+    } else {
+      await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+      await page.getByRole("button", { name: "Enter manually" }).click();
+      await page.getByLabel("Title", { exact: true }).fill("Coastal Methods");
+      await page.getByRole("button", { name: "Cite here", exact: true }).click();
+    }
+    await expect(editor).toHaveText("He left. All men are free1");
+    await expect.poll(async () => (await stored(page)).marks.length).toBe(1);
+    expect((await stored(page)).words).toBe("He left. All men are free");
+    expect((await stored(page)).records).toHaveLength(1);
+
+    // The cursor stands after the mark. The app's own focus: after a scripted one WebKit's caret is at the start for 20 ms.
+    await editor.evaluate((el) => (el as any).editor.view.focus());
+    await page.keyboard.type("!");
+    await expect(editor).toHaveText("He left. All men are free1!");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(editor).toHaveText("He left. All men are free1");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(editor).toHaveText("He left. All men are free");
+    await expect.poll(async () => (await stored(page)).records).toEqual([]);
+    expect((await stored(page)).marks).toEqual([]);
+  });

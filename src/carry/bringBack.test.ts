@@ -10,6 +10,7 @@ import { bundleFingerprint, readStoredBundle, type StoredBundle } from "./bundle
 import { AT, P, S1, png, sample } from "./fixtures";
 import { mapIds } from "./idmap";
 import { packCarryFile } from "./pack";
+import { saveCompleteCopy } from "./saveCopy";
 import { readSync, writeSync } from "./sync";
 import { unpackCarryFile } from "./unpack";
 
@@ -89,6 +90,11 @@ describe("bringing a file back", () => {
   const ui = { ask: (q: Question) => void (question = q), tell: (text: string) => void told.push(text) };
   const bring = (bytes = fromThere) => bringBack(new File([bytes.slice()], "Book.pwproject"), open, ui);
   const offered = () => question?.actions.map((a) => a.label);
+  /** The app with this project in a tab, on screen or not. What was stored of the tabs is an older list. */
+  const openInTab = () => void (closeTabs = registerSaveSource({
+    queue: { settled: async () => ({ ok: true, revisions: {} }) }, open: () => [{ id: HERE, title: "Book" }],
+  }));
+  let closeTabs = () => {};
   const press = (label: string) => question!.actions.find((a) => a.label === label)!.run();
   const writes = () => here.importComplete.mock.calls.length;
   /** A file another machine made from `base`'s file, after a letter was typed there. */
@@ -128,14 +134,16 @@ describe("bringing a file back", () => {
     fromThere = await typedThere(mine);
   });
   afterEach(() => {
+    closeTabs();
     setGateDomForTesting(null);
     vi.unstubAllGlobals();
   });
 
+  // The order after Cancel: the filled button stands last.
   it("offers Replace and Keep both for the newer writing", async () => {
     await bring();
     expect(question!.title).toBe("Book");
-    expect(offered()).toEqual(["Keep both", "Replace"]);
+    expect(offered()).toEqual(["Replace", "Keep both"]);
     expect(question!.body).toContain("Replace puts it in place of what is here, which stays in History.");
     expect(writes()).toBe(0);
   });
@@ -151,7 +159,7 @@ describe("bringing a file back", () => {
     expect(here.snapshot).toHaveBeenCalledWith(HERE, SAFETY);
     // The file's version is here already, so it is not written a second time.
     expect(bundle.versions).toEqual([]);
-    expect(readSync(HERE)).toEqual({ originId: HERE, revision: mine.project.revision + 1, receivedFp: (await unpackCarryFile(fromThere)).fingerprint });
+    expect(readSync(HERE)).toEqual({ originId: HERE, revision: mine.project.revision + 1, receivedFp: (await unpackCarryFile(fromThere)).fingerprint, asReceived: mine.project.revision + 1 });
     expect(open).toHaveBeenCalledWith(HERE);
     expect(told).toEqual([`Replaced Book with the newer copy. What was here is kept in History as “${SAFETY}”.`]);
   });
@@ -166,7 +174,7 @@ describe("bringing a file back", () => {
     ["a journal was left", () => kept.set(journalKey(HERE), "{}")],
     ["a journaled section was left without a header", () => kept.set(entryKey(HERE, S1), "{}")],
     ["a journaled section was left with an empty header", () => void kept.set(journalKey(HERE), "").set(entryKey(HERE, S1), "{}")],
-    ["it was opened in a tab", () => kept.set("personal-word.tabs", JSON.stringify([{ id: HERE, title: "Book" }]))],
+    ["it was opened in a tab", openInTab],
   ])("stops before the safety copy when %s", async (_why, happen) => {
     await bring();
     happen();
@@ -178,8 +186,7 @@ describe("bringing a file back", () => {
   it.each<[string, () => void]>([
     ["it was saved", moveOn],
     ["a journal was left", () => kept.set(journalKey(HERE), "{}")],
-    ["a journaled section was left", () => kept.set(entryKey(HERE, S1), "{}")],
-    ["it was opened in a tab", () => kept.set("personal-word.tabs", JSON.stringify([{ id: HERE, title: "Book" }]))],
+    ["it was opened in a tab", openInTab],
   ])("stops before the write when %s after the safety copy", async (_why, happen) => {
     await bring();
     const read = stored();
@@ -284,7 +291,7 @@ describe("bringing a file back", () => {
     // The safety copy stayed. It adds nothing to the writing, so the same file is still offered as newer.
     question = null;
     await bring();
-    expect(offered()).toEqual(["Keep both", "Replace"]);
+    expect(offered()).toEqual(["Replace", "Keep both"]);
   });
 
   it("keeps both, as a copy that remembers the file", async () => {
@@ -294,7 +301,7 @@ describe("bringing a file back", () => {
     expect(bundle.mode).toEqual({ kind: "create" });
     expect(bundle.project.title).toBe("Book copy");
     expect(bundle.project.id).not.toBe(HERE);
-    expect(readSync(bundle.project.id)).toEqual({ originId: HERE, revision: 1, receivedFp: (await unpackCarryFile(fromThere)).fingerprint });
+    expect(readSync(bundle.project.id)).toEqual({ originId: HERE, revision: 1, receivedFp: (await unpackCarryFile(fromThere)).fingerprint, asReceived: 1 });
     expect(open).toHaveBeenCalledWith(bundle.project.id);
   });
 
@@ -319,11 +326,29 @@ describe("bringing a file back", () => {
     expect(question).toMatchObject({ body: "You already have this.", actions: [] });
   });
 
+  it.each(["web"] as const)("names every file that the file and the project here both lack, though the two match (%s)", async (kind) => {
+    const lost = mine.files.filter((f) => !f.meta.mime.startsWith("image/")).map((f) => f.id);
+    const without: StoredBundle = { ...mine, files: mine.files.filter((f) => !lost.includes(f.id)),
+      missing: mine.files.filter((f) => lost.includes(f.id)).map((f) => ({ assetId: f.id, kind: f.meta.mime === "text/html" ? "pageCopy" : "pdf", name: "" })) };
+    at.home = memoryHome(kind, new Map([[HERE, structuredClone(without)]]));
+    await bring(await packCarryFile(without, {}));
+    expect(question).toMatchObject({ body: "You already have this.", actions: [] });
+    expect(lost.length).toBeGreaterThan(2);
+    expect(question!.missing.map((m) => m.assetId).sort()).toEqual([...lost].sort());
+    expect(question!.missing.every((m) => m.name)).toBe(true);
+  });
+
   it("says an open tab is in the way, and keeps both only", async () => {
-    kept.set("personal-word.tabs", JSON.stringify([{ id: HERE, title: "Book" }]));
+    openInTab();
     await bring();
     expect(offered()).toEqual(["Keep both"]);
     expect(question!.body).toContain("“Book” is open in a tab. Close the tab and open this file again to replace it.");
+  });
+
+  it("offers Replace for a tab closed since the list of tabs could last be stored", async () => {
+    kept.set("personal-word.tabs", JSON.stringify([{ id: HERE, title: "Book" }]));
+    await bring();
+    expect(offered()).toEqual(["Replace", "Keep both"]);
   });
 
   it("keeps both only on the browser preview", async () => {
@@ -340,6 +365,31 @@ describe("bringing a file back", () => {
       there.versions = [];
       there.files = there.files.slice(0, 3);
     }));
+    expect(offered()).toEqual(["Keep both"]);
+  });
+
+  it.each(["Replace", "Keep both"])("says it has the file when it is opened again after %s, until the writing moves on", async (label) => {
+    const projects = new Map([[HERE, structuredClone(mine)]]);
+    at.home = here = memoryHome("web", projects);
+    here.importComplete.mockImplementation(async ({ project, versions, files }: CompleteBundle) => {
+      const was = projects.get(project.id);
+      projects.set(project.id, { project, versions: [...versions, ...(was?.versions ?? [])], files: [...files, ...(was?.files ?? [])], missing: [] });
+      return { revision: project.revision };
+    });
+    await bring();
+    await press(label);
+    const [{ project: brought }] = here.importComplete.mock.calls[0];
+    question = null;
+    await bring();
+    expect(question).toMatchObject({ body: "You already have this.", actions: [] });
+    // More writing, and a copy of it saved: the record keeps the file's fingerprint, but this is no longer that file.
+    const now = projects.get(brought.id)!.project;
+    now.entries[0].text += " and more";
+    now.revision += 1;
+    await saveCompleteCopy({ id: brought.id, title: now.title, record: true },
+      { read: readStoredBundle, pack: packCarryFile, save: async () => ({ outcome: "handed" as const }) });
+    question = null;
+    await bring();
     expect(offered()).toEqual(["Keep both"]);
   });
 

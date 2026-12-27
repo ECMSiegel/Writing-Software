@@ -7,6 +7,7 @@ import type { PendingPdf } from "../assets/pdf";
 import type { TrashItem } from "../native/trash";
 import { lacking, neededFiles } from "../carry/neededFiles";
 import type { StoreHome, StoredFile } from "./types";
+import { ALREADY_EXISTS_MSG } from "./web/rules";
 
 // The browser preview: our test home. localStorage keys folio.preview.*, pictures and PDFs in IndexedDB.
 function read<T>(key: string, fallback: T): T {
@@ -35,7 +36,7 @@ async function storedFile(projectId: string, id: string, want?: "pdf"): Promise<
   return row && { bytes: row.bytes, meta: row.meta, recorded: true };
 }
 
-// Recently deleted stand-in: an in-memory list (the preview never really deletes projects).
+// Recently deleted stand-in: the list is kept in localStorage, or in memory where there is none (the preview never really deletes projects).
 let preview: TrashItem[] = [];
 const PREVIEW_TRASH_KEY = "folio.preview.trash";
 const previewStorage = (): Storage | null => {
@@ -116,10 +117,7 @@ export const previewHome: StoreHome = {
   async loadRaw(id) {
     return read<Project | null>("project." + id, null);
   },
-  async rawProject(id) {
-    if (typeof localStorage === "undefined") return null;
-    return JSON.parse(localStorage.getItem(`folio.preview.project.${id}`) ?? "null");
-  },
+  async rawProject(id) { return this.loadRaw(id); },
   adoptBase() {},
   async save(change) {
     const { header, entries } = change;
@@ -205,22 +203,17 @@ export const previewHome: StoreHome = {
   },
   async createProject(project, assets) {
     const existing = read<Project | null>("project." + project.id, null);
-    if (existing) {
-      throw new Error(
-        "A project with this identity already exists; nothing was replaced.",
-      );
-    }
+    if (existing) throw new Error(ALREADY_EXISTS_MSG);
     await this.stageAssets(project.id, assets);
     await requireBrowserAssets(project);
     write("project." + project.id, project);
   },
-  // ---- import-complete (card O9): new projects only; a failure takes back what this call wrote ----
   async importComplete(bundle) {
     const { mode, project, versions, files } = bundle;
     if (mode.kind !== "create") throw new Error("Replacing is not offered in the browser preview.");
     validateProject(structuredClone(project));
     if (read("project." + project.id, null))
-      throw new Error("A project with this identity already exists; nothing was replaced.");
+      throw new Error(ALREADY_EXISTS_MSG);
     const absent = neededFiles(bundle);
     if (absent.length) throw new Error(lacking(absent));
     try {
@@ -251,7 +244,7 @@ export const previewHome: StoreHome = {
     return true;
   },
   async listAside() {
-    return previewItems();
+    return { items: previewItems(), unreadable: 0 };
   },
   async restoreAside(id) {
     const store = previewStorage();

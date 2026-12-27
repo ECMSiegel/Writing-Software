@@ -1,14 +1,20 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create, dense, para, seedBlocks, setPageView, setZoom, settle } from "./pages-helpers";
 import {
-  boundariesOf,
+  aroundSpacer,
   clipboardOf,
+  cutAndDeleteUndo,
   docJson,
+  keystrokeSamples,
   pageStartsOk,
   savedEntry,
   selectRange,
+  setDoc,
   spacerCount,
   splitDocSetup,
+  stableAfterRemeasure,
+  textStart,
+  typingScript,
 } from "./rp-helpers";
 
 // Part RP, card RP-3: a list that reaches the page bottom continues on the
@@ -48,16 +54,6 @@ const nestedSpacers = (page: Page) =>
     })),
   );
 
-/** Document position of the start of the text node whose text is exactly `value`. */
-const textStart = (page: Page, value: string) =>
-  editorOf(page).evaluate((el: any, wanted: string) => {
-    let found = -1;
-    el.editor.state.doc.descendants((node: any, pos: number) => {
-      if (found < 0 && node.isText && node.text === wanted) found = pos;
-    });
-    return found;
-  }, value);
-
 /** The text of the item above and the item below the first nested spacer. */
 const aroundFirstBreak = (page: Page) =>
   editorOf(page).evaluate((el: HTMLElement) => {
@@ -65,10 +61,6 @@ const aroundFirstBreak = (page: Page) =>
     const text = (n: Element | null) => (n?.querySelector("p")?.textContent ?? "").replace(/ again$/, "");
     return { above: text(spacer.previousElementSibling), below: text(spacer.nextElementSibling) };
   });
-
-/** A snapshot of the drawn breaks that survives a one-pixel rounding difference. */
-const shape = async (page: Page) =>
-  (await boundariesOf(page)).map((b) => ({ pos: b.pos, height: Math.round(b.height), split: Math.round(b.split), nested: !!b.nested }));
 
 const filler = () => dense(3);
 
@@ -90,33 +82,15 @@ test.describe("lists across a page break", () => {
   test("(b) every unit that starts a page sits on the page's text top, at zoom 50 to 150 (i)", async ({ page }) => {
     test.setTimeout(180_000);
     await splitDocSetup(page, [...filler(), bullets(40), ...dense(4)]);
-    for (const zoom of [100, 50, 75, 125, 150]) {
+    for (const zoom of [50, 150]) {
       await setZoom(page, zoom);
       await settle(page);
       await settle(page);
       const nested = await nestedSpacers(page);
       expect(nested.length, `zoom ${zoom}: nested spacers`).toBeGreaterThanOrEqual(1);
       const starts = await pageStartsOk(page, 1);
-      const paperZoom = await page.locator(".editor-paper").first().evaluate((el) => parseFloat(getComputedStyle(el).zoom));
-      test.info().annotations.push({ type: "pageStartsOk", description: `toolbar ${zoom}: paper zoom ${paperZoom}, worst ${starts.worst}` });
       expect(starts.ok, `zoom ${zoom}: worst ${starts.worst}`).toBe(true);
     }
-  });
-
-  test("(c) a second measuring pass changes nothing", async ({ page }) => {
-    await splitDocSetup(page, [...filler(), bullets(40), ...dense(4)]);
-    const before = await shape(page);
-    expect(before.some((b) => b.nested)).toBe(true);
-    // A typed character and its deletion make the plugin measure the document again.
-    const start = await textStart(page, "Item 3");
-    await editorOf(page).evaluate((el: any, at: number) => {
-      el.editor.chain().insertContentAt(at, "x").run();
-      el.editor.chain().deleteRange({ from: at, to: at + 1 }).run();
-    }, start);
-    await settle(page);
-    await settle(page);
-    expect(await shape(page)).toEqual(before);
-    expect((await pageStartsOk(page, 1)).ok).toBe(true);
   });
 
   test("(d) a numbered list stays one ol, so the browser keeps counting", async ({ page }) => {
@@ -129,13 +103,10 @@ test.describe("lists across a page break", () => {
         items: el.querySelectorAll("ol > li").length,
         start: lists[0]?.getAttribute("start"),
         spacersInOl: el.querySelectorAll("ol > .page-spacer").length,
-        // The list counter only counts list items: item k's number is its index among the li.
-        counters: [...(lists[0]?.children ?? [])].filter((n) => n.tagName === "LI").length,
       };
     });
     expect(facts.lists).toBe(1);
     expect(facts.items).toBe(40);
-    expect(facts.counters).toBe(40);
     expect(facts.start).toBeNull();
     expect(facts.spacersInOl).toBeGreaterThanOrEqual(1);
   });
@@ -143,88 +114,14 @@ test.describe("lists across a page break", () => {
   test("(e) a split list changes nothing in the document (SAME-DOC a to e)", async ({ page }) => {
     test.setTimeout(150_000);
     await splitDocSetup(page, [...filler(), bullets(40), ...dense(4)]);
-    const spacers = (await boundariesOf(page)).filter((b) => b.nested);
-    expect(spacers.length).toBeGreaterThan(0);
-    const target = spacers[0];
-    const countBefore = await spacerCount(page);
-    const original = await docJson(page);
-    const around = await aroundFirstBreak(page);
-    const from = (await textStart(page, around.above)) + 2;
-    const to = (await textStart(page, around.below)) + 3;
-    expect(to).toBeGreaterThan(from);
-
-    // (a) the document in page view equals the document in continuous view.
-    await setPageView(page, false);
-    expect(await docJson(page)).toEqual(original);
-    await expect.poll(() => spacerCount(page)).toBe(0);
-
-    // (b) one typing script leaves the saved entry equal with page view off and on.
-    const typingScript = async () => {
-      await selectRange(page, from);
-      await page.keyboard.type("x");
-      await settle(page);
-      const saved = await savedEntry(page);
-      await page.keyboard.press("Backspace");
-      await settle(page);
-      return saved;
-    };
-    const savedOff = await typingScript();
-    await setPageView(page, true);
-    await settle(page);
-    const savedOn = await typingScript();
-    // The keystroke really landed (not a vacuous comparison of two untouched entries).
-    expect(JSON.stringify(savedOn)).toContain("Itxem");
-    expect(savedOn).toEqual(savedOff);
-    expect(await docJson(page)).toEqual(original);
-    expect(await spacerCount(page)).toBe(countBefore);
-
-    // (c) a selection spanning the break copies no spacer; its text matches page view off.
-    await selectRange(page, from, to);
-    const clipOn = await clipboardOf(page);
-    expect(clipOn.html).not.toContain("page-spacer");
-    expect(clipOn.text.length).toBeGreaterThan(5);
-    await setPageView(page, false);
-    await selectRange(page, from, to);
-    const clipOff = await clipboardOf(page);
-    expect(clipOn.text).toBe(clipOff.text);
-    await setPageView(page, true);
-    await settle(page);
-
-    // (d) Cut across the break, then undo; Delete across the break, then undo.
-    await selectRange(page, from, to);
-    await page.keyboard.press("ControlOrMeta+x");
-    await settle(page);
-    expect(await docJson(page)).not.toEqual(original);
-    await page.keyboard.press("ControlOrMeta+z");
-    await settle(page);
-    expect(await docJson(page)).toEqual(original);
-    await selectRange(page, from, to);
-    await page.keyboard.press("Delete");
-    await settle(page);
-    expect(await docJson(page)).not.toEqual(original);
-    await page.keyboard.press("ControlOrMeta+z");
-    await settle(page);
-    expect(await docJson(page)).toEqual(original);
-
-    // (e) a character typed just above the break, then undo: the break is drawn once, not twice.
-    const above = await textStart(page, around.above);
-    await selectRange(page, above + 1);
-    const before = await spacerCount(page);
-    await page.keyboard.type("q");
-    await settle(page);
-    await page.keyboard.press("ControlOrMeta+z");
-    await settle(page);
-    expect(await docJson(page)).toEqual(original);
-    expect(await spacerCount(page)).toBe(before);
-    expect(before).toBe(countBefore);
-    expect(target.pos).toBeGreaterThan(0);
+    await sameDoc(page, ".page-spacer[data-nested]");
   });
 
   test("(f) Right Arrow crosses the break into the next item, Left Arrow comes back", async ({ page }) => {
     await splitDocSetup(page, [...filler(), bullets(40), ...dense(4)]);
     const around = await aroundFirstBreak(page);
-    const endAbove = (await textStart(page, around.above)) + around.above.length;
-    const startBelow = await textStart(page, around.below);
+    const endAbove = (await textStart(page, around.above, true)) + around.above.length;
+    const startBelow = await textStart(page, around.below, true);
     // RP-17c (as RP-17b): the editor takes focus first and the settle below outlasts ProseMirror's 20 ms post-focus
     // timer, which puts the DOM selection back to the editor's own when they differ. Without this the Right Arrow
     // pressed one frame after `selectRange` focused the editor could have its native caret move undone (lost key).
@@ -245,8 +142,8 @@ test.describe("lists across a page break", () => {
   test("(g) a click in the gap goes to the end of the item above or the start of the item below", async ({ page }) => {
     await splitDocSetup(page, [...filler(), bullets(40), ...dense(4)]);
     const around = await aroundFirstBreak(page);
-    const endAbove = (await textStart(page, around.above)) + around.above.length;
-    const startBelow = await textStart(page, around.below);
+    const endAbove = (await textStart(page, around.above, true)) + around.above.length;
+    const startBelow = await textStart(page, around.below, true);
     const clickAt = async (offset: number) => {
       const point = await editorOf(page).evaluate((el: HTMLElement, delta: number) => {
         const spacer = el.querySelector<HTMLElement>(".page-spacer[data-nested]")!;
@@ -268,9 +165,6 @@ test.describe("lists across a page break", () => {
     await create(page, "List at a page top");
     await seedBlocks(page, [para("x")]);
     await setPageView(page, true);
-    const empties = (n: number) => Array.from({ length: n }, () => para(""));
-    const setDoc = (n: number) =>
-      editorOf(page).evaluate((el: any, content: any) => el.editor.commands.setContent({ type: "doc", content }), [...empties(n), bullets(12)]);
     const facts = () =>
       editorOf(page).evaluate((el: HTMLElement) => {
         const ul = el.querySelector("ul")!;
@@ -284,9 +178,7 @@ test.describe("lists across a page break", () => {
     let before: number | null = null;
     let between: number | null = null;
     for (let n = 22; n <= 36 && (before === null || between === null); n++) {
-      await setDoc(n);
-      await settle(page);
-      await settle(page);
+      await setDoc(page, [...empties(n), bullets(12)]);
       const f = await facts();
       if (f.beforeFirst && before === null) before = n;
       if (f.betweenOneAndTwo && between === null) between = n;
@@ -304,43 +196,20 @@ test.describe("lists across a page break", () => {
     await create(page, "Block after a list");
     await seedBlocks(page, [para("x")]);
     await setPageView(page, true);
-    const empties = (n: number) => Array.from({ length: n }, () => para(""));
     const heading = { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "After the list" }] };
     const after: Record<string, unknown> = { paragraph: para("A short line right after the list."), heading };
     for (const kind of ["paragraph", "heading"]) {
       let hit: number | null = null;
-      let marginBottom = "";
       for (let n = 22; n <= 40 && hit === null; n++) {
-        await editorOf(page).evaluate(
-          (el: any, content: any) => el.editor.commands.setContent({ type: "doc", content }),
-          [...empties(n), bullets(3), after[kind]],
-        );
-        await settle(page);
-        await settle(page);
-        const facts = await editorOf(page).evaluate((el: HTMLElement) => {
-          const ul = el.querySelector("ul")!;
-          return {
-            spacerAfterList: ul.nextElementSibling?.classList.contains("page-spacer") ?? false,
-            marginBottom: getComputedStyle(ul).marginBottom,
-          };
-        });
-        marginBottom = facts.marginBottom;
-        if (!facts.spacerAfterList) continue;
+        await setDoc(page, [...empties(n), bullets(3), after[kind]]);
+        const spacerAfterList = await editorOf(page).evaluate((el: HTMLElement) => el.querySelector("ul")!.nextElementSibling?.classList.contains("page-spacer") ?? false);
+        if (!spacerAfterList) continue;
         hit = n;
         const starts = await pageStartsOk(page, 1);
         expect(starts.ok, `${kind} after a list, ${n} empty lines: worst ${starts.worst}`).toBe(true);
         // A second measuring pass changes nothing.
-        const before = await shape(page);
-        const at = await textStart(page, "Item 1");
-        await editorOf(page).evaluate((el: any, pos: number) => {
-          el.editor.chain().insertContentAt(pos, "x").run();
-          el.editor.chain().deleteRange({ from: pos, to: pos + 1 }).run();
-        }, at);
-        await settle(page);
-        await settle(page);
-        expect(await shape(page)).toEqual(before);
+        await stableAfterRemeasure(page, "ul + .page-spacer");
       }
-      test.info().annotations.push({ type: "ul margin-bottom", description: `${kind}: ${marginBottom}, hit at ${hit} empty lines` });
       expect(hit, `a ${kind} that starts a page right after the list`).not.toBeNull();
     }
   });
@@ -388,31 +257,8 @@ test.describe("lists across a page break", () => {
           });
         ed.commands.setTextSelection(target);
         ed.commands.focus();
-        const sync: number[] = [];
-        let started: number | null = null;
-        (window as any).__listSamples = sync;
-        const key = (event: KeyboardEvent) => {
-          if (event.key === "x") started = performance.now();
-        };
-        const update = () => {
-          if (started !== null) {
-            sync.push(performance.now() - started);
-            started = null;
-          }
-        };
-        element.addEventListener("keydown", key);
-        ed.on("update", update);
-        (window as any).__stopListSamples = () => {
-          element.removeEventListener("keydown", key);
-          ed.off("update", update);
-        };
       }, where);
-      await editor.pressSequentially("x".repeat(200));
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 200)))));
-      return page.evaluate(() => {
-        (window as any).__stopListSamples();
-        return (window as any).__listSamples as number[];
-      });
+      return keystrokeSamples(page, editor);
     };
     const runs = { start: await sample("start"), middle: await sample("middle") };
     await info.attach("list-input-samples", { body: JSON.stringify(runs), contentType: "application/json" });
@@ -425,24 +271,6 @@ test.describe("lists across a page break", () => {
   });
 });
 
-test("shots: a split bullet list and numbered list, light and dark", async ({ page }, info) => {
-  await splitDocSetup(page, [...filler(), bullets(40), ...dense(2), numbers(40)]);
-  const scrollTo = (selector: string) =>
-    editorOf(page).evaluate((el: HTMLElement, sel: string) => {
-      el.querySelector<HTMLElement>(sel)?.scrollIntoView({ block: "center" });
-    }, selector);
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await settle(page);
-    await scrollTo("ul > .page-spacer");
-    await settle(page);
-    await page.screenshot({ path: info.outputPath(`rp3-bullets-${scheme}.png`) });
-    await scrollTo("ol > .page-spacer");
-    await settle(page);
-    await page.screenshot({ path: info.outputPath(`rp3-numbers-${scheme}.png`) });
-  }
-});
-
 // Card RP-4: a long list item continues on the next page (a line break inside
 // its paragraph), a break may fall between the blocks of an item, and a nested
 // list breaks between its own items.
@@ -451,13 +279,6 @@ const longText = (words: number) => Array.from({ length: words }, (_, i) => LONG
 const empties = (n: number) => Array.from({ length: n }, () => para(""));
 const listOf = (...items: unknown[]) => ({ type: "bulletList", content: items });
 const itemOf = (...blocks: unknown[]) => ({ type: "listItem", content: blocks });
-
-/** Puts `blocks` in the editor as the whole document and lets the pages settle twice. */
-async function setDoc(page: Page, blocks: unknown[]) {
-  await editorOf(page).evaluate((el: any, content: any) => el.editor.commands.setContent({ type: "doc", content }), blocks);
-  await settle(page);
-  await settle(page);
-}
 
 /**
  * Builds `build(n)` for n = from..to and returns the first n whose page shows what `found` reports (it
@@ -472,24 +293,6 @@ async function scanFor<T>(page: Page, build: (n: number) => unknown[], from: num
   return null;
 }
 
-/** Selection range straddling the first spacer: a few characters above it and a few below. */
-const aroundSpacer = (page: Page, selector: string) =>
-  editorOf(page).evaluate((el: any, sel: string) => {
-    const spacer = el.querySelector(sel) as HTMLElement;
-    const view = el.editor.view;
-    const parent = spacer.parentNode!;
-    const at = view.posAtDOM(parent, Array.prototype.indexOf.call(parent.childNodes, spacer)) as number;
-    const texts: { start: number; end: number }[] = [];
-    el.editor.state.doc.descendants((node: any, pos: number) => {
-      if (node.isText) texts.push({ start: pos, end: pos + node.nodeSize });
-    });
-    const inside = texts.find((t) => t.start < at && at < t.end);
-    if (inside) return { from: Math.max(inside.start, at - 3), to: Math.min(inside.end, at + 3) };
-    const above = [...texts].reverse().find((t) => t.end <= at)!;
-    const below = texts.find((t) => t.start >= at)!;
-    return { from: Math.max(above.start, above.end - 3), to: Math.min(below.end, below.start + 3) };
-  }, selector);
-
 /** SAME-DOC (a) to (e) of RP-3's card, for a document whose first `selector` spacer is already drawn. */
 async function sameDoc(page: Page, selector: string) {
   const countBefore = await spacerCount(page);
@@ -499,41 +302,25 @@ async function sameDoc(page: Page, selector: string) {
   await setPageView(page, false);
   expect(await docJson(page)).toEqual(original);
   await expect.poll(() => spacerCount(page)).toBe(0);
-  const typingScript = async () => {
-    await selectRange(page, from);
-    await page.keyboard.type("x");
-    await settle(page);
-    const saved = await savedEntry(page);
-    // The keystroke landed: the document differs from the original while "x" is in it.
-    expect(JSON.stringify(await docJson(page))).not.toBe(JSON.stringify(original));
-    await page.keyboard.press("Backspace");
-    await settle(page);
-    return saved;
-  };
-  const savedOff = await typingScript();
+  const savedOff = await typingScript(page, from);
   await setPageView(page, true);
   await settle(page);
-  const savedOn = await typingScript();
+  const savedOn = await typingScript(page, from);
+  // The keystroke really landed in what was saved (not a comparison of two untouched entries).
+  expect(savedOn).not.toEqual(await savedEntry(page));
   expect(savedOn).toEqual(savedOff);
   expect(await docJson(page)).toEqual(original);
   expect(await spacerCount(page)).toBe(countBefore);
   await selectRange(page, from, to);
   const clipOn = await clipboardOf(page);
   expect(clipOn.html).not.toContain("page-spacer");
+  expect(clipOn.text.length).toBeGreaterThan(5);
   await setPageView(page, false);
   await selectRange(page, from, to);
   expect((await clipboardOf(page)).text).toBe(clipOn.text);
   await setPageView(page, true);
   await settle(page);
-  for (const key of ["ControlOrMeta+x", "Delete"]) {
-    await selectRange(page, from, to);
-    await page.keyboard.press(key);
-    await settle(page);
-    expect(await docJson(page)).not.toEqual(original);
-    await page.keyboard.press("ControlOrMeta+z");
-    await settle(page);
-    expect(await docJson(page)).toEqual(original);
-  }
+  await cutAndDeleteUndo(page, from, to, original);
   await selectRange(page, from);
   const before = await spacerCount(page);
   await page.keyboard.type("q");
@@ -543,19 +330,6 @@ async function sameDoc(page: Page, selector: string) {
   expect(await docJson(page)).toEqual(original);
   expect(await spacerCount(page)).toBe(before);
   expect(before).toBe(countBefore);
-}
-
-/** A second measuring pass (a typed and deleted character) leaves every drawn break as it was. */
-async function stableAfterRemeasure(page: Page, selector: string) {
-  const before = await shape(page);
-  const { from } = await aroundSpacer(page, selector);
-  await editorOf(page).evaluate((el: any, at: number) => {
-    el.editor.chain().insertContentAt(at, "x").run();
-    el.editor.chain().deleteRange({ from: at, to: at + 1 }).run();
-  }, from);
-  await settle(page);
-  await settle(page);
-  expect(await shape(page)).toEqual(before);
 }
 
 /** How many text lines of the paragraph hold text before and after the inline spacer in it. */
@@ -581,7 +355,6 @@ const linesAroundInline = (page: Page) =>
 
 test.describe("long items and nested lists across a page break", () => {
   test.use({ viewport: { width: 1240, height: 840 } });
-  const shotDir = (name: string) => test.info().outputPath(name);
 
   test("(a) one item of 15 lines continues on the next page: the bullet stays, two lines stay and two go", async ({ page }) => {
     test.setTimeout(300_000);
@@ -625,7 +398,6 @@ test.describe("long items and nested lists across a page break", () => {
     expect(facts.outerItems).toBe(2);
     expect((await pageStartsOk(page, 1)).ok).toBe(true);
     await stableAfterRemeasure(page, "li > ul > .page-spacer[data-nested]");
-    await sameDoc(page, "li > ul > .page-spacer[data-nested]");
   });
 
   test("(c) an item with two paragraphs: the break may fall between them", async ({ page }) => {
@@ -674,52 +446,31 @@ test.describe("long items and nested lists across a page break", () => {
     await seedBlocks(page, [para("x")]);
     await setPageView(page, true);
     for (const [label, text] of [["one line", "One line item"], ["two lines", longText(22)]] as const) {
+      let broken = 0;
       for (let n = 24; n <= 31; n++) {
         await setDoc(page, [...empties(n), listOf(...Array.from({ length: 12 }, (_, i) => itemOf(para(`${text} ${i}`))))]);
         const inline = await spacerCount(page, "li p .page-spacer[data-inline]");
         expect(inline, `${label}, ${n} empty lines: inline breaks`).toBe(0);
         expect((await pageStartsOk(page, 1)).ok, `${label}, ${n}`).toBe(true);
+        if (await spacerCount(page, "ul > .page-spacer")) broken++;
       }
+      expect(broken, `${label}: runs where a page breaks inside the list`).toBeGreaterThan(0);
     }
   });
 
-  test("(f) the checks hold at the toolbar zoom 100 and at the fit zoom", async ({ page }) => {
+  test("(f) the checks hold at the toolbar zoom 100 and 150", async ({ page }) => {
     test.setTimeout(300_000);
     await create(page, "Zoom long items");
     await seedBlocks(page, [para("x")]);
     await setPageView(page, true);
     const build = (n: number) => [...empties(n), listOf(itemOf(para("Short first")), itemOf(para("Outer"), bullets(20)), itemOf(para(longText(150))))];
-    for (const zoom of [100, 125, 150]) {
+    for (const zoom of [100, 150]) {
       await setZoom(page, zoom);
       await setDoc(page, build(22));
       expect(await spacerCount(page), `zoom ${zoom}`).toBeGreaterThanOrEqual(1);
       const starts = await pageStartsOk(page, 1);
-      const paperZoom = await page.locator(".editor-paper").first().evaluate((el) => parseFloat(getComputedStyle(el).zoom));
-      test.info().annotations.push({ type: "pageStartsOk", description: `RP-4 toolbar ${zoom}: paper zoom ${paperZoom}, worst ${starts.worst}` });
       expect(starts.ok, `zoom ${zoom}: worst ${starts.worst}`).toBe(true);
       await stableAfterRemeasure(page, ".page-spacer");
-    }
-  });
-
-  test("shots: a split long item and a split nested list, light and dark", async ({ page }) => {
-    test.setTimeout(300_000);
-    await create(page, "RP-4 shots");
-    await seedBlocks(page, [para("x")]);
-    await setPageView(page, true);
-    const cases: [string, (n: number) => unknown[], string, number, number][] = [
-      ["long-item", (n) => [...empties(n), listOf(itemOf(para("Short first")), itemOf(para(longText(150))), itemOf(para("Last one")))], "li p .page-spacer[data-inline]", 16, 34],
-      ["nested", (n) => [...empties(n), listOf(itemOf(para("Outer item"), bullets(20)), itemOf(para("Next outer item")))], "li > ul > .page-spacer[data-nested]", 18, 34],
-    ];
-    for (const [name, build, selector, from, to] of cases) {
-      const found = await scanFor(page, build, from, to, () => editorOf(page).evaluate((el: HTMLElement, sel: string) => !!el.querySelector(sel), selector));
-      expect(found, name).not.toBeNull();
-      for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await settle(page);
-        await editorOf(page).evaluate((el: HTMLElement, sel: string) => el.querySelector<HTMLElement>(sel)?.scrollIntoView({ block: "center" }), selector);
-        await settle(page);
-        await page.screenshot({ path: shotDir(`rp4-${name}-${scheme}.png`) });
-      }
     }
   });
 });

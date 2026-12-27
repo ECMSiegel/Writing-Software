@@ -1,16 +1,11 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-// A ratchet (card B1): every `mutate` call in the app says `undo: true` or `undo: false`, or has its line in one of
-// the lists in src/undo/undecided/. A card that decides calls deletes its list, so the lists only shrink. A call is
-// written there as its file and the first 60 characters of its first argument, spaces collapsed.
+// Every `mutate` call in the app says `undo: true` or `undo: false`.
 
 const src = fileURLToPath(new URL("..", import.meta.url));
-const lists = fileURLToPath(new URL("./undecided/", import.meta.url));
-// A folder that is not there holds no file (Git keeps no empty folder).
-const listFiles = () => (existsSync(lists) ? readdirSync(lists).filter((name) => !name.startsWith(".")) : []);
 
 const bare = (node: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)
@@ -98,7 +93,7 @@ describe("every project change says whether it is a step of undo", () => {
     expect(read("const a = (change, opts) => mutate(change, undefined, opts); const b = (change, opts) => ctx.mutate(change, opts);")).toEqual([]);
   });
 
-  it("has a line in one list for each undecided call, and no line without its call", () => {
+  it("leaves no project change undecided", () => {
     let calls = 0;
     const open: string[] = [];
     for (const path of sources())
@@ -106,21 +101,8 @@ describe("every project change says whether it is a step of undo", () => {
         calls++;
         if (!decided) open.push(`src/${path}: ${call}`);
       }
-    // A scan that finds nothing would pass for ever once the lists are gone.
+    // A scan that finds nothing would pass for ever.
     expect(calls).toBeGreaterThan(20);
-    const stale: string[] = [];
-    for (const name of listFiles().filter((n) => n.endsWith(".json")))
-      for (const line of JSON.parse(readFileSync(lists + name, "utf8")) as { file: string; call: string }[]) {
-        const at = open.indexOf(`${line.file}: ${line.call}`);
-        if (at < 0) stale.push(`${name}: ${line.file}: ${line.call}`);
-        else open.splice(at, 1);
-      }
-    expect({ undecidedCallsWithNoLine: open, linesWithNoUndecidedCall: stale })
-      .toEqual({ undecidedCallsWithNoLine: [], linesWithNoUndecidedCall: [] });
-  });
-
-  // From the end of wave 2 (CONTRACTS K12.3): UNDO_COVERAGE_FINAL=1.
-  it.runIf(process.env.UNDO_COVERAGE_FINAL === "1")("leaves no project change undecided", () => {
-    expect(listFiles()).toEqual([]);
+    expect(open).toEqual([]);
   });
 });

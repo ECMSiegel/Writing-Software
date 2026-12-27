@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Qualify native save/recovery using only an isolated, harness-owned app process."""
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,10 @@ import time
 import uuid
 
 root = Path(__file__).resolve().parents[1]
+# The check that a report came from the isolated app is native-reliability.py's own.
+spec = importlib.util.spec_from_file_location("native_reliability", root / "scripts/native-reliability.py")
+reliability = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reliability)
 binary = root / "src-tauri/target/debug/folio"
 cache = root / "node_modules/.cache/personal-word-beta/d1"
 cache.mkdir(parents=True, exist_ok=True)
@@ -61,18 +66,7 @@ def read_report(phase):
             f"{last_progress()}\n{log[-4000:]}"
         )
     report = json.loads(path.read_text())
-    if report.get("diagnosticAppIdentifier") != "com.folio.smoke":
-        raise RuntimeError("Native smoke report did not come from com.folio.smoke")
-    if report.get("diagnosticProtocol") != "d1-profile-isolation-v1":
-        raise RuntimeError("Native smoke report came from a stale diagnostic build")
-    if report.get("diagnosticDataStoreIdentifier") != data_store_id:
-        raise RuntimeError("Native smoke report did not use its isolated WebKit data store")
-    profile = report.get("diagnosticProfile") or {}
-    if (
-        profile.get("protocol") != "d1-profile-isolation-v1"
-        or data_store_id not in profile.get("activeDataStoreIdentifiers", [])
-    ):
-        raise RuntimeError("Native smoke report did not confirm the active isolated WebKit data store")
+    reliability.require_isolated_report(report, data_store_id)
     print(json.dumps(report, indent=2), flush=True)
     if not report.get("ok"):
         raise RuntimeError(f"Native phase {phase} reported failure: {report}")
@@ -86,6 +80,22 @@ def last_progress(limit=12):
         return "(no breadcrumbs)"
     lines = path.read_text(errors="replace").strip().splitlines()
     return "\n".join(lines[-limit:]) or "(no breadcrumbs)"
+
+
+def run_until_quit(phase):
+    output = launch(phase)
+    try:
+        process.wait(timeout=180)
+    except subprocess.TimeoutExpired:
+        stop_owned_process()
+        raise RuntimeError(
+            f"Native phase {phase} did not quit normally; last breadcrumbs:\n"
+            f"{last_progress()}\n{(work / f'process-{phase}.log').read_text(errors='replace')[-2000:]}"
+        )
+    finally:
+        output.close()
+    if process.returncode:
+        raise RuntimeError(f"Native phase {phase} exited {process.returncode}: {(work / f'process-{phase}.log').read_text(errors='replace')[-4000:]}")
 
 
 def verify_database(expected_text, verify_mirror):
@@ -118,19 +128,7 @@ try:
         raise RuntimeError(f"Native smoke binary is missing: {binary}")
 
     # Phase 1 finishes through the actual frontend flush and native quit guard.
-    output = launch(1)
-    try:
-        stdout, _ = process.communicate(timeout=180)
-    except subprocess.TimeoutExpired:
-        stop_owned_process()
-        raise RuntimeError(
-            "Native phase 1 did not quit normally; last breadcrumbs:\n"
-            f"{last_progress()}\n{(work / 'process-1.log').read_text(errors='replace')[-2000:]}"
-        )
-    finally:
-        output.close()
-    if process.returncode:
-        raise RuntimeError(f"Native phase 1 exited {process.returncode}: {(work / 'process-1.log').read_text(errors='replace')[-4000:]}")
+    run_until_quit(1)
     reports.append(read_report(1))
     verify_database("Rapid final text must survive native quit.", verify_mirror=True)
 
@@ -161,19 +159,7 @@ try:
 
     # Phase 3 reopens the same isolated native store and must recover the latest
     # edit from WebView localStorage before it can save and quit normally.
-    output = launch(3)
-    try:
-        process.communicate(timeout=180)
-    except subprocess.TimeoutExpired:
-        stop_owned_process()
-        raise RuntimeError(
-            "Native phase 3 did not quit normally; last breadcrumbs:\n"
-            f"{last_progress()}\n{(work / 'process-3.log').read_text(errors='replace')[-2000:]}"
-        )
-    finally:
-        output.close()
-    if process.returncode:
-        raise RuntimeError(f"Native phase 3 exited {process.returncode}: {(work / 'process-3.log').read_text(errors='replace')[-4000:]}")
+    run_until_quit(3)
     reports.append(read_report(3))
     verify_database("Original prose kept for a fragment.", verify_mirror=True)
 
@@ -187,7 +173,7 @@ try:
             "phase 2 deliberate harness-owned termination follows an acknowledged SQLite checkpoint",
             "phase 3 restart recovers the journaled edit from isolated WebView storage",
             "SQLite integrity and portable JSON mirror match after clean shutdown",
-            "fragment extraction, restoration, and snapshot restoration",
+            "fragment extraction and snapshot restoration",
         ],
     }
     (work / "native-smoke.json").write_text(json.dumps(summary, indent=2) + "\n")

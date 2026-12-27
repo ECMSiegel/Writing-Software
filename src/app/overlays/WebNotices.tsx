@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { AppContext } from "../../actions/context";
 import { focusMounted } from "../../editor/restorePlace";
-import { doneThisSession, noteDone, readBrowserFacts } from "../../web/browserFacts";
+import { firstStored } from "../../storeHomes/web/webHome";
+import { type BrowserFacts, doneThisSession, noteDone, readBrowserFacts } from "../../web/browserFacts";
 import { CopyList } from "../../web/CopyList";
+import { requestPersistence } from "../../web/persist";
 import { webWarnings } from "../../web/warnings";
 import { defineOverlay } from "../overlays";
 import { DialogResult, ModalFrame } from "../ProjectDialogs";
@@ -42,12 +44,18 @@ function WebNotices({ ctx }: { ctx: AppContext }) {
       setLine("");
       setOpen(true);
     };
-    readBrowserFacts().then((facts) => {
+    const say = (facts: BrowserFacts) => {
       const said = webWarnings(facts);
       if (!live || !said.length) return;
       noteDone(WARNED);
       app.current.notify(said.join(" "), { label: "Save a copy", run: copy });
-    }, () => {}); // a list that cannot be read is said by the Projects page
+    };
+    readBrowserFacts()
+      // None stored yet: told once one is and the browser, asked to keep it, has answered. Firefox asks the writer, who
+      // may leave that open: after ten seconds nothing is promised, and that is told.
+      .then((facts) => (facts.projects.length ? facts : firstStored
+        .then(() => Promise.race([requestPersistence(), new Promise((go) => setTimeout(go, 10_000))])).then(readBrowserFacts)))
+      .then(say, () => {}); // a list that cannot be read is said by the Projects page
     return () => {
       live = false;
     };

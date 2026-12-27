@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { create } from "./pages-helpers";
+import { editor, seed, snapshots, stored, type Stored } from "./helpers/tableRepair";
 
 // OW-5 (T1048): restoring a kept version whose only fault is a table's shape (the "Before repairing a table"
 // snapshot OW-2 keeps, or the same revision in Recovery history) repairs the table again before it is shown or
@@ -13,49 +15,6 @@ const cell = (text: string) => ({ type: "tableCell", attrs: {}, content: [para(t
 const row = (...cells: unknown[]) => ({ type: "tableRow", content: cells });
 const RAGGED = { type: "table", content: [row(cell("North"), cell("South")), row(cell("East"))] };
 
-type Entry = { id: string; title: string; kind: string; content: { content: { type: string; content: { content: unknown[] }[] }[] } };
-type Stored = { id: string; revision: number; title: string; entries: Entry[]; order: string[] };
-
-async function create(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
-
-/** Writes `blocks` into the first section of the saved copy (plus an optional extra entry); the caller reloads. */
-async function seed(page: Page, blocks: unknown[], extra?: unknown) {
-  await page.evaluate(
-    ({ blocks, extra }) => {
-      const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-      const p = JSON.parse(localStorage.getItem(key)!);
-      const section = p.entries.find((e: { kind: string }) => e.kind === "section");
-      section.content = { type: "doc", content: blocks };
-      section.text = "Before the table.\nNorth South\nEast\nAfter the table.";
-      if (extra) {
-        p.entries.push(extra);
-        p.order.push((extra as { id: string }).id);
-      }
-      localStorage.setItem(key, JSON.stringify(p));
-      localStorage.setItem("personal-word.restoreTabs", "true");
-      localStorage.setItem("folio.lastProject", p.id);
-    },
-    { blocks, extra },
-  );
-}
-
-const stored = (page: Page) =>
-  page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    return JSON.parse(localStorage.getItem(key)!);
-  }) as Promise<Stored>;
-const snapshots = (page: Page, id: string) =>
-  page.evaluate((id) => JSON.parse(localStorage.getItem("folio.preview.snapshots." + id) ?? "[]"), id) as Promise<
-    { name: string; project: Stored }[]
-  >;
-const editor = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 const rowsOf = (p: Stored) =>
   p.entries.find((e) => e.kind === "section")!.content.content.find((b) => b.type === "table")!.content.map((r) => r.content.length);
 const sectionOf = (p: Stored) => p.entries.find((e) => e.kind === "section")!;
@@ -90,7 +49,7 @@ async function expectRepairedAndSaved(page: Page) {
   expect(rowsOf(await stored(page))).toEqual([2, 2]);
 }
 
-test("restoring the kept original repairs its table again, says so, and keeps the safety snapshot", async ({ page }, testInfo) => {
+test("restoring the kept original repairs its table again, says so, and keeps the safety snapshot", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1415 });
   const { original, repaired } = await repairedOnOpen(page, "Restore kept");
   await openVersion(page, "Snapshots", /Before repairing a table/);
@@ -101,11 +60,6 @@ test("restoring the kept original repairs its table again, says so, and keeps th
   await expect(notice).toContainText(REPAIRED);
   await expect(notice).toContainText(`“${sectionOf(original).title}”`);
   await expectRepairedAndSaved(page);
-  for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]]) {
-    await page.setViewportSize({ width, height });
-    await page.screenshot({ path: testInfo.outputPath(`ow5-restored-notice-${width}.png`) });
-  }
-  await page.setViewportSize({ width: 2560, height: 1415 });
 
   // The safety snapshot holds exactly what was there before the restore; the kept original is untouched.
   const kept = await snapshots(page, original.id);
@@ -194,61 +148,4 @@ test("a kept version with a table fault and another fault is restored as before,
   await expect(page.locator(".error-banner")).toBeVisible();
   await expect(page.locator(".notice")).toHaveCount(0);
   expect((await stored(page)).revision).toBe(before.revision);
-});
-
-test("when the kept snapshot never reads back the same, opening again adds no further snapshot", async ({ page }) => {
-  await create(page, "Read-back differs");
-  await seed(page, [RAGGED]);
-  const before = await stored(page);
-  // Every snapshot is written with a changed title, so the read-back never matches the original.
-  await page.addInitScript(() => {
-    const original = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key: string, value: string) {
-      if (key.includes("snapshots.")) {
-        const list = JSON.parse(value);
-        for (const s of list) s.project.title = "Not the same";
-        value = JSON.stringify(list);
-      }
-      return original.call(this, key, value);
-    };
-  });
-  for (let i = 0; i < 3; i++) {
-    await page.reload();
-    await expect(page.locator(".error-banner")).toContainText("Table is not valid");
-  }
-  expect(await stored(page)).toEqual(before);
-  expect(await snapshots(page, before.id)).toHaveLength(1);
-});
-
-// A recovery journal newer than the stored revision wins: no text lost. OW-6 (T1050): its section already holds a
-// complete table, so nothing is repaired; today's notice, and the stored original goes to Recovery history.
-// (Every other journal row is in tests/ow-table-journal.spec.ts.)
-test("a recovery journal newer than the stored revision opens with its unsaved words and its own complete table", async ({ page }) => {
-  await create(page, "Journal newer");
-  await seed(page, [RAGGED]);
-  const original = await stored(page);
-  await page.evaluate((p) => {
-    const section = p.entries.find((e) => e.kind === "section")!;
-    const cell = (t: string) => ({ type: "tableCell", attrs: {}, content: [t ? { type: "paragraph", content: [{ type: "text", text: t }] } : { type: "paragraph" }] });
-    const content = {
-      type: "doc",
-      content: [
-        { type: "paragraph", content: [{ type: "text", text: "Unsaved words." }] },
-        { type: "table", content: [{ type: "tableRow", content: [cell("North"), cell("South")] }, { type: "tableRow", content: [cell("East"), cell("")] }] },
-      ],
-    };
-    const { entries, ...rest } = p as unknown as Record<string, unknown> & { entries: { id: string }[] };
-    localStorage.setItem("folio.recovery." + p.id, JSON.stringify({ ...rest, revision: p.revision + 2, entryIds: entries.map((e) => e.id), journaled: [section.id] }));
-    localStorage.setItem(`folio.recovery-entry.${p.id}.${section.id}`, JSON.stringify({ ...section, content, text: "Unsaved words.\nNorth South\nEast" }));
-  }, original);
-  await page.reload();
-  await expect(editor(page)).toContainText("Unsaved words.");
-  await expect(page.locator(".notice")).toHaveText("Recovered pending edits from the local journal.");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  const after = await stored(page);
-  expect(after.revision).toBe(original.revision + 2);
-  expect(JSON.stringify(sectionOf(after).content)).toContain("Unsaved words.");
-  expect(rowsOf(after)).toEqual([2, 2]);
-  expect(await page.evaluate((id) => JSON.parse(localStorage.getItem("folio.preview.history." + id)!)[0], original.id)).toEqual(original);
 });

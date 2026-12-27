@@ -2,6 +2,11 @@ import type { JSONContent } from "@tiptap/react";
 import type { AssetId, PendingAsset } from "../../assets/types";
 import type { Block } from "./index";
 
+export const missingImage = (id: string) =>
+  new Error(
+    `An image is missing from this export (asset ${id.slice(0, 12) || "unknown"}). Restore the image or remove it from the document before exporting.`,
+  );
+
 // An image block, shrunk (never enlarged) to fit the text width and page height.
 // A caption comes out as a second, centred paragraph one point smaller than the body text.
 export function createImageBlock(
@@ -15,10 +20,7 @@ export function createImageBlock(
   const imageBlock = (node: JSONContent, maxWidth: number): Block[] => {
     const assetId = String(node.attrs?.assetId ?? "");
     const asset = assets.get(assetId);
-    if (!asset)
-      throw new Error(
-        `An image is missing from this export (asset ${assetId.slice(0, 12) || "unknown"}). Restore the image or remove it from the document before exporting.`,
-      );
+    if (!asset) throw missingImage(assetId);
     if (asset.meta.mime !== "image/png" && asset.meta.mime !== "image/jpeg")
       throw new Error("A saved source page cannot be exported as an image.");
     const positive = (v: unknown) =>

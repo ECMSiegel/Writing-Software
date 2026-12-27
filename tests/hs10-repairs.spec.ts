@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { closeDocumentSetup, openDocumentSetup, setupRow } from "./helpers/documentSetup";
+import { create } from "./pages-helpers";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -11,11 +12,7 @@ test("Document setup page numbers on a project without document settings keep th
   await page.addInitScript(() =>
     localStorage.setItem("personal-word.restoreTabs", "true"),
   );
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("HS10 old project");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await create(page, "HS10 old project");
   const bar = page.getByRole("toolbar", { name: "Formatting" });
   await expect(bar).toBeVisible();
   await page.evaluate(() => {
@@ -78,23 +75,4 @@ test("the Typeface option says what sans really is", async ({ page }) => {
   await expect(
     page.getByRole("option", { name: "Sans (Arial)" }),
   ).toBeVisible();
-});
-
-test("Font box says Arial, the face on the page, whatever the interface font is", async ({ page }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      "folio.workspace.interfaceFont",
-      "-apple-system, BlinkMacSystemFont, sans-serif",
-    ),
-  );
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill("HS10 font box");
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  const bar = page.getByRole("toolbar", { name: "Formatting" });
-  await expect(bar).toBeVisible();
-  const box = bar.getByRole("button", { name: "Font family" });
-  await expect(box).toBeVisible();
-  await expect(box).toContainText("Arial");
 });

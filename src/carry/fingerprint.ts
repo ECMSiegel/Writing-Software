@@ -1,5 +1,5 @@
 /**
- * "The same writing" has one answer (CONTRACTS K4.1): a hash over the whole checked project, every file it uses
+ * "The same writing" has one answer: a hash over the whole checked project, every file it uses
  * and every named version. Left out: the project's own id and `originId`, `revision`, every `updatedAt`,
  * `contentRevision` and a comment anchor's `entryRevision`. Entry ids count by position.
  */

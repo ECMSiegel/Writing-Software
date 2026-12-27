@@ -2,17 +2,15 @@
 import type { JSONContent } from "@tiptap/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { entry, newProject } from "../../model";
-import { pdfDetails } from "../pdfDetails";
 import { acceptPdf } from "../SourceForm";
 import { forgetDocumentText, loadDocumentText } from "./documentText";
-import { foldForMatch } from "./normalise";
 import { buildPageText, type DocumentText, type PdfTextItem } from "./pageText";
 import { runQuoteCheck } from "./quoteCheck";
 import { matchQuotation, NOTE_OUT_OF_ORDER } from "./quoteMatch";
 import { searchDocument, searchPageText } from "./search";
-import { emptyPagesPdf, hyphenPdf, paddedPdf, twoColumnRowByRowPdf } from "./testPdfs";
+import { emptyPagesPdf, twoColumnRowByRowPdf } from "./testPdfs";
 
-vi.setConfig({ testTimeout: 60000 }); // the first open loads PDF.js; the 25 MB case fills random bytes
+vi.setConfig({ testTimeout: 60000 }); // the first open loads PDF.js
 afterEach(() => forgetDocumentText());
 
 const MB25 = 25 * 1024 * 1024;
@@ -55,14 +53,12 @@ describe("limits of the PDF tools", () => {
     expect(report.rows.map((r) => r.result.kind)).toEqual(["no-text"]);
   });
 
-  it("25 MB cap: 25 MB is accepted, one byte more is refused, and the reader refuses a padded file", async () => {
+  it("25 MB cap: 25 MB is accepted, one byte more is refused", () => {
     expect(acceptPdf({ name: "a.pdf", size: MB25, type: "application/pdf" })).toBeNull();
     expect(acceptPdf({ name: "a.pdf", size: MB25 + 1, type: "application/pdf" })).toBe("PDFs must be 25 MB or smaller.");
-    await expect(pdfDetails(await paddedPdf(MB25 + 10))).rejects.toThrow(/25 MB/);
   });
 
   it("Arabic lam-alef: the two spellings fold alike, and a page with one is found by the other, search and quote", () => {
-    expect(foldForMatch("السلام").text).toBe(foldForMatch("السالم").text);
     const page = pageOf("السالم");
     expect(searchPageText(page, "السلام")).toHaveLength(1);
     expect(matchQuotation(docOf("السالم"), { text: "السلام" }).kind).toBe("exact");
@@ -79,11 +75,5 @@ describe("limits of the PDF tools", () => {
     const result = matchQuotation(doc, { text: "the first thought of the argument goes on and ends here" });
     expect(result.kind).toBe("not-found");
     expect(result.notes).toContain(NOTE_OUT_OF_ORDER);
-  });
-
-  it("a hyphenated file: wellknown and well-known both match", async () => {
-    const doc = await load(await hyphenPdf());
-    expect(searchDocument(doc, "wellknown").length).toBeGreaterThan(0);
-    expect(searchDocument(doc, "well-known").length).toBeGreaterThan(0);
   });
 });

@@ -1,3 +1,4 @@
+import type { Editor } from "@tiptap/react";
 import { marginFit } from "../components/floating";
 
 /** How long the pointer rests on a footnote number before its note shows. */
@@ -16,4 +17,13 @@ export function peekWidth(marginPx: number): number | null {
  * is one position wide, so `pos` is where it starts. */
 export function markerNextToCaret(markers: { id: string; pos: number }[], caret: number): string | null {
   return markers.find((m) => m.pos + 1 === caret)?.id ?? markers.find((m) => m.pos === caret)?.id ?? null;
+}
+
+/** The id of the footnote number the editor's caret touches. */
+export function footnoteAtCaret(editor: Editor): string | null {
+  const markers: { id: string; pos: number }[] = [];
+  editor.state.doc.descendants((node, pos) => {
+    if (node.type.name === "footnoteReference") markers.push({ id: node.attrs.id, pos });
+  });
+  return markerNextToCaret(markers, editor.state.selection.from);
 }

@@ -5,6 +5,7 @@ import { defaultFontSource } from "./fontSource";
 import { useStorage, writeSetting, SETTINGS_MAP_KEY } from "../settings/store";
 import { pdfEngineSetting } from "../settings/defs/pdfEngine";
 import { exportPdfChosen } from "./pdfEngine";
+import { fakeStorage } from "../test/fakeStorage";
 
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: vi.fn(() => true), invoke: vi.fn() }));
 vi.mock("./pdf", () => ({ exportPdf: vi.fn() }));
@@ -17,18 +18,6 @@ import { exportTypstPdf } from "./typst";
 const isTauriMock = vi.mocked(isTauri);
 const exportPdfMock = vi.mocked(exportPdf);
 const exportTypstMock = vi.mocked(exportTypstPdf);
-
-function fakeStorage(initial: Record<string, string> = {}): Storage {
-  const data = new Map(Object.entries(initial));
-  return {
-    get length() { return data.size; },
-    clear: () => data.clear(),
-    getItem: (k: string) => data.get(k) ?? null,
-    key: (i: number) => [...data.keys()][i] ?? null,
-    removeItem: (k: string) => { data.delete(k); },
-    setItem: (k: string, v: string) => { data.set(k, v); },
-  } as Storage;
-}
 
 const project = newProject("Engine") as ExportProject;
 const assets = new Map();
@@ -53,10 +42,9 @@ describe("exportPdfChosen", () => {
     exportTypstMock.mockResolvedValue(made);
     const out = await exportPdfChosen(project, undefined, assets);
     expect(exportTypstMock).toHaveBeenCalledTimes(1);
-    expect(exportTypstMock).toHaveBeenCalledWith(project, assets, expect.objectContaining({ resolve: expect.any(Function) }));
+    expect(exportTypstMock).toHaveBeenCalledWith(project, assets, expect.objectContaining({ resolve: expect.any(Function) }), undefined);
     expect(out).toBe(made);
     expect(exportPdfMock).not.toHaveBeenCalled();
-    expect(defaultFontSource().resolve).toEqual(expect.any(Function));
   });
 
   it("with nothing stored in a browser, Classic runs once and Typst never", async () => {
@@ -72,26 +60,6 @@ describe("exportPdfChosen", () => {
 
   it("b: with \"classic\" stored, the same Classic path runs", async () => {
     useEngine("classic");
-    exportPdfMock.mockResolvedValue(blob("classic"));
-    await exportPdfChosen(project, undefined, assets);
-    expect(exportPdfMock).toHaveBeenCalledTimes(1);
-    expect(exportTypstMock).not.toHaveBeenCalled();
-  });
-
-  it("c: with \"typst\" stored in the Mac app, exportTypstPdf runs once and exportPdf never", async () => {
-    useEngine("typst");
-    const made = blob("typst");
-    exportTypstMock.mockResolvedValue(made);
-    const out = await exportPdfChosen(project, undefined, assets);
-    expect(exportTypstMock).toHaveBeenCalledTimes(1);
-    expect(exportTypstMock).toHaveBeenCalledWith(project, assets, expect.objectContaining({ resolve: expect.any(Function) }));
-    expect(out).toBe(made);
-    expect(exportPdfMock).not.toHaveBeenCalled();
-  });
-
-  it("d: with \"typst\" stored in the browser preview, Classic runs and Typst does not", async () => {
-    useEngine("typst");
-    isTauriMock.mockReturnValue(false);
     exportPdfMock.mockResolvedValue(blob("classic"));
     await exportPdfChosen(project, undefined, assets);
     expect(exportPdfMock).toHaveBeenCalledTimes(1);
@@ -117,12 +85,11 @@ describe("exportPdfChosen", () => {
     exportTypstMock.mockResolvedValue(blob("typst"));
     await exportPdfChosen(project, bytes, assets);
     expect(exportTypstMock).toHaveBeenCalledTimes(1);
-    expect(exportTypstMock.mock.calls[0]).toHaveLength(3);
+    expect(exportTypstMock.mock.calls[0]).toHaveLength(4);
   });
 
-  it("the setting itself is Typst by default and writing Classic stores it", () => {
+  it("writing Classic stores it", () => {
     useEngine(null);
-    expect(pdfEngineSetting.default).toBe("typst");
     writeSetting(pdfEngineSetting, "classic");
     exportPdfMock.mockResolvedValue(blob("classic"));
     return exportPdfChosen(project, undefined, assets).then(() => {

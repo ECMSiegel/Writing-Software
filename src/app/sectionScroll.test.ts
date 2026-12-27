@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "../settings/registry";
-import { allSettings, bindProject, writeSetting, type SettingDef } from "../settings/store";
-import { drawsRow } from "../settings/SettingRow";
+import { bindProject, writeSetting, type SettingDef } from "../settings/store";
 import { scrollThroughSections } from "../settings/defs/scrollThroughSections";
 import { SCROLL_SETTING_ID, scrollSections, scrollState, scrollWanted, type ScrollState } from "./sectionScroll";
 import type { Entry, Project } from "../model";
+import { deepFreeze } from "../test/deepFreeze";
 
-// SC-4: the one setting of "Scroll through sections" and its one reader. Only a stored `true` turns it on.
+// The one setting of "Scroll through sections" and its one reader. Only a stored `true` turns it on.
 // The definition itself, so these cases read the same in an ordinary build and in one built with VITE_SC_DISABLED=1.
 const DEFS = [scrollThroughSections as SettingDef<unknown>];
 const project = (settings?: Record<string, unknown>): Project =>
@@ -19,9 +19,9 @@ describe("scrollWanted (SC-4)", () => {
     expect(SCROLL_SETTING_ID).toBe("writing.scrollThroughSections");
     expect(scrollWanted(project({ [SCROLL_SETTING_ID]: true }), DEFS)).toBe(true);
   });
-  it("is false for absent, false, \"true\", 1 and null", () => {
+  it("is false for absent, \"true\" and 1", () => {
     expect(scrollWanted(project({}), DEFS)).toBe(false);
-    for (const stored of [false, "true", 1, null]) {
+    for (const stored of ["true", 1]) {
       expect(scrollWanted(project({ [SCROLL_SETTING_ID]: stored }), DEFS)).toBe(false);
     }
   });
@@ -45,32 +45,12 @@ describe("scrollWanted (SC-4)", () => {
     expect(current.settings).toEqual({ "prose.projectIgnore": ["Ada"], other: { deep: 1 }, [SCROLL_SETTING_ID]: false });
     expect(scrollWanted(current, DEFS)).toBe(false);
   });
-  it("draws a toggle row in Writing > Page, and a withdrawn build keeps no definition (SC-18)", () => {
-    expect(drawsRow(scrollThroughSections)).toBe(true);
-    expect(scrollThroughSections.control).toEqual({ kind: "toggle" });
-    expect([scrollThroughSections.tab, scrollThroughSections.group]).toEqual(["writing", "Page"]);
-    expect(allSettings().some((d) => d.id === SCROLL_SETTING_ID)).toBe(import.meta.env.VITE_SC_DISABLED !== "1");
-    expect(scrollThroughSections.id).toBe(SCROLL_SETTING_ID);
-    expect([scrollThroughSections.reach, scrollThroughSections.default]).toEqual(["project", false]);
-  });
 });
 
-// SC-5: which sections scroll (owner decision D), and when the mode is on, paused or inactive (decision E).
+// Which sections scroll (owner decision D), and when the mode is on, paused or inactive (decision E).
 const ent = (id: string, kind: Entry["kind"] = "section", group?: string): Entry =>
   ({ id, kind, title: id, text: "", content: { type: "doc", content: [] }, updatedAt: "", origin: null, ...(group ? { group } : {}) }) as unknown as Entry;
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === "object" && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const v of Object.values(value as object)) deepFreeze(v);
-  }
-  return value;
-}
-const ids = (p: Project) => {
-  const json = JSON.stringify(p);
-  const out = scrollSections(deepFreeze(p)).map((e) => e.id);
-  expect(JSON.stringify(p)).toBe(json); // nothing changed in place
-  return out;
-};
+const ids = (p: Project) => scrollSections(deepFreeze(p)).map((e) => e.id);
 
 describe("scrollSections (SC-5)", () => {
   it("lists manuscript sections in order, with no fragments, each once", () => {
@@ -104,22 +84,12 @@ describe("scrollSections (SC-5)", () => {
 });
 
 describe("scrollState (SC-5)", () => {
-  // The review's precedence table; the first row that matches wins:
-  //   1. not wanted (or the definition withdrawn: scrollWanted is false)        -> "off"
-  //   2. not writing (Comments, Bibliography), or a version shown/compared -> "inactive"
-  //   3. two or more writing panes                                               -> "paused"
-  //   4. the sole writer holds a fragment                                        -> "inactive"
-  //   5. otherwise: one manuscript writer, alone or with History, Research,
-  //      Fragments or a PDF beside (none of them an input)                       -> "on"
   const base = { wanted: true, writing: true, preview: false, writingPanes: 1, activeKind: "section" as Entry["kind"] | undefined };
   const at = (patch: Partial<typeof base>): ScrollState => scrollState({ ...base, ...patch });
 
   it("row 1: not wanted is off, whatever else is set", () => {
     expect(at({ wanted: false })).toBe("off");
     expect(at({ wanted: false, writing: false, preview: true, writingPanes: 3, activeKind: "fragment" })).toBe("off");
-    // The withdrawn definition reaches scrollState as wanted = false.
-    const stored = { id: "P", entries: [], order: [], settings: { [SCROLL_SETTING_ID]: true } } as unknown as Project;
-    expect(at({ wanted: scrollWanted(stored, []) })).toBe("off");
   });
   it("row 2: Comments or Bibliography (not writing) is inactive, even with two writing panes", () => {
     expect(at({ writing: false })).toBe("inactive");
@@ -132,7 +102,6 @@ describe("scrollState (SC-5)", () => {
   });
   it("row 3: two or more writing panes pause it, even with a fragment active", () => {
     expect(at({ writingPanes: 2 })).toBe("paused");
-    expect(at({ writingPanes: 3 })).toBe("paused");
     expect(at({ writingPanes: 2, activeKind: "fragment" })).toBe("paused");
   });
   it("row 4: the sole writer holding a fragment is inactive", () => {

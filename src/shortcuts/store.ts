@@ -5,7 +5,6 @@ import { allActions, getAction } from "../actions/registry";
 import { retiredActions } from "../settings/retired";
 import {
   isChord,
-  formatChord,
   parseChord,
   sameChord,
   type Chord,
@@ -137,11 +136,7 @@ export function writeShortcuts(
   store: Pick<Storage, "setItem">,
   overrides: ShortcutOverrides,
 ): void {
-  try {
-    store.setItem(SHORTCUTS_KEY, JSON.stringify(overrides));
-  } catch {
-    // Storage can be unavailable; the shortcuts still work for this session.
-  }
+  store.setItem(SHORTCUTS_KEY, JSON.stringify(overrides));
 }
 
 export function chordFor(
@@ -151,10 +146,10 @@ export function chordFor(
   if (overrides[id]) return overrides[id];
   const action = getAction(id);
   const chord = action?.defaultChord;
-  // A formatting default that another action's saved key now holds: no key until given a new one.
+  // A formatting or newer default that another action's saved key now holds: no key until that one is moved.
   if (
     chord &&
-    (action.group === "Format" || action.yieldsKey) &&
+    (action.group === "Format" || action.yieldsKey || action.yieldsToSaved) &&
     Object.entries(overrides).some(
       ([other, c]) => other !== id && sameChord(folded(c), folded(chord)),
     )
@@ -190,11 +185,6 @@ export function resolveChord(
       return action.id;
   }
   return null;
-}
-
-export function hintFor(id: ActionId, overrides: ShortcutOverrides): string {
-  const chord = chordFor(id, overrides);
-  return chord ? formatChord(chord) : "";
 }
 
 /** Ctrl counts as Command when a press is matched (see resolveChord). */

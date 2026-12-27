@@ -64,6 +64,28 @@ export function setDraftText(text: string) {
   if (state.draft) set({ draft: { ...state.draft, text } });
 }
 
+/** What the open Edit of `id` holds; undefined: none is open. An id comes from a file, and `constructor` is a name
+ *  every object has: only the edits' own keys count. */
+export const editOf = (edits: CommentView["edits"], id: string): string | null | undefined => (Object.hasOwn(edits, id) ? edits[id] : undefined);
+
+/** Each comment that has been open for Edit, as it last stood: a restore or an Undo can take it away, and what was
+ *  typed in it must not go with it (K8.2). */
+const stood = new Map<string, Annotation>();
+const stoodKey = (projectId: string, id: string) => projectId + "\n" + id;
+
+export function keepAsItStands(projectId: string, comments: Annotation[] | undefined) {
+  for (const c of comments ?? []) if (editOf(state.edits, c.id) !== undefined) stood.set(stoodKey(projectId, c.id), c);
+}
+
+/** The comments the project no longer has that are still open for Edit with something typed in. */
+export function takenAway(projectId: string, comments: Annotation[] | undefined, edits = state.edits): Annotation[] {
+  const there = new Set(comments?.map((c) => c.id));
+  return Object.entries(edits).flatMap(([id, text]) => {
+    const was = stood.get(stoodKey(projectId, id));
+    return was && text !== null && !there.has(id) ? [was] : [];
+  });
+}
+
 /** Opens a saved comment for Edit (null), or keeps what is typed in it; undefined closes it. */
 export function setEdit(id: string, text: string | null | undefined) {
   const { [id]: _was, ...others } = state.edits;
@@ -114,14 +136,16 @@ export const hasTypedComment = (): boolean => [...everywhere().values()].some(ty
 
 /**
  * The title of a project with words typed into a card that Save has not taken: a page that goes away loses them.
- * `stored` reads a project; words for one that is gone, or for a comment that is, are nobody's any more.
+ * `stored` reads a project; words for one that is gone are nobody's any more.
  */
 export async function typedCommentIn(stored: (projectId: string) => Promise<Project | null>): Promise<string | undefined> {
   for (const [id, cards] of everywhere()) {
     if (!typedIn(cards)) continue;
     const { edits } = cards;
     const project = await stored(id);
-    if (project && (drafted(cards) || project.annotations?.some((a) => (edits[a.id] ?? a.text) !== a.text))) return project.title;
+    if (project && (drafted(cards)
+      || project.annotations?.some((a) => (editOf(edits, a.id) ?? a.text) !== a.text)
+      || takenAway(id, project.annotations, edits).some((was) => edits[was.id] !== was.text))) return project.title;
   }
 }
 

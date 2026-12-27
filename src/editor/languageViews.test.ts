@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { repeatedPhrases, sentenceLengths, sentenceSpans, wordFrequency } from "./languageViews";
+import { repeatedPhrases, sentenceSpans, wordFrequency } from "./languageViews";
+
+const sentenceWords = (text: string) => sentenceSpans(text).map((span) => span.words);
 
 describe("wordFrequency", () => {
   it("counts words, folds case, drops stop words, sorts by count then alphabet", () => {
@@ -59,20 +61,30 @@ describe("repeatedPhrases", () => {
   });
 });
 
-describe("sentenceLengths", () => {
+describe("words per sentence", () => {
   it("returns the word count of each sentence", () => {
-    expect(sentenceLengths("One two three. Four five! Six?")).toEqual([3, 2, 1]);
+    expect(sentenceWords("One two three. Four five! Six?")).toEqual([3, 2, 1]);
   });
   it("splits at line breaks and ignores empty text", () => {
-    expect(sentenceLengths("Alpha beta\nGamma")).toEqual([2, 1]);
-    expect(sentenceLengths("")).toEqual([]);
-    expect(sentenceLengths("...  !!")).toEqual([]);
+    expect(sentenceWords("Alpha beta\nGamma")).toEqual([2, 1]);
+    expect(sentenceWords("")).toEqual([]);
+    expect(sentenceWords("...  !!")).toEqual([]);
   });
   it("does not split at decimals, initials or common abbreviations", () => {
-    expect(sentenceLengths("It cost 3.5 dollars. Mr. Smith left.")).toEqual([4, 3]);
+    expect(sentenceWords("It cost 3.5 dollars. Mr. Smith left.")).toEqual([4, 3]);
+  });
+  it("ends a sentence at the word no, and at a word or date that only ends like an abbreviation", () => {
+    expect(sentenceWords("She said no. He left.")).toEqual([3, 2]);
+    expect(sentenceWords("The answer is no. The end.")).toEqual([4, 2]);
+    expect(sentenceWords("See No. 5 today. Gone.")).toEqual([4, 1]);
+    expect(sentenceWords("Symphony No. IX was played. Gone.")).toEqual([5, 1]);
+    expect(sentenceWords("She said no. Cécile left.")).toEqual([3, 2]);
+    expect(sentenceWords("I can't. It’s the 1990s. Gone.")).toEqual([2, 3, 1]);
+    // An initial after an apostrophe is still an initial.
+    expect(sentenceWords("O'B. Smith came. D’A. Jones left. Yes, I'd. Gone.")).toEqual([3, 3, 2, 1]);
   });
   it("keeps closing quotes with their sentence", () => {
-    expect(sentenceLengths("He said \"go home.\" She went.")).toEqual([4, 2]);
+    expect(sentenceWords("He said \"go home.\" She went.")).toEqual([4, 2]);
   });
 });
 

@@ -1,15 +1,11 @@
-import { test, expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import { create } from "./pages-helpers";
 
 // FP22: every dialog closes with the same X at the top right, has no second "Close", and comes in three widths.
 test.use({ viewport: { width: 1280, height: 900 } });
 
-async function expectOneCloseX(page: Page, dialog: Locator, width: number, shot?: [TestInfo, string]) {
+async function expectOneCloseX(dialog: Locator, width: number) {
   await expect(dialog).toBeVisible();
-  if (shot) for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: shot[0].outputPath(`${shot[1]}-${scheme}.png`) });
-  }
   const close = dialog.getByRole("button", { name: "Close", exact: true });
   await expect(close).toHaveCount(1);
   const d = (await dialog.boundingBox())!;
@@ -46,12 +42,11 @@ async function expectHeaderCloseX(dialog: Locator, width: number) {
   return close;
 }
 
-test("Settings: the X, large width, Escape, and a click close it", async ({ page }, testInfo) => {
+test("Settings: the X, large width, Escape, and a click close it", async ({ page }) => {
   await page.goto("/");
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await page.locator(".library-display > .library-settings").click();
   await expectHeaderCloseX(dialog, 920);
-  await page.screenshot({ path: testInfo.outputPath("settings.png") });
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await page.locator(".library-display > .library-settings").click();
@@ -60,33 +55,32 @@ test("Settings: the X, large width, Escape, and a click close it", async ({ page
   await expect(dialog).toHaveCount(0);
 });
 
-// FP36: the Trash is now "Recently deleted" and its dialog is 560 px wide.
-test("Recently deleted: one X at the top right and no bottom Close", async ({ page }, testInfo) => {
+test("Recently deleted: one X at the top right and no bottom Close", async ({ page }) => {
   await create(page, "Frame trash");
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: "Delete project Frame trash" }).click();
   await page.getByRole("button", { name: /Recently deleted \(1\)/ }).click();
   const dialog = page.getByRole("dialog", { name: "Recently deleted" });
-  const close = await expectOneCloseX(page, dialog, 560, [testInfo, "trash"]);
+  const close = await expectOneCloseX(dialog, 560);
   await close.click();
   await expect(dialog).toHaveCount(0);
 });
 
-test("What's new: one X at the top right and no bottom Close", async ({ page }, testInfo) => {
+test("What's new: one X at the top right and no bottom Close", async ({ page }) => {
   await create(page, "Frame whats new");
   await page.evaluate(() => localStorage.removeItem("personal-word.lastSeenVersion"));
   await page.reload();
   const dialog = page.getByRole("dialog", { name: /what's new/i });
-  const close = await expectOneCloseX(page, dialog, 420, [testInfo, "whatsnew"]);
+  const close = await expectOneCloseX(dialog, 420);
   await close.click();
   await expect(dialog).toHaveCount(0);
 });
 
-test("Import writing: one X at the top right", async ({ page }, testInfo) => {
+test("Import writing: one X at the top right", async ({ page }) => {
   await page.goto("/");
   await page.locator("#import-writing-text").setInputFiles({ name: "Draft.md", mimeType: "text/markdown", buffer: Buffer.from("# A heading\n\nSome writing.") });
   const dialog = page.getByRole("dialog", { name: "Import writing" });
-  const close = await expectOneCloseX(page, dialog, 420, [testInfo, "import"]);
+  const close = await expectOneCloseX(dialog, 420);
   await close.click();
   await expect(dialog).toHaveCount(0);
 });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatDate } from "../dates";
-import { describeLastCopy, type LastCopy, readLastCopy, writeLastCopy } from "./lastCopy";
+import { describeLastCopy, type LastCopy, readCameIn, readLastCopy, writeCameIn, writeLastCopy } from "./lastCopy";
 import { readSync, writeSync } from "./sync";
 
 let stored: Map<string, string>;
@@ -32,7 +32,7 @@ describe("the sync record", () => {
     expect(readSync("q")).toBeNull();
   });
 
-  it.each(["not json", "null", "[]", '{"originId":1,"revision":2}', '{"originId":"o","revision":"2"}',
+  it.each(["not json", '{"originId":1,"revision":2}', '{"originId":"o","revision":"2"}',
     '{"originId":"o","revision":2,"receivedFp":5}'])("counts as none when it reads %s", (text) => {
     stored.set("folio.carry.sync.p", text);
     expect(readSync("p")).toBeNull();
@@ -80,5 +80,25 @@ describe("the last copy", () => {
   it("never calls the writing safe, backed up or protected", () => {
     for (const record of [null, copy("handed"), copy("saved")])
       for (const revision of [4, 5]) expect(describeLastCopy(record, revision)).not.toMatch(/safe|backed up|protected/i);
+  });
+});
+
+describe("the revision a project came in at", () => {
+  it("is noted in the web version only", () => {
+    writeCameIn("p", 1);
+    expect(stored.size).toBe(0);
+    web();
+    writeCameIn("p", 1);
+    expect([...stored.keys()]).toEqual(["folio.web.cameIn.p"]);
+    expect(readCameIn("p")).toBe(1);
+    expect(readCameIn("q")).toBeNull();
+  });
+
+  it("counts as none when it cannot be read, and is given up quietly when storage is full", () => {
+    stored.set("folio.web.cameIn.p", "one");
+    expect(readCameIn("p")).toBeNull();
+    web();
+    full();
+    expect(() => writeCameIn("p", 1)).not.toThrow();
   });
 });

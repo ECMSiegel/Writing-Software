@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "../actions/context";
 import { getAction } from "../actions/registry";
-import { formatChord } from "../shortcuts/chords";
 import { pasteWithoutFormatting } from "./pastePlain";
 
 const clip = vi.hoisted(() => ({ run: vi.fn() }));
 vi.mock("../native/clipboard", () => ({ runClipboard: clip.run }));
 
 /** What has the focus. No screen here: it answers only the three questions the action asks. */
-function focused(kind: "writing" | "fragment" | "field" | "dialog button" | "button" | "palette box") {
+function focused(kind: "writing" | "fragment" | "field" | "dialog button" | "button" | "palette box", dialogs: unknown[] = []) {
   const editable = kind === "writing" || kind === "fragment";
   const el = {
     dispatchEvent: vi.fn((_event: { clipboardData: { getData(type: string): string } }) => false),
@@ -19,7 +18,7 @@ function focused(kind: "writing" | "fragment" | "field" | "dialog button" | "but
       ((kind === "dialog button" || kind === "palette box") && selector === '[role="dialog"]') ||
       (kind === "palette box" && selector === ".command-palette") ? el : null,
   };
-  vi.stubGlobal("document", { activeElement: el, body: el, execCommand: vi.fn() });
+  vi.stubGlobal("document", { activeElement: el, body: el, execCommand: vi.fn(), querySelectorAll: () => dialogs });
   return el;
 }
 
@@ -37,11 +36,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("Paste without formatting", () => {
   it("is an Edit action of the writing, on Shift+Cmd+V, which cannot be changed", () => {
     const action = getAction("pasteWithoutFormatting")!;
-    expect(action).toMatchObject({
-      label: "Paste without formatting", group: "Edit", where: "editor", order: 25,
-      defaultChord: { key: "v", meta: true, shift: true }, fixedChord: true, listFixed: true,
-    });
-    expect(formatChord(action.defaultChord!)).toBe("⇧⌘V");
+    expect(action).toMatchObject({ defaultChord: { key: "v", meta: true, shift: true }, fixedChord: true });
     expect(action.enabled!(ctx)).toBe(true);
     expect(action.enabled!({ ...ctx, editor: null })).toBe(false);
   });
@@ -49,15 +44,22 @@ describe("Paste without formatting", () => {
   it("pastes plain once, after giving the writing the focus it did not have", async () => {
     focused("button");
     await pasteWithoutFormatting(ctx);
-    expect(clip.run.mock.calls).toEqual([["pastePlain"]]);
+    expect(clip.run.mock.calls).toEqual([["pastePlain", {}]]);
     expect(focus).toHaveBeenCalledOnce();
     expect(focus.mock.invocationCallOrder[0]).toBeLessThan(clip.run.mock.invocationCallOrder[0]);
+  });
+
+  it("puts nothing into the writing behind a dialog, with the keyboard on the page itself", async () => {
+    focused("button", [{}]);
+    await pasteWithoutFormatting(ctx);
+    expect(focus).not.toHaveBeenCalled();
+    expect(clip.run.mock.calls).toEqual([["paste", {}]]);
   });
 
   it("does the same from the command palette's box, which is nobody's field", async () => {
     focused("palette box");
     await pasteWithoutFormatting(ctx);
-    expect(clip.run.mock.calls).toEqual([["pastePlain"]]);
+    expect(clip.run.mock.calls).toEqual([["pastePlain", {}]]);
     expect(focus).toHaveBeenCalledOnce();
   });
 
@@ -73,7 +75,7 @@ describe("Paste without formatting", () => {
       clip.run.mockReset();
       focused(kind);
       await pasteWithoutFormatting(ctx);
-      expect(clip.run.mock.calls, kind).toEqual([["pastePlain"]]);
+      expect(clip.run.mock.calls, kind).toEqual([["pastePlain", {}]]);
     }
     expect(focus).not.toHaveBeenCalled();
   });
@@ -83,7 +85,7 @@ describe("Paste without formatting", () => {
       clip.run.mockReset();
       focused(kind);
       await pasteWithoutFormatting(ctx);
-      expect(clip.run.mock.calls, kind).toEqual([["paste"]]);
+      expect(clip.run.mock.calls, kind).toEqual([["paste", {}]]);
     }
     expect(focus).not.toHaveBeenCalled();
   });

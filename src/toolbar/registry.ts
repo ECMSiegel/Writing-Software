@@ -3,7 +3,6 @@
 import.meta.glob("./groups/*.tsx", { eager: true });
 import {
   toolbarGroups as registeredGroups,
-  toolbarOrder as registeredOrder,
   type ToolbarGroupDef,
 } from "./core";
 
@@ -13,7 +12,7 @@ export * from "./core";
  *  its nearest default left neighbour (or first, when nothing precedes it). */
 export function mergedGroupIds(order: readonly string[]): string[] {
   const defaults = registeredGroups().map((group) => group.id);
-  // K4: an order saved when Comment and Move to Fragments were one group, "right", keeps them where it stood.
+  // an order saved when Comment and Move to Fragments were one group, "right", keeps them where it stood.
   const saved = order.flatMap((id) => (id === "right" ? ["comment", "fragments"] : [id]));
   const result = saved.filter((id, i) => defaults.includes(id) && saved.indexOf(id) === i);
   defaults.forEach((id, index) => {
@@ -32,8 +31,7 @@ export function mergedGroupIds(order: readonly string[]): string[] {
 export const groupShown = (group: ToolbarGroupDef, hidden: readonly string[]) => hidden.includes(group.id) === !!group.optional;
 
 /** Apply saved order and visibility while keeping newly added groups at their declared default place. */
-export function toolbarGroups(order?: readonly string[], hidden?: readonly string[]): ToolbarGroupDef[] {
-  if (!order || !hidden) return registeredGroups();
+export function toolbarGroups(order: readonly string[], hidden: readonly string[]): ToolbarGroupDef[] {
   const byId = new Map(registeredGroups().map((group) => [group.id, group]));
   return mergedGroupIds(order)
     .map((id) => byId.get(id)!)
@@ -62,6 +60,6 @@ export function configuredAlwaysVisible(order: readonly string[], hidden: readon
 }
 
 export function defaultToolbarOrder(): string[] {
-  return registeredOrder().filter((id) => id !== "more");
+  return registeredGroups().map((group) => group.id);
 }
 

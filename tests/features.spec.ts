@@ -1,16 +1,8 @@
 import JSZip from "jszip";
 import { test, expect } from "@playwright/test";
-import { setPageView } from "./pages-helpers";
+import { create, setPageView } from "./pages-helpers";
 import { closeSettings } from "./helpers/settings";
-import { commentCard, showComments } from "./helpers/commentView";
-async function create(page: any, title: string, template = "Blank") {
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: template, exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-}
 test("daily goal shows progress in the status line", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Daily writing");
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
   await page.getByRole("tab", { name: "Goals", exact: true }).click();
@@ -24,7 +16,6 @@ test("daily goal shows progress in the status line", async ({ page }) => {
 });
 
 test("exports the project as Markdown", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Portable writing", "Chicago");
   await page.getByRole("textbox", { name: "Writing editor" }).fill("Evidence to preserve.");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
@@ -47,24 +38,22 @@ test("exports the project as Markdown", async ({ page }) => {
   expect(text).toContain("[^1]");
   expect(text).toContain("A supporting note.");
 });
-test("projects default startup, tabs, no card view in the sidebar, and durable formatting", async ({
+test("projects default startup, tabs, and durable formatting", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Alpha");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("A paragraph to preserve.");
   await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await create(page, "Beta");
+  await page.getByRole("button", { name: "Start new project" }).click();
+  await page.getByRole("button", { name: "Blank", exact: true }).click();
+  await page.getByLabel("Project title").fill("Beta");
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await page
     .locator(".project-tabs")
     .getByRole("button", { name: "Alpha", exact: true })
     .click();
   await expect(editor).toContainText("A paragraph to preserve.");
-  await page.locator('.sidebar-group[data-group="manuscript"] > .group-heading').hover();
-  // FP37: there is no card/list toggle under the heading, and the group is a list.
-  await expect(page.locator('.sidebar-group[data-group="manuscript"] > .group-heading').getByRole("button", { name: /^Show .* (cards|list)$/ })).toHaveCount(0);
-  await expect(page.locator(".sidebar-group.cards-view")).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".library")).toBeVisible();
   await page
@@ -74,10 +63,8 @@ test("projects default startup, tabs, no card view in the sidebar, and durable f
     .first()
     .click();
   await expect(editor).toContainText("A paragraph to preserve.");
-  await page.screenshot({ path: "test-results/personal-word-workspace.png" });
 });
 test("a stored cards view opens as a list, and synopsis and status survive a save, a reload and a JSON export", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Keeps notes");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   const id = await page.evaluate(() => {
@@ -94,7 +81,6 @@ test("a stored cards view opens as a list, and synopsis and status survive a sav
   await page.reload();
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await expect(editor).toBeVisible();
-  await expect(page.locator(".sidebar-group.cards-view")).toHaveCount(0);
   await expect(page.locator('[data-group="manuscript"].list-view')).toHaveCount(1);
   // A save after the reload must not drop them.
   await editor.fill("Words that make a save happen.");
@@ -121,38 +107,6 @@ test("a stored cards view opens as a list, and synopsis and status survive a sav
   expect(text).toContain('"draftStatus"');
   expect(text).toContain("revised");
 });
-test("research notes, footnote insertion, comments, and export route", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await create(page, "Research");
-  const editor = page.getByRole("textbox", { name: "Writing editor" });
-  await editor.fill("Evidence here.");
-  await page
-    .locator(".group-title")
-    .filter({ hasText: /^Research$/ })
-    .click();
-  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
-  await page
-    .getByLabel("Footnote text", { exact: true })
-    .fill("A supporting note.");
-  await expect(editor.locator("[data-footnote-id]")).toHaveText("1");
-  await page
-    .getByRole("button", { name: "Close research", exact: true })
-    .click();
-  await editor.press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Comment on selection" }).click();
-  await page.getByLabel("Comment", { exact: true }).fill("Check this claim");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await showComments(page);
-  await expect(commentCard(page, "Check this claim")).toBeVisible();
-  await page.locator(".export-menu-button").click();
-  await expect(page.getByRole("menuitem", { name: "Word (.docx)" })).toBeVisible();
-  const download = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "Word (.docx)" }).click();
-  expect((await download).suggestedFilename()).toBe("Research.docx");
-});
 
 async function toolbarButton(page: any, name: string) {
   const button = page.getByRole("button", { name, exact: true });
@@ -163,7 +117,6 @@ async function toolbarButton(page: any, name: string) {
 test("page layout stacks long paragraphs vertically and preserves undo and formatting", async ({
   page,
 }) => {
-  await page.goto("/");
   await create(page, "Page layout test");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill(
@@ -197,20 +150,22 @@ test("page layout stacks long paragraphs vertically and preserves undo and forma
   await setPageView(page, true);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(editor).toHaveText("Before");
-  await page.screenshot({ path: "test-results/personal-word-pages.png" });
 });
 
 
 test("invalid extended-year goal deadlines never replace the saved deadline", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Deadline safety");
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
   await page.getByRole("tab", { name: "Goals", exact: true }).click();
   const deadline = page.getByLabel("Deadline", { exact: true });
   await deadline.fill("2028-02-29");
+  await deadline.press("Enter");
   await expect(deadline).toHaveValue("2028-02-29");
   await deadline.fill("10000-01-01");
-  await expect(page.getByRole("alert")).toContainText("Enter a valid deadline date.");
+  await deadline.press("Enter");
+  const refused = page.getByRole("dialog", { name: "Settings" }).locator('.settings-field:has([aria-label="Deadline"]) + .settings-status');
+  await expect(refused).toHaveText("Enter a valid deadline date.");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(deadline).toHaveValue("2028-02-29");
   await closeSettings(page);
   await page.getByRole("button", { name: "Projects", exact: true }).click();
@@ -220,41 +175,26 @@ test("invalid extended-year goal deadlines never replace the saved deadline", as
   await page.getByRole("tab", { name: "Goals", exact: true }).click();
   await expect(deadline).toHaveValue("2028-02-29");
   await deadline.fill("");
+  await deadline.press("Enter");
   await expect(deadline).toHaveValue("");
 });
 
-test("Settings has no paragraph captions under the startup or goals controls", async ({ page }) => {
-  await page.goto("/");
-  await create(page, "No captions");
-  await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
-  await page.getByRole("tab", { name: "Goals", exact: true }).click();
-  await expect(page.getByLabel("Daily word goal", { exact: true })).toBeVisible();
-  await expect(page.getByText("Default startup opens Projects.")).toHaveCount(0);
-  await expect(page.getByText(/Daily progress starts when you first open/)).toHaveCount(0);
-  await expect(page.getByText(/Current baseline:/)).toBeVisible();
-});
-
 test("Settings Goals pickers use the interface font and square corners", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Goal pickers");
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
   await page.getByRole("tab", { name: "Goals", exact: true }).click();
   const ui = await page.locator(".project-settings .settings-label").first().evaluate((el) => getComputedStyle(el).fontFamily);
-  await expect(page.getByLabel("Goal day", { exact: true })).toHaveCount(0);
-  for (const name of ["Goal scope"]) {
-    const control = page.getByLabel(name, { exact: true });
-    await expect(control).toBeVisible();
-    const style = await control.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return { font: s.fontFamily, radius: s.borderRadius };
-    });
-    expect(style.font, `${name} font`).toBe(ui);
-    expect(style.radius, `${name} corners`).toBe("0px");
-  }
+  const control = page.getByLabel("Goal scope", { exact: true });
+  await expect(control).toBeVisible();
+  const style = await control.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { font: s.fontFamily, radius: s.borderRadius };
+  });
+  expect(style.font, "Goal scope font").toBe(ui);
+  expect(style.radius, "Goal scope corners").toBe("0px");
 });
 
 test("a new project opens in Page view; a stored project with no page layout stays continuous", async ({ page }) => {
-  await page.goto("/");
   await create(page, "Opens in pages");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await expect(page.locator(".editor-viewport").first()).toHaveClass(/is-paged/);

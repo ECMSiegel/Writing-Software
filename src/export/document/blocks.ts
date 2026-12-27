@@ -8,6 +8,30 @@ import { headingLook, type HeadingLook, type HeadingStyle } from "../../page/hea
 
 const isSpace = (run: Inline) => !run.apaCite && !run.lineBreak && !run.superscript && !run.subscript && run.footnote === undefined && run.endnote === undefined && run.text.trim() === "";
 
+/** Marks that may stand between two sentences: brackets, quotation marks and the like, not the signs that carry a sentence on (a comma, a dash, "&"). */
+const BETWEEN = String.raw`[^\p{L}\p{N}\s.,;:!?&/\p{Pd}\p{Sm}]*`;
+const NEW_SENTENCE = new RegExp(String.raw`^${BETWEEN}\s*${BETWEEN}(?:$|(?!\p{Ll})[\p{L}\p{N}])`, "u");
+/** Nothing more in the block, or a new sentence: what follows does not begin with a small letter. The number of a note does not count. */
+const newSentence = (rest: Inline[]): boolean => {
+  let text = "";
+  for (const run of rest) {
+    if (!run.superscript && run.footnote === undefined && run.endnote === undefined) text += run.lineBreak ? " " : run.text;
+    if (/[\p{L}\p{N}]/u.test(text)) break;
+  }
+  return NEW_SENTENCE.test(text);
+};
+
+/** The words right before `runs` end, across formatting, up to a citation, a note or a line break. */
+const wordsBefore = (runs: Inline[]): string => {
+  let text = "";
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const run = runs[i];
+    if (run.apaCite || run.lineBreak || run.footnote !== undefined || run.endnote !== undefined) break;
+    text = run.text + text;
+  }
+  return text;
+};
+
 /**
  * APA: puts each in-text citation in the sentence. The marks of one cluster (tagged runs with only spaces between)
  * lose the spaces between them, and the citation goes before the full stop or comma that stood before the first mark.
@@ -30,13 +54,17 @@ export function placeCitations(runs: Inline[], inBlockQuote: boolean): Inline[] 
     const previous = out[out.length - 1];
     let after = "";
     if (previous && !previous.lineBreak) {
-      const swapped = swapForCitation(previous.text, inBlockQuote);
-      after = swapped.after;
       out.pop();
+      const swapped = swapForCitation(previous.text, inBlockQuote, newSentence(runs.slice(end)), wordsBefore(out));
+      after = swapped.after;
       if (swapped.before) out.push({ ...previous, text: swapped.before });
     }
-    out.push(...shown);
-    if (after) out.push({ ...(previous ?? {}), text: after });
+    // Two citations side by side are one unless one of them also stands elsewhere: then each has its own brackets.
+    shown.forEach((run, at) => {
+      if (at && shown[at - 1].text.endsWith(")") && run.text.startsWith("(")) out.push({ text: " " });
+      out.push(run);
+    });
+    if (after) out.push({ ...previous, text: after });
   }
   return out;
 }
@@ -67,7 +95,6 @@ export function createVisit(
   let quoteDepth = 0;
   const visit = (
     node: JSONContent,
-    prefix = "",
     list?: ListInfo,
     out: Block[] = blocks,
     maxWidth: number = textWidth,
@@ -85,7 +112,7 @@ export function createVisit(
       // a paragraph's own indent or spacing always wins.
       const body = node.type === "paragraph" && out === blocks && !list && !!look;
       const heading = node.type === "heading" ? headingLook(node.attrs?.level ?? 1, headings, size) : undefined;
-      const runs = placeCitations([...(prefix ? [{ text: prefix }] : []), ...inline(node)], quoteDepth > 0);
+      const runs = placeCitations(inline(node), quoteDepth > 0);
       out.push({
         kind: node.type!,
         level: node.attrs?.level,
@@ -124,16 +151,16 @@ export function createVisit(
       const level = (list?.level ?? -1) + 1;
       const start = Number(node.attrs?.start ?? 1);
       (node.content ?? []).forEach((child, i) =>
-        (child.content ?? []).forEach((p) =>
+        (child.content ?? []).forEach((p, at) =>
           visit(
             p,
-            "",
             {
               kind: node.type === "bulletList" ? "bullet" : "ordered",
               level,
               id,
               start,
               number: node.type === "orderedList" ? start + i : undefined,
+              ...(at ? { continued: true as const } : {}),
             },
             out,
             maxWidth,
@@ -147,7 +174,7 @@ export function createVisit(
       // a blank line before and after, no quotation marks. Gathered apart so the paragraph look skips it.
       const inner: Block[] = [];
       quoteDepth++;
-      (node.content ?? []).forEach((n) => visit(n, prefix, list, inner, maxWidth));
+      (node.content ?? []).forEach((n) => visit(n, list, inner, maxWidth));
       quoteDepth--;
       // The APA look keeps the body line height and adds no blank line around the quote.
       const bodyLook = quoteLook === "body";
@@ -167,7 +194,7 @@ export function createVisit(
       out.push(...inner);
       return;
     }
-    (node.content ?? []).forEach((n) => visit(n, prefix, list, out, maxWidth));
+    (node.content ?? []).forEach((n) => visit(n, list, out, maxWidth));
   };
   return visit;
 }

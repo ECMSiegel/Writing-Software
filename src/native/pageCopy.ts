@@ -28,7 +28,6 @@ export function installPageCopy(doc: Document) {
       box.append(shell);
     }
     for (const el of box.querySelectorAll(".page-spacer, .row")) el.remove();
-    for (const el of box.querySelectorAll(".read-prose")) el.removeAttribute("style");
     // A selection that ends at the start of a line brings that line, empty.
     for (const el of box.querySelectorAll(`li, ${LINES}`)) if (!el.textContent && !el.querySelector("br, img")) el.remove();
     event.clipboardData.setData("text/html", box.innerHTML);

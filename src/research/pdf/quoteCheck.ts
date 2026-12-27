@@ -1,11 +1,11 @@
 /** Quote check (PLAN part PV, D10): every quotation in the manuscript that cites a source with a PDF, compared with that PDF. Reads only. */
 import type { Project } from "../../model";
 import type { DocumentText } from "./pageText";
-import { PdfReaderUnavailableError } from "./pdfjs";
+import { unreadableReason, type UnreadableReason } from "./pdfjs";
 import { findQuotations, type FoundQuotation } from "./quoteFind";
 import { matchQuotation, type QuoteResult } from "./quoteMatch";
 
-export type QuoteRow = { quotation: FoundQuotation; result: QuoteResult | { kind: "unreadable"; reason: "not-stored" | "no-reader" } };
+export type QuoteRow = { quotation: FoundQuotation; result: QuoteResult | { kind: "unreadable"; reason: UnreadableReason } };
 export type QuoteCheckReport = { rows: QuoteRow[]; skipped: number };
 
 /** One row per quotation, in manuscript order. Each PDF is loaded once; a PDF that cannot be read gives "unreadable" rows. Stops quietly on abort. */
@@ -26,7 +26,7 @@ export async function runQuoteCheck(
       results.set(assetId, (q) => matchQuotation(text, { text: q.text, locator: q.locator }));
     } catch (error) {
       if (signal?.aborted) break;
-      const reason = error instanceof PdfReaderUnavailableError ? "no-reader" : "not-stored";
+      const reason = unreadableReason(error);
       results.set(assetId, () => ({ kind: "unreadable", reason }));
     }
     onProgress?.(index + 1, assetIds.length);

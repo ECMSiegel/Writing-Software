@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { Dropdown, type DropdownOption } from "../../components/Dropdown";
-import { Cite, Field } from "../Cite";
+import { CitationOptions, Field, Preview } from "../Cite";
 import { footnoteParts } from "../citations";
 import { firstWords, sourceSummary } from "../citationActions";
 import { markKind } from "../citationStyle";
-import type { Footnote, NoteForm, ResearchNote } from "../types";
+import type { Footnote, ResearchNote } from "../types";
 import { useResearchPanel, type ResearchPanelValue } from "./useResearchPanel";
 
 const quoteKindOptions: DropdownOption<ResearchNote["kind"]>[] = [
@@ -49,44 +49,17 @@ export function renderFootnote(r: ResearchPanelValue, note: Footnote, extraActio
       )}
       {linked && (
         <div className="footnote-options">
-          <Field
-            id={`${note.id}-locator`}
-            label="Page"
-            value={note.locator ?? ""}
-            onChange={(locator) => patchFootnote(note.id, { locator })}
+          <CitationOptions
+            idPrefix={note.id}
+            note={note}
+            form={context?.form}
+            inline={markKind(note, data) === "inline"}
+            isApa={isApa}
+            patch={(value) => patchFootnote(note.id, value)}
           />
-          {markKind(note, data) === "inline" && (
-            <label className="check cluster gap-2">
-              <input type="checkbox" checked={note.narrative === true} onChange={(event) => patchFootnote(note.id, { narrative: event.target.checked ? true : undefined })} />
-              Narrative (Author (year))
-            </label>
-          )}
-          {!apaLinked && <div className="field">
-            <span className="field-label">Note form</span>
-            <Dropdown<NoteForm>
-              label="Note form"
-              value={note.form ?? (note.shortened ? "short" : "auto")}
-              width="100%"
-              options={[
-                { value: "auto", label: `Automatic (${context?.form === "ibid" ? "Ibid." : context?.form ?? "full"})` },
-                { value: "full", label: "Always full" },
-                { value: "short", label: "Always short" },
-              ]}
-              onChange={(form) => {
-                patchFootnote(note.id, { form, shortened: undefined });
-              }}
-            />
-          </div>}
         </div>
       )}
-      {parts.length > 0 && !apaLinked && (
-        <div className="cite-preview">
-          <span className="field-label">Preview</span>
-          <p className="citation-preview">
-            <Cite parts={parts} />
-          </p>
-        </div>
-      )}
+      {parts.length > 0 && !apaLinked && <Preview label="Preview" parts={parts} />}
       {(linked || extraActions) && (
         <div className="item-actions">
           {linked && (
@@ -104,9 +77,11 @@ export function renderFootnote(r: ResearchPanelValue, note: Footnote, extraActio
   );
 }
 
-/** One quote or paraphrase row, with its kind, text, page, Insert and Delete. */
+/** One row of a source's quotes and paraphrases, with its kind, text, page, Insert and Delete. A note of the writer's own
+ * that was attached to the source stands here too, as a note: its words are not the source's, so there is no Insert. */
 export function renderQuote(r: ResearchPanelValue, note: ResearchNote) {
   const { onInsertNote, patchNote, deleteNote } = r;
+  const own = note.kind === "personal";
   return (
     <div className="linked-item stack gap-2" key={note.id}>
       <div className="field">
@@ -115,15 +90,15 @@ export function renderQuote(r: ResearchPanelValue, note: ResearchNote) {
           label="Quote or paraphrase"
           value={note.kind}
           width="100%"
-          options={quoteKindOptions}
+          options={own ? [{ value: "personal", label: "Note" }, ...quoteKindOptions] : quoteKindOptions}
           onChange={(kind) => patchNote(note.id, { kind })}
         />
       </div>
       <textarea
-        aria-label="Quote text"
+        aria-label={own ? "Note" : "Quote text"}
         data-research-id={note.id}
         rows={3}
-        placeholder="Quoted or paraphrased text"
+        placeholder={own ? "Write a note" : "Quoted or paraphrased text"}
         value={note.text}
         onChange={(e) => patchNote(note.id, { text: e.target.value })}
       />
@@ -134,19 +109,21 @@ export function renderQuote(r: ResearchPanelValue, note: ResearchNote) {
         onChange={(locator) => patchNote(note.id, { locator })}
       />
       <div className="item-actions">
-        <button
-          type="button"
-          disabled={!onInsertNote || !note.text.trim()}
-          onClick={() => onInsertNote?.(note)}
-        >
-          Insert quote + cite
-        </button>
+        {!own && (
+          <button
+            type="button"
+            disabled={!onInsertNote || !note.text.trim()}
+            onClick={() => onInsertNote?.(note)}
+          >
+            Insert quote + cite
+          </button>
+        )}
         <button
           type="button"
           className="is-danger"
           onClick={() => deleteNote(note.id)}
         >
-          Delete quote
+          {own ? "Delete note" : "Delete quote"}
         </button>
       </div>
     </div>

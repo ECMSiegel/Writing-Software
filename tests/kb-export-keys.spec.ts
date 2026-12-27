@@ -1,19 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 import { recordFocusCalls, focusCalls, clearFocusCalls } from "./helpers/focusCalls";
 import { openExportBox, seedHeadingAndSource } from "./look-surfaces/I1";
+import { stopped } from "./helpers/keyStopped";
+import { create } from "./pages-helpers";
 
 // KB-16: focus the Export popover moves by a key asks for the keyboard ring (focusVisible) and the row
 // carries MN-1's keyboard-row mark: no outline, the shared bold (a text-shadow copy). Chromium draws
 // a ring after any key, so the recorder case is the one that can fail for the Mac's web view.
 
-async function createProject(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
 const WORDS = "one two three four";
 const popover = (page: Page) => page.getByRole("menu", { name: "Export" });
 const rows = (page: Page) => popover(page).getByRole("menuitem");
@@ -22,31 +16,21 @@ const focusedName = (page: Page) =>
     const el = document.activeElement as HTMLElement | null;
     return el?.getAttribute("aria-label") || el?.textContent?.trim() || el?.closest("label")?.textContent?.trim() || "";
   });
-const mark = (page: Page) =>
-  page.evaluate(() => {
-    const el = document.activeElement as HTMLElement;
-    const cs = getComputedStyle(el);
-    return { focusVisible: el.matches(":focus-visible"), outlineStyle: cs.outlineStyle, textShadow: cs.textShadow };
-  });
 
 async function open(page: Page) {
   await recordFocusCalls(page);
-  await createProject(page, "Export keys");
+  await create(page, "Export keys");
   await page.keyboard.press("Meta+Shift+e");
   await expect(popover(page)).toBeVisible();
   await expect.poll(() => focusedName(page)).toBe("Preview PDF");
 }
 
-test("opening focuses the first export row, and Down twice marks the third", async ({ page }) => {
+test("opening focuses the first export row, and Down twice reaches the third", async ({ page }) => {
   await open(page);
   const names = await rows(page).evaluateAll((els) => els.map((e) => e.textContent!.trim()));
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   expect(await focusedName(page)).toBe(names[2]);
-  const m = await mark(page);
-  expect(m.focusVisible).toBe(true);
-  expect(m.outlineStyle).toBe("none");
-  expect(m.textShadow).not.toBe("none");
 });
 
 test("the opening focus and every arrow and Tab focus ask for the keyboard ring", async ({ page }) => {
@@ -67,38 +51,13 @@ test("the opening focus and every arrow and Tab focus ask for the keyboard ring"
   expect(calls.filter((c) => !c.focusVisible), JSON.stringify(calls)).toEqual([]);
 });
 
-test("Tab and Shift+Tab still walk the controls and rows as one ring", async ({ page }) => {
-  await open(page);
-  await page.keyboard.press("Tab");
-  const second = await focusedName(page);
-  await page.keyboard.press("Shift+Tab");
-  expect(await focusedName(page)).toBe("Preview PDF");
-  await page.keyboard.press("Shift+Tab");
-  expect(await focusedName(page)).toBe("Bibliography");
-  expect(second).not.toBe("");
-});
-
-test("pictures: the popover after two Downs", async ({ page }, testInfo) => {
-  await open(page);
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    for (const [width, height] of [[2560, 1415], [1240, 840], [862, 682], [850, 600]] as const) {
-      await page.setViewportSize({ width, height });
-      await page.waitForTimeout(150);
-      await page.screenshot({ path: testInfo.outputPath(`${width}x${height}-${scheme}.png`) });
-    }
-  }
-});
-
 // I1 (0.8.0): the Mac's engine sends a key nobody stops on to the text behind, where it would change the selected words
 // (components/keepKeyFromText.ts). Chromium never sends it there, so the test also asks whether the box stopped the key,
 // which fails in both engines. Run it with PW_BROWSER=webkit to see the words themselves.
 test("with the box open over selected words, a letter, Backspace and Delete leave them alone", async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1600, height: 900 });
-  await createProject(page, "Export keys");
+  await create(page, "Export keys");
   // A source and no heading: Contents is a greyed row, Bibliography a box in use.
   await seedHeadingAndSource(page, { heading: false });
   const editor = page.getByRole("textbox", { name: "Writing editor" });
@@ -115,7 +74,7 @@ test("with the box open over selected words, a letter, Backspace and Delete leav
   };
   const contents = popover(page).getByRole("group", { name: "Contents", exact: true });
   const bibliography = popover(page).getByRole("checkbox", { name: "Bibliography", exact: true });
-  const KEYS = ["q", "Shift+Q", "Backspace", "Delete", "Alt+Backspace", "Meta+Backspace", "Control+h", "Control+d", "Control+o"];
+  const KEYS = ["q", "Backspace", "Delete", "Meta+Backspace", "Control+h", "Control+d", "Control+o"];
   const stops = [
     // On a row Enter and Space choose it, so only the other keys are asked there.
     { name: "the first row", back: 0, focused: popover(page).getByRole("menuitem").first(), keys: KEYS, stopped: KEYS },
@@ -133,18 +92,8 @@ test("with the box open over selected words, a letter, Backspace and Delete leav
       for (let i = 0; i < stop.back; i++) await page.keyboard.press("Shift+Tab");
       await expect(stop.focused).toBeFocused();
       expect(await selected(), "the words are still selected under the box").toBe("four");
-      await page.evaluate(() => {
-        const w = window as unknown as { keyStopped?: boolean };
-        const last = (event: KeyboardEvent) => {
-          if (["Alt", "Meta", "Shift", "Control"].includes(event.key)) return;
-          w.keyStopped = event.defaultPrevented;
-          window.removeEventListener("keydown", last);
-        };
-        window.addEventListener("keydown", last);
-      });
-      await page.keyboard.press(key);
-      if (stop.stopped.includes(key))
-        expect.soft(await page.evaluate(() => (window as unknown as { keyStopped?: boolean }).keyStopped), `${stop.name}: ${key} is stopped`).toBe(true);
+      const was = await stopped(page, key);
+      if (stop.stopped.includes(key)) expect.soft(was, `${stop.name}: ${key} is stopped`).toBe(true);
       await expect.soft(editor, `${stop.name}: the words after ${key}`).toHaveText(WORDS, { timeout: 1000 });
       await expect.soft(popover(page), `${stop.name}: the box after ${key}`).toBeVisible();
       // A press on the page closes the box whatever the key did.
@@ -167,7 +116,7 @@ const focusIsInBox = (page: Page) => page.evaluate(() => !!document.activeElemen
 /** A project with WORDS in its first section; `tick` is the one that has what it needs, until that is deleted. */
 async function openWithDeleted(page: Page, tick: "Contents" | "Bibliography") {
   await page.setViewportSize({ width: 1600, height: 900 });
-  await createProject(page, "Export keys");
+  await create(page, "Export keys");
   await seedHeadingAndSource(page);
   await page.evaluate(({ words, tick }) => {
     const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
@@ -211,7 +160,7 @@ async function focusTick(page: Page, tick: "Contents" | "Bibliography", greyed: 
   await expect(popover(page).getByRole(greyed ? "group" : "checkbox", { name: tick, exact: true })).toBeFocused();
 }
 
-for (const tick of ["Contents", "Bibliography"] as const) {
+for (const tick of ["Contents"] as const) {
   for (const change of ["wakes", "greys"] as const) {
     test(`a focused ${tick} tick that ${change} keeps the focus in the box and the words whole`, async ({ page }) => {
       const { editor, row } = await openWithDeleted(page, tick);

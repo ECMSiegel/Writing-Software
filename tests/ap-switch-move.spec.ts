@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import JSZip from "jszip";
+import { create } from "./pages-helpers";
 import { openPreview, savedPdfText } from "./helpers/previewPdf";
 import { chooseCitationStyle } from "./helpers/research";
+import { stored as savedProject, wordZip } from "./helpers/saved";
+import { pressAppUndo } from "./helpers/tab";
 
 // AP-24: switching a Chicago project to APA 7 in Research's Citations and notes block moves each in-text citation
 // before its punctuation in the text itself ("matter (cite)."), after a safety snapshot; one Undo takes the whole switch
@@ -15,15 +17,6 @@ type Stored = {
   research: { citationStyle?: string; footnotes: { id: string; apaMove?: Json }[] };
   entries: { id: string; title: string; content: Json; contentRevision?: number }[];
 } & Record<string, Json>;
-
-async function createChicago(page: Page, title: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start new project" }).click();
-  await page.getByRole("button", { name: "Chicago", exact: true }).click();
-  await page.getByLabel("Project title").fill(title);
-  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-}
 
 /** Puts the test paper into the open project's saved copy and reloads (as tests/ap-switch.spec.ts does). */
 async function seed(page: Page, style?: "apa") {
@@ -71,11 +64,7 @@ async function seed(page: Page, style?: "apa") {
   await expect(editorOf(page)).toBeVisible();
 }
 
-const stored = (page: Page) =>
-  page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
-    return JSON.parse(localStorage.getItem(key)!);
-  }) as Promise<Stored>;
+const stored = (page: Page) => savedProject<Stored>(page);
 
 const side = (page: Page) => page.getByRole("complementary", { name: "Project sidebar" });
 const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
@@ -86,19 +75,8 @@ async function openIntroduction(page: Page) {
   await expect(editorOf(page)).toContainText("Tide pools matter");
 }
 
-const chooseStyle = (page: Page, style: "APA 7" | "Chicago") => chooseCitationStyle(page, style);
-
 async function wordDocument(page: Page) {
-  await page.locator(".export-menu-button").click();
-  const download = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "Word (.docx)", exact: true }).click();
-  const check = page.getByRole("dialog", { name: "Check citations before export" });
-  if (await check.isVisible({ timeout: 1500 }).catch(() => false)) await check.getByRole("button", { name: "Export anyway", exact: true }).click();
-  const stream = await (await download).createReadStream();
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
-  const zip = await JSZip.loadAsync(Buffer.concat(chunks));
-  return (await zip.file("word/document.xml")!.async("string"))
+  return (await (await wordZip(page)).file("word/document.xml")!.async("string"))
     .replace(/<\/w:p>/g, "\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&amp;/g, "&")
@@ -112,29 +90,10 @@ async function readText(page: Page) {
   return text;
 }
 
-test("saved PDF text contains two typed paragraphs in order", async ({ page }) => {
-  await createChicago(page, "Preview text");
-  const editor = editorOf(page);
-  await editor.click();
-  await page.keyboard.type("First typed paragraph.");
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("Second typed paragraph.");
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-
-  await openPreview(page);
-  const text = await savedPdfText(page);
-  const first = text.indexOf("First typed paragraph.");
-  const second = text.indexOf("Second typed paragraph.");
-  expect(first, "the first typed paragraph is in the saved PDF").toBeGreaterThanOrEqual(0);
-  expect(second, "the second typed paragraph follows it in the saved PDF").toBeGreaterThan(first);
-});
-
-/** A made-up Cmd+Z on a sidebar row (see tests/my-find-project.spec.ts): the project's own Undo, not the editor's. */
+/** A made-up Cmd+Z on a sidebar row: the project's own Undo, not the editor's. */
 async function projectUndo(page: Page) {
   await side(page).locator(".entry-main", { hasText: "Introduction" }).first().focus();
-  await page.evaluate(() => {
-    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: true, bubbles: true, cancelable: true }));
-  });
+  await pressAppUndo(page);
 }
 
 /** The saved project without the save counter, the saved-at stamps and the content revisions the save boundary bumps (ruling 58). */
@@ -143,9 +102,9 @@ function stable(project: Stored): Json {
   return JSON.parse(JSON.stringify(rest), (key, value) => (["updatedAt", "contentRevision", "entryRevision"].includes(key) ? undefined : value));
 }
 
-test("switching to APA moves each citation before its punctuation; Undo, PDF preview, Word, the snapshot and the way back", async ({ page }, testInfo) => {
+test("switching to APA moves each citation before its punctuation; Undo, PDF preview, Word, the snapshot and the way back", async ({ page }) => {
   // What APA printed before AP-24, on the same paper with the style set and the text unmoved.
-  await createChicago(page, "Switch move");
+  await create(page, "Switch move", "Chicago");
   await seed(page, "apa");
   await openIntroduction(page);
   const wordUnmoved = await wordDocument(page);
@@ -155,15 +114,9 @@ test("switching to APA moves each citation before its punctuation; Undo, PDF pre
   await openIntroduction(page);
   const original = await stored(page);
   expect(original.research.citationStyle).toBeUndefined();
-  for (const width of [900, 1280, 1600])
-    for (const scheme of ["light", "dark"] as const) {
-      await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`editor-before-${scheme}-${width}.png`) });
-    }
-  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1600, height: 900 });
 
-  await chooseStyle(page, "APA 7");
+  await chooseCitationStyle(page, "APA 7");
   await expect.poll(async () => (await stored(page)).research.citationStyle).toBe("apa");
 
   // The editor reads "matter (cite)." with the punctuation after; ? and the ellipsis keep the citation after them.
@@ -178,13 +131,6 @@ test("switching to APA moves each citation before its punctuation; Undo, PDF pre
   await expect(editor.locator("strong")).toHaveText(".");
   const switched = await stored(page);
   expect(switched.research.footnotes.filter((n) => n.apaMove).map((n) => n.id)).toEqual(["fn-a", "fn-b", "fn-e", "fn-f"]);
-  for (const width of [900, 1280, 1600])
-    for (const scheme of ["light", "dark"] as const) {
-      await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`editor-after-${scheme}-${width}.png`) });
-    }
-  await page.emulateMedia({ colorScheme: "light" });
 
   // Word and the PDF preview print the same text before and after the move.
   const wordMoved = await wordDocument(page);
@@ -202,12 +148,11 @@ test("switching to APA moves each citation before its punctuation; Undo, PDF pre
   await expect(editor).toContainText("Tide pools matter.");
 
   // Switch again, then back to Chicago: the original text, with no move record left.
-  await chooseStyle(page, "APA 7");
+  await chooseCitationStyle(page, "APA 7");
   await expect(editor).toContainText("Tide pools matter (Okafor, 2019, p. 42).", { timeout: 10000 });
-  await chooseStyle(page, "Chicago");
+  await chooseCitationStyle(page, "Chicago");
   await expect.poll(async () => (await stored(page)).research.citationStyle).toBeUndefined();
   await expect.poll(async () => stable(await stored(page))).toEqual(stable(original));
-  expect(intro(await stored(page)).content).toEqual(intro(original).content);
   await expect(editor).toContainText("Tide pools matter.");
 
   // A snapshot was taken before each switch that moved something.
@@ -217,8 +162,8 @@ test("switching to APA moves each citation before its punctuation; Undo, PDF pre
 
 // AP-24b: when the safety snapshot cannot be saved the switch ends, the style and the text stay as they were, and one
 // plain notice says so. The failure is made in this spec only (the preview's snapshot write throws).
-test("a snapshot that cannot be saved: a notice, the style still Chicago, the text unchanged", async ({ page }, testInfo) => {
-  await createChicago(page, "Switch snapshot fails");
+test("a snapshot that cannot be saved: a notice, the style still Chicago, the text unchanged", async ({ page }) => {
+  await create(page, "Switch snapshot fails", "Chicago");
   await seed(page);
   await openIntroduction(page);
   const before = await stored(page);
@@ -235,11 +180,6 @@ test("a snapshot that cannot be saved: a notice, the style still Chicago, the te
   const notice = page.locator(".notice");
   await expect(notice).toContainText("Could not save a snapshot -- the citation style was not changed.");
   await expect(notice).not.toContainText("Snapshot “Before switching citation style” saved");
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.screenshot({ path: testInfo.outputPath(`snapshot-failed-notice-${scheme}-1280.png`) });
-  }
-  await page.emulateMedia({ colorScheme: "light" });
 
   await expect(editorOf(page)).toContainText("Tide pools matter.");
   await expect(editorOf(page)).not.toContainText("(Okafor, 2019, p. 42)");

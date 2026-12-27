@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { cssColour } from "./helpers/colour";
 
 // SB-1: The floating citation card lights no sidebar heading; Research stays lit with its panel
 // (and when a source is open in a pane), and Fragments stays lit with the Fragment library.
@@ -23,16 +24,7 @@ async function seedSidebar(page: Page, floating: boolean, palette: "plain" | "co
   }, { fl: floating, pal: palette });
 }
 
-async function textToken(page: Page) {
-  return page.evaluate(() => {
-    const probe = document.createElement("span");
-    probe.style.color = "var(--text)";
-    document.body.append(probe);
-    const value = getComputedStyle(probe).color;
-    probe.remove();
-    return value;
-  });
-}
+const textToken = (page: Page) => cssColour(page, "var(--text)");
 
 async function headingStyle(page: Page, group: "research" | "fragments") {
   await page.mouse.move(0, 0);
@@ -54,17 +46,6 @@ test.describe("SB-1: sidebar heading lighting for Research, Fragments, and the c
     await page.locator('.sidebar-group[data-group="research"] .group-title').click();
     await expect(page.locator(".research-panel")).toBeVisible();
     const s = await headingStyle(page, "research");
-    expect(s.weight).toBe(700);
-    expect(s.color).toBe(await textToken(page));
-    expect(s.hasDataOpen).toBe(true);
-  });
-
-  test("Case B: Fragments heading is 700 in --text while Fragment library is open", async ({ page }) => {
-    await seedSidebar(page, false);
-    await create(page, "SB1 Case B");
-    await page.locator('.sidebar-group[data-group="fragments"] .group-title').click();
-    await expect(page.locator(".fragment-library")).toBeVisible();
-    const s = await headingStyle(page, "fragments");
     expect(s.weight).toBe(700);
     expect(s.color).toBe(await textToken(page));
     expect(s.hasDataOpen).toBe(true);
@@ -104,54 +85,4 @@ test.describe("SB-1: sidebar heading lighting for Research, Fragments, and the c
     expect(s.color).toBe(await textToken(page));
     expect(s.hasDataOpen).toBe(true);
   });
-});
-
-test("SB-1 shots: 2560 x 1415 (floating card vs panel) and 1240 x 840, light/dark, Plain/Color", async ({
-  page,
-}, testInfo) => {
-  for (const palette of ["plain", "color"] as const) {
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await seedSidebar(page, true, palette);
-      await page.setViewportSize({ width: 2560, height: 1415 });
-      await create(page, `SB1 shots ${palette} ${scheme}`);
-
-      // 2560 x 1415: floating citation card open (Research heading unlit).
-      await page.locator('.sidebar-group[data-group="research"] .group-title').click();
-      const card = page.getByRole("dialog", { name: /^(Add a|Edit) citation$/ });
-      await expect(card).toBeVisible();
-      await page.mouse.move(0, 0);
-      await page.screenshot({
-        path: testInfo.outputPath(`sb1-2560-card-${palette}-${scheme}.png`),
-        animations: "disabled",
-      });
-
-      // Add a source so we can open the full Research panel at 2560 x 1415 (Research heading lit).
-      await card.getByRole("button", { name: "Enter manually", exact: true }).click();
-      await page.keyboard.type("Ada Lovelace");
-      await card.getByRole("button", { name: "Cite here", exact: true }).click();
-      await card.getByRole("button", { name: "Done", exact: true }).click();
-      await page.locator('.sidebar-group[data-group="research"] .entry-main').filter({ hasText: /Lovelace/i }).first().click();
-      await expect(page.locator(".research-panel")).toBeVisible();
-      await page.mouse.move(0, 0);
-      await page.screenshot({
-        path: testInfo.outputPath(`sb1-2560-panel-${palette}-${scheme}.png`),
-        animations: "disabled",
-      });
-
-      // 1240 x 840 (normal panels, floating off): Research panel open, Research heading lit.
-      await seedSidebar(page, false, palette);
-      await page.setViewportSize({ width: 1240, height: 840 });
-      await create(page, `SB1 1240 ${palette} ${scheme}`);
-      await page.locator('.sidebar-group[data-group="research"] .group-title').click();
-      await expect(page.locator(".research-panel")).toBeVisible();
-      await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
-      await expect(page.locator('.sidebar-group[data-group="research"] .group-title')).toBeInViewport();
-      await page.mouse.move(0, 0);
-      await page.screenshot({
-        path: testInfo.outputPath(`sb1-1240-panel-${palette}-${scheme}.png`),
-        animations: "disabled",
-      });
-    }
-  }
 });

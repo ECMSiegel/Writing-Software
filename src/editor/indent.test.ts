@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { Editor, getSchema, type JSONContent } from "@tiptap/core";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { documentExtensions } from "./extensions";
+import { shortcutsOf } from "../test/shortcutsOf";
 import { indentKeys, indentTextSelection, parseInches, stepIndent } from "./indent";
 
 const schema = getSchema(documentExtensions());
@@ -93,13 +94,7 @@ function makeIndentEditor(content: JSONContent, documentIndent = 0) {
     extensions: [...documentExtensions(), indentKeys(() => false, () => documentIndent)],
     content,
   });
-  const ext = editor.extensionManager.extensions.find((item) => item.name === "indentKeys")!;
-  const shortcuts = (ext.config.addKeyboardShortcuts as any).call({
-    name: ext.name,
-    options: ext.options,
-    storage: ext.storage,
-    editor,
-  });
+  const shortcuts = shortcutsOf(editor, "indentKeys");
   return { editor, backspace: () => shortcuts.Backspace?.() };
 }
 

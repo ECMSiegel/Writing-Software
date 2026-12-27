@@ -9,6 +9,7 @@ import { highlightCss, textColourCss, type ColourName } from "../editor/colours"
 import { emptyReport, type PasteReport } from "../editor/pasteReport";
 import { safeFontFamily } from "../fontValues";
 import type { PastedNote } from "../research/pastedNotes";
+import { romanValue } from "../research/pdf/pageLabels";
 import { cssColourToHex, pastedHighlightSwatch, pastedTextSwatch } from "./colours";
 import { buildNestedList, type ListItemAcc } from "./listBuild";
 
@@ -23,12 +24,31 @@ const BLANK = /(<a\s[^<>]*?href\s*=\s*["']?)about:blank#/gi;
 type Pair = { marker: Element; body: Element; text: string };
 
 const parentOf = (el: Element) => el.parentNode as Element | null;
-const within = (el: Element, box: Element): boolean => {
+export const within = (el: Element, box: Element): boolean => {
   for (let up: Element | null = el; up; up = parentOf(up)) if (up === box) return true;
   return false;
 };
 /** Where a link inside the clipboard leads, or "". */
 export const goalOf = (a: Element) => /^#(.+)$/.exec(a.getAttribute("href") ?? "")?.[1] ?? "";
+/**
+ * A browser reads "#caf%C3%A9" as leading to "café". Such a link is written out so, where the file holds that name and
+ * none spelled with the code, so that every look-up of a note finds it.
+ */
+export function readAddresses(root: Element) {
+  const coded = Array.from(root.querySelectorAll<Element>("a")).filter((a) => goalOf(a).includes("%"));
+  if (!coded.length) return;
+  const names = new Set(
+    Array.from(root.querySelectorAll("[id], a[name], [data-footnote-id]")).flatMap((el) =>
+      ["id", "name", "data-footnote-id"].map((attribute) => el.getAttribute(attribute))),
+  );
+  for (const a of coded) {
+    const goal = goalOf(a);
+    try {
+      const read = decodeURIComponent(goal);
+      if (!names.has(goal) && names.has(read)) a.setAttribute("href", `#${read}`);
+    } catch { /* a "%" that encodes nothing */ }
+  }
+}
 /** The note labels that can be words in a link: numbers, letters, and common citation shorthand. */
 const NOTE_LABEL = /^[\s()[\].,:;]*(?:[\p{L}]|[ivxlcdm]+|(?:ibid|idem)\.?|(?:op|loc)\.\s*cit\.?)\s*[\s()[\].,:;]*$/iu;
 /** A link with ordinary words is not a note number, even when its address looks like one. */
@@ -54,17 +74,34 @@ export const isWordy = (a: Element) => {
   return !/[\p{N}]/u.test(text) && !bracketed && !raised && !NOTE_LABEL.test(text);
 };
 
-/** The paragraphs of a note, without the links back. */
-function wordsOf(body: Element, isBack: (a: Element) => boolean): string {
+/** A link from a note back to its marker: known as one by the caller or by its address, and, where it has ordinary
+ *  words, only when they are a short way of saying "back". */
+export const isBackLink = (a: Element, known: boolean) => {
+  const goal = goalOf(a);
+  const shortReturn = /^(?:up|back|return|back to note|return to note)$/i.test(a.textContent.replace(/\s+/g, " ").trim());
+  return (known || BACK.test(goal) || /^fnref/i.test(goal)) && (!isWordy(a) || shortReturn);
+};
+
+/**
+ * The paragraphs of a note, without the links back. `asWritten`, for a file read as a document: a line break stays one
+ * and a space that must not break stays such; a paste makes both ordinary spaces.
+ */
+export function wordsOf(body: Element, isBack: (a: Element) => boolean, asWritten = false): string {
+  const spaces = asWritten ? /[^\S\u00a0\u202f]+/g : /\s+/g;
   const read = (node: Node): string => {
-    if (node.nodeType === 3) return (node.textContent ?? "").replace(/\s+/g, " ");
+    if (node.nodeType === 3) return (node.textContent ?? "").replace(spaces, " ");
     const el = node as Element;
     if (node.nodeType !== 1 || /^(?:STYLE|SCRIPT)$/.test(el.tagName) || (el.tagName === "A" && isBack(el))) return "";
-    if (el.tagName === "BR") return " ";
+    // Held as a character that no text node has left, so that it is not taken for the end of a paragraph.
+    if (el.tagName === "BR") return asWritten ? "\u2028" : " ";
     const words = Array.from(el.childNodes, read).join("");
     return BLOCK.test(el.tagName) ? `\n${words}\n` : words;
   };
-  return read(body).split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n\n");
+  return read(body)
+    .split("\n")
+    .map((paragraph) => paragraph.split("\u2028").map((line) => line.replace(spaces, " ").trim()).join("\n").trim())
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /** A note's words without the links back (`mine`), and without the number, arrow or caret that stands in front of them. */
@@ -72,18 +109,15 @@ function noteText(body: Element, mine: Set<string>, markers: Set<Element>): stri
   const back: Element[] = [];
   const words = wordsOf(body, (a) => {
     // Back addresses are removed only for labels or short return phrases, even when the marker itself is absent.
-    const goal = goalOf(a);
-    const label = (a.textContent ?? "").replace(/\s+/g, " ").trim();
-    const shortReturn = /^(?:up|back|return|back to note|return to note)$/i.test(label);
-    const isBack = (mine.has(goal) || BACK.test(goal) || /^fnref/i.test(goal)) && (!isWordy(a) || shortReturn);
+    const isBack = isBackLink(a, mine.has(goalOf(a)));
     if (isBack) back.push(a);
     return isBack;
   });
   const text = words.replace(/^[\^↑↩]\s*/, "");
-  const [label, another] = new Set(Array.from(markers, (marker) => (marker.textContent ?? "").replace(/[\s[\]().]/g, "")));
+  const [label, another] = new Set(Array.from(markers, (marker) => marker.textContent.replace(/[\s[\]().]/g, "")));
   // A number in the link back has gone with it, a list item's is not written, and markers with two numbers name none: then
   // "1 Corinthians" is the note.
-  if (!label || another !== undefined || body.tagName === "LI" || back.some((a) => a.textContent?.includes(label))) return text;
+  if (!label || another !== undefined || body.tagName === "LI" || back.some((a) => a.textContent.includes(label))) return text;
   const front = [`[${label}] `, `${label}. `, `${label}) `, `${label} `].find((form) => `${text} `.startsWith(form));
   return front ? text.slice(front.length) : text;
 }
@@ -172,14 +206,14 @@ function mark(marker: Element, id: string) {
 function takeOut(body: Element) {
   let box = parentOf(body);
   body.remove();
-  while (box && box.tagName !== "BODY" && !box.textContent?.trim() && !box.querySelector("img, sup")) {
+  while (box && box.tagName !== "BODY" && !box.textContent.trim() && !box.querySelector("img, sup")) {
     const up = parentOf(box);
     box.remove();
     box = up;
   }
 }
 
-const styleOf = (el: Element) => el.getAttribute("style") ?? "";
+export const styleOf = (el: Element) => el.getAttribute("style") ?? "";
 
 /** The number a list line's label stands for ("3.", "c)", "iv."), or null for a bullet: Word's are bare letters of symbol faces. */
 function numberOf(label: string): number | null {
@@ -187,9 +221,42 @@ function numberOf(label: string): number | null {
   if (!last || /^\p{L}+$/u.test(label)) return null;
   if (/^\d+$/.test(last)) return Number(last);
   if (!/^[ivx]+$/.test(last) && /^([a-z])\1*$/.test(last)) return last.charCodeAt(0) - 96 + 26 * (last.length - 1);
-  if (!/^[ivxlcdm]+$/.test(last)) return 1;
-  const worth = [...last].map((c) => ({ i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 })[c]!);
-  return worth.reduce((sum, n, i) => (n < (worth[i + 1] ?? 0) ? sum - n : sum + n), 0);
+  return romanValue(last) ?? 1;
+}
+
+/** A list number as written, or NaN for one no list can have. */
+const listNumber = (written: string | null) => {
+  const number = parseInt(written ?? "", 10);
+  return Math.abs(number) < 2 ** 31 ? number : NaN;
+};
+
+/**
+ * A numbered list that jumps (an item's `value`) or counts down (`reversed`) is cut into lists side by side, each with
+ * its first number: the editor only counts up, by one.
+ */
+export function splitNumberedLists(doc: Document) {
+  for (const list of Array.from(doc.querySelectorAll("ol"))) {
+    const reversed = list.getAttribute("reversed") !== null;
+    const items = Array.from(list.children).filter((el) => el.tagName === "LI");
+    const start = listNumber(list.getAttribute("start"));
+    if (Number.isNaN(start)) list.removeAttribute("start");
+    else list.setAttribute("start", String(start));
+    let next = Number.isNaN(start) ? (reversed ? items.length : 1) : start;
+    for (const item of items) {
+      const value = listNumber(item.getAttribute("value"));
+      const number = Number.isNaN(value) ? next : value;
+      if (reversed || number !== next) {
+        if (item !== items[0]) {
+          const before = list.cloneNode(false) as Element;
+          const nodes = Array.from(list.childNodes);
+          before.append(...nodes.slice(0, nodes.indexOf(item)));
+          list.before(before);
+        }
+        list.setAttribute("start", String(number));
+      }
+      next = number + (reversed ? -1 : 1);
+    }
+  }
 }
 
 const TAGS: Record<string, string> = { orderedList: "ol", bulletList: "ul", listItem: "li" };
@@ -203,15 +270,16 @@ function wordLists(doc: Document) {
     const [, id, level, restart] = /mso-list:\s*(l\d+)\s+level([1-9])(?!\d)(\s+lfo\d+)?/i.exec(styleOf(el)) ?? [];
     const label = Array.from(el.querySelectorAll("span")).find((span) => /mso-list:\s*ignore/i.test(styleOf(span)));
     if (!id || !label) continue;
-    const start = numberOf((label.textContent ?? "").trim().slice(0, 40)); // the search takes the square of its length
+    const start = numberOf(label.textContent.trim().slice(0, 40)); // the search takes the square of its length
     const item: ListItemAcc = {
       kind: start === null ? "bullet" : "ordered",
       ilvl: Number(level) - 1,
       start: start ?? undefined,
       paragraph: { type: "paragraph" },
+      list: start === null ? undefined : id + (restart ?? ""),
     };
     label.remove();
-    const line: Line = { el, list: `${id}${restart ?? ""}`, item };
+    const line: Line = { el, list: id + (restart ?? ""), item };
     const run = runs[runs.length - 1];
     let before = el.previousSibling;
     while (before && before.nodeType !== 1 && (before.nodeType === 8 || !before.textContent?.trim())) before = before.previousSibling;
@@ -241,7 +309,7 @@ function foldSheets(doc: Document) {
   const given = new Map<Element, Map<string, string>>();
   for (const sheet of Array.from(doc.querySelectorAll("style"))) {
     // Comments, and the rules that are no element's or not for every page (@font-face, @page, Word's @list, @media).
-    const css = (sheet.textContent ?? "").replace(/<!--|-->|\/\*[\s\S]*?\*\/|@[^{};]*(?:;|\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})/g, "");
+    const css = sheet.textContent.replace(/<!--|-->|\/\*[\s\S]*?\*\/|@[^{};]*(?:;|\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})/g, "");
     for (const rule of css.split("}")) {
       const [selector, rules = ""] = rule.split("{");
       let found: Element[] = [];
@@ -311,7 +379,7 @@ function countObjects(doc: Document): number {
 type Look = { color?: ColourName; highlight?: ColourName; font?: string; size?: string; script?: "sup" | "sub" };
 type Around = { look: Look; align?: string; link: boolean; heading: boolean };
 
-const declarations = (style: string) =>
+export const declarations = (style: string) =>
   new Map(style.split(";").flatMap((rule): [string, string][] => {
     const at = rule.indexOf(":");
     return at < 0 ? [] : [[rule.slice(0, at).trim().toLowerCase(), rule.slice(at + 1).replace(/!important\s*$/i, "").trim()]];
@@ -386,7 +454,7 @@ function restyle(el: Element, around: Around) {
   for (const child of Array.from(el.childNodes) as Element[]) {
     if (child.nodeType === 1) restyle(child, { look, align, link, heading });
     // Blank space between blocks is the html's own layout, not words.
-    else if (child.nodeType === 3 && (child.textContent?.trim() || INLINE.test(el.tagName))) wrap(child, look);
+    else if (child.nodeType === 3 && (child.textContent.trim() || INLINE.test(el.tagName))) wrap(child, look);
   }
 
   // A link's underline is its own; a span that is left with bold or italic alone would be read as an empty look.
@@ -428,13 +496,15 @@ function wrap(text: Node, look: Look) {
 /** False for a paste from this editor, and for html that has nothing to change or to count. */
 export const needsNormalising = (html: string): boolean =>
   !html.includes("data-pm-slice") &&
-  /style=|<style|<font\s|align=|<su[pb]\b|mso|<img\b|href\s*=\s*["']?(?:about:blank#|#(?:_ftn|_edn|ftnt|fn:?\d|cite_note-))/i.test(html);
+  /style=|<style|<font\s|align=|<su[pb]\b|mso|<img\b|<ol\b[^>]*\sreversed\b|<li\b[^>]*\svalue\s*=|href\s*=\s*["']?(?:about:blank#|#(?:_ftn|_edn|ftnt|fn:?\d|cite_note-))/i.test(html);
 
 export function normalisePastedHtml(html: string): { html: string; notes: PastedNote[]; report: PasteReport } {
   const source = html.replace(BLANK, "$1#");
   // Cells and rows copied with no table round them: the parser would drop their tags and run their words together.
-  const bare = /^(?:<meta[^>]*>|<!--[\s\S]*?-->|\s)*<(?:t[rdh]|tbody|thead)\b/i.test(source);
+  // A comment must match in one way only, ending at its first "-->": else a run of them takes exponential time.
+  const bare = /^(?:<meta[^>]*>|<!--[^-]*(?:-(?!->)[^-]*)*-->|\s)*<(?:t[rdh]|tbody|thead)\b/i.test(source);
   const doc = new DOMParser().parseFromString(bare ? `<table>${source}</table>` : source, "text/html");
+  readAddresses(doc.body);
   const { pairs, unmatched } = findNotes(doc.body);
   // A picture of ours (copied from a saved version) comes along.
   const pictures = Array.from(doc.querySelectorAll("img")).filter((img) => !img.closest("[data-asset-id]")).length;
@@ -448,6 +518,7 @@ export function normalisePastedHtml(html: string): { html: string; notes: Pasted
   // In this order: the lists and comments are found by styles and classes that the last step takes away.
   foldSheets(doc);
   wordLists(doc);
+  splitNumberedLists(doc);
   dropComments(doc, report);
   restyle(doc.documentElement, { look: {}, link: false, heading: false });
   return { html: doc.documentElement.innerHTML, notes, report };

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { FoldSection } from "../components/FoldSection";
 import type { Annotation } from "../model";
 import { chooses, CommentBody, commentName, type CommentActions } from "./CommentCard";
-import { setDeletedOpen, useCommentView } from "./commentViewStore";
+import { editOf, setDeletedOpen, useCommentView } from "./commentViewStore";
 
 function Row({ comment, chosen, typed, act }: { comment: Annotation; chosen: boolean; typed?: string | null; act: CommentActions }) {
   const row = useRef<HTMLElement>(null);
@@ -29,7 +29,7 @@ export function DeletedComments({ comments, act }: { comments: Annotation[]; act
         <div className="stack gap-2">
           {comments.map((comment, i) => [
             i > 0 && <div key={comment.id + " rule"} className="menu-rule" />,
-            <Row key={comment.id} comment={comment} chosen={comment.id === selectedId} typed={edits[comment.id]} act={act} />,
+            <Row key={comment.id} comment={comment} chosen={comment.id === selectedId} typed={editOf(edits, comment.id)} act={act} />,
           ])}
         </div>
       </FoldSection>

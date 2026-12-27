@@ -2,6 +2,79 @@
 
 Note (2026-12-07): the product was renamed Writing Software in 0.5.0. Records below that name an app bundle, a version string or a window title were written before that and describe the app as it was then; the build paths and `CFBundleName` values they quote were the old product name's. Nothing in them was re-measured.
 
+## 0.8.0 (CLAIMED)
+
+Everything in 0.8.0 is CLAIMED: the owner has confirmed none of it. The figures below are those of the full run of 24 December 2026. The results of the run on the finished tree, of the build and of the sitting in the Mac app are not in this record: they are kept in `docs/agent-work/2026-12-22-next-wave-plan/cards/Z6.md` (in the owner's folder, not in Git). [The checks this version has to pass](#the-checks-this-version-has-to-pass) are listed below.
+
+- **The browser version** has its own suite: `npm run build:web`, then `npm run test:web` (add `PW_BROWSER=webkit` for the WebKit test browser). See [Developing Writing Software](development.md).
+- **Working copies.** `scripts/worktree-new.sh`, run inside the repository, keeps each piece of work in its own copy under `.claude/worktrees/`: `new <CARD>` makes branch `wave/<CARD>` and its copy, `join <CARD>` (inside the joining copy `wave-N`) merges it and carries the wave forward, `freeze <N>` names the wave's tip `next/frozen-N`, `land <N> "<message>" <tree>` puts the tested tree on `main` as one commit, and `retire`, `drop`, `deps`, `forward` and `start` do the rest (the script's own help lists them). It never runs npm and never throws work away.
+- **Test slots across copies.** `scripts/test-slot.sh` takes `PW_SLOT_BASE` (the folder holding the lock folders; point every copy at the owner's `node_modules/.cache/personal-word-beta` so they share the five slots) and `PW_SLOT_TREE` (the tree to run in).
+- **WebKit runs** start the test browser through `tests/webkit/launch.ts` and `launch.sh`, which pass `-WTAffordanceUIControllerMinNumberOfLines 100000` to that one process: the Writing Tools button of macOS can otherwise hold the page so that it never reports closed. No Mac setting is written and the Mac app is not touched; the name is a private one of Apple's.
+- **Before-pictures.** `docs/agent-work/2026-12-22-next-wave-plan/baseline/` (in the owner's folder, not in Git) holds 72 pictures and 50 combined scenes of the tree before 0.8.0, and recorded export and settings fixtures; its `INDEX.md` says how to take them again (`tests/w07-baseline.spec.ts`, `tests/w07-scenes.spec.ts`, `W07_BASELINE=1` and `PW_NO_SEED=1`).
+- **The rehearsal runner.** `tools/rehearse.sh`, in the same plan folder (not in Git), is how the built app is started for a hand test: in a made-up home, never the owner's. It takes `HT_REAL` (the made-up home), `HT_WORK` (the runner's own folder) and, for `start` and `again`, `HT_APP` (the `.app`), each a full path with no default. Commands: `fixture`, `start`, `again`, `files`, `compare`, `crash`, `stop`. It refuses (exit 2) a folder that is the real home, holds it, or sits in its `Library`, `Documents` or `Desktop`, any link inside the two folders, and a folder that is not empty when it has to be; `start` and `again` also refuse while any copy of the app is running.
+  - `compare` hashes only the small made-up `Library` that `fixture` wrote. `FIXTURE UNCHANGED` proves nothing about anyone's real files.
+  - `files` looks at what the app has open at that moment. A file written and closed between two calls is not seen.
+
+### The full run of 24 December 2026 (commit `0c4437134`)
+
+Nothing in it ran in the Mac app: the browser figures come from Chromium and from the WebKit test browser. Small repairs of looks and words came after this run, so the finished tree has its own run.
+
+- Type check clean. Unit tests: 7,352 passed, 3 expected failures, 4 skipped (484 files passed, 2 skipped). The Undo coverage check in its final mode: 3 passed. Native tests: 327 passed, 0 failed, 3 ignored.
+- The browser version: the check of its build found 0 problems; its own tests had 347 passed in Chromium, and 346 passed and 1 skipped in WebKit.
+- The look tests, run alone: 708 of 708 in each browser for the app and 154 of 154 in each for the browser version.
+- The browser suite, in four parts for each browser, with the real clipboard blocked: Chromium 5,072 passed, 3 failed, 280 skipped; WebKit 5,071 passed, 9 failed, 286 skipped.
+- The two clipboard specs, run apart from those figures: Chromium 17 passed; WebKit 11 passed, 2 failed, 4 skipped. The two WebKit failures (`my-tables:294` and `:324`) paste for real and were not run without the block: put down to the block.
+
+The twelve failures of the four parts, each run alone three times where it could be:
+
+| Test | Browser | Alone | Class |
+| --- | --- | --- | --- |
+| `cv-single:336` | Chromium | 3 of 3 green, then 20 of 20 | unsteady under load, no fault shown; not seen before |
+| `my-format:174` | Chromium | 2 green, 1 red | older, unsteady |
+| `t251-marker-image:36` | Chromium | 2 green, 1 red | older, unsteady |
+| `ed-caption-keys:52` | WebKit | 3 of 3 red | older |
+| `my-find:157` | WebKit | 3 of 3 red | older |
+| `sb-list-cut:149` | WebKit | 3 of 3 red | older |
+| `kb-toolbar-stop:312` | WebKit | 2 green, 1 red | older, unsteady |
+| `writing-aids:200` | WebKit | 3 of 3 green | older, unsteady |
+| `st-goals:93` | WebKit | 3 of 3 green | the test tool's own error, not the app |
+| `comment-places:174` | WebKit | 3 of 3 green without the block | the block only |
+| `my-columns:54` | WebKit | 3 of 3 green without the block | the block only |
+| `r15-draft-source:222` | WebKit | not run without the block (it presses a real Cmd+V); green in Chromium with it | the block only (inferred); no clean WebKit result |
+
+`ed-caption-keys:52`, `my-find:157` and `sb-list-cut:149` stay red alone, and the Mac app draws with WebKit: they count as known faults until tried there.
+
+### Size limits at that commit
+
+Both may only go down, and a unit test holds them.
+
+- Hand-written spacing: 235 declarations in 58 style files (`src/layoutBudget.json`); 234 after the repairs that followed.
+- Lines of the big files (`src/fileSizeBudget.json`): `App.tsx` 1,529, `components/ProjectSidebar.tsx` 711, `editor/FormatBar.tsx` 624, `editor/WriterShell.tsx` 582, `editor/SectionBody.tsx` 460, `research/ResearchPanel.tsx` 148, `Writer.tsx` 1.
+
+### The checks this version has to pass
+
+All of them run in one clean copy of the frozen commit (`scripts/worktree-new.sh new gate-4 next/frozen-4`), and none of them changes a tracked file there. The tree that is tested, the tree the app is built from and the tree that lands on `main` must be the same one (`git rev-parse HEAD^{tree}`). Their results are kept in `docs/agent-work/2026-12-22-next-wave-plan/cards/Z6.md`; `<plan>` below is that plan folder.
+
+| Check | How it is run | It passes when |
+| --- | --- | --- |
+| The plan's own checkers | `python3 "<plan>/check-map.py" --built Z6 --root "<copy>"` and `python3 "<plan>/check-parts.py"` | both exit 0 and name no problem |
+| Version | `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` are read side by side; `package-lock.json` (two places) and the `folio` entry of `src-tauri/Cargo.lock` agree with them | all say 0.8.0 |
+| Types | `npx tsc --noEmit` | no errors |
+| Unit tests, with the pinned Chicago results | `npm test` | nothing fails |
+| Native tests | `cargo test --offline --locked` in `src-tauri`, never two at once | nothing fails |
+| Browser suite, Chromium | `npm run test:e2e` | everything passes, or is skipped or red for a written reason |
+| Browser suite, WebKit | the same with `PW_BROWSER=webkit`: at least the layout, scroll, comment, Settings and look specs (the run of 24 December ran the whole suite) | the same |
+| The browser version | `npm run build:web && node web/build/verify.mjs`, then `npm run test:web` in both browsers | the build check finds no problem and the tests pass |
+| What older versions saved | `npx vitest run src/beforeRename.test.ts src/betaDurability.test.ts src/storage.test.ts` | the project from before the rename, a project with tasks and an older setup file open and lose nothing |
+| Looks | `tests/look.spec.ts` and `tests-web/look.spec.ts` pass; the reference pictures are looked at, light and dark, at 2560 x 1440 first, then 1440 x 900 | nothing is cut, covered or out of line |
+| The built app | `CARGO_TARGET_DIR="<copy>/src-tauri/target" npm run tauri build -- --target aarch64-apple-darwin --bundles app`; `shasum -a 256` of its executable; `plutil -extract CFBundleShortVersionString raw` and `plutil -extract NSDocumentsFolderUsageDescription raw` on its `Info.plist` | the version reads 0.8.0, the text for the Documents folder is there, and the owner's present app has the same checksum before and after |
+| The sitting in the Mac app | by hand, only after the owner's go, on exactly that app and only through `tools/rehearse.sh` (above); the steps are those of `<plan>/Z6-steps.md` and of the card's hand-test list in `<plan>/parts/Z.md` | every step is marked PASS, FAIL or NOT TRIED with what was seen |
+
+- A browser test that fails only in the full run is run alone, three times, before anyone calls it a fault.
+- The browser suite runs with the Mac's real clipboard blocked, so that no test reads or replaces what the owner has copied: the command runs under `sandbox-exec -f <file>`, where the file holds `(version 1)`, `(allow default)` and `(deny mach-lookup (global-name-regex #"pasteboard"))`. `tests/clipboard-paste.spec.ts` and `tests/my-tables.spec.ts` run apart, also blocked, with `--workers=1`.
+- Browser runs take a slot through `scripts/test-slot.sh`, each with a build of its own.
+- Every result stays CLAIMED until the owner has confirmed it in real use.
+
 ## 0.7.0 (CLAIMED, in progress)
 
 Everything in 0.7.0 is CLAIMED: browser, unit and cargo evidence, and nothing has been run in the Mac app. The final gate (FIN-4) has not run; the figures below are the wave records so far.
@@ -9,20 +82,20 @@ Everything in 0.7.0 is CLAIMED: browser, unit and cargo evidence, and nothing ha
 - Wave 1: type check, 4,280 unit tests and 282 native tests pass; the full browser run had 2,592 passed, 5 failed, 204 skipped (two failed only under load, three were tests older than an approved decision and are corrected).
 - Wave 2, first part: type check, 4,439 unit tests and 283 native tests pass; the full browser run had 2,783 passed, 3 failed, 245 skipped; all three pass alone, two also fail under load on the wave 1 app, the third did not repeat; 115 of the 122 pictures are byte-identical to wave 1's, the rest within 12 pixels.
 - Wave 2, second part ("Scroll through sections", CLAIMED, the gate run on 2026-12-17, tree = commit 09cd5ae1 plus the approved scrolling-view pieces, now `d500a12b`): type check exit 0; 4,502 unit tests passed, 3 expected failures, 3 skipped; layout, native-control, test-evidence, product-name and file-size guards 38 passed; cargo 283 passed, 3 ignored (the first run had one failure, a test that looked for `pdffonts` only in the old Intel Homebrew folder; it now uses the shared `find_tool`); the full browser run (3 workers, 33.9 minutes) 2,990 passed, 2 failed, 259 skipped; the 122 pictures were byte-identical to the first part's. The two failures were tests that read the page before the app had caught up (`tests/my-images.spec.ts` "Edit alt text... with Insert folded into More" and `tests/tb-page-setup-row.spec.ts` "air inside More"); both were fixed in the tests and passed 120 of 120 at 40 repeats under load, and the full suite was not run again after those test-only edits. Nothing here ran in the Mac app.
-- How to check the scrolling view. The switch is the setting `writing.scrollThroughSections` (stored per project, default off). Browser specs: `tests/sc-*.spec.ts` (`sc-entry`, `sc-setting`, `sc-off`, `sc-panes`, `sc-jumps`, `sc-undo`, `sc-history`, `sc-structure`, `sc-follow`, `sc-reveal`, `sc-arrows`, `sc-focus`, `sc-steady`, `sc-window`, `sc-bodies`, `sc-targets`, `sc-stale-write`, `sc-look-only`, `sc-progress-redraw`, `sc-scale`, `sc-disabled`, `sc-production-entry`) plus `tests/w0-palette-list.spec.ts`, `tests/my-settings-tabs.spec.ts`, `tests/st-setting-tips.spec.ts`, `tests/command-palette.spec.ts` and `tests/shortcuts.spec.ts` for the row, the palette entry and the key. Unit specs: `src/app/sectionScroll.test.ts`, `src/app/mountRegistry.test.ts`, `src/editor/bodyRegistry.test.ts`, `sectionWindow.test.ts`, `scrollAnchor.test.ts`, `reveal.test.ts`, `sectionHistory.test.ts`, `sectionEdgeKeys.test.ts`, `sectionScale.test.ts`.
+- How to check the scrolling view. The switch is the setting `writing.scrollThroughSections` (stored per project, default off). Browser specs: `tests/sc-*.spec.ts` (`sc-entry`, `sc-setting`, `sc-off`, `sc-panes`, `sc-jumps`, `sc-undo`, `sc-history`, `sc-structure`, `sc-follow`, `sc-reveal`, `sc-arrows`, `sc-focus`, `sc-steady`, `sc-window`, `sc-bodies`, `sc-targets`, `sc-stale-write`, `sc-look-only`, `sc-progress-redraw`, `sc-scale`, `sc-disabled`) plus `tests/w0-palette-list.spec.ts`, `tests/my-settings-tabs.spec.ts`, `tests/st-setting-tips.spec.ts`, `tests/command-palette.spec.ts` and `tests/shortcuts.spec.ts` for the row, the palette entry and the key. Unit specs: `src/app/sectionScroll.test.ts`, `src/app/mountRegistry.test.ts`, `src/editor/bodyRegistry.test.ts`, `sectionWindow.test.ts`, `scrollAnchor.test.ts`, `reveal.test.ts`, `sectionHistory.test.ts`, `sectionEdgeKeys.test.ts`.
   - Browser runs take one of the five test slots through `scripts/test-slot.sh "<label>" -- <command>` (slot 1 is kept for cargo and debug app builds; callers without `--slot1` take slots 2 to 5 first, so up to five runs can go at once, each with its own port and output folder). Build and test in one command so the build goes to the slot's own folder, for example `scripts/test-slot.sh "sc" -- bash -c 'npx vite build --outDir "$PW_OUTDIR" && PLAYWRIGHT_PREVIEW=1 npm run test:e2e -- tests/sc-entry.spec.ts --trace off --output node_modules/.cache/personal-word-beta/<task>-out'`. Run `npx tsc -b` first, outside a slot.
   - The WebKit test browser: add `PW_BROWSER=webkit` to the same command (`playwright.config.ts`; the run prints `browser: webkit`). It is not the Mac app. The switch's own repair ran sc-entry, sc-setting, sc-panes, sc-undo and an identity check in WebKit (60 passed), and the joined tree just before the gate ran WebKit 230 passed, 57 skipped (Chromium 657 passed, 75 skipped).
-  - Switch builds: `tests/sc-scale.spec.ts` measures only on a build made with `VITE_SC_TRIAL=1` and run with `SC_MEASURE=1` (and takes its pictures with `SC_SHOTS=1`); without them its cases skip. `tests/sc-disabled.spec.ts` runs on a build made with `VITE_SC_DISABLED=1` (no row, no menu item, no palette entry, a stored `true` ignored and kept); its round trip then runs on an ordinary build with `SC_ROUNDTRIP=1`, and both runs must share one `SC_FIXTURE_ID`. With `VITE_SC_DISABLED=1` the one expected unit failure is `src/settings/store.test.ts` "every def file's settings are in the list". `tests/sc-production-entry.spec.ts` checks that an ordinary build holds no copy of the trial harness.
+  - Switch builds: `tests/sc-scale.spec.ts` measures only on a build made with `VITE_SC_TRIAL=1` and run with `SC_MEASURE=1` (and takes its pictures with `SC_SHOTS=1`); without them its cases skip. `tests/sc-disabled.spec.ts` runs on a build made with `VITE_SC_DISABLED=1` (no row, no menu item, no palette entry, a stored `true` ignored and kept); its round trip then runs on an ordinary build with `SC_ROUNDTRIP=1`, and both runs must share one `SC_FIXTURE_ID`. With `VITE_SC_DISABLED=1` the one expected unit failure is `src/settings/store.test.ts` "every def file's settings are in the list".
   - Memory and speed (SC-20, Chromium on this Mac, a 200-section project of 1,500-word sections, 24 live): the first section's text 1.2 to 1.3 times as slow to appear as today's app; every key in the next frame; at most 24 live sections at every one of 400 scroll steps; no drift of the line being read; JavaScript memory about 4.5 MB over today's app after the cursor was placed and 60 keys typed. The limit the owner accepted is 5.5 MB (2026-12-17); see [Limitations](limitations.md). Browser-preview saving fails for a 200 x 1,500-word project (a localStorage limit, inferred), so a timing run of that size does not include a save.
   - Only the owner's hands in the Mac app can show: the first wheel notch after a jump, trackpad momentum, dragging the scroll bar, the View menu's check mark, the page number at zoom 50 and 150, and Japanese or Chinese input (the hand-test sheet's lines 120 to 122, and SC-21's hand tests 2, 3, 4 and 15).
-- Export matrix: `npm test -- src/export/sectionHeadingsMatrix.test.ts` (nine fixtures; absent means on in every engine, off removes only section titles) and `tests/rd-headings-matrix.spec.ts`.
+- Export matrix: `npm test -- src/export/sectionHeadingsMatrix.test.ts` (nine fixtures; absent means on in every engine, off removes only section titles).
 - On a fast machine a test waits for the state the app reaches in its next frame (focus inside an opened menu, a panel's opening motion over, the editor caught up) before acting or measuring (`tests/editor-sync.ts`).
 
 ## 0.6.0 (CLAIMED)
 
 Everything in 0.6.0 is CLAIMED: it has Chromium, unit and cargo evidence, and nothing in it has been run or seen in the Mac app by the owner. The Mac-only checks (the PDF viewer in the app's web view, Typst export and its sample in Preview, the print dialog, page view at several zooms with a split list, quote and table, and Word files opened in Microsoft Word) are on the hand-test sheet. The first build after adding the Typst crates takes about an hour on this Mac when other work is running.
 
-On GitHub (`.github/workflows/ci.yml`) the browser suite runs in five parts (`--shard=N/5`, one worker each) beside one unit job and one Rust job (which installs poppler for the Typst tests); under `CI` a failing browser test is retried twice and reported as flaky if it then passes. Locally nothing is retried. None of this has run on GitHub yet.
+On GitHub (`.github/workflows/ci.yml`) the browser suite (Chromium) runs in four parts of about equal length, two workers each (`scripts/browser-parts.mjs` shares the specs out by `tests/spec-seconds.json`), beside one job for the build, the unit tests and the Rust tests (which installs poppler for the Typst tests); a push to `main` and a pull request start it, a tag does not; under `CI` a failing browser test is retried twice and reported as flaky if it then passes. Locally nothing is retried. None of this has run on GitHub yet.
 
 ## Final polish, waves 0-4 (2026-12-05 to 2026-12-07, CLAIMED)
 
@@ -353,7 +426,7 @@ The planned serial checks are:
 
 1. Focused SaveQueue tests and the serial offline Rust unit suite passed. The native-smoke cfg also compiled with `cargo test --locked --offline --manifest-path src-tauri/Cargo.toml --features native-smoke --no-run --jobs 1`; this compile-only result does not qualify the native app.
 2. Diagnostic build: `npm run tauri build -- --debug --features native-smoke --no-bundle --config '{"identifier":"com.folio.smoke"}'`.
-3. Native matrix: `python3 scripts/native-reliability.py --suite baseline`, followed by `python3 scripts/native-smoke.py`. The matrix covers exact sparse metadata/history/mirror/restart equality, the generated pre-restore safety copy reopened in another process, actual close error and retry through the mirror writer, malformed/incomplete/conflicting journals, staged SQL rollback/disk-full/permission failures, fresh report IDs, and owned-process termination at the three SQLite/mirror checkpoints. The post-commit/pre-mirror restart checker requires SQLite and portable-copy equality; if the baseline leaves a stale mirror, record that failed result before considering a minimal repair.
+3. Native matrix: `python3 scripts/native-reliability.py --suite baseline`, followed by `python3 scripts/native-smoke.py`. The matrix covers exact sparse metadata/history/mirror/restart equality, the generated pre-restore safety copy reopened in another process, actual close error and retry through the mirror writer, malformed/incomplete/conflicting journals, staged SQL rollback, fresh report IDs, and owned-process termination at the three SQLite/mirror checkpoints. The post-commit/pre-mirror restart checker requires SQLite and portable-copy equality; if the baseline leaves a stale mirror, record that failed result before considering a minimal repair.
 4. Benchmark: `cargo test --release --locked --manifest-path src-tauri/Cargo.toml bench_save_100k_active_entry_100_saves -- --ignored --nocapture`. The acceptance bound is p95 at or below 150 ms for 100 active-entry delta saves on a 100,000-word project.
 5. Rebuild the normal app and verify its identifier is `com.folio.writing`, no diagnostic/fault hooks are present, and its executable is newer than the source inputs. Then record the owner's Intel native sidebar, close/reopen, and long-session checks. Apple silicon real-use, signed/notarized distribution, physical loss guarantees, and other human checks remain separate gates.
 
@@ -440,9 +513,6 @@ Native identity: both native suites and the reviewer rerun ran against source id
 - Main binary `Contents/MacOS/folio`: sha256 `66da1177a6b0063c88a34a8b4c6e58459f657d55bf2271d424582d121cb932f2`, Mach-O x86_64. `Info.plist`: name and display name "Writing Software", identifier `com.folio.writing`, version 0.1.1.
 - Marker scan of the whole binary (by T021 and again by Gate D): zero hits for the diagnostic smoke markers (`smoke_beta_fixture`, `post-asset-stage`, `post-merge-safety-snapshot`, `post-restore-safety-snapshot`, `FOLIO_SMOKE`, `com.folio.smoke`, `native-print`, `native-smoke` and others); the same scan finds them in the smoke binary, so the scan works.
 - Not signed, not notarized, not published. It has never been opened. Its first launch opens the real `com.folio.writing` library, so the owner does that, not an agent. The previous bundle (binary `86d9e980...`) was replaced; a copy is kept only in the cache folder for the stale-bundle control.
-
-### Evidence verifier
-`python3 scripts/verify-beta-evidence.py --evidence docs/agent-work/2026-10-20-beta-roadmap/06-durability/EVIDENCE.json --source-manifest docs/agent-work/2026-10-20-beta-roadmap/06-durability/SOURCE_MANIFEST.json` exits **2** ("consistent but incomplete"): no failed check, ten items pending (the independent review's own recording plus the nine owner items). Gate D's own run is `team-t021-review/logs/6-verify-real.log` (0 FAIL, 10 pending). Fail-first controls: T021 made 14 doctored or synthetic controls, each producing its own named reason; Gate D added more and found one weakness (the verifier accepted any "verdict: PASS" substring in a review file), filed as T048. After the owner's nine confirmations were recorded (OWNER_TEST_RESULTS.md), the verifier reached **exit 0** ("All required evidence verified") on 2026-10-25; see the cheap-fixes validation section below.
 
 ### Still pending after Gate D (owner only; none may be recorded as passed by an agent)
 The nine owner items: keyboard-only editing and the duplicate-comment jump in the real app; blocked-close retry; the recovered image and its hash; reopening the pre-restore safety copy; Microsoft Word rendering of the exported DOCX; an Apple silicon run; VoiceOver and input methods; a long real writing session; native WebKit light/dark visuals. Open owner questions: Q001 (off-board WP8 edits), Q002 (off-board orchestrator edits), Q003 (zip header size limit, B4), Q004 (native print STOP options). The owner checklist (T023) and the verifier recording of the Gate D review (T048) are board work still outstanding when this was written.

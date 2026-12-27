@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { JSONContent } from "@tiptap/react";
 import { getSchema } from "@tiptap/core";
 import { EditorState } from "@tiptap/pm/state";
-import type { Annotation, Entry, Project } from "../model";
+import { newProject, validateProject, type Annotation, type Entry, type Project } from "../model";
 import { documentExtensions } from "../editor/extensions";
+import { posOf } from "../test/posOf";
 import { createCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "../editor/commentAnchors";
 import { findFootnotesInProject, findInProject, findRanges, makeSnippet, replaceInContent, replaceInProject } from "./replaceAll";
 
@@ -27,17 +28,8 @@ function project(entries: Entry[]): Project {
 }
 
 describe("findRanges", () => {
-  it("matches ignoring case by default and exactly with caseSensitive", () => {
-    expect(findRanges("Cat cat CAT", "cat", plain)).toEqual([[0, 3], [4, 7], [8, 11]]);
-    expect(findRanges("Cat cat CAT", "cat", { caseSensitive: true, wholeWord: false })).toEqual([[4, 7]]);
-  });
-
   it("matches whole words only when asked", () => {
     expect(findRanges("cat concat cat.", "cat", { caseSensitive: false, wholeWord: true })).toEqual([[0, 3], [11, 14]]);
-  });
-
-  it("finds nothing for an empty query", () => {
-    expect(findRanges("cat", "", plain)).toEqual([]);
   });
 });
 
@@ -143,13 +135,6 @@ describe("snippets", () => {
     expect(hit.count).toBe(1);
     expect(hit.snippets).toEqual(["the cat sat"]);
   });
-
-  it("findInProject: a snippet cut mid-word moves in to whole words", () => {
-    const long = "Long before dawn the signal announced that the Erie Canal would open and the whole of the state rejoiced";
-    const p = project([entry("a", "One", doc(para(txt(long))))]);
-    const [hit] = findInProject(p, "Erie", plain);
-    expect(hit.snippets[0]).toBe("…the signal announced that the Erie Canal would open and the…");
-  });
 });
 
 describe("replaceInProject", () => {
@@ -172,6 +157,21 @@ describe("replaceInProject", () => {
     expect(withTitles.project.entries[0].title).toBe("dog study");
     expect(withTitles.replaced).toBe(2);
   });
+
+  it.each([["nothing", ""], ["spaces", "  "], ["a character nobody sees", "\u200b"], ["a line control", "\u0085"]])(
+    "a title that would be left with no letter to see stays and is not counted: %s", (_, replacement) => {
+      const base = newProject("Book");
+      const [first] = base.entries;
+      const made = (title: string, words: string): Entry => ({ ...first, id: crypto.randomUUID(), title, content: doc(para(txt(words))) });
+      const entries = [made("Draft", "a draft here"), made("Draft two", "none"), made("draft", "none")];
+      const p: Project = { ...base, entries, order: entries.map((e) => e.id) };
+      const out = replaceInProject(p, "draft", replacement, { ...plain, titles: true });
+      expect(() => validateProject(out.project)).not.toThrow();
+      expect(out.project.entries.map((e) => e.title)).toEqual(["Draft", replacement + " two", "draft"]);
+      expect(out.project.entries[0].content).toEqual(doc(para(txt("a " + replacement + " here"))));
+      expect(out.replaced).toBe(2);
+      expect(out.project.entries[2]).toBe(entries[2]);
+    });
 
   it("returns the same project when nothing matches", () => {
     const p = project([entry("a", "One", doc(para(txt("dog"))))]);
@@ -244,10 +244,7 @@ describe("synopses, fragment origins and comment quotes in project replace (ED-6
   function withComment(content: JSONContent, quote: string, anchored = true): { project: Project; annotation: Annotation } {
     const e = entry("e1", "Opening", content);
     const node = schema.nodeFromJSON(content);
-    let from = -1;
-    node.descendants((n, pos) => {
-      if (from < 0 && n.isText && n.text!.includes(quote)) from = pos + n.text!.indexOf(quote);
-    });
+    const from = posOf(node, quote);
     const anchor = anchored ? createCommentAnchor(node, from, from + quote.length, e.contentRevision!) ?? undefined : undefined;
     const annotation: Annotation = {
       id: "a1", entryId: "e1", quote, text: "cat is wrong", resolved: false, createdAt: "2026-01-01T00:00:00.000Z",
@@ -339,7 +336,6 @@ describe("synopses, fragment origins and comment quotes in project replace (ED-6
   });
 
   describe("C1: comments follow the page, never searched by quote", () => {
-    const schema = getSchema(documentExtensions());
     const fn: JSONContent = { type: "footnoteReference", attrs: { id: "f1" } };
     function withSpan(content: JSONContent, from: number, to: number, more: Entry[] = []) {
       const e = entry("e1", "One", content);

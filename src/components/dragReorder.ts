@@ -1,4 +1,4 @@
-// Pure maths and state for pointer-based drag-to-reorder (vertical lists).
+// Pure maths and state for pointer-based drag-to-reorder.
 // The hook in useDragReorder.ts wires this to pointer events; nothing here touches the DOM.
 import type { Entry } from "../model";
 
@@ -122,10 +122,6 @@ export class DragController {
 
   cancel(): void {
     this.reset();
-  }
-
-  snapshot(): DragSnapshot | null {
-    return this.active;
   }
 
   private reset(): void {

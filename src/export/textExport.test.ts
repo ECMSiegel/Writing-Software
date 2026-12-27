@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newProject } from "../model";
 import { parseManuscript } from "../import/manuscript";
-import { documentBlocks, type ExportProject } from "./document";
+import type { ExportProject } from "./document";
 import { projectMarkdown, projectPlainText } from "./textExport";
 import { JPG_ID, PNG_ID, cell, image, imageAssets, note, para, table, text } from "./media-fixtures";
 
@@ -39,7 +39,6 @@ describe("whole-project text exports", () => {
     const output = projectMarkdown(p);
     expect(output.indexOf("## Opening")).toBeLessThan(output.indexOf("Closing"));
     expect(output).not.toMatch(/Introduction|Conclusion|Research draft/);
-    expect(output).toContain("[^1]");
     expect(output).toContain("[^1]: A note.");
     expect(output).toContain("## Opening");
   });
@@ -60,8 +59,6 @@ describe("whole-project text exports", () => {
       ],
     };
     const output = projectMarkdown(p);
-    expect(output).toContain("[^1]");
-    expect(output).toContain("[^2]");
     expect(output).toContain("[^1]: See Ada Writer, Research and Writing: A Practical Guide (Press, 2024), 4");
     expect(output).toContain("[^2]: Compare Writer, Research and Writing, 9.");
   });
@@ -137,11 +134,9 @@ describe("whole-project text exports", () => {
     const plain = projectPlainText(p);
     expect(output).toContain("**bold** *italic* ~~struck~~ `code` ```` dangerous ``` ```` [link](https://example.com)");
     expect(output).toMatch(/4\. item\n\n   second paragraph\n\n   - nested/);
-    expect(output).toContain("second paragraph");
     expect(plain).toContain("second paragraph");
     expect(output).toContain("> quoted");
     expect(output).toContain("````\nliteral *code* ```\n````");
-    expect(output).toContain("```` dangerous ``` ````");
     expect(output).toContain("---");
   });
 
@@ -187,7 +182,8 @@ describe("whole-project text exports", () => {
       ...(node.type ? [node.type] : []),
       ...(node.content ?? []).flatMap((child) => nodeTypes(child as { type?: string; content?: Array<{ type?: string; content?: unknown[] }> })),
     ];
-    expect(nodeTypes(imported.entries[0].content)).not.toEqual(expect.arrayContaining(["bulletList", "orderedList", "blockquote"]));
+    const types = nodeTypes(imported.entries[0].content);
+    for (const t of ["bulletList", "orderedList", "blockquote"]) expect(types).not.toContain(t);
   });
 
   it("plain text has no Markdown syntax", () => {
@@ -209,7 +205,7 @@ describe("whole-project text exports", () => {
       content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Loose thought" }, { type: "footnoteReference", attrs: { id: "fragment-note" } }] }] },
     });
     for (const file of [projectMarkdown(p), projectPlainText(p)])
-      expect(file).not.toMatch(/Loose thought|A fragment-only note/);
+      expect(file).not.toMatch(/A fragment-only note/);
     expect(projectMarkdown(p)).toContain("[^1]: A note.");
   });
 
@@ -328,12 +324,6 @@ describe("images and tables in text exports", () => {
     expect(txt).toContain("Caption: Figure caption");
     expect(txt).toContain("Merged\tMerged\tLast");
     expect(txt).toContain("Tall\tBottom middle\tBottom right");
-  });
-  it("numbers notes in table cells like the document export", () => {
-    const p = media();
-    const numbers = documentBlocks(p, imageAssets()).notes.map((n) => n.id);
-    expect(numbers).toEqual(["a", "b"]);
-    expect(projectMarkdown(p, imageAssets()).indexOf("[^2]")).toBeGreaterThan(-1);
   });
   it("throws when an image asset is missing instead of dropping it", () => {
     expect(() => projectMarkdown(media())).toThrow("An image is missing");

@@ -120,7 +120,7 @@ function CommentRailView({ dashes, height }: { dashes: Dash[]; height: number })
   useSpyDock(railRef);
   useLayoutEffect(() => {
     const rail = railRef.current!;
-    if (back && document.activeElement === document.body) rail.querySelector<HTMLElement>(`[data-row-id="${back}"]`)?.focus();
+    if (back && document.activeElement === document.body) rail.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(back)}"]`)?.focus();
     back = undefined;
     return () => { back = rail.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.rowId : undefined; };
   }, []);

@@ -3,9 +3,7 @@ import path from "path";
 import JSZip from "jszip";
 
 const outDir = path.resolve("tests/fixtures/rich-import");
-if (!fs.existsSync(outDir)) {
-  fs.mkdirSync(outDir, { recursive: true });
-}
+fs.mkdirSync(outDir, { recursive: true });
 
 const PNG_1x1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -230,12 +228,11 @@ for (let i = 0; i < bombBuf.length - 4; i++) {
 }
 fs.writeFileSync(path.join(outDir, "zip-bomb.docx"), bombBuf);
 
-// 6. path-traversal.docx: Craft entry with ../../evil.xml in central directory
+// 6. path-traversal.docx: the entry normal.xml is renamed to ../../evil
 const travZip = new JSZip();
 travZip.file("word/document.xml", "<w:document><w:body><w:p/></w:body></w:document>");
 travZip.file("normal.xml", "normal");
-const travRawBuf = await travZip.generateAsync({ type: "nodebuffer" });
-const travBuf = Buffer.from(travRawBuf);
+const travBuf = await travZip.generateAsync({ type: "nodebuffer" });
 // Replace "normal.xml" (10 chars) with "../../evil" (10 chars)
 const targetStr = Buffer.from("normal.xml");
 const evilStr = Buffer.from("../../evil");

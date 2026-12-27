@@ -1,11 +1,9 @@
-// F5: Document setup in the side panel's slot, and the top bar's right group with its icon.
+// F5: Document setup in the side panel's slot.
 import { expect, type Page } from "@playwright/test";
 import { openProjectWithEntry } from "../layout-helpers";
 import type { LookSurface } from "./types";
 
 const panel = ".research-aside[aria-label='Document setup']";
-const bar = ".topbar .cluster.flush-end";
-const fourth = [`${bar} .save-status`, `${bar} .snapshot-button`, `${bar} .document-setup-button`, `${bar} .export-menu-button`];
 
 /** One left edge (title, sentence, labels and section names), even headings, and nothing cut. */
 const checks: LookSurface["checks"] = [
@@ -42,17 +40,6 @@ const surfaces: LookSurface[] = [
       await page.mouse.move(0, 0);
     },
     checks,
-  },
-  {
-    name: "Top bar with Document setup",
-    async open(page) {
-      await openProjectWithEntry(page, "Look");
-    },
-    checks: [
-      { kind: "centre", items: [`${bar} .save-status svg`, `${bar} .snapshot-button svg`, `${bar} .document-setup-button svg`, `${bar} .export-menu-button svg`] },
-      { kind: "apart", items: fourth },
-      { kind: "inside", items: fourth },
-    ],
   },
 ];
 

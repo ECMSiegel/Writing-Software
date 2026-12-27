@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CARD_NEED, fitWorkspace } from "../app/workspaceFit";
-import { documentEdges, drawnColumnMax, drawnEdges, FOCUS_REVEAL_BAND, jointFit, marginFit, useMarginFit } from "./floating";
+import { documentEdges, drawnColumnMax, drawnEdges, jointFit, marginFit } from "./floating";
 
 describe("floating margin fit", () => {
   it("reserves the gap and fits requested widths", () => {
@@ -29,16 +29,6 @@ describe("floating margin fit", () => {
     expect(documentEdges(root, ctx)?.top).toBe(80);
     parts[".find-bar"] = rect(80, 150);
     expect(documentEdges(root, ctx)?.top).toBe(150);
-  });
-  it("defines the reveal band from CSS variables and accepts a chosen sidebar width", () => {
-    expect(FOCUS_REVEAL_BAND).toBe("calc(var(--control-height) + 2 * var(--space-1))");
-    expect(marginFit("left", 312, 200)).toEqual({ fits: true, width: 200 });
-  });
-  it("keeps disabled fitting false without attaching observers", () => {
-    expect(useMarginFit).toBeTypeOf("function");
-    expect(marginFit("left", 1000, 270).fits).toBe(true);
-    // Disabled hook takes its early return before constructing ResizeObserver.
-    expect(documentEdges({} as ParentNode, { paged: false, split: true })).toBeNull();
   });
   it("scales a zoomed column's rect to drawn pixels only where the engine reports it unzoomed", () => {
     // Native WebKit at 50 %: the sheet is drawn at 219.5-627.5 but reported at 439-1255 (V3, 2026-11-02).
@@ -93,7 +83,7 @@ describe("floating margin fit", () => {
     const cards = (row: number) => (floatLeft: boolean) => {
       const mode = fitWorkspace({
         rowWidth: row, sidebarDocked: !floatLeft, sidebarWidth: 270, panelWidth: null, panelMin: 260,
-        panes: [{ share: 1, writing: true }], pageWidth: 816, zoom: 100, cards: CARD_NEED, sidebarFirst: true,
+        panes: [{ share: 1, writing: true }], pageWidth: 816, zoom: 100, cards: CARD_NEED,
       }).cards;
       return mode === "wide" || mode === "slim" ? CARD_NEED[mode] : 0;
     };

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Project } from "../../model";
-import { footnoteLocations, placeLine } from "../../derived/footnoteLocations";
+import { footnotePlace, placeLine } from "../../derived/footnoteLocations";
 import { sourceSummary } from "../citationActions";
 import { markKind } from "../citationStyle";
 import { loadDocumentText } from "./documentText";
@@ -18,6 +18,7 @@ const STATUS: Record<string, string> = {
 };
 const UNREADABLE = {
   "no-reader": "The PDF reader did not start, so quotations cannot be checked.",
+  "cannot-read": "This PDF could not be read, so its quotations cannot be checked. The file may be damaged or locked with a password.",
   "not-stored": "This PDF is not stored in this project, so its quotations cannot be checked.",
 };
 
@@ -49,7 +50,7 @@ function Diff({ diff }: { diff: NonNullable<Extract<QuoteRow["result"], { diff?:
 
 export function QuoteCheckPanel({ project, onGoToFootnote, onShowInPdf }: {
   project: Project;
-  onGoToFootnote?: (footnoteId: string) => void;
+  onGoToFootnote?: (footnoteId: string, entryId?: string) => void;
   onShowInPdf?: (holderId: string, jump: PdfJump) => void;
 }) {
   const [report, setReport] = useState<(QuoteCheckReport & { revision: number }) | null>(null);
@@ -85,7 +86,6 @@ export function QuoteCheckPanel({ project, onGoToFootnote, onShowInPdf }: {
   const stale = report !== null && report.revision !== project.revision;
   const skipped = report?.skipped ?? 0;
   const idPrefix = useId();
-  const locations = footnoteLocations(project);
   return (
     <section className="quote-check stack gap-4" aria-label="Check quotations">
       <h3 className="research-subhead">Quotations</h3>
@@ -93,7 +93,7 @@ export function QuoteCheckPanel({ project, onGoToFootnote, onShowInPdf }: {
         <button type="button" disabled={progress !== null} onClick={() => void check()}>Check quotations</button>
         {progress ? <button type="button" onClick={cancel}>Cancel</button> : null}
       </div>
-      {progress ? <p role="status" className="research-hint">Checking {Math.min(progress.done + 1, progress.total)} of {progress.total} PDFs</p> : null}
+      {progress ? <p role="status" className="research-hint">Checking {Math.min(progress.done + 1, progress.total)} of {progress.total} {progress.total === 1 ? "PDF" : "PDFs"}</p> : null}
       {stale ? <p role="status" className="research-hint">The manuscript changed since this check.</p> : null}
       {report && !stale ? (
         <>
@@ -104,19 +104,15 @@ export function QuoteCheckPanel({ project, onGoToFootnote, onShowInPdf }: {
               const found = result.kind === "unreadable" ? undefined : result.found;
               const source = (project.research?.sources ?? []).find((s) => s.id === quotation.sourceId);
               const heading = source ? `${quotation.entryTitle} -- ${sourceSummary(source)}` : quotation.entryTitle;
-              const where = locations.get(quotation.footnoteId);
+              const where = footnotePlace(project, quotation.footnoteId, quotation.entryId);
               const noteRecord = where ? project.research?.footnotes.find((f) => f.id === quotation.footnoteId) : undefined;
               const word = markKind(noteRecord, project.research) === "inline" ? "citation" : "note";
               const whereText = where ? placeLine(where, word) : null;
               const placeId = `${idPrefix}-place-${index}`;
               const note = pageNote(result);
-              const wrongPage =
-                result.kind !== "unreadable" &&
-                Boolean(note) &&
-                result.pageNote !== "same" &&
-                result.pageNote !== "not-cited";
+              const wrongPage = result.kind !== "unreadable" && result.pageNote === "differs";
               return (
-                <li key={`${quotation.footnoteId}-${quotation.text}`} className="stack gap-2" data-quote-row={quotation.footnoteId}>
+                <li key={index} className="stack gap-2" data-quote-row={quotation.footnoteId}>
                   <strong>{heading}</strong>
                   {whereText ? <span className="quiet-note" id={placeId}>{whereText}</span> : null}
                   <span className="quote-check-quote">{shorten(quotation.text)}</span>
@@ -131,7 +127,7 @@ export function QuoteCheckPanel({ project, onGoToFootnote, onShowInPdf }: {
                   {(result.kind === "marked" || result.kind === "close") && result.notes.length > 0 ? <span className="research-hint">{result.notes.join(" ")}</span> : null}
                   {!wrongPage && note ? <span className="research-hint">{note}</span> : null}
                   <div className="cluster gap-2">
-                    {onGoToFootnote ? <button type="button" aria-describedby={whereText ? placeId : undefined} onClick={() => onGoToFootnote(quotation.footnoteId)}>Go to citation</button> : null}
+                    {onGoToFootnote ? <button type="button" aria-describedby={whereText ? placeId : undefined} onClick={() => onGoToFootnote(quotation.footnoteId, quotation.entryId)}>Go to citation</button> : null}
                     {found && onShowInPdf ? (
                       <button type="button" onClick={() => onShowInPdf(quotation.sourceId, { holderId: quotation.sourceId, page: found.page, mark: { variant: found.variant, start: found.start, end: found.end } })}>Show in PDF</button>
                     ) : null}

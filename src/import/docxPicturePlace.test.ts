@@ -1,43 +1,20 @@
 import { describe, expect, it } from "vitest";
-import JSZip from "jszip";
 import type { JSONContent } from "@tiptap/react";
 import { previewDocx } from "./docxImport";
-import { r } from "./docxTestKit";
+import { docxFile, PNG_1x1, r, wordsOf } from "./docxTestKit";
 
-const PNG = Uint8Array.from(
-  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="),
-  (c) => c.charCodeAt(0),
-);
-const OTHER = Uint8Array.from([...PNG, 0]);
+const OTHER = Uint8Array.from([...PNG_1x1, 0]);
 const drawingRun = (rId: string, n: number) =>
   `<w:r><w:drawing><wp:inline><wp:extent cx="95250" cy="95250"/><wp:docPr id="${n}" name="Picture ${n}" descr="pic${n}"/>` +
   `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="${rId}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
 
-async function build(body: string, numbering = "", styles = ""): Promise<ArrayBuffer> {
-  const zip = new JSZip();
-  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-  const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-  zip.file("[Content_Types].xml", `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
-  zip.file("_rels/.rels", `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
-  zip.file("word/_rels/document.xml.rels", `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/a.png"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/b.png"/></Relationships>`);
-  zip.file("word/media/a.png", PNG);
-  zip.file("word/media/b.png", OTHER);
-  if (numbering) zip.file("word/numbering.xml", `${head}<w:numbering xmlns:w="${W}">${numbering}</w:numbering>`);
-  if (styles) zip.file("word/styles.xml", `${head}<w:styles xmlns:w="${W}">${styles}</w:styles>`);
-  zip.file("word/document.xml", `${head}<w:document xmlns:w="${W}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}</w:body></w:document>`);
-  return zip.generateAsync({ type: "arraybuffer" });
+function build(body: string, numbering?: string, styles?: string, footnotes?: string): Promise<ArrayBuffer> {
+  const picture = (id: string, file: string) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${file}"/>`;
+  const extra = { "word/media/a.png": PNG_1x1, "word/media/b.png": OTHER };
+  return docxFile({ body, numbering, styles, footnotes, rels: picture("rId2", "a.png") + picture("rId3", "b.png"), extra });
 }
 const blocksOf = async (body: string, extra: { numbering?: string; styles?: string } = {}) =>
   (await previewDocx(await build(body, extra.numbering, extra.styles), "t.docx")).project.entries[0].content.content ?? [];
-const wordsOf = (nodes: JSONContent[]): string[] => {
-  const out: string[] = [];
-  const walk = (n: JSONContent) => {
-    if (n.type === "text") out.push(...(n.text ?? "").split(/\s+/).filter(Boolean));
-    (n.content ?? []).forEach(walk);
-  };
-  nodes.forEach(walk);
-  return out;
-};
 const types = (nodes: JSONContent[]) => nodes.map((n) => n.type);
 const alts = (nodes: JSONContent[]) => nodes.filter((n) => n.type === "image").map((n) => n.attrs?.alt);
 
@@ -97,5 +74,54 @@ describe("Pictures keep their place in the paragraph (WD-21)", () => {
     const mixed = await blocksOf(`<w:p>${r("aa")}${drawingRun("rId2", 1)}${r("bb")}${PB}${r("cc")}</w:p>`);
     expect(types(mixed)).toEqual(["paragraph", "image", "paragraph", "pageBreak", "paragraph"]);
     expect(wordsOf(mixed)).toEqual(["aa", "bb", "cc"]);
+  });
+
+  it("(g) words and pictures written in one run keep their order", async () => {
+    const drawing = (rId: string, n: number) => drawingRun(rId, n).slice("<w:r>".length, -"</w:r>".length);
+    const t = (s: string) => `<w:t>${s}</w:t>`;
+    const blocks = await blocksOf(`<w:p><w:r>${t("Before")}${drawing("rId2", 1)}${t("Between")}${drawing("rId3", 2)}${t("After")}</w:r></w:p>`);
+    expect(types(blocks)).toEqual(["paragraph", "image", "paragraph", "image", "paragraph"]);
+    expect(alts(blocks)).toEqual(["pic1", "pic2"]);
+    expect(wordsOf(blocks)).toEqual(["Before", "Between", "After"]);
+  });
+});
+
+describe("A picture's caption loses nothing (final review 2, F4 and F7)", () => {
+  const styles = '<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/></w:style>';
+  const picture = `<w:p>${drawingRun("rId2", 1)}</w:p>`;
+  const caption = (inside: string) => `<w:p><w:pPr><w:pStyle w:val="Caption"/></w:pPr>${inside}</w:p>`;
+  const NOTE = '<w:r><w:footnoteReference w:id="1"/></w:r>';
+  const read = async (body: string) =>
+    (await previewDocx(await build(body, undefined, styles, `<w:footnote w:id="1"><w:p>${r("Courtesy of East Gallery")}</w:p></w:footnote>`), "t.docx")).project;
+
+  it("a second caption paragraph stays in the text; the first one is the caption", async () => {
+    const blocks = (await read(picture + caption(r("Figure 1. The road")) + caption(r("Source: John Smith")))).entries[0].content.content!;
+    expect(types(blocks)).toEqual(["image", "paragraph"]);
+    expect(blocks[0].attrs?.caption).toBe("Figure 1. The road");
+    expect(blocks[1].attrs?.paragraphStyle).toBe("caption");
+    expect(wordsOf([blocks[1]])).toEqual(["Source:", "John", "Smith"]);
+  });
+
+  it("a caption Word wrote in several runs, its number a field, is one line", async () => {
+    const number = `<w:fldSimple w:instr=" SEQ Figure ">${r("1")}</w:fldSimple>`;
+    const blocks = (await read(picture + caption(r("Figure ") + number + r(". The ") + r("road", "<w:i/>")))).entries[0].content.content!;
+    expect(types(blocks)).toEqual(["image"]);
+    expect(blocks[0].attrs?.caption).toBe("Figure 1. The road");
+  });
+
+  it("a caption with a footnote stays a paragraph, its note in place", async () => {
+    const project = await read(picture + caption(r("Figure 1.") + NOTE));
+    const blocks = project.entries[0].content.content!;
+    expect(types(blocks)).toEqual(["image", "paragraph"]);
+    expect(blocks[0].attrs?.caption).toBeUndefined();
+    expect(blocks[1].content!.map((n) => n.type)).toEqual(["text", "footnoteReference"]);
+    expect(blocks[1].content![1].attrs?.id).toBe(project.research!.footnotes[0].id);
+  });
+
+  it("a caption with a link stays a paragraph, its address with it", async () => {
+    const link = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> HYPERLINK "https://example.com/" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+    const blocks = (await read(picture + caption(r("Source: ") + link + r("the archive") + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'))).entries[0].content.content!;
+    expect(types(blocks)).toEqual(["image", "paragraph"]);
+    expect(blocks[1].content![1].marks).toContainEqual({ type: "link", attrs: { href: "https://example.com/" } });
   });
 });
