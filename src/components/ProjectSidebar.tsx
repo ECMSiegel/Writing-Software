@@ -1,5 +1,6 @@
 import { ColourInput } from "./controls/ColourField";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Pin, PinOff, Plus, Search, X } from "lucide-react";
 import { useNewFragmentRow } from "../research/snipMotion";
 import { writeSidebarPreferences } from "../sidebarPreferences";
@@ -62,17 +63,20 @@ export function ProjectSidebar(props: Props) {
     return () => media.removeEventListener("change", bump);
   }, []);
   // The Custom colour picker lives here, outside the menu, so it stays mounted while the native
-  // panel is open. Only the native `change` event commits: a drag in the panel fires `input`.
+  // panel is open. It lies over the slot that was clicked: the Mac hangs the panel on it. Only the native `change` event commits: a drag in the panel fires `input`.
   const customInput = useRef<HTMLInputElement>(null);
   const customFor = useRef("");
   const onHeaderColourRef = useRef(props.onHeaderColour);
   onHeaderColourRef.current = props.onHeaderColour;
-  const openCustomColour = (id: string, current: string) => {
+  const openCustomColour = (id: string, current: string, slot: DOMRect) => {
     const input = customInput.current;
     if (!input) return;
     customFor.current = id;
     const shown = current.startsWith("#") ? current : getComputedStyle(document.documentElement).getPropertyValue(`--swatch-${current}`).trim();
     input.value = /^#[0-9a-f]{6}$/i.test(shown) ? shown : "#000000";
+    input.style.left = `${slot.left}px`;
+    input.style.top = `${slot.top}px`;
+    input.getBoundingClientRect(); // lays it out now: the Mac reads the place as the panel opens
     try { if (input.showPicker) input.showPicker(); else input.click(); } catch { input.click(); }
   };
   useEffect(() => {
@@ -584,7 +588,7 @@ export function ProjectSidebar(props: Props) {
         </div>
         <BottomRows ctx={ctx} />
         <ContextMenuSlot menu={menu} onClose={closeMenu} />
-        <ColourInput ref={customInput} className="visually-hidden" aria-label="Choose custom colour" tabIndex={-1} defaultValue="#000000" />
+        {createPortal(<ColourInput ref={customInput} className="slot colour-anchor" aria-label="Choose custom colour" tabIndex={-1} defaultValue="#000000" />, document.body)}
         <div className="visually-hidden" role="status" aria-live="polite">
           {announcement}
         </div>

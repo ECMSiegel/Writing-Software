@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, para, seedBlocks } from "./pages-helpers";
-import { closeSettings } from "./helpers/settings";
+import { closeSettings, openSettingsGroup, seedSettings, showTuckedSidebar } from "./helpers/settings";
 import { contrastRatio } from "./helpers/contrast";
 
 test("appearance controls override the selected look and restore its defaults", async ({ page }) => {
@@ -259,4 +259,56 @@ test("a header's own colour is painted for what shows: the Settings switch, the 
   await page.reload();
   await page.locator(".project-row").filter({ hasText: "MY17 header paint" }).getByRole("button").first().click();
   await forLight("after a restart, Paper over Theme Dark");
+});
+
+// The Mac hangs its colour panel on the input itself, and shows none while the input is outside the window.
+test("a Custom colour's input lies over its square, however far Settings is scrolled", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await seedSettings(page, { accent: "#17439b", "desk.colour": "#e0e0e0", "caret.colour": "#000000" });
+  await page.goto("/");
+  await openSettingsGroup(page, "Appearance", "Page and accent colours");
+  await openSettingsGroup(page, "Appearance", "Caret and selection");
+  for (const id of ["accent", "desk.colour", "caret.colour"]) {
+    const square = page.locator(`[data-setting="${id}"] .context-menu-swatch`);
+    await square.scrollIntoViewIfNeeded();
+    const input = page.locator(`[data-setting="${id}"] input[type="color"]`);
+    expect(await input.boundingBox(), id).toEqual(await square.boundingBox());
+    await expect(input).toHaveCSS("clip", "auto");
+    await square.click({ trial: true });
+  }
+});
+
+// The Mac's colour wheel says `change` at every colour it passes, and closes when its input is taken away.
+test("a Custom colour keeps its input while colours are picked", async ({ page }) => {
+  await seedSettings(page, { accent: "#17439b" });
+  await page.goto("/");
+  const group = await openSettingsGroup(page, "Appearance", "Page and accent colours");
+  const input = group.locator('[data-setting="accent"] input[type="color"]');
+  const first = await input.elementHandle();
+  for (const [colour, shown] of [["#ff8000", "rgb(255, 128, 0)"], ["#008040", "rgb(0, 128, 64)"]] as const) {
+    await first!.evaluate((el, value) => { (el as HTMLInputElement).value = value; el.dispatchEvent(new Event("change", { bubbles: true })); }, colour);
+    await expect(group.locator('[data-setting="accent"] .swatch-chip')).toHaveCSS("background-color", shown);
+    expect(await first!.evaluate((el) => el.isConnected), colour).toBe(true);
+  }
+  await expect(input).toHaveValue("#008040");
+});
+
+test("a header's Custom colour has its input over the square that was clicked, docked and as an overlay", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await create(page, "Header colour well");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
+  await page.getByRole("button", { name: "Color", exact: true }).click();
+  await closeSettings(page);
+  for (const width of [1440, 850]) {
+    await page.setViewportSize({ width, height: 900 });
+    await showTuckedSidebar(page);
+    await groupNamed(page, "Manuscript").locator(".group-title").first().click({ button: "right" });
+    const square = page.getByRole("menuitemradio", { name: "Custom colour" });
+    await square.hover();
+    const at = await square.boundingBox();
+    await square.click();
+    expect(await page.getByLabel("Choose custom colour").boundingBox(), `${width} wide`).toEqual(at);
+    await expect(page.locator(".context-menu")).toHaveCount(0);
+  }
 });

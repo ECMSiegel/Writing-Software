@@ -59,8 +59,8 @@ export type ContextMenuSwatches = {
   /** `colour` is any CSS colour, e.g. `var(--swatch-purple)`. */
   options: { id: string; label: string; colour: string }[];
   onPick: (id: string) => void;
-  /** Adds a ninth "Custom colour" slot; the owner of the menu opens its own colour input. */
-  onCustom?: () => void;
+  /** Adds a ninth "Custom colour" slot; the owner of the menu opens its own colour input over that slot. */
+  onCustom?: (slot: DOMRect) => void;
   disabled?: undefined;
 };
 
@@ -337,7 +337,7 @@ export function ContextMenu({
     const it = items[index];
     if (!it || it.disabled) return;
     if (it.kind === "swatches" && it.onCustom && swatch >= it.options.length) {
-      it.onCustom();
+      it.onCustom(customColourButtons.current[index]!.getBoundingClientRect());
       onClose(true);
     } else if (it.kind) {
       const option = it.options[swatch ?? 0];

@@ -32,3 +32,19 @@
   outline: 1px solid var(--text);
   outline-offset: 2px;
 }
+/* A Custom colour: the native input lies over its square, unseen, in Settings (.colour-well) and
+   over a header's menu (.colour-anchor, placed by ProjectSidebar.tsx). The Mac hangs its colour
+   panel on the input, and shows none while the input is outside the window. */
+.colour-well {
+  position: relative;
+}
+.colour-well > input,
+.colour-anchor {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.colour-anchor {
+  position: fixed;
+}

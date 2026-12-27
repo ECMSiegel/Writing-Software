@@ -134,7 +134,7 @@ export type SidebarCtx = {
   collectionRailItem: (group: string, item: CollectionRow) => RailItem;
   keyPick: (event: React.KeyboardEvent, id: string, groupIds: readonly string[], canMultiSelect: boolean) => boolean;
   clickEntry: (event: React.MouseEvent<HTMLButtonElement>, id: string, groupIds: readonly string[], canMultiSelect: boolean) => void;
-  openCustomColour: (id: string, current: string) => void;
+  openCustomColour: (id: string, current: string, slot: DOMRect) => void;
 };
 
 export const rowById = new Map(sidebarRows.map((row) => [row.id, row]));

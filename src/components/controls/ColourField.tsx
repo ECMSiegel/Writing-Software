@@ -32,18 +32,21 @@ export function ColourField({ value, set, label, token, system = false }: {
       ],
       onChange: (next) => set(next === "custom" ? (custom ? value : showing()) : next),
     }),
-    custom && createElement("span", { className: "row" },
+    custom && createElement("span", { className: "slot colour-well" },
       createElement("button", {
         type: "button", className: "context-menu-swatch slot icon-grow", "aria-label": `${label} custom colour`,
         onClick: open,
       }, createElement("span", { "aria-hidden": "true", className: "swatch-chip", style: { background: value } })),
-      // Only the native `change` event commits; dragging in the panel fires `input` many times.
+      // The native `change` event commits. The Mac's wheel says it at every colour it passes and closes
+      // when its input goes, so the input stays and takes a new value here.
       createElement("input", {
-        key: value, type: "color", className: "visually-hidden", "aria-label": `${label} custom colour value`,
+        type: "color", className: "slot", "aria-label": `${label} custom colour value`,
         tabIndex: -1, defaultValue: value,
         ref: (el: HTMLInputElement | null) => {
           input.current = el;
-          if (el) el.onchange = () => set(el.value);
+          if (!el) return;
+          if (el.value !== value.toLowerCase()) el.value = value;
+          el.onchange = () => set(el.value);
         },
       })));
 }

@@ -115,12 +115,12 @@ test("a number box shows the keyboard by its bottom edge, like a text field", as
   expect.soft(await edges(page.getByRole("spinbutton", { name: "Outside" })), "a number box elsewhere").toEqual(wanted);
 });
 
-test("after Custom is chosen the hidden colour input is small and Settings does not scroll sideways", async ({ page }) => {
+test("after Custom is chosen the colour input stays unseen and Settings does not scroll sideways", async ({ page }) => {
   const dialog = await open(page, "Appearance");
   await dialog.getByRole("button", { name: "Accent colour", exact: true }).click();
   await page.getByRole("option", { name: "Custom", exact: true }).click();
   const input = dialog.locator('input[type="color"]').first();
-  expect((await input.boundingBox())!.width).toBeLessThanOrEqual(2);
+  await expect(input).toHaveCSS("opacity", "0");
   for (const box of [dialog, dialog.getByRole("tabpanel")])
     expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth), "sideways").toBeLessThanOrEqual(0);
 });

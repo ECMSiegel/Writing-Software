@@ -40,7 +40,7 @@ function headerColourRow(
   colours: SectionColours,
   pick: (id: string, colour: Swatch) => void,
   own?: Swatch,
-  onCustom?: (id: string, current: string) => void,
+  onCustom?: (id: string, current: string, slot: DOMRect) => void,
 ): ContextMenuSwatches {
   const builtIn = isBuiltIn(id);
   const value = builtIn ? colours[id] : (own ?? colours.manuscript);
@@ -48,7 +48,7 @@ function headerColourRow(
     kind: "swatches",
     label: "Colour",
     value,
-    onCustom: onCustom && (() => onCustom(id, value)),
+    onCustom: onCustom && ((slot) => onCustom(id, value, slot)),
     options: SWATCHES.map((s) => ({ id: s, label: s[0].toUpperCase() + s.slice(1), colour: `var(--swatch-${s})` })),
     onPick: (colour) => pick(id, colour as Swatch),
   };
