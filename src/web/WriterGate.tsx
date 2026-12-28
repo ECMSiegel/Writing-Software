@@ -6,6 +6,7 @@ import { ChoiceList } from "../app/ProjectDialogs";
 import { lackedWords, saveCompleteCopy } from "../carry/saveCopy";
 import { LogoMark } from "../components/LogoMark";
 import { initFonts, useInterfaceFont } from "../fonts/registry";
+import { ACCOUNT_KEY } from "../drive/marks";
 import type { Summary } from "../model";
 import { wordsOf } from "../save-queue";
 import { storage } from "../storage";
@@ -65,9 +66,12 @@ function ready(lock: WriterLock): WriterLock | null {
   // The app of an old version is never put over what a newer one has written: the page is on its way to that one.
   if (!mayShowApp()) return null;
   void initFonts();
-  // Only the tab that writes talks to Drive. A project opened before that code has come waits for it.
+  // Only the tab that writes talks to Drive. A project opened before that code has come waits for it, but only where
+  // someone has signed in.
   const drive = import("../drive/driveStore");
-  webHome.beforeOpen = (id) => drive.then((m) => m.driveStore.beforeOpen(id)).catch(() => {});
+  webHome.beforeOpen = async (id) => {
+    if (localStorage.getItem(ACCOUNT_KEY)) await drive.then((m) => m.driveStore.beforeOpen(id)).catch(() => {});
+  };
   void drive.then((m) => m.startDrive(), () => {});
   return lock;
 }
