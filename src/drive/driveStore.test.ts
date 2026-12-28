@@ -118,7 +118,7 @@ describe("the store", () => {
   });
 
   it("says why nothing came of it", () => {
-    for (const [result, message] of [["cancelled", undefined], ["no-drive", "Drive box"], ["failed", "did not work"]] as const) {
+    for (const [result, message] of [["cancelled", undefined], ["no-drive", "Google Drive box"], ["failed", "did not work"]] as const) {
       t.store.signIn();
       t.says(result);
       expect(t.store.snapshot().phase).toBe("off");
@@ -156,7 +156,7 @@ describe("the store", () => {
     await t.store.signOut();
     expect(t.store.snapshot()).toEqual({ account: null, phase: "off", projects: {}, elsewhere: [], message: undefined });
     expect(t.kv.getItem(ACCOUNT_KEY)).toBeNull();
-    await expect(t.store.openFromDrive("file")).rejects.toThrow("Sign in");
+    await expect(t.store.openFromDrive("file")).rejects.toThrow("Google Drive is not connected.");
   });
 
   it("sends the sign-out only after a token on its way, and asks for none meanwhile", async () => {

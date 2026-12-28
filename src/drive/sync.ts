@@ -607,7 +607,7 @@ export function createEngine(o: EngineOptions) {
     openFromDrive(fileId: string): Promise<string> {
       return lane(fileId, async () => {
         const now = await drive.get(fileId);
-        if (!now || now.trashed) throw new Error("That project is no longer in Drive.");
+        if (!now || now.trashed) throw new Error("That project is no longer in Google Drive.");
         const file = await readFile(fileId, now.headRevisionId);
         adding += 1;
         try {

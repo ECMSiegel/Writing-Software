@@ -7,10 +7,10 @@ import type { DriveState } from "./driveStore";
 import type { ProjectState } from "./sync";
 
 export const CONFLICT = "This project was changed here and on another computer. Both are kept, as two projects.";
-export const NEWER_WAITS = "A newer copy is in Drive. It comes in when you open the project.";
-export const NEWER_OPEN = "A newer copy is in Drive. Close this project's tab, then open the project again to get it.";
-export const TRASHED = "This project is no longer in Drive.";
-export const OTHER_ACCOUNT = "This project is kept in the Drive of another account, not in this one.";
+export const NEWER_WAITS = "A newer copy is in Google Drive. It comes in when you open the project.";
+export const NEWER_OPEN = "A newer copy is in Google Drive. Close this project's tab, then open the project again to get it.";
+export const TRASHED = "This project is no longer in Google Drive.";
+export const OTHER_ACCOUNT = "This project is kept in another account's Google Drive, not in this one.";
 
 export const isNewer = (p: ProjectState) => p.message === NEWER_WAITS || p.message === NEWER_OPEN;
 /** Has writing that is on its way to Drive, or could not go. */
@@ -27,9 +27,9 @@ export function statusLine({ projects, looked }: DriveState, titles: ReadonlyMap
     const title = titles.get(trouble[0]);
     return `${title ? `“${short(title)}”: ` : ""}${trouble[1].message}`;
   }
-  if (!looked) return "Looking at Drive…";
+  if (!looked) return "Looking at Google Drive…";
   const waiting = all.filter(([, p]) => unsent(p)).length;
-  if (!waiting) return "All projects are in Drive";
+  if (!waiting) return "All projects are in Google Drive";
   return waiting === 1 ? "1 project waiting" : `${waiting} projects waiting`;
 }
 
@@ -38,8 +38,8 @@ export function signOutQuestion({ phase, looked, projects }: DriveState): string
   const waiting = Object.values(projects).filter(unsent).length;
   const stay = "Your projects stay in this browser.";
   if (waiting)
-    return `${waiting === 1 ? "1 project has" : `${waiting} projects have`} changes that are not in Drive yet. ${stay}`;
-  return phase === "on" && looked ? null : `It cannot be checked just now whether every change is in Drive. ${stay}`;
+    return `${waiting === 1 ? "1 project has" : `${waiting} projects have`} changes that are not in Google Drive yet. ${stay}`;
+  return phase === "on" && looked ? null : `It cannot be checked just now whether every change is in Google Drive. ${stay}`;
 }
 
 export type SavedRow = { value: string; note?: string; action?: "putBack" | "newer" };
@@ -47,13 +47,13 @@ export type SavedRow = { value: string; note?: string; action?: "putBack" | "new
 /** The "Google Drive" row under the Saved mark; null for a project that is not sent. */
 export function savedRow({ phase, projects }: DriveState, id: string, openInTab: boolean): SavedRow | null {
   if (phase === "reconnect" || phase === "signing-in")
-    return { value: "Sign in again", note: "Sign in with Google again in Settings > Storage. What waits stays in this browser." };
+    return { value: "Not connected", note: "Reconnect Google Drive in Settings > Storage. What waits stays in this browser." };
   if (phase === "unavailable") return { value: "Cannot be reached", note: "It is tried again by itself." };
   const p = projects[id];
   if (!p) return null;
   if (isNewer(p))
     return openInTab
-      ? { value: "Newer copy there", note: "A newer copy is in Drive.", action: "newer" }
+      ? { value: "Newer copy there", note: "A newer copy is in Google Drive.", action: "newer" }
       : { value: "Newer copy there", note: NEWER_WAITS };
   const sent = p.at ? `Sent ${formatDate(new Date(p.at), true)}` : "Sent";
   switch (p.state) {
@@ -61,7 +61,7 @@ export function savedRow({ phase, projects }: DriveState, id: string, openInTab:
     case "conflict": return { value: sent, note: p.message };
     case "waiting": return { value: "Waiting", note: p.message };
     case "sending": return { value: "Sending" };
-    case "not-in-drive": return { value: "Not in Drive", note: p.message, action: "putBack" };
+    case "not-in-drive": return { value: "Not there", note: p.message, action: "putBack" };
     case "failed": return { value: "Not sent", note: p.message };
   }
 }

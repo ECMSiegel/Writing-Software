@@ -27,7 +27,7 @@ export function DriveFoot() {
         <>
           {" "}
           <button type="button" className="settings-text-action" onClick={() => { setPressed(true); drive!.store.signIn(); }}>
-            {state.account ? "Sign in with Google" : "Sign in with Google to keep a copy in your Drive"}
+            {state.account ? "Reconnect Google Drive" : "Save copies to Google Drive"}
           </button>
         </>
       )}

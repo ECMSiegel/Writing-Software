@@ -61,7 +61,7 @@ and it is not part of the project. It must be version 4.20 or newer.
    ```
 
    The deploy makes the DNS record and the certificate for `app`. It refuses if `app` already has a CNAME record:
-   delete that record first. The site now works; Sign in does not, until the three secrets are there.
+   delete that record first. The site now works; **Save to Google Drive** does not, until the three secrets are there.
 
 Updating later is the same build, check and `npx wrangler@4 deploy`.
 
@@ -119,7 +119,8 @@ Google deletes a client that nobody has used for six months (it emails 30 days b
 ## Check after going live
 
 21. `https://freewritingsoftware.com` and `www` land on the app. The app opens again with the network off.
-22. Sign in, in Safari and in Chrome: the window closes by itself and the app says who is signed in. Sign out.
+22. In Safari and in Chrome, press **Save to Google Drive** in Settings > Storage: the window closes by itself and the app says
+    who is signed in. Press **Sign out**.
     Signing out is for this browser only; the writer's other computers stay signed in. The permission itself is taken
     back at <https://myaccount.google.com/connections>.
 

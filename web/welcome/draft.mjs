@@ -36,7 +36,7 @@ const SECTIONS = [
     h("Where your writing is kept"),
     p("It is kept in this browser, on this computer. You do not need an account."),
     p("If you sign in with Google, your projects are also kept in your own Google Drive, and you can open them on another computer."),
-    p("In your Drive the app can see the files it made or that you opened with it. It cannot see the rest. Your writing goes between your browser and Google; our server only handles the sign-in."),
+    p("In your Google Drive the app can see the files it made or that you opened with it. It cannot see the rest. Your writing goes between your browser and Google; our server only handles the sign-in."),
     p("A browser can clear what it keeps, so save a copy now and then: Export, then Complete project."),
     p(link("Privacy: what is kept and what is sent", "/privacy.html")),
   ]],

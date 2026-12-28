@@ -3,7 +3,7 @@ export type Token = { accessToken: string; expiresAt: number; email: string };
 
 export class TokenError extends Error {
   constructor(readonly kind: "signed-out" | "unavailable" | "not-configured") {
-    super(kind === "signed-out" ? "Sign in with Google again." : "Sign-in is not available just now.");
+    super(kind === "signed-out" ? "Reconnect Google Drive." : "Sign-in is not available just now.");
   }
 }
 

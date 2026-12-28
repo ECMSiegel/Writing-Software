@@ -35,7 +35,7 @@ export function DriveHealth({ projectId, onDone, onClose }: {
       {note && <p className="quiet-note" role="status" style={{ width: 0, minWidth: "100%" }}>{note}</p>}
       {row.action === "putBack" && (
         <div className="row">
-          <button type="button" className="settings-text-action" onClick={putBack}>Put back in Drive</button>
+          <button type="button" className="settings-text-action" onClick={putBack}>Put back in Google Drive</button>
         </div>
       )}
       {row.action === "newer" && reopen && (

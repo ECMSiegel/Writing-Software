@@ -41,11 +41,11 @@ export function driveApi(token: (fresh: boolean) => Promise<string>, fetcher: ty
     const { status } = response;
     if (status === 401) {
       if (!fresh) return send(url, init, true);
-      throw new DriveError("auth", "Sign in with Google again.");
+      throw new DriveError("auth", "Reconnect Google Drive.");
     }
     const reason: string = (await response.json().catch(() => null))?.error?.errors?.[0]?.reason ?? "";
     if (reason === "storageQuotaExceeded") throw new DriveError("full", DRIVE_FULL);
-    if (status === 404) throw new DriveError("gone", "That file is no longer in Drive.");
+    if (status === 404) throw new DriveError("gone", "That file is no longer in Google Drive.");
     if (status === 429 || status >= 500 || /ratelimitexceeded/i.test(reason))
       throw new DriveError("busy", "Google Drive is busy.");
     throw new DriveError("other", `Google Drive refused this (${status}).`);

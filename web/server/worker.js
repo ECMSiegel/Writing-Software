@@ -12,7 +12,7 @@ const SESSION_SECONDS = 180 * 24 * 60 * 60;
 const WORDS = {
   ok: ["Signed in", "You can close this window."],
   cancelled: ["Sign-in cancelled", "Nothing has changed. You can close this window."],
-  "no-drive": ["Google Drive was not allowed", "Nothing is kept in your Drive. To use it, sign in again and tick the box for Drive."],
+  "no-drive": ["Google Drive was not allowed", "Nothing is kept in your Google Drive. To use it, try again and tick the Google Drive box."],
   failed: ["Sign-in did not work", "Close this window and try again."],
 };
 // The two letters of src/components/LogoMark.tsx, as the app draws them; worker.test.ts holds the two together.
