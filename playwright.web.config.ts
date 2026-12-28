@@ -12,6 +12,15 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     headless: true,
+    // Nearly every spec starts from an empty browser and expects the Projects page, so each browser here has been
+    // welcomed already. welcome.spec.ts empties this and tests-web/door.ts takes it back; a spec that removes everything
+    // is a first visitor again. offline.spec.ts serves its own builds 100 ports further on, one for each worker.
+    storageState: {
+      cookies: [],
+      origins: [0, 100, 110, 120].map((on) => ({
+        origin: `http://127.0.0.1:${Number(port) + on}`, localStorage: [{ name: "folio.web.welcomed", value: "" }],
+      })),
+    },
     browserName: process.env.PW_BROWSER === "webkit" ? "webkit" : "chromium",
     // Its WebKit keeps nothing between sessions, so as Safari it would be told that its window is private (O14).
     ...(process.env.PW_BROWSER === "webkit" && {

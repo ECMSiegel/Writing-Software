@@ -13,6 +13,13 @@ if (!existsSync(outDir)) {
 copyFileSync(join(root, "src-tauri/icons/icon.png"), join(outDir, "icon-512.png"));
 copyFileSync(join(root, "src-tauri/icons/128x128@2x.png"), join(outDir, "icon-256.png"));
 
+// The privacy page is not to go online without a contact address.
+if (readFileSync(join(outDir, "privacy.html"), "utf8").includes("CONTACT_EMAIL_NOT_SET")) {
+  const said = "privacy.html has no contact address yet (CONTACT_EMAIL_NOT_SET in web/public/privacy.html).";
+  if (process.env.WEB_PUBLISH === "1") throw new Error(`Not built for publishing: ${said}`);
+  console.warn(`\n!!!!!!!!!! NOT READY TO PUBLISH: ${said} !!!!!!!!!!\n`);
+}
+
 let commit = "unknown";
 try {
   commit = execSync("git rev-parse --short HEAD", { cwd: root, encoding: "utf8" }).trim();
@@ -28,7 +35,8 @@ const walkFiles = (dir) =>
     .filter((d) => !d.isDirectory()).map((d) => join(d.parentPath, d.name));
 
 const swTemplatePath = join(root, "web/sw/sw.template.js");
-const skip = new Set(["sw.js", "_headers", "robots.txt", "version.json"]);
+// The privacy page is always the host's own: a host may send /privacy.html on to /privacy, as it does /index.html.
+const skip = new Set(["sw.js", "_headers", "robots.txt", "version.json", "privacy.html", "page.css"]);
 // What each file holds goes with its name: the worker keeps only those very files.
 const hashOf = (full) => `sha256-${createHash("sha256").update(readFileSync(full)).digest("base64")}`;
 const files = { "/": hashOf(join(outDir, "index.html")) };
