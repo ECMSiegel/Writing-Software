@@ -339,4 +339,4 @@ Version 0.1.1, under the app's earlier name, was the **beta**. It passed its aut
 
 The nine checks covered keyboard editing and comment navigation, blocked-close retry, recovered images, pre-restore safety copies, Microsoft Word rendering, Apple silicon, VoiceOver and input methods, a long writing session, and native WebKit light/dark visuals. See the [roadmap](../ROADMAP.md) for future work.
 
-The current version is 0.8.0. It is not released, and it is CLAIMED: checked in browsers and by automated tests, not yet confirmed in real use. The [validation record](validation.md) lists the checks it has to pass.
+The current version is 0.8.0, released on 27 December 2026. It is CLAIMED: checked in browsers and by automated tests, and most of it not yet confirmed line by line in real use. The [validation record](validation.md) lists the checks it has to pass.

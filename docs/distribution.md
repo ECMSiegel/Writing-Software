@@ -6,9 +6,10 @@ account available for this preparation. Since 2026-12-17 the development Mac
 is Apple silicon and builds an Apple silicon (arm64) app (an ad-hoc-signed
 trial and a build of commit d500a12b, `docs/agent-work/2026-12-13-0.7.0/notes/T250.md`;
 neither has been launched, and both were made before the version number
-reached 0.7.0). The version is now 0.8.0. Nothing for 0.8.0 is released or
-downloadable. No download link should be published
-until the binary, license, signing, and install gates are complete.
+reached 0.7.0). On 2026-12-27 the owner chose to publish 0.8.0 as an
+ad-hoc-signed Apple silicon `.dmg` on GitHub Releases, as 0.7.0 was on
+2026-12-20. It is not signed or notarized by Apple: the binary, license,
+signing, and install gates below are still open.
 
 On 2026-11-03 the owner chose to publish v0.2.0 as an unsigned, ad-hoc-signed Intel `.dmg` on GitHub Releases (that older release was built on an Intel Mac; it is not a 0.8.0 download). The blockers below still apply to a signed general-user release.
 

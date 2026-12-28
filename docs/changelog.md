@@ -4,7 +4,7 @@ Dated history, newest first, built from `git log --date=short` and [app history]
 
 ## 0.8.0
 
-Not yet released. Checked in browsers and by automated tests; nothing here is confirmed in real use yet. The [user guide](user-guide.md) describes each change.
+Released on 27 December 2026 for Apple silicon Macs. Checked in browsers and by automated tests, and most of it not yet confirmed line by line in real use. The [user guide](user-guide.md) describes each change.
 
 ### Highlights
 

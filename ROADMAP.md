@@ -6,7 +6,7 @@ Note (2026-12-07): the product was renamed Writing Software in 0.5.0. Evidence b
 
 **Beta: all nine owner real-use gates passed, confirmed directly by the owner.** See [owner results](docs/agent-work/2026-10-24-team-reconciliation/OWNER_TEST_RESULTS.md). Earlier dated statements below about pending owner testing or an unopened app describe the pre-acceptance state. Q001-Q004 were also resolved; the legacy PDF exporter remains, and signing/download distribution remains outside beta scope.
 
-0.8.0 (CLAIMED, not released) adds a version that runs in a web browser: it builds from the source, has its own browser tests, is not published and has no accounts or sign-in. See the [changelog](docs/changelog.md).
+0.8.0 (CLAIMED, released 2026-12-27 for Apple silicon) adds a version that runs in a web browser: it builds from the source, has its own browser tests, is not published and has no accounts or sign-in. See the [changelog](docs/changelog.md).
 
 Writing Software is an experimental Mac-first writing workspace. These are priorities, not promised delivery dates. The detailed [application improvement plan](docs/plans/application-improvement-plan.md) records implementation progress and incomplete acceptance criteria.
 

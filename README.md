@@ -58,7 +58,7 @@ One outline list with folders, sortable columns, search, and up to three pinned 
 
 **You need a Mac running macOS 15 or later.**
 
-**Download it.** Get the `.dmg` from the [latest release](https://github.com/ECMSiegel/Writing-Software/releases/latest), open it, and drag **Writing Software** into Applications. The releases so far were built for Intel; on Apple silicon they need Rosetta, which I haven't tested. An Apple silicon app can be built from source (below), and no release holds one yet. The app isn't signed by Apple yet, so macOS blocks it the first time: try to open it, then go to **System Settings > Privacy & Security** and choose **Open Anyway**.
+**Download it.** Get the `.dmg` from the [latest release](https://github.com/ECMSiegel/Writing-Software/releases/latest), open it, and drag **Writing Software** into Applications. It is built for Apple silicon (M-series) Macs with macOS 15 or later and does not run on an Intel Mac; [0.5.0](https://github.com/ECMSiegel/Writing-Software/releases/tag/v0.5.0) is the last release for Intel. The app isn't signed by Apple yet, so macOS blocks it the first time: try to open it, then go to **System Settings > Privacy & Security** and choose **Open Anyway**.
 
 **Or build it from source:**
 
