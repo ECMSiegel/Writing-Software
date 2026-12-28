@@ -4,7 +4,6 @@ import { ChevronDown, FolderPlus, Search, Settings } from "lucide-react";
 import type { Summary } from "../model";
 import { type DamagedJournal, journalKey } from "../save-queue";
 import { desktop } from "../storage";
-import { storageNote } from "../web/warnings";
 import { baseName, dropProblem, readDroppedPath } from "../import/dropImport";
 import { DropTarget, type DropItem } from "./DropTarget";
 import { Popover, PopoverItem } from "./Popover";
@@ -71,6 +70,8 @@ import type { Drop } from "../library/outlineDrag";
 import { keyboardMove } from "./dragReorder";
 import { folderDestinations } from "../library/LibraryFolders";
 import { LogoMark } from "./LogoMark";
+// After the others: the style sheets this brings are then loaded already, and keep their places.
+import { DriveFoot, DriveProjects } from "../library/Drive";
 import "./library.css";
 
 /** This page's own Undo, in the app's one line of notices; it goes with the page. */
@@ -1163,6 +1164,10 @@ export function ProjectLibrary({
       {needle && !textSearch.pending && !textSearch.error && !matches.length && !textSearch.hits.length && (
         <p className="library-empty">No matches in project names or text.</p>
       )}
+      {import.meta.env.VITE_FOLIO_HOME === "web" && appContext && (
+        <DriveProjects needle={needle} hasFolders={lib.folders.length > 0} dateStyle={prefs.dateStyle} onOpen={onOpen}
+          refresh={appContext.refreshLibrary} />
+      )}
       {trashCount !== null && trashCount > 0 && (
         <div className="library-trash-row row">
           <button type="button" tabIndex={0} className="text-action" onClick={() => { if (appContext) runAction("projects.showTrash", appContext); }}>
@@ -1249,7 +1254,7 @@ export function ProjectLibrary({
       <p className="storage-note">
         <span>
           {import.meta.env.VITE_FOLIO_HOME === "web"
-            ? storageNote()
+            ? <DriveFoot />
             : desktop
               ? "Your writing stays on this Mac."
               : "Browser preview -- writing is stored in this browser only."}

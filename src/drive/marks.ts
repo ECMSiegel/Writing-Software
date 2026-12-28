@@ -57,6 +57,13 @@ export function noteSave(kv: Storage, id: string, account: string | null, made: 
   if (account && !Object.keys(marks).length) writeMarks(kv, id, { [account]: {} });
 }
 
+/** Signed in, and the project has a file in that account's Drive (not in its trash): what is known of it. */
+export function driveFile(id: string, kv: Pick<Storage, "getItem"> = globalThis.localStorage): Mark | null {
+  const account = kv.getItem(ACCOUNT_KEY);
+  const mark = account ? readMarks(kv, id)[account] : undefined;
+  return mark?.head && !mark.gone ? mark : null;
+}
+
 /** The latest copy of a project that Drive has confirmed, for the warnings; null when there is none. */
 export function driveCopy(id: string, kv: Pick<Storage, "getItem"> = globalThis.localStorage): { at: string; revision: number } | null {
   let found: { at: string; revision: number } | null = null;

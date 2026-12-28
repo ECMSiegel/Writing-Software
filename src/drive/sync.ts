@@ -17,6 +17,7 @@ import { projectOrigin } from "../model";
 import { wordsOf } from "../save-queue";
 import { type Drive, type DriveFile, DriveError } from "./driveApi";
 import { type Mark, MARK_PREFIX, type Marks, noteSave, readMarks, writeMarks } from "./marks";
+import { CONFLICT, NEWER_OPEN, NEWER_WAITS, OTHER_ACCOUNT, TRASHED } from "./words";
 
 export type Info = {
   revision: number;
@@ -65,11 +66,7 @@ export type Clock = {
   after(ms: number, run: () => void): () => void;
 };
 
-export const CONFLICT = "This project was changed here and on another computer. Both are kept, as two projects.";
-export const NEWER_WAITS = "A newer copy is in Drive. It comes in when you open the project.";
-export const NEWER_OPEN = "A newer copy is in Drive. Close this project's tab, then open the project again to get it.";
-export const TRASHED = "This project is no longer in Drive.";
-export const OTHER_ACCOUNT = "This project is kept in the Drive of another account, not in this one.";
+export { CONFLICT, NEWER_OPEN, NEWER_WAITS, OTHER_ACCOUNT, TRASHED };
 
 /** An upload waits this long after the last save, and between two of one project. */
 const SOON_MS = 20_000;
@@ -99,7 +96,10 @@ export type EngineOptions = {
   kv: Storage;
   clock: Clock;
   account: string;
-  publish(projects: Record<string, ProjectState>, elsewhere: Elsewhere[]): void;
+  /** `looked`: Drive and every project here have been gone through at least once. */
+  publish(projects: Record<string, ProjectState>, elsewhere: Elsewhere[], looked: boolean): void;
+  /** A project here was added or replaced; `kept`: one was kept twice. */
+  changed?(kept?: { id: string; copy: string }): void;
   /** Drive wants the writer to sign in again. */
   lost(): void;
   /** Whether the page is hidden: nothing then waits. */
@@ -121,6 +121,7 @@ export function createEngine(o: EngineOptions) {
   /** How many saves of each project have been told of. */
   const saves = new Map<string, number>();
   let listTries = 0;
+  let looked = false;
   let cancel: (() => void) | null = null;
   let cancelList: (() => void) | null = null;
   let pumping: Promise<void> | null = null;
@@ -132,7 +133,7 @@ export function createEngine(o: EngineOptions) {
     if (stopped) throw new Stopped();
   };
   const publish = () => {
-    if (!stopped) o.publish({ ...states }, elsewhere);
+    if (!stopped) o.publish({ ...states }, elsewhere, looked);
   };
   const say = (id: string, state: ProjectState | null) => {
     if (state) states[id] = state;
@@ -198,15 +199,16 @@ export function createEngine(o: EngineOptions) {
     }
   }
   /** Writing found in Drive that this browser may not have: kept here as a project of its own, to be sent as one. */
-  async function keepHere(file: Unpacked): Promise<string> {
+  async function keepHere(from: string, file: Unpacked): Promise<string> {
     const other = await add(file);
+    if (other !== from) o.changed?.({ id: from, copy: other });
     claim(other);
     due.set(other, clock.now() + (o.hidden() ? 0 : SOON_MS));
     return other;
   }
 
   /** After an upload: a revision between the one this browser knew and its own was written over unseen. */
-  async function slipped(fileId: string, sent: NonNullable<Mark["sending"]>, mine: DriveFile): Promise<boolean> {
+  async function slipped(id: string, fileId: string, sent: NonNullable<Mark["sending"]>, mine: DriveFile): Promise<boolean> {
     let found = false;
     const all = await drive.revisions(fileId);
     const at = (id?: string) => all.find((r) => r.id === id)?.modifiedTime;
@@ -216,7 +218,7 @@ export function createEngine(o: EngineOptions) {
       if (r.id === sent.from || r.id === mine.headRevisionId || r.modifiedTime < low || r.modifiedTime > high) continue;
       const file = await readRevision(fileId, r.id);
       if (!file || file.fingerprint === sent.fp) continue;
-      await keepHere(file);
+      await keepHere(id, file);
       found = true;
     }
     return found;
@@ -243,7 +245,7 @@ export function createEngine(o: EngineOptions) {
           continue;
         }
         // It landed. What came before it was written over; what came after is met as any newer head is.
-        for (const unseen of before) await keepHere(unseen);
+        for (const unseen of before) await keepHere(id, unseen);
         keep(id, {
           fileId, head: r.id, headAt: r.modifiedTime, fp: sent.fp, was: sent.was, revision: sent.revision,
           stamp: sent.stamp, sentAt: clock.now(), ...((mark.conflict || before.length) && { conflict: true }),
@@ -259,7 +261,7 @@ export function createEngine(o: EngineOptions) {
    * False: it turned out that this project holds what the file does.
    */
   async function keepBoth(id: string, now: DriveFile, file: Unpacked): Promise<boolean> {
-    const other = await keepHere(file);
+    const other = await keepHere(id, file);
     if (other === id) return false;
     if (!markOf(other)?.fileId) {
       const info = (await shelf.info(other))!;
@@ -298,6 +300,7 @@ export function createEngine(o: EngineOptions) {
       if (open && !info.journal && (await shelf.replace(id, seen, { revision: mark.revision!, fp: mark.fp! }, still))) {
         const after = (await shelf.info(id))!;
         link(after.revision, after.stamp);
+        o.changed?.();
         // The replace's own save is no writing of the writer's.
         say(id, sentState(markOf(id)!));
         return true;
@@ -364,7 +367,7 @@ export function createEngine(o: EngineOptions) {
     // Noted before Drive is asked to change anything.
     keep(id, { ...mark, fileId, sending });
     const made = await drive.upload(fileId, meta, bytes, create);
-    const unseen = await slipped(fileId, sending, made);
+    const unseen = await slipped(id, fileId, sending, made);
     const next: Mark = {
       fileId, head: made.headRevisionId, headAt: made.modifiedTime, fp, was, revision, stamp,
       sentAt: clock.now(), bytes: bytes.length, ...((unseen || (create && mark.conflict)) && { conflict: true }),
@@ -479,7 +482,10 @@ export function createEngine(o: EngineOptions) {
       const spaced = sentAt === undefined ? now : Math.min(sentAt, now) + apart(bytes);
       const held = tries.has(id) ? (due.get(id) ?? now) : now;
       due.set(id, o.hidden() ? now : Math.max(soon, spaced, held));
-      if (states[id]?.state === "sent") say(id, { state: "waiting" });
+      // Said from the save on, also of a new project; an upload under way and a trouble say more, and stay.
+      const was = states[id];
+      if (!was || was.state === "sent" || was.state === "conflict" || (was.state === "waiting" && was.message))
+        say(id, { state: "waiting" });
       schedule();
     } catch (e) {
       failed(id, e);
@@ -490,6 +496,7 @@ export function createEngine(o: EngineOptions) {
     const taken = new Set(known.map((id) => markOf(id)?.fileId));
     elsewhere = files.filter((f) => !taken.has(f.id)).map((f) =>
       ({ fileId: f.id, title: titleOf(f.name), modifiedAt: f.modifiedTime, bytes: Number(f.size ?? 0) }));
+    looked = true;
     publish();
   }
 
@@ -612,6 +619,7 @@ export function createEngine(o: EngineOptions) {
             say(id, sentState(markOf(id)!));
           }
           forElsewhere(fileId);
+          o.changed?.();
           return id;
         } finally {
           adding -= 1;

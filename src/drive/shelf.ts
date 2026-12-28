@@ -9,11 +9,8 @@ import { projectOrigin } from "../model";
 import { collectJournal, strayEntries } from "../recoveryCopy";
 import { storage } from "../storage";
 import { home } from "../storeHomes/home";
-import { broughtIn } from "../web/browserFacts";
+import { untouchedWelcome } from "../web/browserFacts";
 import { type Shelf, stampOf } from "./sync";
-
-/** Holds the id of the Welcome project, which web/welcome.ts brought in. */
-const WELCOMED = "folio.web.welcomed";
 
 /** A sync record of a file in Drive; the warnings leave these to Drive's own marks. */
 const fromDrive = (id: string) => {
@@ -40,7 +37,7 @@ export const webShelf: Shelf = {
       // As a carried copy asks it: a section on its own in the journal is writing too.
       journal: hasJournal(id) || !!(collectJournal(localStorage, id) ?? strayEntries(localStorage, id)),
       aside: items.some((p) => p.id === id),
-      untouched: localStorage.getItem(WELCOMED) === id && (await broughtIn(id)),
+      untouched: await untouchedWelcome(id),
     };
   },
   read: readStoredBundle,

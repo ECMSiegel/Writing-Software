@@ -483,3 +483,69 @@ describe("the writer's own choices in Drive", () => {
     expect(await driveTexts()).toEqual(["one two"]);
   });
 });
+
+describe("what the interface is told", () => {
+  it("is waiting from the first save of a new project, and after a save over a kept-twice project", async () => {
+    await signIn(a);
+    const id = a.create("Tides");
+    expect(a.states[id]).toEqual({ state: "waiting" });
+    await world.later(MINUTE);
+    expect(a.states[id].state).toBe("sent");
+    await signIn(b);
+    const there = await world.run(b, () => b.engine!.openFromDrive(b.elsewhere[0].fileId));
+    a.write(id, "from-a");
+    b.write(there, "from-b");
+    await world.later(2 * MINUTE);
+    await world.later(2 * MINUTE);
+    const [late, mine] = a.states[id].state === "conflict" ? [a, id] : [b, there];
+    expect(late.states[mine]).toMatchObject({ state: "conflict", message: CONFLICT });
+    late.write(mine, "more");
+    expect(late.states[mine]).toEqual({ state: "waiting" });
+  });
+
+  it("is waiting again when something is written while a newer copy waits", async () => {
+    const { id, there } = await both();
+    a.write(id, "two");
+    await world.later(2 * MINUTE);
+    await sync(b);
+    expect(b.states[there].message).toBe(NEWER_WAITS);
+    b.write(there, "mine");
+    expect(b.states[there]).toEqual({ state: "waiting" });
+  });
+
+  it("has not looked until Drive has been gone through", async () => {
+    a.create("Tides");
+    const done = a.signIn();
+    await world.settle();
+    expect(a.goneThrough).toBe(false);
+    await world.drain();
+    await done;
+    await world.later(MINUTE);
+    expect(a.goneThrough).toBe(true);
+    // Drive cannot be reached: nothing is claimed of it.
+    const cut = a.signIn();
+    await world.drain(() => "lost");
+    await cut;
+    expect(a.goneThrough).toBe(false);
+  });
+
+  it("hears of a project added or replaced, and names the two that were kept", async () => {
+    const { id, there } = await both();
+    a.changes = [];
+    b.changes = [];
+    a.write(id, "two");
+    await world.later(2 * MINUTE);
+    await open(b, there);
+    expect(b.changes).toEqual([undefined]);
+    b.open.clear();
+    b.changes = [];
+    a.write(id, "from-a");
+    await world.later(2 * MINUTE);
+    b.write(there, "from-b");
+    await world.later(2 * MINUTE);
+    await world.later(2 * MINUTE);
+    const [late, mine] = a.projects.size === 2 ? [a, id] : [b, there];
+    const copy = [...late.projects.keys()].find((k) => k !== mine)!;
+    expect(late.changes.filter(Boolean)).toEqual([{ id: mine, copy }]);
+  });
+});

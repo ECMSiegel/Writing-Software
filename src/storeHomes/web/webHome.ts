@@ -78,8 +78,6 @@ const stored = (id: string, made = false): void => {
       // the writing is stored either way
     }
 };
-/** Settled once this page has put a project among those kept here, by whatever way. */
-export const firstStored = new Promise<void>((resolve) => onStored(() => resolve()));
 
 const run = async <T>(stores: StoreName[], mode: "readonly" | "readwrite", fn: (t: IDBTransaction) => Promise<T>) =>
   tx(await openWebDb(), stores, mode, fn);

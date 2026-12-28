@@ -9,7 +9,7 @@ export const GROUPS: Record<TabId, string[]> = {
   writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check"],
   shortcuts: [],
   goals: [],
-  storage: ["Recently deleted", "Backups"],
+  storage: ["Recently deleted", "Backups", "Google Drive"],
 };
 
 /** Ids of settings that are not rows of Settings: Document setup or Research draws them. */

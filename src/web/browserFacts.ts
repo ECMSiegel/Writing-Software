@@ -52,14 +52,19 @@ async function still(id: string, ...revisions: (number | null | undefined)[]): P
 /** Nothing was changed since the project was brought in. */
 export const broughtIn = (id: string): Promise<boolean> => still(id, cameAt(id));
 
+/** The Welcome project (web/welcome.ts) as it was brought in: nothing of the writer's own. */
+export const untouchedWelcome = async (id: string): Promise<boolean> =>
+  globalThis.localStorage?.getItem("folio.web.welcomed") === id && broughtIn(id);
+
 export async function readBrowserFacts(): Promise<BrowserFacts> {
   const [estimate, kept, { projects }] = await Promise.all([storageEstimate(), persisted(), storage.list()]);
+  const welcome = await Promise.all(projects.map(({ id }) => untouchedWelcome(id)));
   return {
     safari: isSafari() && !matchMedia("(display-mode: standalone)").matches,
     online: navigator.onLine,
     estimate,
     persisted: kept,
-    projects: await Promise.all(projects.map(async ({ id, title, updatedAt }) => {
+    projects: await Promise.all(projects.filter((_, i) => !welcome[i]).map(async ({ id, title, updatedAt }) => {
       // What Drive has confirmed counts as a copy, as one saved by the writer does.
       const kept = driveCopy(id);
       const saved = readLastCopy(id);

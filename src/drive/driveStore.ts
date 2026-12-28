@@ -15,6 +15,12 @@ export type DriveState = {
   phase: "off" | "signing-in" | "on" | "reconnect" | "unavailable";
   projects: Record<string, ProjectState>;
   elsewhere: Elsewhere[];
+  /** Drive has been gone through: until then `projects` does not tell of all of them. */
+  looked?: boolean;
+  /** Moves when the engine adds or replaces a project here. */
+  changed?: number;
+  /** The projects it kept twice, each with the second one. */
+  kept?: { id: string; copy: string }[];
   /** Why the last press did not sign in or out. */
   message?: string;
 };
@@ -119,7 +125,11 @@ export function createDriveStore(env: Env) {
       kv: env.kv,
       clock: env.clock,
       account: email,
-      publish: (projects, elsewhere) => void (engine === next && set({ projects, elsewhere })),
+      publish: (projects, elsewhere, looked) => void (engine === next && set({ projects, elsewhere, looked })),
+      changed: (kept) => {
+        if (engine === next)
+          set({ changed: (state.changed ?? 0) + 1, ...(kept && { kept: [...(state.kept ?? []), kept] }) });
+      },
       lost: () => {
         if (engine !== next) return;
         engine = null;
@@ -128,7 +138,7 @@ export function createDriveStore(env: Env) {
       hidden: env.hidden,
     });
     engine = next;
-    set({ account: { email }, phase: "on", projects: {}, elsewhere: [], message: undefined });
+    set({ account: { email }, phase: "on", projects: {}, elsewhere: [], looked: undefined, message: undefined });
     looked = env.clock.now();
     void next.check();
   }
@@ -208,7 +218,7 @@ export function createDriveStore(env: Env) {
       }
       drop();
       env.kv.removeItem(ACCOUNT_KEY);
-      set({ ...OFF, message: undefined });
+      set({ ...OFF, looked: undefined, kept: undefined, message: undefined });
     },
     openFromDrive: async (fileId: string): Promise<string> => signedIn().openFromDrive(fileId),
     putBack: async (projectId: string): Promise<void> => signedIn().putBack(projectId),

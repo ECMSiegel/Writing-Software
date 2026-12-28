@@ -1,4 +1,6 @@
 /** What a writer must know when this browser holds their writing. */
+import type { DriveState } from "../drive/driveStore";
+import { unsent } from "../drive/words";
 import type { BrowserFacts } from "./browserFacts";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -10,8 +12,18 @@ export const SAFARI =
 export const NOT_PROMISED = "This browser has not promised to keep your writing.";
 export const OFFLINE = "You are offline; everything still saves in this browser.";
 
-/** The foot of the Projects page. */
-export const storageNote = () => "Stored in this browser only -- save a copy now and then.";
+/** The foot of the Projects page: where the writing is, by the state of Google Drive. */
+export function storageNote(drive: DriveState | null = null): string {
+  if (!drive?.account) return "Stored in this browser only -- save a copy now and then.";
+  if (drive.phase === "reconnect" || drive.phase === "signing-in")
+    return "Kept in this browser -- sign in with Google again to send changes to Drive.";
+  if (drive.phase === "unavailable") return "Kept in this browser -- Drive cannot be reached just now.";
+  const projects = Object.values(drive.projects);
+  if (projects.some(unsent)) return "Kept in this browser -- some changes are not in Drive yet.";
+  if (drive.phase !== "on" || !drive.looked) return "Kept in this browser -- looking at Drive…";
+  if (projects.some((p) => p.state === "not-in-drive")) return "Kept in this browser -- not every project is in Drive.";
+  return "Kept in this browser and in your Google Drive.";
+}
 
 const cut = (title: string) => (title.length > 40 ? `${[...title].slice(0, 40).join("").trimEnd()}…` : title);
 

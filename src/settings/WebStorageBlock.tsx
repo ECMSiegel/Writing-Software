@@ -4,7 +4,9 @@ import { createPortal, flushSync } from "react-dom";
 import { working } from "../app/atWork";
 import { DialogResult, ModalFrame } from "../app/ProjectDialogs";
 import { saveEverything } from "../app/saveGate";
+import { ACCOUNT_KEY } from "../drive/marks";
 import { saveFile } from "../native/saveFile";
+import { useDrive } from "../drive/useDrive";
 import { wordsOf } from "../save-queue";
 import { home } from "../storeHomes/home";
 import type { RecoveryCopy } from "../storeHomes/types";
@@ -19,6 +21,7 @@ export function WebStorageBlock() {
   const [used, setUsed] = useState("");
   const [kept, setKept] = useState("");
   const [removing, setRemoving] = useState(false);
+  const signedIn = !!useDrive()?.state.account;
   useEffect(() => {
     void storageEstimate().then((e) => setUsed(e ? `${size(e.used)} of ${size(e.quota)}` : "Unknown"));
     void persisted().then((is) => setKept(is === null ? "Unknown" : is ? "Yes" : "No"));
@@ -33,7 +36,9 @@ export function WebStorageBlock() {
         <span className="row-label">Protected by your browser</span>
         <span className="row-value">{kept}</span>
       </div>
-      <p className="quiet-note">Clearing this site's data in your browser still removes everything.</p>
+      <p className="quiet-note">
+        Clearing this site's data in your browser still removes everything{signedIn ? " kept here" : ""}.
+      </p>
       <div className="row">
         <button type="button" className="text-danger" onClick={() => setRemoving(true)}>
           Remove everything from this browser...
@@ -51,6 +56,8 @@ function RemoveDialog({ onClose }: { onClose: () => void }) {
   const [shown, setShown] = useState<RecoveryCopy[]>([]);
   const [version, setVersion] = useState(0);
   const [keptCopies, setKeptCopies] = useState(0);
+  // Read once: the removal itself takes the sign-in away.
+  const [signedIn] = useState(() => !!localStorage.getItem(ACCOUNT_KEY));
   useEffect(() => {
     // A list that cannot be read is still offered: saving it says why.
     home().listKeptCopies!().then((copies) => setKeptCopies(copies.length), () => setKeptCopies(1));
@@ -93,6 +100,7 @@ function RemoveDialog({ onClose }: { onClose: () => void }) {
       <p className="dialog-body">
         This removes every project, every version, every recovery copy kept for you and any writing not yet saved, with
         your settings, templates and added fonts. This cannot be undone.
+        {signedIn && " What is already in Google Drive stays there; what has not reached it is lost."}
       </p>
       <CopyList onResult={setLine} extra={recovery} busy={busy} version={version} />
       <DialogResult text={line} />

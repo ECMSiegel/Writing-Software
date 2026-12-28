@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AppContext } from "../../actions/context";
 import { focusMounted } from "../../editor/restorePlace";
-import { firstStored } from "../../storeHomes/web/webHome";
+import { onStored } from "../../storeHomes/web/webHome";
 import { type BrowserFacts, doneThisSession, noteDone, readBrowserFacts } from "../../web/browserFacts";
 import { CopyList } from "../../web/CopyList";
 import { requestPersistence } from "../../web/persist";
@@ -11,6 +11,18 @@ import { DialogResult, ModalFrame } from "../ProjectDialogs";
 import { editsHeld, saveEverything } from "../saveGate";
 
 const WARNED = "folio.web.warned";
+
+/** Resolves after the first store that leaves something of the writer's own here: a new or a changed project. */
+const firstOfTheirOwn = () => new Promise<void>((resolve) => {
+  let found = false;
+  const look = () => readBrowserFacts().then(({ projects }) => {
+    if (!projects.length) return;
+    found = true;
+    resolve();
+  }, () => {});
+  // A moment after: what tells a project from a file apart is noted once it is stored.
+  onStored(() => void (found || setTimeout(look)));
+});
 
 /** The browser version only: one notice a session of what puts the writing at risk, and a save when the page is hidden. */
 function WebNotices({ ctx }: { ctx: AppContext }) {
@@ -51,9 +63,10 @@ function WebNotices({ ctx }: { ctx: AppContext }) {
       app.current.notify(said.join(" "), { label: "Save a copy", run: copy });
     };
     readBrowserFacts()
-      // None stored yet: told once one is and the browser, asked to keep it, has answered. Firefox asks the writer, who
-      // may leave that open: after ten seconds nothing is promised, and that is told.
-      .then((facts) => (facts.projects.length ? facts : firstStored
+      // Nothing of the writer's own yet (the Welcome project as it came is none): told once there is, and the browser,
+      // asked to keep it, has answered. Firefox asks the writer, who may leave that open: after ten seconds nothing is
+      // promised, and that is told.
+      .then((facts) => (facts.projects.length ? facts : firstOfTheirOwn()
         .then(() => Promise.race([requestPersistence(), new Promise((go) => setTimeout(go, 10_000))])).then(readBrowserFacts)))
       .then(say, () => {}); // a list that cannot be read is said by the Projects page
     return () => {

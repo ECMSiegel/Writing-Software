@@ -20,7 +20,7 @@ describe("Settings group order", () => {
       writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check"],
       shortcuts: [],
       goals: [],
-      storage: ["Recently deleted", "Backups"],
+      storage: ["Recently deleted", "Backups", "Google Drive"],
     });
     for (const { id } of TABS) {
       const names = byGroup(drawn().filter((def) => def.tab === id)).map(([name]) => name);

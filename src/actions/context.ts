@@ -9,6 +9,8 @@ import type { PaneContent } from "../split";
 export type AppCommands = {
   /** Opens a link through the usual project loading and save path. */
   openProjectLink?: (projectId: string, sectionId: string | null) => Promise<void>;
+  /** The browser version with Drive: closes the project's tab and opens it again, so that a newer copy comes in first. */
+  reopenProject?: (projectId: string) => Promise<void>;
   /** Opens the project a backup was restored as, and closes Settings. False: it is not on screen (another dialog is up). */
   openRestored: (projectId: string) => Promise<boolean>;
   /** Moves a project to the Trash the safe way: saves first, snapshots, sets it aside with its date, closes its tabs, offers Undo. */

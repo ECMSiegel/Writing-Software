@@ -46,6 +46,9 @@ export class Browser {
   account = EMAIL;
   states: Record<string, ProjectState> = {};
   elsewhere: Elsewhere[] = [];
+  goneThrough = false;
+  /** What the engine told of projects added or replaced here. */
+  changes: ({ id: string; copy: string } | undefined)[] = [];
   /** Moves at a reload: what the page before asked for is then never answered. */
   life = 0;
   lostSignIn = 0;
@@ -81,16 +84,19 @@ export class Browser {
       kv: this.storage,
       clock: this.clock,
       account,
-      publish: (projects, elsewhere) => {
+      publish: (projects, elsewhere, looked) => {
         if (this.engine !== engine) return;
         this.states = projects;
         this.elsewhere = elsewhere;
+        this.goneThrough = looked;
       },
+      changed: (kept) => void this.changes.push(kept),
       lost: () => void this.lostSignIn++,
       hidden: () => false,
     });
     this.engine = engine;
     this.states = {};
+    this.goneThrough = false;
     return this.in(() => engine.check());
   }
   signOut(): void {

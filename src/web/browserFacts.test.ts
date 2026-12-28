@@ -77,3 +77,22 @@ describe("a project Drive holds", () => {
     expect(await said()).not.toEqual([]);
   });
 });
+
+describe("the Welcome project", () => {
+  const welcome = () => {
+    sync = { originId: "o", revision: 5, receivedFp: "f" };
+    vi.stubGlobal("localStorage", { getItem: (key: string) => (key === "folio.web.welcomed" ? "p" : null) });
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is nothing of the writer's own while it is as it was brought in", async () => {
+    welcome();
+    expect((await readBrowserFacts()).projects).toEqual([]);
+  });
+
+  it("is the writer's once it is changed", async () => {
+    welcome();
+    stored.revision = 6;
+    expect(await said()).toEqual([ONLY_COPY, BARE]);
+  });
+});

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { AppContext } from "../../actions/context";
+import { withdrawNotice } from "../../components/noticeQueue";
 import { applyUpdate, registerServiceWorker } from "../../web/registerSw";
 import { defineOverlay } from "../overlays";
 
@@ -8,7 +9,11 @@ function WebUpdate({ ctx }: { ctx: AppContext }) {
   const notify = useRef(ctx.notify);
   notify.current = ctx.notify;
   useEffect(() => {
-    const offer = (text: string) => notify.current(text, { label: "Update now", run: () => void update() });
+    // Several parts of the app can be lost at once: one offer waits, not one for each.
+    const offer = (text: string) => {
+      withdrawNotice(text);
+      notify.current(text, { label: "Update now", run: () => void update() });
+    };
     const update = async () => {
       notify.current("");
       const done = await applyUpdate();
