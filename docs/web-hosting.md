@@ -61,7 +61,7 @@ and it is not part of the project. It must be version 4.20 or newer.
    ```
 
    The deploy makes the DNS record and the certificate for `app`. It refuses if `app` already has a CNAME record:
-   delete that record first. The site now works; **Save to Google Drive** does not, until the three secrets are there.
+   delete that record first. The site now works; **Sign into Google Drive** does not, until the three secrets are there.
 
 Updating later is the same build, check and `npx wrangler@4 deploy`.
 

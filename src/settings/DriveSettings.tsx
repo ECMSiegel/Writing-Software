@@ -101,7 +101,7 @@ export function DriveFolder() {
   if (!drive) return null;
   const { state, store } = drive;
   const quiet = noFolder(state);
-  if (quiet) return <div className="stack"><p className="quiet-note">{quiet}</p></div>;
+  if (quiet) return <div className="row"><p className="quiet-note">{quiet}</p></div>;
   const link = (label: string, onClick: () => void) => (
     <div className="row">
       <button type="button" className="settings-text-action" onClick={onClick}>{label}</button>
