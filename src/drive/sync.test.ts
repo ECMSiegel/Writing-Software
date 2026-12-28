@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unpackCarryFile } from "../carry/unpack";
 import { DRIVE_FULL } from "./driveApi";
+import { DAMAGED } from "./words";
+import { webShelf } from "./shelf";
 import { CONFLICT, NEWER_OPEN, NEWER_WAITS, OTHER_ACCOUNT, TRASHED } from "./sync";
 import { type Browser, EMAIL, random, steady, World } from "./testWorld";
 
@@ -334,7 +336,37 @@ describe("two computers", () => {
     expect(b.states[there]).toMatchObject({ state: "conflict", message: CONFLICT });
     expect((await driveTexts()).sort()).toEqual(["one from-a", "one from-b"]);
     expect(world.unseen).toEqual([]);
+    // The file of A now holds B's writing, which was not made from A's: opening does not put it in the place of A's.
+    a.open.clear();
+    await open(a, id);
+    expect(a.text(id)).toBe("one from-a");
   });
+
+  for (const [what, off] of [
+    ["has writing in its recovery journal", () => {
+      const { info } = webShelf;
+      vi.spyOn(webShelf, "info").mockImplementation(async (id) => {
+        const found = await info(id);
+        return found && { ...found, journal: true };
+      });
+    }],
+    ["would lose its tie to its History", () => void vi.spyOn(webShelf, "canReplace").mockResolvedValue(false)],
+  ] as const)
+    it(`opening does not replace a project that ${what}`, async () => {
+      const { id, there } = await both();
+      b.write(there, "more");
+      await world.later(5 * MINUTE);
+      off();
+      try {
+        a.open.clear();
+        await open(a, id);
+        expect(a.text(id)).toBe("one");
+        await world.later(5 * MINUTE);
+        expect(a.text(id)).toBe("one");
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
 
   it("the slipped upload is still found when the tab is closed right after the write", async () => {
     const { id, there } = await both();
@@ -358,6 +390,131 @@ describe("two computers", () => {
     expect(b.words()).toContain("from-a");
     expect((await driveTexts()).sort()).toEqual(["one from-a", "one from-b"]);
   });
+});
+
+/** What waits runs, up to the upload, which is handed over unanswered. */
+async function upToPut(who: Browser) {
+  world.time += 3 * MINUTE;
+  for (const timer of [...who.timers]) if (who.timers.delete(timer)) who.in(() => timer.run());
+  await world.settle();
+  while (world.pending[0].method !== "PUT") {
+    world.pending.shift()!.answer("ok");
+    await world.settle();
+  }
+  return world.pending.shift()!;
+}
+/** The stalled upload arrives just before the next one is written. */
+const landsFirst = (p: { method: string }) => {
+  if (p.method === "PUT") for (const land of world.late.splice(0)) land();
+  return "ok" as const;
+};
+/** The stalled upload arrives when all is quiet again, over what was sent after it. */
+const landsLast = () => "ok" as const;
+
+describe("an upload that was given up and lands after all", () => {
+  for (const [when, how] of [["before the next one", landsFirst], ["after the next one", landsLast]] as const)
+    for (const first of [true, false])
+      it(`is the project's own older writing: ${first ? "the first" : "a later"} upload, landing ${when}`, async () => {
+        await signIn(a);
+        const id = a.create("Tides");
+        a.write(id, "one");
+        if (!first) {
+          await world.later(3 * MINUTE);
+          a.write(id, "two");
+        }
+        (await upToPut(a)).answer("late");
+        await world.settle();
+        void a.reload();
+        a.write(id, "three");
+        await world.drain(how);
+        await world.later(5 * MINUTE, how);
+        for (const land of world.late.splice(0)) land();
+        await sync(a);
+        for (let i = 0; i < 4; i++) await world.later(5 * MINUTE);
+        const all = first ? "one three" : "one two three";
+        expect(a.projects.size).toBe(1);
+        expect(await driveTexts()).toEqual([all]);
+        expect(a.states[id].state).toBe("sent");
+        expect(a.changes.filter(Boolean)).toEqual([]);
+      });
+
+  it("and another computer that took it in still gets the newer writing with no second project", async () => {
+    await signIn(a);
+    const id = a.create("Tides");
+    a.write(id, "one");
+    await world.later(3 * MINUTE);
+    a.write(id, "two");
+    (await upToPut(a)).answer("late");
+    await world.settle();
+    a.signOut();
+    for (const land of world.late.splice(0)) land();
+    await signIn(b);
+    const there = await world.run(b, () => b.engine!.openFromDrive(files()[0].id));
+    expect(b.text(there)).toBe("one two");
+    a.write(id, "three");
+    await signIn(a);
+    await open(b, there);
+    expect(b.text(there)).toBe("one two three");
+    expect([a.projects.size, b.projects.size, files().length]).toEqual([1, 1, 1]);
+  });
+
+  it("over another computer's writing: that is kept, and goes to Drive again", async () => {
+    const { id, there } = await both();
+    a.write(id, "mine");
+    (await upToPut(a)).answer("late");
+    await world.settle();
+    a.signOut();
+    b.write(there, "theirs");
+    await world.later(5 * MINUTE);
+    for (const land of world.late.splice(0)) land();
+    a.write(id, "more");
+    b.signOut();
+    await signIn(a);
+    expect(a.words()).toContain("theirs");
+    await world.later(5 * MINUTE);
+    expect((await driveTexts()).sort()).toEqual(["one mine more", "one theirs"]);
+    expect(world.unseen).toEqual([]);
+  });
+
+  it("long after, over what another computer made of the newer writing: that is kept too", async () => {
+    const { id, there } = await both();
+    a.write(id, "mine");
+    (await upToPut(a)).answer("late");
+    await world.settle();
+    void a.reload();
+    a.write(id, "more");
+    await world.drain();
+    await world.later(5 * MINUTE);
+    a.signOut();
+    await open(b, there);
+    b.write(there, "theirs");
+    await world.later(5 * MINUTE);
+    expect(await driveTexts()).toEqual(["one mine more theirs"]);
+    for (const land of world.late.splice(0)) land();
+    b.signOut();
+    await signIn(a);
+    expect(a.words()).toContain("theirs");
+    expect((await driveTexts()).sort()).toEqual(["one mine more", "one mine more theirs"]);
+  });
+});
+
+it("a file that is no project any more is left alone, and Put back makes a new one", async () => {
+  await signIn(a);
+  const id = a.create("Tides");
+  a.write(id, "one");
+  await world.later(3 * MINUTE);
+  const [old] = files();
+  old.revisions.push({ id: "bad", modifiedTime: new Date(world.time).toISOString(), data: new Uint8Array([1, 2, 3]) });
+  a.write(id, "two");
+  await world.later(5 * MINUTE);
+  await sync(a);
+  expect(a.states[id]).toEqual({ state: "not-in-drive", message: DAMAGED });
+  await world.run(a, () => a.engine!.putBack(id));
+  await world.later(5 * MINUTE);
+  expect(a.states[id].state).toBe("sent");
+  expect(old.revisions.at(-1)!.id).toBe("bad");
+  const [made] = files().filter((f) => f !== old);
+  expect(await textIn(world.drive.head(made).data)).toBe("one two");
 });
 
 describe("the writer's own choices in Drive", () => {

@@ -2,6 +2,12 @@
 const API = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 const FIELDS = "id,name,headRevisionId,modifiedTime,size,trashed,appProperties";
+/** After this a request is given up and tried again: a network can go quiet without breaking. */
+const QUIET_MS = 60_000;
+/** The time for a file, at 50 kB a second. */
+const timeFor = (bytes: number) => QUIET_MS + Math.ceil(bytes / 50);
+/** A download does not say its size before. */
+const DOWNLOAD_MS = 10 * 60_000;
 const FOLDER = "application/vnd.google-apps.folder";
 
 export type DriveFile = {
@@ -29,18 +35,20 @@ export type Drive = ReturnType<typeof driveApi>;
 
 /** `token(true)` asks for a new one, after Drive refused the last. */
 export function driveApi(token: (fresh: boolean) => Promise<string>, fetcher: typeof fetch = (...a) => fetch(...a)) {
-  async function send(url: string, init: RequestInit = {}, fresh = false): Promise<Response> {
+  async function send(url: string, init: RequestInit = {}, ms = QUIET_MS, fresh = false): Promise<Response> {
     const access = await token(fresh);
     let response: Response;
     try {
-      response = await fetcher(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${access}` } });
+      response = await fetcher(url, {
+        ...init, signal: AbortSignal.timeout(ms), headers: { ...init.headers, Authorization: `Bearer ${access}` },
+      });
     } catch {
       throw new DriveError("busy", UNREACHED);
     }
     if (response.ok) return response;
     const { status } = response;
     if (status === 401) {
-      if (!fresh) return send(url, init, true);
+      if (!fresh) return send(url, init, ms, true);
       throw new DriveError("auth", "Reconnect Google Drive.");
     }
     const reason: string = (await response.json().catch(() => null))?.error?.errors?.[0]?.reason ?? "";
@@ -112,7 +120,7 @@ export function driveApi(token: (fresh: boolean) => Promise<string>, fetcher: ty
       if (!session) throw new DriveError("busy", UNREACHED);
       let done: Response;
       try {
-        done = await send(session, { method: "PUT", headers: { "Content-Type": "application/zip" }, body: data as BodyInit });
+        done = await send(session, { method: "PUT", headers: { "Content-Type": "application/zip" }, body: data as BodyInit }, timeFor(data.length));
       } catch (e) {
         // A 404 here is the session that ran out, not the file.
         if (e instanceof DriveError && e.kind === "gone") throw new DriveError("busy", UNREACHED);
@@ -126,7 +134,7 @@ export function driveApi(token: (fresh: boolean) => Promise<string>, fetcher: ty
     revisions: (id: string) =>
       all<Revision>(`${file(id)}/revisions?pageSize=1000&fields=nextPageToken,revisions(id,modifiedTime)`, "revisions"),
     async revision(id: string, revision: string): Promise<Uint8Array> {
-      const response = await send(`${file(id)}/revisions/${encodeURIComponent(revision)}?alt=media`);
+      const response = await send(`${file(id)}/revisions/${encodeURIComponent(revision)}?alt=media`, {}, DOWNLOAD_MS);
       try {
         return new Uint8Array(await response.arrayBuffer());
       } catch {

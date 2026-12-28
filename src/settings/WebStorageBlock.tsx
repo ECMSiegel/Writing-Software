@@ -101,6 +101,8 @@ function RemoveDialog({ onClose }: { onClose: () => void }) {
         This removes every project, every version, every recovery copy kept for you and any writing not yet saved, with
         your settings, templates and added fonts. This cannot be undone.
         {signedIn && " What is already in Google Drive stays there; what has not reached it is lost."}
+        {signedIn && !navigator.onLine && " You are offline, so this browser stays signed in to Google for this site. To end " +
+          "that too, connect first."}
       </p>
       <CopyList onResult={setLine} extra={recovery} busy={busy} version={version} />
       <DialogResult text={line} />

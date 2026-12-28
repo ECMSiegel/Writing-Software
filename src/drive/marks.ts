@@ -20,6 +20,13 @@ export type Mark = {
   bytes?: number;
   /** Written before an upload and removed once it is looked at: what may have landed without this browser knowing. */
   sending?: { from?: string; fromAt?: string; fp: string; was: string[]; revision: number; stamp: string };
+  /**
+   * Uploads given up without knowing whether they land (their fingerprints, shortened, the latest first): one that
+   * lands after all is this project's own older writing, and no other computer's.
+   */
+  given?: string[];
+  /** This head of the file is no project file any more. `gone` stands with it. */
+  damaged?: string;
   /** The file is in Drive's trash, or deleted. It is not sent again until the writer says so. */
   gone?: true;
   /** It was also changed elsewhere, and both were kept. */

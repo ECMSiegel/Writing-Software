@@ -10,6 +10,7 @@ export const CONFLICT = "This project was changed here and on another computer. 
 export const NEWER_WAITS = "A newer copy is in Google Drive. It comes in when you open the project.";
 export const NEWER_OPEN = "A newer copy is in Google Drive. Close this project's tab, then open the project again to get it.";
 export const TRASHED = "This project is no longer in Google Drive.";
+export const DAMAGED = "The file in Google Drive can no longer be read. Put back makes a new one and leaves that one alone.";
 export const OTHER_ACCOUNT = "This project is kept in another account's Google Drive, not in this one.";
 
 export const isNewer = (p: ProjectState) => p.message === NEWER_WAITS || p.message === NEWER_OPEN;

@@ -70,7 +70,10 @@ function ready(lock: WriterLock): WriterLock | null {
   // someone has signed in.
   const drive = import("../drive/driveStore");
   webHome.beforeOpen = async (id) => {
-    if (localStorage.getItem(ACCOUNT_KEY)) await drive.then((m) => m.driveStore.beforeOpen(id)).catch(() => {});
+    if (!localStorage.getItem(ACCOUNT_KEY)) return;
+    // The code itself may not arrive; once it is here it keeps to a time of its own.
+    const late = new Promise<null>((go) => setTimeout(go, 4_000, null));
+    await Promise.race([drive, late]).then((m) => m?.driveStore.beforeOpen(id)).catch(() => {});
   };
   void drive.then((m) => m.startDrive(), () => {});
   return lock;

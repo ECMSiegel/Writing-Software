@@ -318,6 +318,20 @@ describe("Drive's refusals", () => {
     await expect(offline.list()).rejects.toMatchObject({ kind: "busy" });
   });
 
+  it("gives up a request that is never answered, a large file later than a small one", async () => {
+    const times: number[] = [];
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (times.push(ms), AbortSignal.abort()));
+    const never: typeof fetch = (url, init) => new Promise((resolve, reject) => {
+      if (String(url).includes("uploadType")) return resolve(new Response(null, { headers: { Location: "https://up/1" } }));
+      if (init?.signal?.aborted) reject(init.signal.reason);
+    });
+    const drive = driveApi(async () => "t", never);
+    await expect(drive.list()).rejects.toMatchObject({ kind: "busy" });
+    await expect(drive.upload("f", {}, new Uint8Array(10_000_000), true)).rejects.toMatchObject({ kind: "busy" });
+    expect(times).toEqual([60_000, 60_000, 260_000]);
+    timeout.mockRestore();
+  });
+
   it("follows the pages of a long list", async () => {
     const pages = [{ files: [{ id: "1" }], nextPageToken: "next one" }, { files: [{ id: "2" }] }];
     const fetcher = vi.fn(async (_url: string) => Response.json(pages.shift()));

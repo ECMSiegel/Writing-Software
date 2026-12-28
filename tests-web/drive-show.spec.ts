@@ -555,3 +555,41 @@ test("in a window as narrow as a phone, none of it is cut off", async ({ browser
   await settings(b);
   await uncut(b, ["button:has-text('nect Google Drive')", "button:has-text('Sign out')"]);
 });
+
+test("a first project on its way to Drive is not called the only copy; one that cannot go is", async ({ browser }) => {
+  const page = await computer(browser);
+  await signIn(page);
+  // Every notice that was ever there: one goes by itself.
+  await page.addInitScript(() => {
+    const seen = ((window as unknown as { seen: string[] }).seen = []) as string[];
+    new MutationObserver(() => {
+      for (const n of document.querySelectorAll(".notice > span")) if (!seen.includes(n.textContent!)) seen.push(n.textContent!);
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  await create(page, "Tides");
+  await type(page, "Start.");
+  // What the notice waits for in a new session: the browser's answer, ten seconds at most.
+  await page.waitForTimeout(12_000);
+  await hide(page);
+  await sent(page, ["Start."]);
+  await page.waitForTimeout(1_000);
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen.join(" "));
+  expect(seen).not.toMatch(/only copy|with no copy/);
+
+  drive = fakeDrive();
+  drive.full.add(EMAIL);
+  const other = await computer(browser);
+  await signIn(other);
+  await create(other, "Shore");
+  await type(other, "Words.");
+  await hide(other);
+  await expect(notice(other)).toContainText("This browser holds the only copy of your writing.", { timeout: 30_000 });
+});
+
+test("a project opens although the code for Drive never arrives", async ({ browser }) => {
+  const page = await withTides(browser);
+  await page.context().route("**/assets/driveStore-*.js", () => {});
+  await page.reload();
+  await row(page, "Tides").click();
+  await expect(editor(page)).toHaveText("Start.", { timeout: 10_000 });
+});

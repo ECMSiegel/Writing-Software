@@ -7,7 +7,8 @@
  * - Drive cannot be asked to write only then, so after each upload the revisions are looked at, and one that slipped
  *   in is added here as a second project; the look is owed, also over a reload, until it is done;
  * - this browser's project is only replaced by a file that was made from it, and History keeps what was there;
- * - whatever else differs is kept twice.
+ * - whatever else differs is kept twice, but for this project's own older writing: an upload that was given up and
+ *   lands after all.
  */
 import { bundleFingerprint, type StoredBundle } from "../carry/bundle";
 import { CARRY_EXTENSION, NEWER } from "../carry/manifest";
@@ -17,7 +18,7 @@ import { projectOrigin } from "../model";
 import { wordsOf } from "../save-queue";
 import { type Drive, type DriveFile, DriveError } from "./driveApi";
 import { type Mark, MARK_PREFIX, type Marks, noteSave, readMarks, writeMarks } from "./marks";
-import { CONFLICT, NEWER_OPEN, NEWER_WAITS, OTHER_ACCOUNT, TRASHED } from "./words";
+import { CONFLICT, DAMAGED, NEWER_OPEN, NEWER_WAITS, OTHER_ACCOUNT, TRASHED } from "./words";
 
 export type Info = {
   revision: number;
@@ -84,6 +85,14 @@ const lineage = (file: Unpacked) =>
 const linked = (drive: DriveFile, file: Unpacked): Mark => ({
   fileId: drive.id, head: drive.headRevisionId, headAt: drive.modifiedTime, fp: file.fingerprint, was: lineage(file),
 });
+/** Whether a revision holds what this project itself sent, or gave up sending: the writing here came after it. */
+const own = (mark: Mark, file: Unpacked) =>
+  file.fingerprint === mark.fp || !!mark.given?.includes(short(file.fingerprint));
+/** An upload that nobody waits for any longer. It can still land. */
+const gaveUp = ({ sending, ...mark }: Mark): Mark =>
+  sending ? { ...mark, given: [...new Set([short(sending.fp), ...(mark.given ?? [])])].slice(0, 20) } : mark;
+const ancestors = (mark: Mark) =>
+  [...new Set([...(mark.fp ? [short(mark.fp)] : []), ...(mark.given ?? []), ...(mark.was ?? [])])].slice(0, ANCESTORS);
 const propertyOf = (originId: string) => originId.slice(0, 100);
 const titleOf = (name: string) => (name.endsWith(CARRY_EXTENSION) ? name.slice(0, -CARRY_EXTENSION.length) : name);
 
@@ -208,7 +217,8 @@ export function createEngine(o: EngineOptions) {
   }
 
   /** After an upload: a revision between the one this browser knew and its own was written over unseen. */
-  async function slipped(id: string, fileId: string, sent: NonNullable<Mark["sending"]>, mine: DriveFile): Promise<boolean> {
+  async function slipped(id: string, mark: Mark, sent: { from?: string; fromAt?: string; fp: string }, mine: DriveFile): Promise<boolean> {
+    const fileId = mine.id;
     let found = false;
     const all = await drive.revisions(fileId);
     const at = (id?: string) => all.find((r) => r.id === id)?.modifiedTime;
@@ -217,7 +227,7 @@ export function createEngine(o: EngineOptions) {
     for (const r of all) {
       if (r.id === sent.from || r.id === mine.headRevisionId || r.modifiedTime < low || r.modifiedTime > high) continue;
       const file = await readRevision(fileId, r.id);
-      if (!file || file.fingerprint === sent.fp) continue;
+      if (!file || file.fingerprint === sent.fp || own(mark, file)) continue;
       await keepHere(id, file);
       found = true;
     }
@@ -241,19 +251,19 @@ export function createEngine(o: EngineOptions) {
         const file = await readRevision(fileId, r.id);
         if (!file) continue;
         if (file.fingerprint !== sent.fp) {
-          before.push(file);
+          if (!own(mark, file)) before.push(file);
           continue;
         }
         // It landed. What came before it was written over; what came after is met as any newer head is.
         for (const unseen of before) await keepHere(id, unseen);
         keep(id, {
           fileId, head: r.id, headAt: r.modifiedTime, fp: sent.fp, was: sent.was, revision: sent.revision,
-          stamp: sent.stamp, sentAt: clock.now(), ...((mark.conflict || before.length) && { conflict: true }),
+          stamp: sent.stamp, sentAt: clock.now(), given: mark.given, ...((mark.conflict || before.length) && { conflict: true }),
         });
         return;
       }
     }
-    keep(id, { ...mark, sending: undefined });
+    keep(id, gaveUp(mark));
   }
 
   /**
@@ -265,7 +275,8 @@ export function createEngine(o: EngineOptions) {
     if (other === id) return false;
     if (!markOf(other)?.fileId) {
       const info = (await shelf.info(other))!;
-      keep(other, { ...linked(now, file), revision: info.revision, stamp: info.stamp });
+      // The file is the other's from now on, and so is what may still land in it.
+      keep(other, { ...linked(now, file), revision: info.revision, stamp: info.stamp, given: markOf(id)?.given });
       say(other, { state: "sent" });
       forElsewhere(now.id);
     }
@@ -283,10 +294,15 @@ export function createEngine(o: EngineOptions) {
       say(id, { state: "waiting", message: NEWER_WAITS });
       return true;
     }
-    const file = await readFile(now.id, now.headRevisionId);
+    const file = await readRevision(now.id, now.headRevisionId);
+    if (!file) {
+      keep(id, { ...mark, gone: true, damaged: now.headRevisionId });
+      say(id, { state: "not-in-drive", message: DAMAGED });
+      return true;
+    }
     const bundle = await shelf.read(id);
     const link = (revision: number, stamp: string) => {
-      keep(id, { ...linked(now, file), revision, stamp, sentAt: clock.now() });
+      keep(id, { ...linked(now, file), revision, stamp, sentAt: clock.now(), given: mark.given });
       shelf.confirmed(id, { originId: info.originId, revision, fp: file.fingerprint });
       sayKept(id, markOf(id)!, before);
     };
@@ -311,6 +327,15 @@ export function createEngine(o: EngineOptions) {
     }
     // At an opening nothing more is done: the next upload sees to it.
     if (open) return true;
+    if (own(mark, file)) {
+      // Another computer's writing may lie under it. What is here goes over it, whether it had been sent or not.
+      const unseen = await slipped(id, mark, { from: mark.head, fromAt: mark.headAt, fp: file.fingerprint }, now);
+      keep(id, {
+        ...mark, head: now.headRevisionId, headAt: now.modifiedTime, fp: file.fingerprint, was: ancestors(mark),
+        revision: undefined, stamp: undefined, newer: undefined, ...(unseen && { conflict: true }),
+      });
+      return false;
+    }
     if (!changed && info.journal) {
       say(id, { state: "waiting", message: NEWER_WAITS });
       return true;
@@ -339,7 +364,8 @@ export function createEngine(o: EngineOptions) {
     }
   }
 
-  async function send(id: string, mark: Mark): Promise<void> {
+  async function send(id: string, owed: Mark): Promise<void> {
+    const mark = gaveUp(owed);
     const before = saves.get(id);
     const bundle = await shelf.read(id);
     const fp = await bundleFingerprint(bundle);
@@ -352,7 +378,7 @@ export function createEngine(o: EngineOptions) {
       return;
     }
     say(id, { state: "sending" });
-    const was = mark.fp ? [short(mark.fp), ...(mark.was ?? [])].slice(0, ANCESTORS) : [];
+    const was = ancestors(mark);
     const bytes = await packCarryFile(bundle, { basedOn: mark.fp, was });
     const create = !mark.head;
     const fileId = mark.fileId ?? (await drive.newId());
@@ -367,10 +393,10 @@ export function createEngine(o: EngineOptions) {
     // Noted before Drive is asked to change anything.
     keep(id, { ...mark, fileId, sending });
     const made = await drive.upload(fileId, meta, bytes, create);
-    const unseen = await slipped(id, fileId, sending, made);
+    const unseen = await slipped(id, mark, sending, made);
     const next: Mark = {
       fileId, head: made.headRevisionId, headAt: made.modifiedTime, fp, was, revision, stamp,
-      sentAt: clock.now(), bytes: bytes.length, ...((unseen || (create && mark.conflict)) && { conflict: true }),
+      sentAt: clock.now(), bytes: bytes.length, given: mark.given, ...((unseen || (create && mark.conflict)) && { conflict: true }),
     };
     keep(id, next);
     shelf.confirmed(id, { originId, revision, fp });
@@ -406,7 +432,11 @@ export function createEngine(o: EngineOptions) {
         say(id, { state: "not-in-drive", message: TRASHED });
         return;
       }
-      if (mark.gone) keep(id, (mark = { ...mark, gone: undefined }));
+      if (mark.damaged && mark.damaged === now?.headRevisionId) {
+        say(id, { state: "not-in-drive", message: DAMAGED });
+        return;
+      }
+      if (mark.gone) keep(id, (mark = { ...mark, gone: undefined, damaged: undefined }));
       if (now && now.headRevisionId !== mark.head) {
         if (await moved(id, mark, now, open, still)) return;
         mark = markOf(id)!;
@@ -529,7 +559,7 @@ export function createEngine(o: EngineOptions) {
           sayKept(id, mark, before);
           continue;
         }
-        if (!states[id]) say(id, { state: mark.gone ? "not-in-drive" : "waiting", ...(mark.gone && { message: TRASHED }) });
+        if (!states[id]) say(id, { state: mark.gone ? "not-in-drive" : "waiting", ...(mark.gone && { message: mark.damaged ? DAMAGED : TRASHED }) });
         const spaced = mark.sentAt === undefined || info.stamp === mark.stamp ? now : Math.min(mark.sentAt, now) + apart(mark.bytes ?? 0);
         const held = tries.has(id) ? (due.get(id) ?? now) : now;
         due.set(id, force ? now : Math.max(now, spaced, held));
@@ -633,8 +663,8 @@ export function createEngine(o: EngineOptions) {
         const mark = markOf(id) ?? {};
         const now = mark.fileId ? await drive.get(mark.fileId) : null;
         if (now?.trashed) await drive.untrash(now.id);
-        // Deleted for good: a new file.
-        keep(id, now ? { ...mark, gone: undefined } : {});
+        // Deleted for good, or no longer a project file: a new one.
+        keep(id, now && !mark.damaged ? { ...mark, gone: undefined } : {});
         say(id, { state: "waiting" });
       });
       tries.delete(id);
