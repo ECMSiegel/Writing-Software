@@ -54,7 +54,7 @@ export function DriveLink({ next }: { next: RefObject<HTMLButtonElement | null> 
     const words = `Connected to ${account.email}`;
     return (
       <span className="library-import row" style={PLACE}>
-        <Check size={14} aria-hidden="true" style={{ flex: "none" }} />
+        <Check size={16} aria-hidden="true" style={{ flex: "none" }} />
         <OverflowTip label={words}>
           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{words}</span>
         </OverflowTip>
