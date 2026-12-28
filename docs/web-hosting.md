@@ -120,11 +120,8 @@ Updating later is the same build, check and `npx wrangler@4 deploy`.
 
 ## The contact address
 
-21. In Cloudflare: Compute > Email Service > Email Routing > Onboard Domain > choose the domain. Add your own inbox
-    under Destination Addresses and click the link Cloudflare emails to it. Then Routing Rules > Create routing rule:
-    the name before the `@` (for example `hello`), action "Send to an email", your inbox. Send it a test from another
-    account. If the domain already receives email elsewhere (GoDaddy email, say), this step refuses; decide first
-    which of the two is to get the mail.
+21. The privacy page gives `freewritingsoftware@gmail.com`. Send it a test from another account, and look into it now and
+    then: questions about privacy arrive there.
 
 ## Check after going live
 
