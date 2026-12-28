@@ -44,6 +44,10 @@ test.beforeEach(() => {
   drive = fakeDrive();
   down = false;
 });
+/** A page left open goes on sending, into the next case's Drive too. */
+test.afterEach(async ({ browser }) => {
+  for (const context of browser.contexts()) await context.close();
+});
 
 /** A browser of its own, on the Projects page. */
 async function computer(browser: Browser, { viewport = { width: 1280, height: 800 }, first = false } = {}): Promise<Page> {

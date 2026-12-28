@@ -18,6 +18,11 @@ const bypassCSP = !readFileSync("web/public/_headers", "utf8").includes("https:/
 type Stand = { drive: FakeDrive; asked: string[]; hold: ((request: { method: string; url: string }) => boolean) | null };
 const stand = (): Stand => ({ drive: fakeDrive(), asked: [], hold: null });
 
+/** Pages left open pile up, and WebKit then stops drawing the one in use. */
+test.afterEach(async ({ browser }) => {
+  for (const context of browser.contexts()) await context.close();
+});
+
 async function computer(browser: Browser, baseURL: string | undefined, google: Stand): Promise<BrowserContext> {
   const context = await browser.newContext({ baseURL, bypassCSP, serviceWorkers: "block", acceptDownloads: true });
   await context.route("**/auth/**", (route) => {
