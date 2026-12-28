@@ -5,11 +5,13 @@ import { lookId } from "./defs/look";
 import { tipped } from "./SettingRow";
 import { useSetting } from "./store";
 import { useDrive } from "../drive/useDrive";
+import { allInDrive } from "../drive/words";
 
 /** The web version's "Storage location": the sentence is read once at launch, and a sign-in can come after. */
 function WebStorageWhere({ path }: { path: string | null }) {
-  const account = useDrive()?.state.account;
-  return <span>{account ? "Kept in this browser, and in your Google Drive." : path}</span>;
+  const state = useDrive()?.state;
+  if (!state?.account) return <span>{path}</span>;
+  return <span>{allInDrive(state) ? "Kept in this browser, and in your Google Drive." : "Kept in this browser."}</span>;
 }
 
 /** The Palette row's explanation (SETTING-TIPS.md, word for word). */

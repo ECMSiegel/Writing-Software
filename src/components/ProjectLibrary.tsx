@@ -71,7 +71,7 @@ import { keyboardMove } from "./dragReorder";
 import { folderDestinations } from "../library/LibraryFolders";
 import { LogoMark } from "./LogoMark";
 // After the others: the style sheets this brings are then loaded already, and keep their places.
-import { DriveFoot, DriveProjects } from "../library/Drive";
+import { DriveFoot, DriveLink, DriveProjects } from "../library/Drive";
 import "./library.css";
 
 /** This page's own Undo, in the app's one line of notices; it goes with the page. */
@@ -909,7 +909,8 @@ export function ProjectLibrary({
       <div className="brand" role="img" aria-label="Writing Software">
         <LogoMark />
       </div>
-      <div className="library-toolbar bar">
+      {/* The web version's words are longer: in a window as narrow as a phone they take a second line. */}
+      <div className={import.meta.env.VITE_FOLIO_HOME === "web" ? "library-toolbar bar bar-wrap" : "library-toolbar bar"}>
         <div
           className="create-project"
           onKeyDown={(e) => {
@@ -962,11 +963,17 @@ export function ProjectLibrary({
             <div className="menu-rule" role="separator" />
             <PopoverItem
               onClick={() => {
-                setCreating(false);
-                writingInput.current?.click();
+                // The web version has no toolbar button: this item does all that the button did.
+                if (import.meta.env.VITE_FOLIO_HOME === "web") {
+                  closeCreate();
+                  openDropPicker.current?.();
+                } else {
+                  setCreating(false);
+                  writingInput.current?.click();
+                }
               }}
             >
-              Import a file…
+              {import.meta.env.VITE_FOLIO_HOME === "web" ? "Import writing…" : "Import a file…"}
             </PopoverItem>
             <PopoverItem
               onClick={() => {
@@ -978,14 +985,16 @@ export function ProjectLibrary({
             </PopoverItem>
           </Popover>
         </div>
-        <button
-          type="button"
-          className="library-import"
-          aria-label="Import writing (text, Markdown, Word, HTML or a .zip bundle)"
-          onClick={() => openDropPicker.current?.()}
-        >
-          Import writing
-        </button>
+        {import.meta.env.VITE_FOLIO_HOME === "web" ? <DriveLink next={createButton} /> : (
+          <button
+            type="button"
+            className="library-import"
+            aria-label="Import writing (text, Markdown, Word, HTML or a .zip bundle)"
+            onClick={() => openDropPicker.current?.()}
+          >
+            Import writing
+          </button>
+        )}
         {picked.length > 1 && (
           <span className="library-selected" role="status">{projectSelectionLabels.selected(picked.length)}</span>
         )}

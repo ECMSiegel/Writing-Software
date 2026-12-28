@@ -1,5 +1,6 @@
 /** The access token, from the site's own login service. Kept in memory only, never stored and never logged. */
-export type Token = { accessToken: string; expiresAt: number; email: string };
+/** `folder`: the login service can open Google's chooser of folders. */
+export type Token = { accessToken: string; expiresAt: number; email: string; folder?: boolean };
 
 export class TokenError extends Error {
   constructor(readonly kind: "signed-out" | "unavailable" | "not-configured") {

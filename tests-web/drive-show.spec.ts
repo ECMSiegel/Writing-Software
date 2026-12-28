@@ -7,7 +7,7 @@ import { create, createFromProjects } from "../tests/pages-helpers";
 import { editor, projects, saved, type } from "./carry-pages";
 import { openDoor } from "./door";
 import { fakeDrive, tokenFor } from "./fakeDrive";
-import { startFakeGoogle } from "./fakeGoogle";
+import { pickerScript, startFakeGoogle } from "./fakeGoogle";
 
 // What the writer sees of Google Drive: the built app, its login service against a stand-in Google on another site,
 // and a stand-in Drive. Real presses. Set PW_BROWSER=webkit for the same cases in WebKit.
@@ -17,32 +17,41 @@ const bypassCSP = !readFileSync("web/public/_headers", "utf8").includes("https:/
 // A server of its own for each worker: the login service needs the stand-in's settings.
 const PORT = Number(process.env.PLAYWRIGHT_WEB_PORT || 1430) + 300 + 10 * Number(process.env.TEST_PARALLEL_INDEX || 0);
 const SITE = `http://127.0.0.1:${PORT}`;
+/** The same site's build with a login service that has no key for Google's chooser. */
+const KEYLESS = `http://127.0.0.1:${PORT + 5}`;
 // As the config does for its own address: every computer here has been welcomed already, but one.
-test.use({ storageState: { cookies: [], origins: [{ origin: SITE, localStorage: [{ name: "folio.web.welcomed", value: "" }] }] } });
+test.use({ storageState: { cookies: [], origins: [SITE, KEYLESS].map((origin) =>
+  ({ origin, localStorage: [{ name: "folio.web.welcomed", value: "" }] })) } });
 
 let google: Awaited<ReturnType<typeof startFakeGoogle>>;
-let server: ChildProcess;
+let servers: ChildProcess[];
 /** The writer's Drive, new for each case; `down`: no request reaches it. */
 let drive: ReturnType<typeof fakeDrive>;
 let down = false;
+/** Answers a request to Drive with a refusal to reach it, or holds it until the promise is kept; else it goes through. */
+let meet: (request: string) => "lost" | Promise<void> | void = () => {};
+const FOLDER = "application/vnd.google-apps.folder";
 
 test.beforeAll(async () => {
   google = await startFakeGoogle();
-  server = spawn(process.execPath, ["web/build/serve.mjs"], {
-    env: { ...process.env, ...google.env, WEB_OUTDIR: path.resolve(process.env.WEB_OUTDIR || "dist-web"),
-      PLAYWRIGHT_WEB_PORT: String(PORT) },
-    stdio: "ignore",
-  });
-  await expect.poll(() => fetch(`${SITE}/`).then((r) => r.status, () => 0)).toBe(200);
+  servers = [[PORT, google.env.GOOGLE_API_KEY], [PORT + 5, ""]].map(([port, key]) =>
+    spawn(process.execPath, ["web/build/serve.mjs"], {
+      env: { ...process.env, ...google.env, GOOGLE_API_KEY: String(key),
+        WEB_OUTDIR: path.resolve(process.env.WEB_OUTDIR || "dist-web"), PLAYWRIGHT_WEB_PORT: String(port) },
+      stdio: "ignore",
+    }));
+  for (const site of [SITE, KEYLESS])
+    await expect.poll(() => fetch(`${site}/`).then((r) => r.status, () => 0)).toBe(200);
 });
 test.afterAll(async () => {
-  server?.kill();
+  for (const server of servers ?? []) server.kill();
   await google?.close();
 });
 test.beforeEach(() => {
   google.broken = false;
   drive = fakeDrive();
   down = false;
+  meet = () => {};
 });
 /** A page left open goes on sending, into the next case's Drive too. */
 test.afterEach(async ({ browser }) => {
@@ -50,14 +59,16 @@ test.afterEach(async ({ browser }) => {
 });
 
 /** A browser of its own, on the Projects page. */
-async function computer(browser: Browser, { viewport = { width: 1280, height: 800 }, first = false } = {}): Promise<Page> {
+async function computer(browser: Browser, { viewport = { width: 1280, height: 800 }, first = false, site = SITE } = {}): Promise<Page> {
   const context = await browser.newContext({
-    baseURL: SITE, bypassCSP, serviceWorkers: "block", viewport, ...(first && { storageState: { cookies: [], origins: [] } }),
+    baseURL: site, bypassCSP, serviceWorkers: "block", viewport, ...(first && { storageState: { cookies: [], origins: [] } }),
   });
   await context.route("https://www.googleapis.com/**", async (route) => {
     const request = route.request();
     const cors = { "access-control-allow-origin": "*", "access-control-expose-headers": "location" };
-    if (down) return route.abort("failed");
+    const met = request.method() === "OPTIONS" ? undefined : meet(`${request.method()} ${request.url()}`);
+    if (down || met === "lost") return route.abort("failed");
+    await met;
     if (request.method() === "OPTIONS")
       return route.fulfill({
         status: 204,
@@ -74,6 +85,12 @@ async function computer(browser: Browser, { viewport = { width: 1280, height: 80
       body: typeof answer.body === "string" ? answer.body : Buffer.from(answer.body),
     }).catch(() => {});
   });
+  // Google's chooser, in the folder window: a stand-in that lists the folders of this Drive.
+  await context.route("https://apis.google.com/js/api.js", (route) => route.fulfill({
+    contentType: "text/javascript",
+    body: pickerScript([...drive.files.values()]
+      .filter((f) => f.account === EMAIL && f.mimeType === FOLDER && !f.trashed).map(({ id, name }) => ({ id, name }))),
+  }));
   const page = await context.newPage();
   await page.goto("/");
   // A first visitor lands in the Welcome project; anybody else on the Projects page.
@@ -89,13 +106,14 @@ const group = (page: Page) => page.getByRole("region", { name: "In Google Drive"
 const row = (page: Page, title: string) => page.locator(".outline-row[data-key]", { hasText: title }).first();
 const rows = (page: Page) => page.locator(".outline-row[data-key]");
 
-/** The button on the Projects page and in Settings; on the page, signed out, it also says what for. */
-const googleButton = (page: Page) => page.getByRole("button", { name: /^(Save( copies)? to|Reconnect) Google Drive$/ });
-const FOOT_BUTTON = "Save copies to Google Drive";
-/** Presses the button that signs in and answers in Google's window. */
+/** The link in the Projects toolbar, and the button in Settings. */
+const SIGN_IN = /^(Sign into|Reconnect) Google Drive$/;
+const googleButton = (page: Page) => page.getByRole("button", { name: SIGN_IN });
+const link = (page: Page) => page.locator(".library-toolbar").getByRole("button", { name: SIGN_IN });
+/** Presses the link that signs in and answers in Google's window. */
 async function press(page: Page, answer: "Continue" | "Cancel", untick = false) {
   const opened = page.waitForEvent("popup");
-  await googleButton(page).click();
+  await link(page).click();
   const popup = await opened;
   if (untick) await popup.getByRole("checkbox").uncheck();
   const closed = popup.waitForEvent("close");
@@ -108,10 +126,12 @@ async function signIn(page: Page) {
   await expect(foot(page)).toContainText(ON);
 }
 
-async function settings(page: Page) {
+async function settings(page: Page, tab: "General" | "Storage" = "General") {
   await button(page, "Settings").first().click();
-  await page.getByRole("tab", { name: "Storage" }).click();
+  await page.getByRole("tab", { name: tab }).click();
 }
+const inSettings = (page: Page, name: string | RegExp) =>
+  page.locator(".settings-page").getByRole("button", typeof name === "string" ? { name, exact: true } : { name });
 const saveMark = (page: Page) => page.locator(".save-status").click();
 const health = (page: Page) => page.getByRole("dialog", { name: "Storage health" });
 const driveValue = (page: Page) =>
@@ -161,27 +181,37 @@ async function second(browser: Browser): Promise<Page> {
   return page;
 }
 
-test("the foot: Cancel, Drive left unticked and a blocked window are told, and then signing in", async ({ browser }) => {
+test("the link: Cancel is quiet, Drive left unticked and a blocked window are told in a notice, then signing in", async ({ browser }) => {
   const page = await computer(browser);
   await createFromProjects(page, "Tides");
-  await expect(foot(page)).toHaveText("Stored in this browser only -- save a copy now and then. " + FOOT_BUTTON);
+  await expect(foot(page)).toHaveText("Stored in this browser only -- save a copy now and then.");
+  await expect(foot(page).getByRole("button")).toHaveCount(0);
+  await expect(link(page)).toHaveText("Sign into Google Drive");
+  await expect(link(page)).toHaveClass(/settings-text-action/);
 
   await press(page, "Cancel");
-  await expect(foot(page)).toContainText("Stored in this browser only");
+  await expect(link(page)).toBeVisible();
   await press(page, "Continue", true);
-  await expect(foot(page)).toContainText(
+  await expect(notice(page).filter({ hasText: "box ticked" })).toHaveText(
     "Google Drive was not allowed. Try again and leave the Google Drive box ticked.");
   await page.evaluate(() => {
     const real = window.open;
     window.open = () => ((window.open = real), null);
   });
-  await googleButton(page).click();
-  await expect(foot(page)).toContainText("The browser blocked the sign-in window. Allow pop-ups for this page, then try again.");
+  await link(page).click();
+  await expect(notice(page).filter({ hasText: "blocked" })).toHaveText(
+    "The browser blocked the sign-in window. Allow pop-ups for this page, then try again.");
+  await expect(foot(page)).toHaveText("Stored in this browser only -- save a copy now and then.");
   expect(files()).toEqual([]);
 
-  await signIn(page);
-  await expect(googleButton(page)).toHaveCount(0);
-  await expect(foot(page).locator("> span").first()).toBeFocused();
+  // By keyboard: the link goes, and the keyboard is left on its neighbour.
+  const opened = page.waitForEvent("popup");
+  await link(page).focus();
+  await page.keyboard.press("Enter");
+  await (await opened).getByRole("button", { name: "Continue" }).click();
+  await expect(foot(page)).toContainText(ON);
+  await expect(link(page)).toHaveCount(0);
+  await expect(button(page, "Start new project")).toBeFocused();
   await expect(group(page)).toHaveCount(0);
   await expect.poll(() => files().map((f) => f.name), { timeout: 30_000 }).toEqual(["Tides.pwproject"]);
 });
@@ -194,6 +224,7 @@ test("Settings: signing in, how it stands, and Sign out, which asks while someth
   const off = page.getByText("Your projects stay in this browser; sign in and a copy of each is also kept");
   await expect(off).toBeVisible();
 
+  await expect(inSettings(page, "Sign into Google Drive")).toBeVisible();
   const opened = page.waitForEvent("popup");
   await googleButton(page).click();
   const popup = await opened;
@@ -466,11 +497,12 @@ test("a new sign-in wanted, and Drive out of reach, are told; the writing stays"
   await page.reload();
   await expect(foot(page)).toContainText("Kept in this browser -- reconnect Google Drive to send your changes.");
   await expect(notice(page)).toHaveText(
-    "Reconnect Google Drive, in Settings > Storage, to keep sending. What waits stays in this browser.");
+    "Reconnect Google Drive, in Settings > General, to keep sending. What waits stays in this browser.");
+  await expect(link(page)).toHaveText("Reconnect Google Drive");
   await settings(page);
   await expect(page.getByText("Google Drive is no longer connected.").first()).toBeVisible();
   // Its name is read whole, though its first word may break in a narrow window.
-  await expect(page.locator(".settings-page").getByRole("button", { name: "Reconnect Google Drive", exact: true })).toBeVisible();
+  await expect(inSettings(page, "Reconnect Google Drive")).toBeVisible();
   await page.keyboard.press("Escape");
   // Once a session.
   await page.reload();
@@ -509,9 +541,9 @@ test("in a window as narrow as a phone, none of it is cut off", async ({ browser
   await expect.poll(() => files().length, { timeout: 30_000 }).toBe(2);
 
   const b = await computer(browser, { viewport: narrow });
-  await uncut(b, ["main.library .storage-note .settings-text-action"]);
+  await uncut(b, [".library-toolbar .settings-text-action"]);
   await settings(b);
-  await uncut(b, ["button:has-text('Save to Google Drive')"]);
+  await uncut(b, [".settings-page button:has-text('Sign into Google Drive')"]);
   await b.keyboard.press("Escape");
   await signIn(b);
   await expect(group(b).getByRole("listitem")).toHaveCount(2);
@@ -551,7 +583,232 @@ test("in a window as narrow as a phone, none of it is cut off", async ({ browser
   google.forget();
   await b.reload();
   await expect(foot(b)).toContainText("reconnect Google Drive");
-  await uncut(b, ["main.library .storage-note .settings-text-action"]);
+  await uncut(b, [".library-toolbar .settings-text-action"]);
   await settings(b);
-  await uncut(b, ["button:has-text('nect Google Drive')", "button:has-text('Sign out')"]);
+  await uncut(b, [".settings-page button:has-text('nect Google Drive')", "button:has-text('Sign out')"]);
+});
+
+/** A computer signed in, with "Tides" and "Shore" in Drive, on the Projects page. */
+async function withTwo(browser: Browser): Promise<Page> {
+  const page = await withTides(browser);
+  await projects(page);
+  await createFromProjects(page, "Shore");
+  await hide(page);
+  await expect.poll(() => files().length, { timeout: 30_000 }).toBe(2);
+  await expect(foot(page)).toContainText(ON);
+  return page;
+}
+const folderRow = (page: Page) => page.locator("[data-setting='storage.driveFolder']");
+const folderName = (page: Page) => folderRow(page).locator(".stack > .row").first();
+const choose = (page: Page) => inSettings(page, "Choose folder…");
+/** Opens Google's chooser from the Storage tab and presses there. */
+async function pick(page: Page, what: string) {
+  const opened = page.waitForEvent("popup");
+  await choose(page).click();
+  const popup = await opened;
+  const closed = popup.waitForEvent("close");
+  await popup.getByRole("button", { name: what, exact: true }).click();
+  await closed;
+}
+const inFolders = () => files().map((f) => drive.files.get(f.parents[0])!.name);
+const revisions = () => files().map((f) => f.revisions.length);
+const appFolders = () => [...drive.files.values()].filter((f) => f.appProperties.ws === "folder").map((f) => f.name);
+
+test("Import writing is in Start new project, and takes what the toolbar button took", async ({ browser }) => {
+  const page = await computer(browser);
+  await expect(button(page, "Import writing (text, Markdown, Word, HTML or a .zip bundle)")).toHaveCount(0);
+  const item = async () => {
+    await button(page, "Start new project").click();
+    await expect(page.getByRole("button", { name: "Import a file…" })).toHaveCount(0);
+    const opened = page.waitForEvent("filechooser");
+    await button(page, "Import writing…").press("Enter");
+    return opened;
+  };
+  // Any file may be picked, and more than one, so that a wrong one is told why and not greyed.
+  const wrong = await item();
+  expect(await wrong.element().evaluate((el: HTMLInputElement) => [el.accept, el.multiple])).toEqual(["", true]);
+  await wrong.setFiles({ name: "slides.key", mimeType: "application/zip", buffer: Buffer.from("x") });
+  await expect(page.getByRole("alert")).toContainText("Writing Software can import .txt, .md, .docx, .html or .zip files.");
+  await (await item()).setFiles({ name: "Picked.md", mimeType: "text/markdown", buffer: Buffer.from("# Picked\n\nBody.") });
+  const preview = page.getByRole("dialog", { name: "Import writing" });
+  await expect(preview).toContainText("Picked.md -- Markdown");
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+});
+
+test("Settings: the account is under General, the folder under Storage, and search finds both", async ({ browser }) => {
+  const page = await computer(browser);
+  await settings(page, "Storage");
+  await expect(folderRow(page)).toContainText("Sign in under General to see the folder your projects are saved in.");
+  await expect(choose(page)).toHaveCount(0);
+  await expect(page.locator("[data-setting='general.drive']")).toHaveCount(0);
+  await expect(page.locator(".settings-page")).toContainText("Kept by");
+  const search = page.getByRole("searchbox", { name: "Search settings" });
+  const found = page.getByRole("region", { name: "Search results" });
+  await search.fill("sign in");
+  await expect(found.locator("[data-setting='general.drive']")).toBeVisible();
+  await search.fill("folder");
+  await expect(found.locator("[data-setting='storage.driveFolder']")).toBeVisible();
+});
+
+test("Storage location speaks of Google Drive only when the writing is there", async ({ browser }) => {
+  const page = await computer(browser);
+  await signIn(page);
+  await settings(page, "Storage");
+  const location = page.locator(".settings-field", { has: page.getByText("Storage location", { exact: true }) });
+  const BOTH = "Kept in this browser, and in your Google Drive.";
+  // Signed in, and nothing was ever sent.
+  await expect(folderName(page)).toHaveText("Writing Software");
+  await expect(location).toContainText("Kept in this browser.");
+  await expect(location).not.toContainText("Google Drive");
+  await page.keyboard.press("Escape");
+  await createFromProjects(page, "Tides");
+  await hide(page);
+  await expect.poll(() => files().length, { timeout: 30_000 }).toBe(1);
+  await expect(foot(page)).toContainText(ON);
+  await settings(page, "Storage");
+  await expect(location).toContainText(BOTH);
+  await page.keyboard.press("Escape");
+  google.forget();
+  await page.reload();
+  await expect(foot(page)).toContainText("reconnect Google Drive");
+  await settings(page, "Storage");
+  await expect(location).not.toContainText("Google Drive");
+  await expect(folderRow(page)).toContainText("Reconnect Google Drive under General to see the folder your projects are saved in.");
+});
+
+test("a folder is chosen in a window of its own: blocked, Cancel, and then the projects move there", async ({ browser }) => {
+  const page = await withTwo(browser);
+  drive.addFolder(EMAIL, "Novel");
+  const sentBefore = revisions();
+  await settings(page, "Storage");
+  await expect(folderName(page)).toHaveText("Writing Software");
+
+  await page.evaluate(() => {
+    const real = window.open;
+    window.open = () => ((window.open = real), null);
+  });
+  await choose(page).click();
+  await expect(folderRow(page).getByRole("status")).toHaveText(
+    "The browser blocked the folder window. Allow pop-ups for this page, then try again.");
+
+  const opened = page.waitForEvent("popup");
+  await choose(page).click();
+  const popup = await opened;
+  await expect(folderRow(page).getByRole("status")).toHaveText("Choose the folder in the window that opened.");
+  // Google's chooser runs in the small window, and was asked for folders only.
+  await expect(popup.getByRole("dialog", { name: "Stand-in chooser" })).toBeVisible();
+  expect(await popup.evaluate(() => (window as unknown as { asked: Record<string, unknown> }).asked)).toMatchObject({
+    loaded: "picker", setDeveloperKey: "test-key", setAppId: "test", setTitle: "Choose a folder",
+    view: { setIncludeFolders: true, setSelectFolderEnabled: true, setMimeTypes: FOLDER },
+  });
+  await popup.getByRole("button", { name: "Cancel" }).click();
+  await expect(folderRow(page).getByRole("status")).toHaveText("");
+  expect(inFolders()).toEqual(["Writing Software", "Writing Software"]);
+
+  // Closed by hand: the same as Cancel.
+  const again = page.waitForEvent("popup");
+  await choose(page).click();
+  await (await again).close();
+  await expect(folderRow(page).getByRole("status")).toHaveText("", { timeout: 10_000 });
+
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  meet = (request) => (request.includes("addParents=") ? held : undefined);
+  await pick(page, "Novel");
+  await expect(folderName(page)).toHaveText("Novel");
+  await expect(folderRow(page).getByRole("status")).toHaveText("Moving the projects: 2 are left.");
+  // No link that would do nothing.
+  await expect(folderRow(page).getByRole("button")).toHaveCount(0);
+  release();
+  await expect.poll(inFolders).toEqual(["Novel", "Novel"]);
+  await expect(folderRow(page).getByRole("status")).toHaveText("");
+  await expect(choose(page)).toBeVisible();
+  expect(appFolders()).toEqual(["Novel"]);
+  expect(revisions()).toEqual(sentBefore);
+  await page.keyboard.press("Escape");
+  await expect(foot(page)).toContainText(ON);
+});
+
+test("a folder that may not be written into is refused, and the old one stays", async ({ browser }) => {
+  const page = await withTwo(browser);
+  drive.addFolder(EMAIL, "Shared").readOnly = true;
+  await settings(page, "Storage");
+  await pick(page, "Shared");
+  await expect(folderRow(page).getByRole("status")).toHaveText(
+    "Google Drive did not allow writing into “Shared”. Your projects are still saved in “Writing Software”.");
+  await expect(folderName(page)).toHaveText("Writing Software");
+  expect(inFolders()).toEqual(["Writing Software", "Writing Software"]);
+  expect(appFolders()).toEqual(["Writing Software"]);
+});
+
+test("a move stopped half way says so, can be tried again, and goes on at the next start", async ({ browser }) => {
+  const page = await withTwo(browser);
+  drive.addFolder(EMAIL, "Novel");
+  await settings(page, "Storage");
+  let moves = 0;
+  meet = (request) => (request.includes("addParents=") && ++moves > 1 ? "lost" : undefined);
+  await pick(page, "Novel");
+  const said = folderRow(page).getByRole("status");
+  await expect(said).toHaveText("The move to “Novel” stopped. 1 project is left.");
+  expect(inFolders().sort()).toEqual(["Novel", "Writing Software"]);
+  await inSettings(page, "Try again").focus();
+  meet = () => {};
+  await page.keyboard.press("Enter");
+  await expect.poll(inFolders).toEqual(["Novel", "Novel"]);
+  await expect(said).toHaveText("");
+  await expect(inSettings(page, "Try again")).toHaveCount(0);
+  await expect(choose(page)).toBeFocused();
+
+  // Stopped again, and this time the page is loaded anew.
+  drive.addFolder(EMAIL, "Essays");
+  moves = 0;
+  meet = (request) => (request.includes("addParents=") && ++moves > 1 ? "lost" : undefined);
+  await pick(page, "Essays");
+  await expect(said).toHaveText("The move to “Essays” stopped. 1 project is left.");
+  meet = () => {};
+  await page.reload();
+  await expect.poll(inFolders, { timeout: 30_000 }).toEqual(["Essays", "Essays"]);
+});
+
+test("a second computer follows the folder, and a move is no change of the writing", async ({ browser }) => {
+  const a = await withTides(browser);
+  const b = await second(browser);
+  drive.addFolder(EMAIL, "Novel");
+  const before = revisions();
+  await settings(a, "Storage");
+  await pick(a, "Novel");
+  await expect.poll(inFolders).toEqual(["Novel"]);
+  await a.keyboard.press("Escape");
+
+  await online(b);
+  await b.waitForTimeout(800);
+  await expect(notice(b).filter({ hasText: /Tides/ })).toHaveCount(0);
+  await expect(editor(b)).toHaveText("Start.");
+  await projects(b);
+  await expect(rows(b)).toHaveCount(1);
+  await expect(foot(b)).toContainText(ON);
+  expect(revisions()).toEqual(before);
+  await settings(b, "Storage");
+  await expect(folderName(b)).toHaveText("Novel");
+  await b.keyboard.press("Escape");
+  await createFromProjects(b, "Shore");
+  await hide(b);
+  await expect.poll(inFolders, { timeout: 30_000 }).toEqual(["Novel", "Novel"]);
+});
+
+test("where choosing is not known to work, the folder is named and nothing offers to choose", async ({ browser }) => {
+  const page = await computer(browser, { site: KEYLESS });
+  await signIn(page);
+  drive.addFolder(EMAIL, "Novel");
+  await settings(page, "Storage");
+  await expect(folderName(page)).toHaveText("Writing Software");
+  await expect(folderRow(page).getByRole("button")).toHaveCount(0);
+  await expect(page.locator(".settings-page")).not.toContainText(/Choose folder|not available/);
+  await page.getByRole("searchbox", { name: "Search settings" }).fill("folder");
+  const found = page.getByRole("region", { name: "Search results" }).locator("[data-setting='storage.driveFolder']");
+  await expect(found).toContainText("Writing Software");
+  await expect(found.getByRole("button")).toHaveCount(0);
+  for (const path of ["/auth/folder", "/auth/folder.js"])
+    expect((await page.request.get(KEYLESS + path)).status()).toBe(404);
 });

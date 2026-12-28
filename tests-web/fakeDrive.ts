@@ -22,6 +22,10 @@ export type FakeFile = {
   trashed: boolean;
   modifiedTime: string;
   revisions: FakeRevision[];
+  /** A folder shared to be read only: it says so, and nothing can be put into it or noted on it. */
+  readOnly?: boolean;
+  /** Nothing can be moved into it, though it does not say so. */
+  refuses?: boolean;
 };
 
 export type Watch = {
@@ -62,7 +66,19 @@ export function fakeDrive(watch: Watch = {}, now: () => number = Date.now) {
     size: String(f.revisions.at(-1)?.data.length ?? 0),
     trashed: f.trashed,
     appProperties: f.appProperties,
+    mimeType: f.mimeType,
+    parents: f.parents,
+    capabilities: { canAddChildren: !f.readOnly },
   });
+  const FOLDER = "application/vnd.google-apps.folder";
+  const folder = (account: string, name: string, appProperties: Record<string, string> = {}): FakeFile => {
+    const file: FakeFile = {
+      id: next("folder"), account, name, mimeType: FOLDER, appProperties, parents: ["root"], trashed: false,
+      modifiedTime: time(), revisions: [],
+    };
+    files.set(file.id, file);
+    return file;
+  };
 
   function handle(request: DriveRequest, who = ""): DriveAnswer {
     const url = new URL(request.url);
@@ -110,12 +126,7 @@ export function fakeDrive(watch: Watch = {}, now: () => number = Date.now) {
     if (url.pathname === "/drive/v3/files") {
       if (method === "POST") {
         const metadata = JSON.parse(text(request.body)) as Partial<FakeFile>;
-        const file: FakeFile = {
-          id: next("folder"), account, name: metadata.name ?? "", mimeType: metadata.mimeType ?? "",
-          appProperties: metadata.appProperties ?? {}, parents: [], trashed: false, modifiedTime: time(), revisions: [],
-        };
-        files.set(file.id, file);
-        return json({ id: file.id });
+        return json({ id: folder(account, metadata.name ?? "", metadata.appProperties).id });
       }
       const ws = /value='([^']+)'/.exec(url.searchParams.get("q") ?? "")?.[1];
       const found = [...files.values()].filter((f) => f.account === account && !f.trashed && f.appProperties.ws === ws);
@@ -133,7 +144,21 @@ export function fakeDrive(watch: Watch = {}, now: () => number = Date.now) {
     if (url.pathname.endsWith("/revisions"))
       return json({ revisions: file.revisions.map(({ id, modifiedTime }) => ({ id, modifiedTime })) });
     if (method === "PATCH") {
-      Object.assign(file, JSON.parse(text(request.body)), { modifiedTime: time() });
+      const { appProperties, ...change } = JSON.parse(text(request.body)) as Partial<FakeFile>;
+      const into = url.searchParams.get("addParents");
+      const out = url.searchParams.get("removeParents")?.split(",") ?? [];
+      if (file.readOnly || (into && (mine(into)?.readOnly || mine(into)?.refuses)))
+        return refuse(403, "insufficientFilePermissions");
+      if (into && !mine(into)) return refuse(404, "notFound");
+      // As Drive does: one folder to a file, and only a folder it is in can be taken away.
+      if (into && (out.some((p) => p && !file.parents.includes(p)) || file.parents.some((p) => !out.includes(p))))
+        return refuse(403, "cannotAddParent");
+      if (into) file.parents = [into];
+      if (appProperties) {
+        const merged = { ...file.appProperties, ...appProperties } as Record<string, string | null>;
+        file.appProperties = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== null)) as Record<string, string>;
+      }
+      Object.assign(file, { modifiedTime: time() }, change);
       return json({ id: file.id });
     }
     watch.looked?.(who, file);
@@ -144,6 +169,8 @@ export function fakeDrive(watch: Watch = {}, now: () => number = Date.now) {
     handle,
     files,
     full,
+    /** A folder the writer made, or one shared with them. */
+    addFolder: (account: string, name: string) => folder(account, name),
     /** The project files of an account, those in the trash too. */
     projects: (account: string) =>
       [...files.values()].filter((f) => f.account === account && f.appProperties.ws === "project"),

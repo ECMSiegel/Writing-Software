@@ -1,11 +1,11 @@
-/** Settings > Storage in the web version: signing in with Google, and how the copies in Drive stand. */
+/** Google Drive in the web version's Settings. General: the account and how it stands. Storage: the folder. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DialogResult, ModalFrame } from "../app/ProjectDialogs";
 import { saveEverything } from "../app/saveGate";
 import type { DriveState } from "../drive/driveStore";
 import { useDrive } from "../drive/useDrive";
-import { signOutQuestion, statusLine } from "../drive/words";
+import { folderNews, noFolder, signOutQuestion, statusLine } from "../drive/words";
 import { storage } from "../storage";
 
 /** In a window as narrow as a phone this column is narrower than the first word: it may break, and is not cut. */
@@ -61,7 +61,7 @@ export function DriveSettings() {
       {on && <div className="row"><p className="quiet-note">{statusLine(state, titles)}</p></div>}
       {/* Signed out, this button takes the line of the row's name, with the sentence under it. The sign-in is asked in
           the press itself, or the browser blocks the window. */}
-      {!on && (!account || phase !== "unavailable") && action(account ? RECONNECT : "Save to Google Drive", () => store.signIn(), true)}
+      {!on && (!account || phase !== "unavailable") && action(account ? RECONNECT : "Sign into Google Drive", () => store.signIn(), true)}
       {on && action("Send now", () => void store.syncNow())}
       {account && action("Sign out", () => void signOut())}
       {account && <p className="quiet-note">Sign out is for this browser only. Your projects stay here.</p>}
@@ -78,6 +78,46 @@ export function DriveSettings() {
         </ModalFrame>,
         document.body,
       )}
+    </div>
+  );
+}
+
+export function DriveFolder() {
+  const drive = useDrive();
+  const box = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
+  const phase = drive?.state.phase;
+  // Another computer may have chosen another folder since.
+  useEffect(() => {
+    if (phase === "on") void drive!.store.lookAtFolder();
+  }, [phase]);
+  const folder = drive?.state.folder ?? {};
+  // The links go while a move runs, and "Try again" once it has worked: the keyboard goes to what is there.
+  useLayoutEffect(() => {
+    const at = document.activeElement;
+    if (pressed.current && (at === document.body || at === box.current))
+      (box.current?.querySelector("button") ?? box.current)?.focus();
+  }, [folder.moving, folder.owed]);
+  if (!drive) return null;
+  const { state, store } = drive;
+  const quiet = noFolder(state);
+  if (quiet) return <div className="stack"><p className="quiet-note">{quiet}</p></div>;
+  const link = (label: string, onClick: () => void) => (
+    <div className="row">
+      <button type="button" className="settings-text-action" onClick={onClick}>{label}</button>
+    </div>
+  );
+
+  return (
+    <div ref={box} tabIndex={-1} className="stack gap-2" onClickCapture={() => (pressed.current = true)}>
+      <div className="row" style={{ overflowWrap: "anywhere" }}>
+        {folder.name ?? (folder.unread ? "Google Drive cannot be reached just now." : "Looking at Google Drive…")}
+      </div>
+      <DialogResult text={folderNews(folder)} />
+      {/* No link that would do nothing: none while a move runs, and "Choose folder…" only where the login service says
+          that choosing works. */}
+      {!folder.moving && folder.owed && link("Try again", () => void store.lookAtFolder())}
+      {!folder.moving && folder.chooser && link("Choose folder…", () => store.chooseFolder())}
     </div>
   );
 }

@@ -14,6 +14,9 @@ export type DriveFile = {
   appProperties?: Record<string, string>;
 };
 export type Revision = { id: string; modifiedTime: string };
+/** A folder with the app's mark. `at`: when it was chosen; `from`: a move out of that folder is owed. */
+export type Marked = { id: string; name: string; appProperties: { at?: string; from?: string } };
+export const FOLDER_NAME = "Writing Software";
 
 /** `busy`: try again later. `auth`: the writer has to sign in again. `gone`: there is no such file. */
 export class DriveError extends Error {
@@ -69,6 +72,10 @@ export function driveApi(token: (fresh: boolean) => Promise<string>, fetcher: ty
   const marked = (ws: string) =>
     `q=${encodeURIComponent(`appProperties has { key='ws' and value='${ws}' } and trashed=false`)}&pageSize=1000&spaces=drive`;
   const file = (id: string) => `${API}/files/${encodeURIComponent(id)}`;
+  /** The one chosen last is the folder. */
+  const folders = async () =>
+    (await all<Marked>(`${API}/files?${marked("folder")}&fields=nextPageToken,files(id,name,appProperties)`, "files"))
+      .sort((a, b) => Number(b.appProperties?.at ?? 0) - Number(a.appProperties?.at ?? 0));
 
   return {
     /** The projects in Drive, but none of those in its trash. */
@@ -82,14 +89,15 @@ export function driveApi(token: (fresh: boolean) => Promise<string>, fetcher: ty
         throw e;
       }
     },
-    /** The folder "Writing Software", made if it is not there. */
+    folders,
+    /** The folder the projects are saved in; "Writing Software" is made if there is none. */
     async folder(): Promise<string> {
-      const [found] = await all<{ id: string }>(`${API}/files?${marked("folder")}&fields=nextPageToken,files(id)`, "files");
+      const [found] = await folders();
       if (found) return found.id;
       const made = await send(`${API}/files?fields=id`, {
         method: "POST",
         headers: { "Content-Type": "application/json; charset=UTF-8" },
-        body: JSON.stringify({ name: "Writing Software", mimeType: FOLDER, appProperties: { ws: "folder" } }),
+        body: JSON.stringify({ name: FOLDER_NAME, mimeType: FOLDER, appProperties: { ws: "folder" } }),
       });
       return (await json<{ id: string }>(made)).id;
     },
@@ -122,6 +130,17 @@ export function driveApi(token: (fresh: boolean) => Promise<string>, fetcher: ty
       // Without it nothing is known of what landed: as if the answer had been lost.
       if (!made.headRevisionId) throw new DriveError("busy", UNREACHED);
       return made;
+    },
+    /** Each project file that is not in the trash, with the folder it is in. */
+    placed: () => all<{ id: string; parents?: string[]; modifiedTime: string }>(
+      `${API}/files?${marked("project")}&fields=nextPageToken,files(id,parents,modifiedTime)`, "files"),
+    /** A file's or a folder's own details, read or changed; never its content. */
+    async details<T>(id: string, query: string, change?: object): Promise<T> {
+      return json<T>(await send(`${file(id)}?${query}`, change && {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json; charset=UTF-8" },
+        body: JSON.stringify(change),
+      }));
     },
     revisions: (id: string) =>
       all<Revision>(`${file(id)}/revisions?pageSize=1000&fields=nextPageToken,revisions(id,modifiedTime)`, "revisions"),

@@ -5,6 +5,7 @@
 import { wordsOf } from "../save-queue";
 import { onStored } from "../storeHomes/web/webHome";
 import { driveApi, DriveError } from "./driveApi";
+import { folderKeeper, type FolderState } from "./folder";
 import { ACCOUNT_KEY, noteSave } from "./marks";
 import { webShelf } from "./shelf";
 import { type Clock, createEngine, type Elsewhere, type Engine, type ProjectState, type Shelf } from "./sync";
@@ -23,6 +24,8 @@ export type DriveState = {
   kept?: { id: string; copy: string }[];
   /** Why the last press did not sign in or out. */
   message?: string;
+  /** Where in Drive the projects are saved. */
+  folder?: FolderState;
 };
 
 export const BLOCKED = "The browser blocked the sign-in window. Allow pop-ups for this page, then try again.";
@@ -56,6 +59,7 @@ export function createDriveStore(env: Env) {
   const tokens = tokenSource(env.fetch, () => env.clock.now());
   const kept = () => env.kv.getItem(ACCOUNT_KEY);
   let engine: Engine | null = null;
+  let folders: ReturnType<typeof folderKeeper> | null = null;
   let connecting: Promise<void> | null = null;
   let channel: ReturnType<Env["channel"]> | null = null;
   /** Moves at a sign-out: an answer on its way is then nobody's. */
@@ -71,6 +75,8 @@ export function createDriveStore(env: Env) {
   function drop(): void {
     engine?.stop();
     engine = null;
+    folders?.stop();
+    folders = null;
     cancelRetry?.();
     cancelRetry = null;
   }
@@ -80,8 +86,9 @@ export function createDriveStore(env: Env) {
     const mine = turn;
     cancelRetry?.();
     let email: string;
+    let chooser: boolean | undefined;
     try {
-      email = (await tokens.get(true)).email;
+      ({ email, folder: chooser } = await tokens.get(true));
     } catch (e) {
       if (mine !== turn) return;
       const account = kept();
@@ -119,8 +126,9 @@ export function createDriveStore(env: Env) {
     // Asked at each request, so that the rest of an upload under way does not go after a sign-out.
     const send: typeof fetch = (input, init) =>
       leaving || engine !== next ? Promise.reject(new TypeError("Signed out.")) : env.fetch(input, init);
+    const drive = driveApi(token, send);
     const next: Engine = createEngine({
-      drive: driveApi(token, send),
+      drive,
       shelf: env.shelf,
       kv: env.kv,
       clock: env.clock,
@@ -133,14 +141,18 @@ export function createDriveStore(env: Env) {
       lost: () => {
         if (engine !== next) return;
         engine = null;
+        folders = null;
         set({ phase: "reconnect" });
       },
       hidden: env.hidden,
     });
     engine = next;
-    set({ account: { email }, phase: "on", projects: {}, elsewhere: [], looked: undefined, message: undefined });
+    const keeper = folderKeeper(drive, env.clock, (folder) => void (engine === next && set({ folder })), chooser);
+    folders = keeper;
+    set({ account: { email }, phase: "on", projects: {}, elsewhere: [], looked: undefined, message: undefined, folder: undefined });
     looked = env.clock.now();
-    void next.check();
+    // After the look, so that a move that is owed does not stand before the projects.
+    void next.check().then(() => keeper.look());
   }
   /** One after another. */
   function connect(): Promise<void> {
@@ -158,7 +170,8 @@ export function createDriveStore(env: Env) {
     if (channel) return;
     channel = env.channel();
     channel.onmessage = ({ data }) => {
-      const result = (data as { result?: unknown } | null)?.result;
+      const { result, kind, id } = (data ?? {}) as { result?: unknown; kind?: unknown; id?: unknown };
+      if (kind === "folder") return folders?.answered(id);
       // Also late: Google's pages can make the window look closed while it is still open.
       if (result === "ok") void connect();
       else if (state.phase === "signing-in" && typeof result === "string") set({ phase: resting(), message: SAID[result] });
@@ -200,6 +213,13 @@ export function createDriveStore(env: Env) {
       };
       watch();
     },
+    /** Google's chooser, in a window of its own. Must be called in the press itself, as signIn. */
+    chooseFolder(): void {
+      listen();
+      folders?.opened(env.openWindow("/auth/folder"));
+    },
+    /** For the Settings row, and to try a stopped move again: another computer may have chosen another folder. */
+    lookAtFolder: async (): Promise<void> => folders?.look(),
     /** Ends the login of this browser; other computers stay signed in. */
     async signOut(): Promise<void> {
       if (leaving) return;
@@ -218,7 +238,7 @@ export function createDriveStore(env: Env) {
       }
       drop();
       env.kv.removeItem(ACCOUNT_KEY);
-      set({ ...OFF, looked: undefined, kept: undefined, message: undefined });
+      set({ ...OFF, looked: undefined, kept: undefined, message: undefined, folder: undefined });
     },
     openFromDrive: async (fileId: string): Promise<string> => signedIn().openFromDrive(fileId),
     putBack: async (projectId: string): Promise<void> => signedIn().putBack(projectId),
@@ -253,7 +273,8 @@ export function createDriveStore(env: Env) {
       void engine.check();
     },
     online(): void {
-      if (engine) void engine.online();
+      const keeper = folders;
+      if (engine) void engine.online().then(() => keeper?.look());
       else if (state.phase === "unavailable") void connect();
     },
   };
@@ -272,7 +293,9 @@ export const driveStore = createDriveStore({
       return () => clearTimeout(timer);
     },
   },
-  openWindow: (url) => window.open(url, "folio-drive-sign-in", "popup,width=520,height=680"),
+  openWindow: (url) => url === "/auth/folder"
+    ? window.open(url, "folio-drive-folder", "popup,width=900,height=640")
+    : window.open(url, "folio-drive-sign-in", "popup,width=520,height=680"),
   channel: () => new BroadcastChannel("folio.drive.auth"),
   hidden: () => document.hidden,
   online: () => navigator.onLine,

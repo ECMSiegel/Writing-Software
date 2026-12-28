@@ -110,7 +110,7 @@ describe("signing in", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     const body = await response.json();
-    expect(Object.keys(body).sort()).toEqual(["accessToken", "email", "expiresAt"]);
+    expect(Object.keys(body).sort()).toEqual(["accessToken", "email", "expiresAt", "folder"]);
     expect(google.access.get(body.accessToken)).toBe("writer@example.com");
     expect(body.email).toBe("writer@example.com");
     expect(Math.abs(body.expiresAt - Date.now() - 3599_000)).toBeLessThan(5000);
@@ -493,5 +493,50 @@ describe("pages and the rest", () => {
       expect(await response.text()).toBe("file");
     }
     expect(served).toEqual(["/", "/index.html", "/auth", "/authx", "/assets/a.js", "//auth/start"]);
+  });
+});
+
+describe("the folder window", () => {
+  const withKey = { ...env, GOOGLE_CLIENT_ID: "12345-abc.apps.googleusercontent.com", GOOGLE_API_KEY: 'a"key' };
+
+  it("lets Google's chooser into its own page only, and tells Google no more than our address", async () => {
+    const response = await browser(SITE, withKey).send("/auth/folder");
+    expect(response.status).toBe(200);
+    const csp = response.headers.get("Content-Security-Policy")!;
+    expect(csp).toContain("script-src 'self' https://apis.google.com;");
+    expect(csp).toContain("frame-src https://docs.google.com");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(response.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+    const html = await response.text();
+    // The project number is what the client id begins with; the key is written as text, not as markup.
+    expect(html).toContain('<script src="/auth/folder.js" data-key="a&quot;key" data-app="12345"></script>');
+    expect(html).not.toContain("abc.apps");
+    expect(html).not.toContain("test-secret");
+    const other = await browser(SITE, withKey).send("/auth/start");
+    expect(other.headers.get("Referrer-Policy")).toBe("no-referrer");
+    const signIn = await browser(SITE, withKey).send("/auth/callback");
+    expect(signIn.headers.get("Content-Security-Policy")).not.toContain("google");
+  });
+
+  it("is not there without the key, and the token answer says whether it is", async () => {
+    for (const path of ["/auth/folder", "/auth/folder.js"]) {
+      const response = await browser().send(path);
+      expect([path, response.status]).toEqual([path, 404]);
+      expect(await response.text()).not.toContain("folder");
+    }
+    for (const [secrets, folder] of [[env, false], [withKey, true]] as const) {
+      const b = browser(SITE, { ...secrets, GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID });
+      await b.signIn();
+      expect(await (await b.post("/auth/token")).json()).toMatchObject({ folder });
+    }
+  });
+
+  it("serves its script, which takes the token the app takes and answers over the sign-in channel", async () => {
+    const response = await browser(SITE, withKey).send("/auth/folder.js");
+    expect(response.headers.get("Content-Type")).toContain("text/javascript");
+    const script = await response.text();
+    expect(script).toContain('fetch("/auth/token"');
+    expect(script).toContain('new BroadcastChannel("folio.drive.auth")');
+    expect(() => new Function(script)).not.toThrow();
   });
 });

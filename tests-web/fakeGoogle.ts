@@ -3,12 +3,48 @@ import http from "node:http";
 
 /**
  * A stand-in for Google's sign-in, for the tests: the consent page, the token address, at Google's own
- * paths. Made-up accounts only. `handle` answers a Request; `startFakeGoogle` serves it over HTTP.
+ * paths, and Google's chooser of folders (pickerScript). Made-up accounts only. `handle` answers a Request; `startFakeGoogle` serves it over HTTP.
  */
 const DRIVE = "https://www.googleapis.com/auth/drive.file";
 const CONSENT = "/o/oauth2/v2/auth";
 const id = () => randomBytes(24).toString("base64url");
 const json = (status: number, body: object) => Response.json(body, { status });
+
+/**
+ * In place of https://apis.google.com/js/api.js in the folder window: Google's chooser, as far as web/server/worker.js
+ * uses it. It lists `folders`; what the page asked of it is left in `window.asked` for the test to read.
+ */
+export function pickerScript(folders: { id: string; name: string }[]): string {
+  return `
+window.asked = { view: {} };
+window.gapi = { load: (name, o) => { window.asked.loaded = name; o.callback(); } };
+const chain = (into) => new Proxy({}, { get: (_, key, self) => key === "build"
+  ? () => ({ setVisible: () => show() })
+  : key === "then" ? undefined : (...value) => { into[key] = value.length > 1 ? value : value[0]; return self; } });
+window.google = { picker: {
+  Response: { ACTION: "action", DOCUMENTS: "docs" }, Action: { PICKED: "picked", CANCEL: "cancel" },
+  Document: { ID: "id", NAME: "name" }, DocsViewMode: { LIST: "list" },
+  DocsView: function () { return chain(window.asked.view); },
+  PickerBuilder: function () { return chain(window.asked); },
+} };
+function show() {
+  const box = document.createElement("div");
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-label", "Stand-in chooser");
+  box.style.cssText = "position:fixed;inset:0;background:Canvas;color:CanvasText;padding:24px;font:13px sans-serif";
+  const button = (words, answer) => {
+    const made = document.createElement("button");
+    made.textContent = words;
+    made.style.cssText = "display:block;margin:0 0 8px";
+    made.onclick = () => window.asked.setCallback(answer);
+    box.append(made);
+  };
+  for (const folder of ${JSON.stringify(folders)}) button(folder.name, { action: "picked", docs: [folder] });
+  button("Cancel", { action: "cancel" });
+  document.body.append(box);
+}
+`;
+}
 
 export function fakeGoogle() {
   const codes = new Map<string, { challenge: string; redirect: string; scope: string; email: string }>();
@@ -119,6 +155,7 @@ export async function startFakeGoogle() {
       GOOGLE_CLIENT_ID: google.clientId,
       GOOGLE_CLIENT_SECRET: google.clientSecret,
       SESSION_KEY: randomBytes(32).toString("base64"),
+      GOOGLE_API_KEY: "test-key",
     },
     close: () => new Promise<void>((done) => { server.close(() => done()); server.closeAllConnections(); }),
   });

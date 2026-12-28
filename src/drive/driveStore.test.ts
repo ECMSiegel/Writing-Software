@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDrive, tokenFor } from "../../tests-web/fakeDrive";
 import { driveApi, DriveError } from "./driveApi";
 import { BLOCKED, createDriveStore, type Env, SIGN_OUT_FAILED } from "./driveStore";
+import { BLOCKED_FOLDER } from "./folder";
 import { ACCOUNT_KEY, driveCopy, MARK_PREFIX } from "./marks";
 import { MemStorage } from "./testWorld";
 import { newProject } from "../model";
@@ -13,7 +14,7 @@ const B = "other@example.com";
 function setup() {
   const drive = fakeDrive();
   const real = drive.fetcher();
-  const auth = { email: A as string | null, token: 200, signout: 204 as number | "offline", asked: 0 };
+  const auth = { email: A as string | null, token: 200, signout: 204 as number | "offline", asked: 0, folder: true };
   const sent: string[] = [];
   const gates: { match: string; open: Promise<void> }[] = [];
   /** Requests whose method and address hold `match` wait until the function answered is called. */
@@ -32,7 +33,7 @@ function setup() {
       expect(init).toMatchObject({ method: "POST", headers: { "X-Writing-Software": "1" } });
       if (auth.token !== 200) return new Response("{}", { status: auth.token });
       if (!auth.email) return new Response('{"error":"signed-out"}', { status: 401 });
-      return Response.json({ accessToken: tokenFor(auth.email), expiresAt: Date.now() + 3_600_000, email: auth.email });
+      return Response.json({ accessToken: tokenFor(auth.email), expiresAt: Date.now() + 3_600_000, email: auth.email, folder: auth.folder });
     }
     if (url === "/auth/signout") {
       if (auth.signout === "offline") throw new TypeError("Failed to fetch");
@@ -72,7 +73,7 @@ function setup() {
   const settle = async () => {
     for (let i = 0; i < 30; i++) await new Promise((done) => setImmediate(done));
   };
-  return { drive, auth, env, kv, window, store, says, tick, settle, fetcher, sent, hold };
+  return { drive, auth, env, kv, window, channel, store, says, tick, settle, fetcher, sent, hold };
 }
 
 describe("the store", () => {
@@ -323,5 +324,70 @@ describe("Drive's refusals", () => {
     const fetcher = vi.fn(async (_url: string) => Response.json(pages.shift()));
     await expect(driveApi(async () => "made-up:x", fetcher as unknown as typeof fetch).list()).resolves.toEqual([{ id: "1" }, { id: "2" }]);
     expect(fetcher.mock.calls[1][0]).toContain("pageToken=next%20one");
+  });
+});
+
+describe("choosing a folder", () => {
+  let t: ReturnType<typeof setup>;
+  const picked = (id?: string) => t.store.snapshot().folder && { ...t.store.snapshot().folder, id };
+  const answers = (more: object) => t.channel.onmessage!({ data: { kind: "folder", ...more } } as MessageEvent);
+  beforeEach(async () => {
+    t = setup();
+    t.store.signIn();
+    t.says("ok");
+    await t.settle();
+  });
+
+  it("names the folder after signing in, and says whether one can be chosen", async () => {
+    expect(t.store.snapshot().folder).toMatchObject({ name: "Writing Software", chooser: true });
+    const without = setup();
+    without.auth.folder = false;
+    without.store.signIn();
+    without.says("ok");
+    await without.settle();
+    expect(without.store.snapshot().folder).toMatchObject({ name: "Writing Software", chooser: false });
+  });
+
+  it("opens Google's chooser at the press, and takes the folder it answers with", async () => {
+    const novel = t.drive.addFolder(A, "Novel");
+    t.store.chooseFolder();
+    expect(t.env.openWindow).toHaveBeenLastCalledWith("/auth/folder");
+    expect(picked()).toMatchObject({ choosing: true });
+    answers({ id: novel.id, name: "What the window says is not believed" });
+    await t.settle();
+    expect(t.store.snapshot().folder).toMatchObject({ name: "Novel", choosing: false });
+  });
+
+  it("takes nothing from a window that was not opened here", async () => {
+    const novel = t.drive.addFolder(A, "Novel");
+    answers({ id: novel.id });
+    await t.settle();
+    expect(t.store.snapshot().folder?.name).toBe("Writing Software");
+  });
+
+  it("changes nothing on Cancel, and says nothing", async () => {
+    t.store.chooseFolder();
+    answers({});
+    await t.settle();
+    expect(t.store.snapshot().folder).toMatchObject({ name: "Writing Software", choosing: false, failed: undefined });
+  });
+
+  it("stops waiting when the window is closed", () => {
+    t.store.chooseFolder();
+    t.window.closed = true;
+    t.tick(500);
+    t.tick(1_000);
+    expect(t.store.snapshot().folder?.choosing).toBe(false);
+  });
+
+  it("says when the window is blocked", () => {
+    t.env.openWindow = () => null;
+    t.store.chooseFolder();
+    expect(t.store.snapshot().folder?.failed).toBe(BLOCKED_FOLDER);
+  });
+
+  it("forgets the folder at a sign-out", async () => {
+    await t.store.signOut();
+    expect(t.store.snapshot().folder).toBeUndefined();
   });
 });

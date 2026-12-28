@@ -53,7 +53,7 @@ test("what is wrong is said in one notice, once a session", async ({ page }) => 
   await answers(page, { used: 10, persisted: false });
   await page.goto("/");
   await expect(words(page)).toHaveText(`${ONLY_COPY} “Tides” has changes with no copy. ${NOT_PROMISED}`);
-  await expect(page.locator(".storage-note > span")).toHaveText(`${FOOTER_NOTE} Save copies to Google Drive`);
+  await expect(page.locator(".storage-note > span")).toHaveText(FOOTER_NOTE);
   await button(page, "Dismiss notification").click();
   await expect(notice(page)).toHaveCount(0);
 

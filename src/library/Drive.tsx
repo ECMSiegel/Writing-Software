@@ -1,6 +1,7 @@
-/** The Projects page in the web version: the foot's words on Google Drive, and the projects that are only there. */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+/** The Projects page in the web version: signing in, the foot's words on Google Drive, and the projects only there. */
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { DialogResult } from "../app/ProjectDialogs";
+import { postNotice } from "../components/noticeQueue";
 import { OverflowTip } from "../components/OverflowTip";
 import { useDrive } from "../drive/useDrive";
 import { short, sizeWords } from "../drive/words";
@@ -10,30 +11,49 @@ import { formatDate } from "./outline";
 import "./outline.css";
 
 export function DriveFoot() {
-  const drive = useDrive();
-  const state = drive?.state ?? null;
-  const offer = !!state && (!state.account || state.phase === "reconnect");
-  const note = useRef<HTMLSpanElement>(null);
-  // What a press here came to is said here.
-  const [pressed, setPressed] = useState(false);
-  // The button goes with a sign-in: the keyboard stays with the words that took its place.
-  useLayoutEffect(() => {
-    if (pressed && !offer && document.activeElement === document.body) note.current?.focus();
-  }, [pressed, offer]);
+  const state = useDrive()?.state ?? null;
+  return <span>{storageNote(state)}</span>;
+}
+
+let told: (() => void) | undefined;
+/** What a press came to is told in the app's notice, also when the page has been left meanwhile. */
+function tell({ subscribe, snapshot }: NonNullable<ReturnType<typeof useDrive>>["store"]) {
+  told?.();
+  let over = false;
+  const say = () => {
+    const { phase, message } = snapshot();
+    if (over || (phase === "signing-in" && !message)) return;
+    over = true;
+    told?.();
+    if (message) postNotice({ text: message, first: true });
+  };
+  told = subscribe(say);
+  say();
+}
+
+function SignIn({ label, onPress, left }: { label: string; onPress(): void; left(): void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  // The link goes with a sign-in: the keyboard is not left on nothing.
+  useLayoutEffect(() => () => {
+    if (document.activeElement === button.current) queueMicrotask(left);
+  }, []);
+  // In the room, and with the spacing, of the button it replaces.
   return (
-    <>
-      <span ref={note} tabIndex={-1}>{storageNote(state)}</span>
-      {offer && (
-        <>
-          {" "}
-          <button type="button" className="settings-text-action" onClick={() => { setPressed(true); drive!.store.signIn(); }}>
-            {state.account ? "Reconnect Google Drive" : "Save copies to Google Drive"}
-          </button>
-        </>
-      )}
-      {" "}
-      <span role="status">{pressed ? state?.message : ""}</span>
-    </>
+    <span className="library-import row">
+      <button ref={button} type="button" className="settings-text-action" onClick={onPress}>{label}</button>
+    </span>
+  );
+}
+
+/** Stands where the Mac app has "Import writing": signing in, while nobody is signed in or a sign-in has lapsed. */
+export function DriveLink({ next }: { next: RefObject<HTMLButtonElement | null> }) {
+  const drive = useDrive();
+  if (!drive) return null;
+  const { state: { account, phase }, store } = drive;
+  if (phase === "unavailable" || (account && phase !== "reconnect" && phase !== "signing-in")) return null;
+  return (
+    <SignIn label={account ? "Reconnect Google Drive" : "Sign into Google Drive"} left={() => next.current?.focus()}
+      onPress={() => { store.signIn(); tell(store); }} />
   );
 }
 

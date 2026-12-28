@@ -10,13 +10,14 @@ const VERSION = (JSON.parse(readFileSync("package.json", "utf8")) as { version: 
 const EMAIL = "writer@example.com";
 const LONG = "A project with a long name that has to be cut off somewhere in its row, whatever the width";
 
-async function google(page: Page, { signedOut = false } = {}) {
+/** `chooser`: the login service says a folder can be chosen. */
+export async function google(page: Page, { signedOut = false, chooser = true } = {}) {
   const drive = fakeDrive();
   // No service worker: its requests would pass the stand-ins by.
   await page.addInitScript(() => void (navigator.serviceWorker.register = () => new Promise(() => {})));
   await page.context().route("**/auth/**", (route) => signedOut
     ? route.fulfill({ status: 401, json: { error: "signed-out" } })
-    : route.fulfill({ json: { accessToken: tokenFor(EMAIL), expiresAt: Date.now() + 3_600_000, email: EMAIL } }));
+    : route.fulfill({ json: { accessToken: tokenFor(EMAIL), expiresAt: Date.now() + 3_600_000, email: EMAIL, folder: chooser } }));
   await page.context().route("https://www.googleapis.com/**", async (route) => {
     const request = route.request();
     const cors = { "access-control-allow-origin": "*", "access-control-expose-headers": "location" };
@@ -36,7 +37,7 @@ async function google(page: Page, { signedOut = false } = {}) {
 }
 
 /** Projects kept here, and signed in where `account` says so. */
-async function seed(page: Page, titles: string[], account: boolean) {
+export async function seed(page: Page, titles: string[], account: boolean) {
   await openDoor(page);
   await page.evaluate(async ({ v, titles, email }) => {
     localStorage.setItem("personal-word.lastSeenVersion", v);
@@ -47,14 +48,14 @@ async function seed(page: Page, titles: string[], account: boolean) {
   }, { v: VERSION, titles, email: account ? EMAIL : "" });
 }
 
-const app = async (page: Page) => {
+export const app = async (page: Page) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Start new project" }).waitFor();
 };
 
 /** Signed in, `here` in this browser and in Drive, `there` in Drive only. */
-async function signedIn(page: Page, here: string[], there: string[] = []) {
-  const drive = await google(page);
+export async function signedIn(page: Page, here: string[], there: string[] = [], { chooser = true } = {}) {
+  const drive = await google(page, { chooser });
   await seed(page, [...there, ...here], true);
   await app(page);
   await expect.poll(() => drive.projects(EMAIL).length, { timeout: 30_000 }).toBe(here.length + there.length);
@@ -72,12 +73,13 @@ async function signedIn(page: Page, here: string[], there: string[] = []) {
   return drive;
 }
 
-async function settings(page: Page) {
+export async function settings(page: Page, tab: "General" | "Storage" = "General") {
   await page.getByRole("button", { name: "Settings", exact: true }).first().click();
-  await page.getByRole("tab", { name: "Storage" }).click();
+  await page.getByRole("tab", { name: tab }).click();
 }
 
-const DRIVE_ROW = "[data-setting='storage.drive']";
+const DRIVE_ROW = "[data-setting='general.drive']";
+const LINK = ".library-toolbar .settings-text-action";
 const settingsChecks = (items: string[]): LookSurface["checks"] => [
   { kind: "edge", side: "left", of: "box", items },
   { kind: "apart", items },
@@ -115,17 +117,17 @@ function deleting(name: string, behind: boolean): LookSurface {
 
 const surfaces: LookSurface[] = [
   {
-    name: "show-foot-off",
+    name: "show-link-off",
     async open(page) {
       await google(page, { signedOut: true });
       await seed(page, ["Tides"], false);
       await app(page);
-      await page.locator(".storage-note .settings-text-action").waitFor();
+      await page.locator(LINK).waitFor();
     },
     checks: [
-      { kind: "centre", items: [".storage-note > span > span:first-child", ".storage-note .settings-text-action", ".storage-note > em"] },
-      { kind: "apart", items: [".storage-note > span > span:first-child", ".storage-note .settings-text-action", ".storage-note > em"] },
-      { kind: "inside", items: [".storage-note > span", ".storage-note .settings-text-action", ".storage-note > em"] },
+      { kind: "centre", items: [".library-toolbar .primary", LINK, ".library-toolbar .library-settings"] },
+      { kind: "apart", items: [".library-toolbar .primary", LINK, ".library-toolbar .library-display", ".storage-note > span"] },
+      { kind: "inside", items: [".library-toolbar", LINK, ".storage-note > span", ".storage-note > em"] },
     ],
   },
   {
@@ -214,7 +216,7 @@ const surfaces: LookSurface[] = [
     checks: [
       { kind: "centre", items: [".notice > span", ".notice button[aria-label='Dismiss notification']"] },
       { kind: "apart", items: [".notice > span", ".notice button", ".storage-note > span"] },
-      { kind: "inside", items: [".notice", ".notice > span", ".storage-note > span", ".storage-note .settings-text-action"] },
+      { kind: "inside", items: [".notice", ".notice > span", ".storage-note > span", LINK] },
     ],
   },
   deleting("show-delete", false),
