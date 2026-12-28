@@ -463,7 +463,9 @@ describe("lookup in the browser version", () => {
     return import("./lookup");
   };
   /** The hosts the page may ask, read from the rules it is served with. */
-  const allowed = /connect-src 'self' ([^;]*)/.exec(readFileSync("web/public/_headers", "utf8"))![1].split(" ");
+  const allowed = /connect-src 'self' ([^;]*)/.exec(readFileSync("web/public/_headers", "utf8"))![1].split(" ")
+    // Google Drive's is for the writer's own copies (src/drive), not for a lookup.
+    .filter((host) => host !== "https://www.googleapis.com");
 
   it.each(["https://example.org/article", "https://pubmed.ncbi.nlm.nih.gov/?term=x"])(
     "asks nobody about %s and leads to manual entry", async (address) => {
