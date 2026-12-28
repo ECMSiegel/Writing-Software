@@ -3,6 +3,7 @@ import packageInfo from "../../package.json";
 import { openExternal } from "../native/shell";
 import { checkForUpdate, type UpdateResult } from "./check";
 import { hasWhatsNew, showWhatsNew } from "../app/overlays/WhatsNew";
+import { showWelcome } from "../app/overlays/Welcome";
 import { capabilities } from "../web/capabilities";
 
 export function UpdateBlock() {
@@ -37,6 +38,7 @@ export function UpdateBlock() {
             </button>
           )}
           {hasWhatsNew() && <button type="button" className="settings-button" onClick={showWhatsNew}>What's new</button>}
+          {import.meta.env.VITE_FOLIO_HOME === "web" && <button type="button" className="settings-button" onClick={showWelcome}>About</button>}
           {capabilities.checkForUpdates() && !result && <p className="settings-status" role="status">Not checked yet</p>}
         </div>
       </div>

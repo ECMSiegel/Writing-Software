@@ -339,7 +339,12 @@ test("a version that was still being copied when another took over is copied aga
 test("a copy that was still being made when the browser was closed is made anew", async ({ playwright, browserName }, testInfo) => {
   await swap(worker(`stuck-${testInfo.workerIndex}`, ONE, "await cache.addAll(", 'await cache.add("/"); await new Promise(() => {}); await cache.addAll('));
   // The one test that closes a browser and opens it again over the same profile.
-  const start = () => playwright[browserName].launchPersistentContext(testInfo.outputPath("profile"), { baseURL: `http://127.0.0.1:${PORT}` });
+  const start = async () => {
+    const context = await playwright[browserName].launchPersistentContext(testInfo.outputPath("profile"), { baseURL: `http://127.0.0.1:${PORT}` });
+    // The config's "welcomed already" (playwright.web.config.ts) does not reach a browser started here.
+    await context.addInitScript(() => localStorage.setItem("folio.web.welcomed", ""));
+    return context;
+  };
   let context = await start();
   let page = await context.newPage();
   await page.goto("/");
