@@ -10,6 +10,7 @@ import type { Summary } from "../model";
 import { wordsOf } from "../save-queue";
 import { storage } from "../storage";
 import { openWebDb } from "../storeHomes/web/idb";
+import { webHome } from "../storeHomes/web/webHome";
 import { doneThisSession, isPrivateWindow, noteDone } from "./browserFacts";
 import { handOver, requestHandoff, serveHandoff } from "./handoff";
 import { lateParts } from "./lateParts";
@@ -64,6 +65,10 @@ function ready(lock: WriterLock): WriterLock | null {
   // The app of an old version is never put over what a newer one has written: the page is on its way to that one.
   if (!mayShowApp()) return null;
   void initFonts();
+  // Only the tab that writes talks to Drive. A project opened before that code has come waits for it.
+  const drive = import("../drive/driveStore");
+  webHome.beforeOpen = (id) => drive.then((m) => m.driveStore.beforeOpen(id)).catch(() => {});
+  void drive.then((m) => m.startDrive(), () => {});
   return lock;
 }
 

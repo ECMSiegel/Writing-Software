@@ -32,6 +32,7 @@ export type Manifest = {
   createdAt: string;
   originId: string;
   basedOn?: string;
+  was?: string[];
   fingerprint: string;
   project: Listed;
   versions: (Listed & { name: string; createdAt: string })[];
@@ -105,6 +106,7 @@ export function readManifest(source: string): Manifest {
     m.version !== 3 || m.formatLevel !== CARRY_FORMAT_LEVEL || !text(m.app) || !text(m.createdAt) ||
     !text(m.originId) || !m.originId || m.originId.length > 200 ||
     (m.basedOn !== undefined && !text(m.basedOn)) ||
+    (m.was !== undefined && !list(m.was, text)) ||
     !text(m.fingerprint) || !/^fp1:[0-9a-f]{64}$/.test(m.fingerprint) ||
     !listed(m.project, (p) => p === "project.json", LIMITS.total) ||
     !list<Record<string, unknown>>(m.versions, (v) =>

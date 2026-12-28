@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ONLY_COPY, webWarnings } from "./warnings";
 
 const stored = { revision: 5 };
@@ -58,5 +58,22 @@ describe("a project brought in from a file", () => {
     expect(await said()).toEqual([ONLY_COPY, BARE]);
     sync = null;
     expect(await said()).toEqual([ONLY_COPY, BARE]);
+  });
+});
+
+describe("a project Drive holds", () => {
+  const drive = (revision: number) => vi.stubGlobal("localStorage", {
+    getItem: () => JSON.stringify({ "writer@example.com": { fileId: "f", head: "h", revision, sentAt: Date.parse("2026-11-01T00:00:00.000Z") } }),
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is not called the only copy while Drive holds it as it is", async () => {
+    drive(5);
+    expect(await said()).toEqual([]);
+  });
+
+  it("is not called so of writing Drive has not confirmed", async () => {
+    drive(4);
+    expect(await said()).not.toEqual([]);
   });
 });
