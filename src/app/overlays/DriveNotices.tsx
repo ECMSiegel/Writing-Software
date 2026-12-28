@@ -44,7 +44,7 @@ function DriveNotices({ ctx }: { ctx: AppContext }) {
       if (!isNewer(project)) told.delete(key);
       else if (!told.has(key) && isOpenInTab(id)) {
         told.add(key);
-        void titleOf(id).then((title) => app.current.notify(`A newer copy of “${title}” is in Drive.`,
+        void titleOf(id).then((title) => app.current.notify(`A newer copy of “${title}” is in Google Drive.`,
           { label: "Get the newer copy", run: () => void app.current.app.reopenProject?.(id) }), () => told.delete(key));
       }
     }
@@ -54,7 +54,7 @@ function DriveNotices({ ctx }: { ctx: AppContext }) {
     if (state?.phase !== "reconnect" || doneThisSession(SIGN_IN_SAID)) return;
     noteDone(SIGN_IN_SAID);
     app.current.notify(
-      "Sign in with Google again, in Settings > Storage, to keep sending to Drive. What waits stays in this browser.");
+      "Reconnect Google Drive, in Settings > Storage, to keep sending. What waits stays in this browser.");
   }, [state?.phase]);
 
   return null;

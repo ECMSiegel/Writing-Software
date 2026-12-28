@@ -43,7 +43,7 @@ export const webShelf: Shelf = {
   read: readStoredBundle,
   async add(file) {
     // Held: something is replacing or removing what is here.
-    if (editsHeld()) throw new Error("A project from Drive is added once your writing has been saved.");
+    if (editsHeld()) throw new Error("A project from Google Drive is added once your writing has been saved.");
     const { match } = await look(file);
     if (match.kind === "same") return match.id;
     const id = await keep(file, match.kind === "unrelated" ? file.project.title : `${file.project.title} copy`);

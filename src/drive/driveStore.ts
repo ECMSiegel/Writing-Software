@@ -28,7 +28,7 @@ export type DriveState = {
 export const BLOCKED = "The browser blocked the sign-in window. Allow pop-ups for this page, then try again.";
 export const SIGN_OUT_FAILED = "Could not sign out. Check the connection, then try again.";
 const SAID: Record<string, string> = {
-  "no-drive": "Google did not give access to Drive. Sign in again and leave the Drive box ticked.",
+  "no-drive": "Google Drive was not allowed. Try again and leave the Google Drive box ticked.",
   failed: "Signing in did not work. Try again.",
 };
 const OFF: DriveState = { account: null, phase: "off", projects: {}, elsewhere: [] };
@@ -166,7 +166,7 @@ export function createDriveStore(env: Env) {
   }
 
   const signedIn = (): Engine => {
-    if (!engine) throw new Error("Sign in with Google first.");
+    if (!engine) throw new Error("Google Drive is not connected.");
     return engine;
   };
 

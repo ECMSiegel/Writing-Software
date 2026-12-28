@@ -26,22 +26,22 @@ describe("the foot of the Projects page", () => {
     ["signing in for the first time", state({}, { account: null, phase: "signing-in" }), LOCAL],
     ["all sent", state({ a: sent, b: { state: "conflict", message: CONFLICT } }), "Kept in this browser and in your Google Drive."],
     ["a newer copy only waits to come in", state({ a: newer }), "Kept in this browser and in your Google Drive."],
-    ["waiting", state({ a: sent, b: waiting }), "Kept in this browser -- some changes are not in Drive yet."],
-    ["failed", state({ a: failed }), "Kept in this browser -- some changes are not in Drive yet."],
-    ["not looked yet", state({}, { looked: undefined }), "Kept in this browser -- looking at Drive…"],
-    ["signed in, not yet connected", state({}, { phase: "off", looked: undefined }), "Kept in this browser -- looking at Drive…"],
-    ["one is in Drive's trash", state({ a: sent, b: trashed }), "Kept in this browser -- not every project is in Drive."],
-    ["reconnect", state({ a: sent }, { phase: "reconnect" }), "Kept in this browser -- sign in with Google again to send changes to Drive."],
-    ["unavailable", state({}, { phase: "unavailable" }), "Kept in this browser -- Drive cannot be reached just now."],
+    ["waiting", state({ a: sent, b: waiting }), "Kept in this browser -- some changes are not in Google Drive yet."],
+    ["failed", state({ a: failed }), "Kept in this browser -- some changes are not in Google Drive yet."],
+    ["not looked yet", state({}, { looked: undefined }), "Kept in this browser -- looking at Google Drive…"],
+    ["signed in, not yet connected", state({}, { phase: "off", looked: undefined }), "Kept in this browser -- looking at Google Drive…"],
+    ["one is in Drive's trash", state({ a: sent, b: trashed }), "Kept in this browser -- not every project is in Google Drive."],
+    ["reconnect", state({ a: sent }, { phase: "reconnect" }), "Kept in this browser -- reconnect Google Drive to send your changes."],
+    ["unavailable", state({}, { phase: "unavailable" }), "Kept in this browser -- Google Drive cannot be reached just now."],
   ])("%s", (_, drive, words) => expect(storageNote(drive)).toBe(words));
 });
 
 describe("the line in Settings", () => {
   it.each<[string, DriveState, string]>([
-    ["all sent", state({ a: sent }), "All projects are in Drive"],
+    ["all sent", state({ a: sent }), "All projects are in Google Drive"],
     ["one waits", state({ a: waiting }), "1 project waiting"],
     ["three wait", state({ a: waiting, b: { state: "sending" }, c: waiting }), "3 projects waiting"],
-    ["not looked", state({}, { looked: undefined }), "Looking at Drive…"],
+    ["not looked", state({}, { looked: undefined }), "Looking at Google Drive…"],
     ["the first trouble, a failure before a file in the trash", state({ a: trashed, b: failed }), "“Shore”: Drive is full."],
     ["a file in the trash", state({ a: trashed, c: waiting }), `“Tides”: ${TRASHED}`],
   ])("%s", (_, drive, words) => expect(statusLine(drive, titles)).toBe(words));
@@ -52,10 +52,10 @@ describe("before a sign-out", () => {
   it.each<[string, DriveState, string | null]>([
     ["all in Drive", state({ a: sent, b: newer }), null],
     ["a trashed file waits for nothing", state({ a: trashed }), null],
-    ["one waits", state({ a: waiting }), `1 project has changes that are not in Drive yet. ${STAY}`],
-    ["waiting and failed", state({ a: waiting, b: failed }), `2 projects have changes that are not in Drive yet. ${STAY}`],
-    ["not looked", state({}, { looked: undefined }), `It cannot be checked just now whether every change is in Drive. ${STAY}`],
-    ["login ended", state({ a: sent }, { phase: "reconnect" }), `It cannot be checked just now whether every change is in Drive. ${STAY}`],
+    ["one waits", state({ a: waiting }), `1 project has changes that are not in Google Drive yet. ${STAY}`],
+    ["waiting and failed", state({ a: waiting, b: failed }), `2 projects have changes that are not in Google Drive yet. ${STAY}`],
+    ["not looked", state({}, { looked: undefined }), `It cannot be checked just now whether every change is in Google Drive. ${STAY}`],
+    ["login ended", state({ a: sent }, { phase: "reconnect" }), `It cannot be checked just now whether every change is in Google Drive. ${STAY}`],
   ])("%s", (_, drive, words) => expect(signOutQuestion(drive)).toBe(words));
 });
 
@@ -66,16 +66,16 @@ describe("the row under the Saved mark", () => {
     expect(row(waiting)).toEqual({ value: "Waiting" });
     expect(row({ state: "sending" })).toEqual({ value: "Sending" });
     expect(row(failed)).toEqual({ value: "Not sent", note: "Drive is full." });
-    expect(row(trashed)).toEqual({ value: "Not in Drive", note: TRASHED, action: "putBack" });
+    expect(row(trashed)).toEqual({ value: "Not there", note: TRASHED, action: "putBack" });
     expect(row({ state: "conflict", message: CONFLICT })).toMatchObject({ value: "Sent", note: CONFLICT });
     expect(row({ state: "conflict", message: NEWER_OPEN }))
-      .toEqual({ value: "Newer copy there", note: "A newer copy is in Drive.", action: "newer" });
+      .toEqual({ value: "Newer copy there", note: "A newer copy is in Google Drive.", action: "newer" });
     expect(row(newer)).toMatchObject({ action: "newer" });
     expect(row(newer, false)).toEqual({ value: "Newer copy there", note: NEWER_WAITS });
   });
   it("is not there for a project that is not sent, and tells of the login first", () => {
     expect(savedRow(state(), "a", true)).toBeNull();
-    expect(savedRow(state({ a: sent }, { phase: "reconnect" }), "a", true)!.value).toBe("Sign in again");
+    expect(savedRow(state({ a: sent }, { phase: "reconnect" }), "a", true)!.value).toBe("Not connected");
     expect(savedRow(state({}, { phase: "unavailable" }), "a", true)!.value).toBe("Cannot be reached");
   });
 });

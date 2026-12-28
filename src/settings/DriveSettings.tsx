@@ -8,11 +8,14 @@ import { useDrive } from "../drive/useDrive";
 import { signOutQuestion, statusLine } from "../drive/words";
 import { storage } from "../storage";
 
+/** In a window as narrow as a phone this column is narrower than the first word: it may break, and is not cut. */
+const RECONNECT = "Recon\u00ADnect Google Drive";
+
 /** What changes with the sign-in and not with each send, so that it can be read out when it changes. */
 function sentence({ account, phase }: DriveState): string {
   if (phase === "signing-in") return "Waiting for Google's window. If it has closed, press the button again.";
-  if (phase === "reconnect") return "Sign in with Google again to keep sending to Drive. What waits stays in this browser.";
-  if (phase === "unavailable") return "Drive cannot be reached just now; it is tried again by itself.";
+  if (phase === "reconnect") return "Google Drive is no longer connected. What waits stays in this browser.";
+  if (phase === "unavailable") return "Google Drive cannot be reached just now; it is tried again by itself.";
   if (account) return `Signed in as ${account.email}`;
   return "Your projects stay in this browser; sign in and a copy of each is also kept in your own Google Drive, " +
     "to open on another computer, and the app sees only the files it makes there.";
@@ -58,7 +61,7 @@ export function DriveSettings() {
       {on && <div className="row"><p className="quiet-note">{statusLine(state, titles)}</p></div>}
       {/* Signed out, this button takes the line of the row's name, with the sentence under it. The sign-in is asked in
           the press itself, or the browser blocks the window. */}
-      {!on && (!account || phase !== "unavailable") && action("Sign in with Google", () => store.signIn(), true)}
+      {!on && (!account || phase !== "unavailable") && action(account ? RECONNECT : "Save to Google Drive", () => store.signIn(), true)}
       {on && action("Send now", () => void store.syncNow())}
       {account && action("Sign out", () => void signOut())}
       {account && <p className="quiet-note">Sign out is for this browser only. Your projects stay here.</p>}

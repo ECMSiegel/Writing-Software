@@ -16,12 +16,12 @@ export const OFFLINE = "You are offline; everything still saves in this browser.
 export function storageNote(drive: DriveState | null = null): string {
   if (!drive?.account) return "Stored in this browser only -- save a copy now and then.";
   if (drive.phase === "reconnect" || drive.phase === "signing-in")
-    return "Kept in this browser -- sign in with Google again to send changes to Drive.";
-  if (drive.phase === "unavailable") return "Kept in this browser -- Drive cannot be reached just now.";
+    return "Kept in this browser -- reconnect Google Drive to send your changes.";
+  if (drive.phase === "unavailable") return "Kept in this browser -- Google Drive cannot be reached just now.";
   const projects = Object.values(drive.projects);
-  if (projects.some(unsent)) return "Kept in this browser -- some changes are not in Drive yet.";
-  if (drive.phase !== "on" || !drive.looked) return "Kept in this browser -- looking at Drive…";
-  if (projects.some((p) => p.state === "not-in-drive")) return "Kept in this browser -- not every project is in Drive.";
+  if (projects.some(unsent)) return "Kept in this browser -- some changes are not in Google Drive yet.";
+  if (drive.phase !== "on" || !drive.looked) return "Kept in this browser -- looking at Google Drive…";
+  if (projects.some((p) => p.state === "not-in-drive")) return "Kept in this browser -- not every project is in Google Drive.";
   return "Kept in this browser and in your Google Drive.";
 }
 

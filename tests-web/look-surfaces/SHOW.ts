@@ -144,7 +144,7 @@ const surfaces: LookSurface[] = [
     async open(page) {
       await signedIn(page, ["Tides"]);
       await settings(page);
-      await page.getByText("All projects are in Drive").scrollIntoViewIfNeeded();
+      await page.getByText("All projects are in Google Drive").scrollIntoViewIfNeeded();
     },
     checks: settingsChecks([`${DRIVE_ROW} .quiet-note`, `${DRIVE_ROW} .settings-text-action`]),
   },
@@ -194,7 +194,7 @@ const surfaces: LookSurface[] = [
       await page.reload();
       await page.locator(".outline-row", { hasText: "Tides" }).locator(".outline-title").click();
       await page.locator(".save-status").click();
-      await page.getByRole("button", { name: "Put back in Drive" }).waitFor();
+      await page.getByRole("button", { name: "Put back in Google Drive" }).waitFor();
     },
     checks: [
       { kind: "edge", side: "left", of: "box", items: [".health-popover .row-label", ".health-popover .quiet-note"] },
@@ -209,7 +209,7 @@ const surfaces: LookSurface[] = [
       await google(page, { signedOut: true });
       await seed(page, ["Tides"], true);
       await app(page);
-      await page.locator(".notice", { hasText: "Sign in with Google again" }).waitFor();
+      await page.locator(".notice", { hasText: "Reconnect Google Drive" }).waitFor();
     },
     checks: [
       { kind: "centre", items: [".notice > span", ".notice button[aria-label='Dismiss notification']"] },

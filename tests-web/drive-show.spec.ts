@@ -86,9 +86,9 @@ const row = (page: Page, title: string) => page.locator(".outline-row[data-key]"
 const rows = (page: Page) => page.locator(".outline-row[data-key]");
 
 /** The button on the Projects page and in Settings; on the page, signed out, it also says what for. */
-const googleButton = (page: Page) => page.getByRole("button", { name: /^Sign in with Google/ });
-const FOOT_BUTTON = "Sign in with Google to keep a copy in your Drive";
-/** Presses "Sign in with Google" and answers in Google's window. */
+const googleButton = (page: Page) => page.getByRole("button", { name: /^(Save( copies)? to|Reconnect) Google Drive$/ });
+const FOOT_BUTTON = "Save copies to Google Drive";
+/** Presses the button that signs in and answers in Google's window. */
 async function press(page: Page, answer: "Continue" | "Cancel", untick = false) {
   const opened = page.waitForEvent("popup");
   await googleButton(page).click();
@@ -166,7 +166,7 @@ test("the foot: Cancel, Drive left unticked and a blocked window are told, and t
   await expect(foot(page)).toContainText("Stored in this browser only");
   await press(page, "Continue", true);
   await expect(foot(page)).toContainText(
-    "Google did not give access to Drive. Sign in again and leave the Drive box ticked.");
+    "Google Drive was not allowed. Try again and leave the Google Drive box ticked.");
   await page.evaluate(() => {
     const real = window.open;
     window.open = () => ((window.open = real), null);
@@ -197,7 +197,7 @@ test("Settings: signing in, how it stands, and Sign out, which asks while someth
   await popup.getByRole("button", { name: "Continue" }).click();
   const said = page.getByRole("status").filter({ hasText: `Signed in as ${EMAIL}` });
   await expect(said).toBeVisible();
-  await expect(page.getByText("All projects are in Drive")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("All projects are in Google Drive")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Sign out is for this browser only. Your projects stay here.")).toBeVisible();
   await sent(page, ["Start."]);
 
@@ -211,7 +211,7 @@ test("Settings: signing in, how it stands, and Sign out, which asks while someth
   await button(page, "Sign out").focus();
   await page.keyboard.press("Enter");
   const asked = page.getByRole("dialog", { name: "Sign out" });
-  await expect(asked).toContainText("1 project has changes that are not in Drive yet. Your projects stay in this browser.");
+  await expect(asked).toContainText("1 project has changes that are not in Google Drive yet. Your projects stay in this browser.");
   await asked.getByRole("button", { name: "Cancel" }).click();
   await expect(asked).toHaveCount(0);
   await expect(button(page, "Sign out")).toBeFocused();
@@ -232,7 +232,7 @@ test("Sign out with everything in Drive asks nothing, and Send now sends", async
   await settings(page);
   await button(page, "Send now").click();
   await sent(page, ["Start. More."]);
-  await expect(page.getByText("All projects are in Drive")).toBeVisible();
+  await expect(page.getByText("All projects are in Google Drive")).toBeVisible();
   await button(page, "Sign out").click();
   await expect(googleButton(page)).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Sign out" })).toHaveCount(0);
@@ -269,7 +269,7 @@ test("a second computer lists what is only in Drive, and Open brings it in", asy
   await expect(row(b, "Tides")).toBeVisible();
   await expect(group(b).getByRole("listitem")).toHaveCount(1);
   await settings(b);
-  await expect(b.getByText("All projects are in Drive")).toBeVisible();
+  await expect(b.getByText("All projects are in Google Drive")).toBeVisible();
   expect(files()).toHaveLength(2);
 });
 
@@ -283,9 +283,9 @@ test("taken out of Drive: the Saved mark says so and puts it back", async ({ bro
   await type(page, " More.");
   await hide(page);
   await saveMark(page);
-  await expect(driveValue(page)).toHaveText("Not in Drive", { timeout: 30_000 });
-  await expect(health(page)).toContainText("This project is no longer in Drive.");
-  await button(page, "Put back in Drive").click();
+  await expect(driveValue(page)).toHaveText("Not there", { timeout: 30_000 });
+  await expect(health(page)).toContainText("This project is no longer in Google Drive.");
+  await button(page, "Put back in Google Drive").click();
   await expect(driveValue(page)).toHaveText(/^Sent /, { timeout: 30_000 });
   await expect(health(page)).toBeFocused();
   expect(files().map((f) => f.trashed)).toEqual([false]);
@@ -351,7 +351,7 @@ test("a newer copy behind an open tab: Get the newer copy brings it, and nothing
   await hide(a);
   await sent(a, ["Start. Mine."]);
   await online(b);
-  await expect(notice(b)).toHaveText("A newer copy of “Tides” is in Drive.", { timeout: 30_000 });
+  await expect(notice(b)).toHaveText("A newer copy of “Tides” is in Google Drive.", { timeout: 30_000 });
   await expect(editor(b)).toHaveText("Start.");
   await saveMark(b);
   await expect(driveValue(b)).toHaveText("Newer copy there");
@@ -367,7 +367,7 @@ test("a newer copy behind an open tab: Get the newer copy brings it, and nothing
   await hide(a);
   await sent(a, ["Start. Mine. Again."]);
   await online(b);
-  await expect(notice(b)).toHaveText("A newer copy of “Tides” is in Drive.", { timeout: 30_000 });
+  await expect(notice(b)).toHaveText("A newer copy of “Tides” is in Google Drive.", { timeout: 30_000 });
   await editor(b).click();
   await type(b, " Theirs.");
   await b.locator(".notice").getByRole("button", { name: "Get the newer copy" }).click();
@@ -388,7 +388,7 @@ test("a tab open again at launch is told of the newer copy, and gets it", async 
   await sent(a, ["Start. Mine."]);
   await b.reload();
   await expect(editor(b)).toHaveText("Start.");
-  await expect(notice(b)).toHaveText("A newer copy of “Tides” is in Drive.", { timeout: 30_000 });
+  await expect(notice(b)).toHaveText("A newer copy of “Tides” is in Google Drive.", { timeout: 30_000 });
   await b.locator(".notice").getByRole("button", { name: "Get the newer copy" }).click();
   await expect(editor(b)).toHaveText("Start. Mine.");
 });
@@ -460,25 +460,27 @@ test("a new sign-in wanted, and Drive out of reach, are told; the writing stays"
   await projects(page);
   google.forget();
   await page.reload();
-  await expect(foot(page)).toContainText("Kept in this browser -- sign in with Google again to send changes to Drive.");
+  await expect(foot(page)).toContainText("Kept in this browser -- reconnect Google Drive to send your changes.");
   await expect(notice(page)).toHaveText(
-    "Sign in with Google again, in Settings > Storage, to keep sending to Drive. What waits stays in this browser.");
+    "Reconnect Google Drive, in Settings > Storage, to keep sending. What waits stays in this browser.");
   await settings(page);
-  await expect(page.getByText("Sign in with Google again to keep sending to Drive.").first()).toBeVisible();
+  await expect(page.getByText("Google Drive is no longer connected.").first()).toBeVisible();
+  // Its name is read whole, though its first word may break in a narrow window.
+  await expect(page.locator(".settings-page").getByRole("button", { name: "Reconnect Google Drive", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   // Once a session.
   await page.reload();
-  await expect(foot(page)).toContainText("sign in with Google again");
+  await expect(foot(page)).toContainText("reconnect Google Drive");
   await page.waitForTimeout(800);
-  await expect(notice(page).filter({ hasText: "Sign in with Google again" })).toHaveCount(0);
+  await expect(notice(page).filter({ hasText: "Reconnect Google Drive" })).toHaveCount(0);
   await signIn(page);
 
   google.broken = true;
   await page.reload();
-  await expect(foot(page)).toContainText("Kept in this browser -- Drive cannot be reached just now.");
+  await expect(foot(page)).toContainText("Kept in this browser -- Google Drive cannot be reached just now.");
   await expect(googleButton(page)).toHaveCount(0);
   await settings(page);
-  await expect(page.getByText("Drive cannot be reached just now; it is tried again by itself.")).toBeVisible();
+  await expect(page.getByText("Google Drive cannot be reached just now; it is tried again by itself.")).toBeVisible();
   await expect(button(page, "Sign out")).toBeVisible();
   google.broken = false;
   await online(page);
@@ -504,6 +506,9 @@ test("in a window as narrow as a phone, none of it is cut off", async ({ browser
 
   const b = await computer(browser, { viewport: narrow });
   await uncut(b, ["main.library .storage-note .settings-text-action"]);
+  await settings(b);
+  await uncut(b, ["button:has-text('Save to Google Drive')"]);
+  await b.keyboard.press("Escape");
   await signIn(b);
   await expect(group(b).getByRole("listitem")).toHaveCount(2);
   await uncut(b, ["[aria-label='In Google Drive'] h2", "[aria-label='In Google Drive'] .settings-text-action",
@@ -520,7 +525,7 @@ test("in a window as narrow as a phone, none of it is cut off", async ({ browser
   await type(b, "More.");
   await hide(b);
   await saveMark(b);
-  await expect(driveValue(b)).toHaveText("Not in Drive", { timeout: 30_000 });
+  await expect(driveValue(b)).toHaveText("Not there", { timeout: 30_000 });
   await uncut(b, [".health-popover .quiet-note", ".health-popover .settings-text-action"]);
   await b.keyboard.press("Escape");
 
@@ -537,4 +542,12 @@ test("in a window as narrow as a phone, none of it is cut off", async ({ browser
   await button(b, "Sign out").click();
   await uncut(b, ["[role=dialog]:has(> h2:has-text('Sign out')) .dialog-body",
     "[role=dialog]:has(> h2:has-text('Sign out')) button"]);
+
+  // A sign-in that has lapsed: its button has the longest word.
+  google.forget();
+  await b.reload();
+  await expect(foot(b)).toContainText("reconnect Google Drive");
+  await uncut(b, ["main.library .storage-note .settings-text-action"]);
+  await settings(b);
+  await uncut(b, ["button:has-text('nect Google Drive')", "button:has-text('Sign out')"]);
 });
