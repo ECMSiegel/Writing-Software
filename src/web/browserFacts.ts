@@ -2,6 +2,7 @@
 import { hasJournal } from "../app/sessionState";
 import { type LastCopy, readCameIn, readLastCopy } from "../carry/lastCopy";
 import { readSync } from "../carry/sync";
+import { driveCopy } from "../drive/marks";
 import type { Summary } from "../model";
 import { storage } from "../storage";
 import { home } from "../storeHomes/home";
@@ -34,13 +35,22 @@ export async function isPrivateWindow(): Promise<boolean> {
   }
 }
 
-async function asBroughtIn(id: string): Promise<boolean> {
+/** The revision at which a project was brought in from a file on this computer, or null. */
+function cameAt(id: string): number | null {
   const brought = readSync(id);
-  const revision = brought?.receivedFp ? brought.revision : readCameIn(id);
-  // What waits in the recovery journal was changed since, though the stored revision does not say so.
-  if (revision === null || hasJournal(id)) return false;
-  return (await home().loadRaw(id).catch(() => null))?.revision === revision;
+  return brought?.receivedFp && !brought.drive ? brought.revision : readCameIn(id);
 }
+
+/** True while the project is at one of these revisions, at which a copy of it is elsewhere. */
+async function still(id: string, ...revisions: (number | null | undefined)[]): Promise<boolean> {
+  // What waits in the recovery journal was changed since, though the stored revision does not say so.
+  if (revisions.every((r) => r == null) || hasJournal(id)) return false;
+  const now = (await home().loadRaw(id).catch(() => null))?.revision;
+  return now !== undefined && revisions.includes(now);
+}
+
+/** Nothing was changed since the project was brought in. */
+export const broughtIn = (id: string): Promise<boolean> => still(id, cameAt(id));
 
 export async function readBrowserFacts(): Promise<BrowserFacts> {
   const [estimate, kept, { projects }] = await Promise.all([storageEstimate(), persisted(), storage.list()]);
@@ -49,8 +59,13 @@ export async function readBrowserFacts(): Promise<BrowserFacts> {
     online: navigator.onLine,
     estimate,
     persisted: kept,
-    projects: await Promise.all(projects.map(async ({ id, title, updatedAt }) =>
-      ({ title, updatedAt, lastCopy: readLastCopy(id), asBrought: await asBroughtIn(id) }))),
+    projects: await Promise.all(projects.map(async ({ id, title, updatedAt }) => {
+      // What Drive has confirmed counts as a copy, as one saved by the writer does.
+      const kept = driveCopy(id);
+      const saved = readLastCopy(id);
+      const lastCopy = kept && !(saved && saved.at > kept.at) ? { ...kept, outcome: "saved" as const } : saved;
+      return { title, updatedAt, lastCopy, asBrought: await still(id, cameAt(id), kept?.revision) };
+    })),
   };
 }
 

@@ -117,6 +117,7 @@ export const storage = {
    * revision) and then hands the copy that won to `settle`. Any other refusal is thrown as today.
    */
   async open(id: string): Promise<{ project: Project; refusal?: unknown }> {
+    if (import.meta.env.VITE_FOLIO_HOME === "web") await home().beforeOpen?.(id);
     const stored = await readToOpen(id);
     if (stored) home().adoptBase(id, stored.revision);
     const original = structuredClone(stored);

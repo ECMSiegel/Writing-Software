@@ -12,7 +12,11 @@ import { unpackCarryFile } from "./unpack";
 
 export const EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "text/html": "html", "application/pdf": "pdf" };
 
-export async function packCarryFile(bundle: StoredBundle, { basedOn }: { basedOn?: string }): Promise<Uint8Array> {
+/** `was`: for a file in Drive, what `basedOn` was made from in turn (drive/sync.ts). */
+export async function packCarryFile(
+  bundle: StoredBundle,
+  { basedOn, was }: { basedOn?: string; was?: string[] },
+): Promise<Uint8Array> {
   checkCount(3 + bundle.versions.length + bundle.files.length);
   const zip = new JSZip();
   const add = async (path: string, data: Uint8Array, compression: "STORE" | "DEFLATE") => {
@@ -47,6 +51,7 @@ export async function packCarryFile(bundle: StoredBundle, { basedOn }: { basedOn
     createdAt: new Date().toISOString(),
     originId,
     ...(basedOn ? { basedOn } : {}),
+    ...(was?.length ? { was } : {}),
     fingerprint: await bundleFingerprint(bundle),
     project,
     versions,
