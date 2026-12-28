@@ -1,6 +1,7 @@
 /*
   Boot stylesheet for the unsupported-browser screen before app CSS loads.
   Values copied from src/styles.css and checked by web/build/verify.mjs.
+  Also the style of the page the sign-in window ends on (.signin-window, web/server/worker.js).
 */
 :root {
   color-scheme: light dark;
@@ -12,6 +13,10 @@
   :root:not([data-theme="light"]) {
     --paper: #202023;
     --text: #ededf0;
+  }
+  /* With :root, or the light value further down would win over it. */
+  :root .signin-window {
+    --accent-plain: #64a8ff;
   }
 }
 body {
@@ -29,4 +34,45 @@ body {
   margin: 0 auto;
   padding: 48px 24px;
   line-height: 1.5;
+}
+/* The sign-in window's page. Its tokens are its own only in being set here, on an element the app never has: this
+   file is in the app's page too, where a token on :root would undo Interface text size and the looks. */
+.signin-window {
+  --accent-plain: #0069d9;
+  --space-5: 24px;
+  --space-6: 32px;
+  --type-large: 15px;
+  --emph-bold: 0.3px;
+  --focus-offset: 1px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-5);
+  max-width: 30em;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5);
+  line-height: 1.5;
+}
+.signin-window > * {
+  margin: 0;
+}
+.signin-window h1 {
+  font-size: var(--type-large);
+  font-weight: 600;
+}
+/* The one hover and focus rule, the focus ring and the press of src/styles.css. */
+.signin-window a {
+  display: inline-block;
+  color: inherit;
+  transform-origin: left center;
+}
+.signin-window a:is(:hover, :focus-visible) {
+  text-shadow: var(--emph-bold) 0 0 currentColor;
+}
+.signin-window a:focus-visible {
+  outline: 2px solid var(--accent-plain);
+  outline-offset: var(--focus-offset);
+}
+.signin-window a:active {
+  transform: scale(0.99);
 }

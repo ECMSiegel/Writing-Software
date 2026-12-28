@@ -6,6 +6,15 @@ const root = process.cwd();
 const outDir = resolve(root, process.argv[2] || process.env.WEB_OUTDIR || "dist-web");
 const MAX_BYTES = 25 * 1024 * 1024;
 const problems = [];
+// The build is public: nothing in it may look like a secret, or like the login service's own code.
+const SECRETS = {
+  "a Google client secret": /GOCSPX-[\w-]{20,}/,
+  "a Google client id": /\d{6,}-\w{20,}\.apps\.googleusercontent\.com/,
+  "a Google access token": /ya29\.[\w-]{20,}/,
+  "a Google refresh token": /1\/\/0[\w-]{30,}/,
+  "a private key": /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  "a secret of the login service": /GOOGLE_CLIENT_SECRET|SESSION_KEY/,
+};
 
 const walk = (dir) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -23,11 +32,11 @@ function parseTopRule(css, selector) {
   return bodies.length ? bodies.join(";\n") : null;
 }
 
-function parseDarkRoot(css) {
+function parseDarkRoot(css, selector = ':root:not([data-theme="light"])') {
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
   const mediaMatch = /@media\s*\(\s*prefers-color-scheme:\s*dark\s*\)\s*\{([\s\S]*?)\n\}/.exec(clean);
   if (!mediaMatch) return null;
-  return parseTopRule(mediaMatch[1], ':root:not([data-theme="light"])');
+  return parseTopRule(mediaMatch[1], selector);
 }
 
 function propValue(body, prop) {
@@ -36,9 +45,10 @@ function propValue(body, prop) {
   return match ? match[1].trim().replace(/\s+/g, " ") : null;
 }
 
-function evalTypeBodyPx(stylesRootBody) {
+/** A --type-* size at today's scale, as "13px". */
+function typePx(stylesRootBody, token) {
   const scaleRaw = propValue(stylesRootBody, "--type-scale");
-  const bodyRaw = propValue(stylesRootBody, "--type-body");
+  const bodyRaw = propValue(stylesRootBody, token);
   if (!scaleRaw || !bodyRaw) return null;
   const scale = Number(scaleRaw);
   if (!Number.isFinite(scale)) return null;
@@ -63,6 +73,8 @@ if (!existsSync(outDir)) {
     if (size > MAX_BYTES) {
       problems.push(`file over 25 MiB: ${rel} (${size} bytes)`);
     }
+    const bytes = readFileSync(full, "latin1");
+    for (const [what, pattern] of Object.entries(SECRETS)) if (pattern.test(bytes)) problems.push(`${what} in ${rel}`);
     const ext = extname(full);
     if (rel === "_headers" || ext === ".js" || ext === ".mjs" || ext === ".html" || ext === ".css") {
       const text = readFileSync(full, "utf8");
@@ -78,6 +90,8 @@ if (!existsSync(outDir)) {
   const headersPath = join(outDir, "_headers");
   if (!existsSync(headersPath) || !readFileSync(headersPath, "utf8").includes("Content-Security-Policy")) {
     problems.push("_headers is missing or lacks Content-Security-Policy");
+  } else if (readFileSync(headersPath, "utf8") !== readFileSync(join(root, "web/public/_headers"), "utf8")) {
+    problems.push("_headers is not the whole of web/public/_headers");
   }
 
   const indexPath = join(outDir, "index.html");
@@ -134,12 +148,21 @@ if (!existsSync(outDir)) {
       }
     }
 
-    const wantBodySize = evalTypeBodyPx(sRoot);
+    const wantBodySize = typePx(sRoot, "--type-body");
     const gotBodySize = propValue(bBody, "font-size");
     const fallback = /^var\(\s*--type-body\s*,\s*([^)]*?)\s*\)$/.exec(gotBodySize ?? "")?.[1];
     if (!wantBodySize || fallback !== wantBodySize) {
       problems.push(`boot.css body font-size (${gotBodySize}) must be var(--type-body, ${wantBodySize}), the resolved --type-body`);
     }
+    // The sign-in window's page (web/server/worker.js).
+    const signin = parseTopRule(bootCss.replace(/@media[^{]*\{[\s\S]*?\n\}/g, ""), ".signin-window");
+    for (const token of ["--accent-plain", "--space-5", "--space-6", "--emph-bold", "--focus-offset", "--type-large"]) {
+      const want = token === "--type-large" ? typePx(sRoot, token) : propValue(sRoot, token);
+      const got = propValue(signin, token);
+      if (!want || got !== want) problems.push(`boot.css .signin-window ${token} (${got}) differs from src/styles.css (${want})`);
+    }
+    const gotDark = propValue(parseDarkRoot(bootCss, ":root .signin-window"), "--accent-plain");
+    if (!gotDark || gotDark !== propValue(sDark, "--accent-plain")) problems.push(`boot.css .signin-window dark --accent-plain (${gotDark}) differs from src/styles.css`);
     if (propValue(bBody, "font-family") !== "var(--ui-font)") {
       problems.push("boot.css body font-family must be var(--ui-font)");
     }

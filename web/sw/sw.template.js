@@ -49,6 +49,9 @@ self.addEventListener("fetch", (event) => {
   const path = pathname === "/index.html" ? "/" : pathname;
   if (KILL || event.request.method !== "GET" || origin !== self.location.origin || !(path in FILES)) return;
   event.respondWith(
-    caches.match(path, { cacheName: CACHE }).catch(() => undefined).then((kept) => kept ?? fetch(event.request)),
+    // The host sends a page's ".html" address on to another, and the kept copy remembers it: a browser refuses to open
+    // a page from such an answer, so it is given as a plain one.
+    caches.match(path, { cacheName: CACHE }).catch(() => undefined)
+      .then((kept) => (kept?.redirected ? new Response(kept.body, kept) : (kept ?? fetch(event.request)))),
   );
 });
