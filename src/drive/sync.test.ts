@@ -408,6 +408,21 @@ describe("the writer's own choices in Drive", () => {
     expect(a.elsewhere.map((e) => e.title)).toEqual(["Tides"]);
   });
 
+  it("does not send the Welcome project until something is written in it", async () => {
+    await signIn(a);
+    const id = a.create("Welcome");
+    // As the Welcome card notes it (web/welcome.ts), and as a project brought in from a file is noted.
+    a.storage.setItem("folio.web.welcomed", id);
+    a.storage.setItem("folio.web.cameIn." + id, "1");
+    a.write(id, "one");
+    a.storage.setItem("folio.web.cameIn." + id, String(a.projects.get(id)!.project.revision));
+    await world.later(10 * MINUTE);
+    expect(files()).toHaveLength(0);
+    a.write(id, "two");
+    await world.later(MINUTE);
+    expect(await driveTexts()).toEqual(["one two"]);
+  });
+
   it("does not put projects into another account's Drive without being asked", async () => {
     await signIn(a);
     const id = a.create("Tides");
