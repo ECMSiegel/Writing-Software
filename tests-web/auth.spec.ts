@@ -88,7 +88,8 @@ test("signs in through a window that closes itself, gives tokens, and signs out"
   expect(await context.cookies(`${SITE}/`)).toEqual([]);
 
   expect((await post(page, "/auth/signout")).status).toBe(204);
-  expect(google.grants.size).toBe(0);
+  // Only this browser is signed out: Google still knows the permission.
+  expect(google.grants.size).toBe(1);
   expect(await context.cookies(`${SITE}/auth/token`)).toEqual([]);
   expect(await post(page, "/auth/token")).toEqual({ status: 401, body: { error: "signed-out" } });
 });
@@ -103,6 +104,20 @@ test("Cancel, and Drive unticked, are told apart and leave no session", async ({
   await expect.poll(() => said(page)).toEqual(["cancelled", "no-drive"]);
   expect(await context.cookies(`${SITE}/auth/token`)).toEqual([]);
   expect((await post(page, "/auth/token")).status).toBe(401);
+});
+
+test("signing out here leaves the writer's other computer signed in", async ({ context, browser }) => {
+  const elsewhere = await browser.newContext();
+  const here = await app(context);
+  const there = await app(elsewhere);
+  await press(await signInWindow(here), "Continue");
+  await press(await signInWindow(there), "Continue");
+  await expect.poll(() => said(there)).toEqual(["ok"]);
+  expect((await post(here, "/auth/signout")).status).toBe(204);
+  await here.reload();
+  expect((await post(here, "/auth/token")).status).toBe(401);
+  expect((await post(there, "/auth/token")).status).toBe(200);
+  await elsewhere.close();
 });
 
 test("two tabs signing in at once both get through", async ({ context }) => {
@@ -123,8 +138,6 @@ test("another site can neither sign the writer out nor have a token", async ({ c
   await press(await signInWindow(page), "Continue");
   const other = await context.newPage();
   await other.goto(`${google.url}/`);
-  const revokes = () => google.calls.filter((c) => c.path === "/revoke").length;
-  const before = revokes();
   // With the header the browser asks first, and is told nothing.
   for (const to of ["/auth/token", "/auth/signout"])
     expect(await other.evaluate((url) => fetch(url, { method: "POST", credentials: "include", headers: { "X-Writing-Software": "1" } })
@@ -137,7 +150,6 @@ test("another site can neither sign the writer out nor have a token", async ({ c
     form.submit();
   }, `${SITE}/auth/signout`);
   expect((await refused).status()).toBe(403);
-  expect(revokes()).toBe(before);
   expect((await post(page, "/auth/token")).status).toBe(200);
 });
 

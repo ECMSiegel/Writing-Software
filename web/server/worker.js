@@ -5,7 +5,6 @@
 const GOOGLE = {
   GOOGLE_AUTH_URL: "https://accounts.google.com/o/oauth2/v2/auth",
   GOOGLE_TOKEN_URL: "https://oauth2.googleapis.com/token",
-  GOOGLE_REVOKE_URL: "https://oauth2.googleapis.com/revoke",
 };
 const DRIVE = "https://www.googleapis.com/auth/drive.file";
 const SESSION_SECONDS = 180 * 24 * 60 * 60;
@@ -125,16 +124,15 @@ async function auth(request, env, url) {
   const noSession = setCookie(sessionName, "", 0, "Strict");
 
   /** Google's answer, or an empty one that is not ok when none that can be read arrives. */
-  const ask = async (name, fields) => {
+  const askToken = async (fields) => {
+    const body = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, ...fields });
     try {
-      const answer = await fetch(google(name), { method: "POST", body: new URLSearchParams(fields), signal: AbortSignal.timeout(10_000) });
+      const answer = await fetch(google("GOOGLE_TOKEN_URL"), { method: "POST", body, signal: AbortSignal.timeout(10_000) });
       return { ok: answer.ok, data: (await answer.json()) ?? {} };
     } catch {
       return { ok: false, data: {} };
     }
   };
-  const askToken = (fields) =>
-    ask("GOOGLE_TOKEN_URL", { client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, ...fields });
 
   const route = `${request.method} ${url.pathname}`;
   const key = await keyOf(env);
@@ -192,14 +190,11 @@ async function auth(request, env, url) {
     // Another site cannot send this header without asking first, and nothing here says yes.
     if (request.headers.get("X-Writing-Software") !== "1" || request.headers.get("Origin") !== url.origin)
       return json(403, { error: "forbidden" });
-    const session = key && (await unseal(key, cookie(request, sessionName) ?? ""));
-
-    if (url.pathname === "/auth/signout") {
-      if (session) await ask("GOOGLE_REVOKE_URL", { token: session.r });
-      return reply(204, null, null, [noSession]);
-    }
+    // This browser only. Taking the permission back at Google would sign out the writer's other computers too.
+    if (url.pathname === "/auth/signout") return reply(204, null, null, [noSession]);
 
     if (!key) return json(503, { error: "not-configured" });
+    const session = await unseal(key, cookie(request, sessionName) ?? "");
     if (!session) return json(401, { error: "signed-out" }, [noSession]);
     const { ok, data } = await askToken({ grant_type: "refresh_token", refresh_token: session.r });
     if (data.error === "invalid_grant") return json(401, { error: "signed-out" }, [noSession]);

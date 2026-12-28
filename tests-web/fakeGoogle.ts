@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
 
 /**
- * A stand-in for Google's sign-in, for the tests: the consent page, the token and revoke addresses, at Google's own
+ * A stand-in for Google's sign-in, for the tests: the consent page, the token address, at Google's own
  * paths. Made-up accounts only. `handle` answers a Request; `startFakeGoogle` serves it over HTTP.
  */
 const DRIVE = "https://www.googleapis.com/auth/drive.file";
@@ -17,13 +17,13 @@ export function fakeGoogle() {
     email: "writer@example.com",
     clientId: "test-client",
     clientSecret: "test-secret",
-    /** True: the token and revoke addresses answer 500. */
+    /** True: the token address answers 500. */
     broken: false,
     /** The live grants: refresh token to account. */
     grants: new Map<string, string>(),
     /** Every access token given out, with its account: for a stand-in Drive. */
     access: new Map<string, string>(),
-    /** What the server sent to the token and revoke addresses. */
+    /** What the server sent to the token address. */
     calls: [] as { path: string; form: Record<string, string> }[],
     /** The next token request is answered invalid_grant for every earlier sign-in. */
     forget: () => google.grants.clear(),
@@ -65,19 +65,11 @@ export function fakeGoogle() {
       return new Response(null, { status: 302, headers: { Location: back.href } });
     }
 
-    if (request.method !== "POST" || (url.pathname !== "/token" && url.pathname !== "/revoke"))
+    if (request.method !== "POST" || url.pathname !== "/token")
       return new Response("Not found", { status: 404 });
     const form = Object.fromEntries(new URLSearchParams(await request.text()));
     google.calls.push({ path: url.pathname, form });
     if (google.broken) return json(500, { error: "internal_failure" });
-
-    if (url.pathname === "/revoke") {
-      const email = google.grants.get(form.token);
-      if (!email) return json(400, { error: "invalid_token" });
-      // As Google does: taking back one token takes back the account's whole permission.
-      for (const [token, owner] of google.grants) if (owner === email) google.grants.delete(token);
-      return new Response(null, { status: 200 });
-    }
 
     if (form.client_id !== google.clientId || form.client_secret !== google.clientSecret) return json(401, { error: "invalid_client" });
     if (form.grant_type === "refresh_token") {
@@ -124,7 +116,6 @@ export async function startFakeGoogle() {
     env: {
       GOOGLE_AUTH_URL: `http://localhost:${port}${CONSENT}`,
       GOOGLE_TOKEN_URL: `http://127.0.0.1:${port}/token`,
-      GOOGLE_REVOKE_URL: `http://127.0.0.1:${port}/revoke`,
       GOOGLE_CLIENT_ID: google.clientId,
       GOOGLE_CLIENT_SECRET: google.clientSecret,
       SESSION_KEY: randomBytes(32).toString("base64"),

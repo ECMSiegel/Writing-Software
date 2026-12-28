@@ -120,8 +120,8 @@ Google deletes a client that nobody has used for six months (it emails 30 days b
 
 21. `https://freewritingsoftware.com` and `www` land on the app. The app opens again with the network off.
 22. Sign in, in Safari and in Chrome: the window closes by itself and the app says who is signed in. Sign out.
-    Note that signing out takes back the app's permission at Google, so **the writer's other computers are signed out
-    too**.
+    Signing out is for this browser only; the writer's other computers stay signed in. The permission itself is taken
+    back at <https://myaccount.google.com/connections>.
 
 ## Turning it off again
 

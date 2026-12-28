@@ -328,28 +328,25 @@ describe("token", () => {
 });
 
 describe("signout", () => {
-  it("revokes at Google and clears the cookie", async () => {
+  it("signs out this browser only, and asks Google nothing", async () => {
     const b = browser();
+    const other = browser();
     await b.signIn();
-    const [refresh] = [...google.grants.keys()];
+    await other.signIn();
+    asked = [];
     const response = await b.post("/auth/signout");
     expect(response.status).toBe(204);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
-    expect(google.calls.at(-1)).toEqual({ path: "/revoke", form: { token: refresh } });
-    expect(asked.at(-1)).toBe("https://oauth2.googleapis.com/revoke");
-    expect(google.grants.size).toBe(0);
+    expect(asked).toEqual([]);
     expect(b.session()).toBeUndefined();
+    expect((await b.post("/auth/token")).status).toBe(401);
+    expect((await other.post("/auth/token")).status).toBe(200);
   });
 
-  it("clears the cookie when Google cannot be reached, and when there is nothing to revoke", async () => {
-    const b = browser();
-    await b.signIn();
-    vi.stubGlobal("fetch", async () => { throw new TypeError("fetch failed"); });
-    expect((await b.post("/auth/signout")).status).toBe(204);
-    expect(b.session()).toBeUndefined();
-    const again = await b.post("/auth/signout");
-    expect(again.status).toBe(204);
-    expect(sessionLine(again)).toContain("Max-Age=0");
+  it("clears the cookie when there is no session either", async () => {
+    const response = await browser().post("/auth/signout");
+    expect(response.status).toBe(204);
+    expect(sessionLine(response)).toContain("Max-Age=0");
   });
 });
 
@@ -385,7 +382,6 @@ describe("where it runs", () => {
     ...env,
     GOOGLE_AUTH_URL: "https://evil.example.com/auth",
     GOOGLE_TOKEN_URL: "https://evil.example.com/token",
-    GOOGLE_REVOKE_URL: "https://evil.example.com/revoke",
   };
 
   it("on a real address only Google's addresses are used, whatever the settings say", async () => {
