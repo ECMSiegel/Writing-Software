@@ -1,6 +1,7 @@
-// The login service of the browser version: Google sign-in, and nothing else. It keeps nothing of its own (the refresh
-// token is sealed into a cookie in the writer's browser) and no writing passes through it. The host serves the app's
-// files itself and calls this for /auth/* only (wrangler.jsonc). See docs/web-hosting.md.
+// The login service of the browser version: Google sign-in, and the page of the small window in which a Drive folder is
+// chosen. It keeps nothing of its own (the refresh token is sealed into a cookie in the writer's browser) and no writing
+// passes through it. The host serves the app's files itself and calls this for /auth/* only (wrangler.jsonc). See
+// docs/web-hosting.md.
 
 const GOOGLE = {
   GOOGLE_AUTH_URL: "https://accounts.google.com/o/oauth2/v2/auth",
@@ -25,6 +26,48 @@ const LOGO = `<svg viewBox="192 268.32 640.3 488.21" width="31.5" height="24" ar
 // The site allows no script written into a page, so the callback page's few lines are a file of their own.
 const DONE_JS = `new BroadcastChannel("folio.drive.auth").postMessage({ result: document.currentScript.dataset.result });
 close();
+`;
+
+// Google's chooser runs in this page only, never in the app's: what it needs of Google is let in here and nowhere else.
+const FOLDER_CSP = "default-src 'none'; script-src 'self' https://apis.google.com; frame-src https://docs.google.com https://drive.google.com; " +
+  "style-src 'self' 'unsafe-inline' https://www.gstatic.com; img-src 'self' data: https://*.gstatic.com https://*.googleusercontent.com; " +
+  "connect-src 'self' https://apis.google.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// The token is the app's own, from the sign-in service. What is picked goes to the app's tab, which asks Drive about it.
+const FOLDER_JS = `const tag = document.currentScript;
+const say = (words) => (document.getElementById("said").textContent = words);
+const answer = (more) => {
+  new BroadcastChannel("folio.drive.auth").postMessage({ kind: "folder", ...more });
+  close();
+};
+const load = (src) => new Promise((done, failed) => {
+  const script = document.createElement("script");
+  script.src = src;
+  script.onload = done;
+  script.onerror = failed;
+  document.head.append(script);
+});
+async function choose() {
+  const got = await fetch("/auth/token", { method: "POST", headers: { "X-Writing-Software": "1" } });
+  if (got.status === 401) return say("You are no longer signed in. Close this window and reconnect Google Drive.");
+  if (!got.ok) throw new Error("no token");
+  const { accessToken } = await got.json();
+  await load("https://apis.google.com/js/api.js");
+  await new Promise((done, failed) => gapi.load("picker", { callback: done, onerror: failed, timeout: 20000, ontimeout: failed }));
+  const { picker } = google;
+  const view = new picker.DocsView().setIncludeFolders(true).setSelectFolderEnabled(true)
+    .setMimeTypes("application/vnd.google-apps.folder").setMode(picker.DocsViewMode.LIST);
+  new picker.PickerBuilder().addView(view).setOAuthToken(accessToken).setDeveloperKey(tag.dataset.key)
+    .setAppId(tag.dataset.app).setTitle("Choose a folder").setSize(innerWidth, innerHeight)
+    .setCallback((data) => {
+      const action = data[picker.Response.ACTION];
+      if (action === picker.Action.CANCEL) return answer({});
+      if (action !== picker.Action.PICKED) return;
+      const folder = data[picker.Response.DOCUMENTS][0];
+      answer({ id: folder[picker.Document.ID], name: folder[picker.Document.NAME] });
+    })
+    .build().setVisible(true);
+}
+choose().catch(() => say("Google's folder window did not load. Close this window and try again."));
 `;
 
 const b64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -77,24 +120,25 @@ function emailOf(idToken) {
   }
 }
 
-function reply(status, body, type, cookies = []) {
+function reply(status, body, type, cookies = [], csp) {
   const headers = new Headers({
     "Cache-Control": "no-store",
-    "Referrer-Policy": "no-referrer",
+    // The chooser's key is limited to our address, so Google must be told that address, and no more of it.
+    "Referrer-Policy": csp ? "strict-origin-when-cross-origin" : "no-referrer",
     "X-Content-Type-Options": "nosniff",
   });
   if (type) headers.set("Content-Type", `${type}; charset=utf-8`);
   // The host's _headers file does not reach an answer made here.
   if (type === "text/html")
-    headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    headers.set("Content-Security-Policy", csp ?? "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
   for (const value of cookies) headers.append("Set-Cookie", value);
   return new Response(body, { status, headers });
 }
 
 const json = (status, body, cookies) => reply(status, JSON.stringify(body), "application/json", cookies);
 
-/** The window that was opened for Google ends here. It says how it went to the app's tabs and closes itself. */
-const page = (result, cookies, status = 200) => reply(status, `<!doctype html>
+/** A page of a small window: the mark, a word of what happens, and the script that goes on from there. */
+const small = (heading, words, rest) => `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -104,12 +148,25 @@ const page = (result, cookies, status = 200) => reply(status, `<!doctype html>
 <body>
 <main class="signin-window">
 <div role="img" aria-label="Writing Software">${LOGO}</div>
-<h1>${WORDS[result][0]}</h1>
-<p>${WORDS[result][1]}</p>
-<p><a href="/">Open Writing Software</a></p>
+<h1>${heading}</h1>
+<p id="said" role="status">${words}</p>
+${rest}
 </main>
-<script src="/auth/done.js" data-result="${result}"></script>
-`, "text/html", cookies);
+`;
+
+/** The window that was opened for Google ends here. It says how it went to the app's tabs and closes itself. */
+const page = (result, cookies, status = 200) => reply(status,
+  small(WORDS[result][0], WORDS[result][1],
+    `<p><a href="/">Open Writing Software</a></p>\n<script src="/auth/done.js" data-result="${result}"></script>`), "text/html", cookies);
+
+const attribute = (value) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+/** The window in which a folder is chosen. */
+function folderPage(env) {
+  // The project number is what the client id begins with.
+  const script = `<script src="/auth/folder.js" data-key="${attribute(env.GOOGLE_API_KEY)}" ` +
+    `data-app="${attribute(env.GOOGLE_CLIENT_ID.split("-")[0])}"></script>`;
+  return reply(200, small("Choose a folder", "Opening Google's folder window…", script), "text/html", [], FOLDER_CSP);
+}
 
 async function auth(request, env, url) {
   // Only a test on this computer may put another address in Google's place, or go without Secure cookies.
@@ -185,6 +242,10 @@ async function auth(request, env, url) {
   }
 
   if (route === "GET /auth/done.js") return reply(200, DONE_JS, "text/javascript");
+  // Without the key of Google's chooser there is no chooser: no page, no script, and the app is told so below.
+  const chooser = !!(env.GOOGLE_API_KEY && env.GOOGLE_CLIENT_ID);
+  if (chooser && route === "GET /auth/folder") return folderPage(env);
+  if (chooser && route === "GET /auth/folder.js") return reply(200, FOLDER_JS, "text/javascript");
 
   if (route === "POST /auth/token" || route === "POST /auth/signout") {
     // Another site cannot send this header without asking first, and nothing here says yes.
@@ -200,8 +261,8 @@ async function auth(request, env, url) {
     if (data.error === "invalid_grant") return json(401, { error: "signed-out" }, [noSession]);
     if (!ok || !data.access_token || !(data.expires_in > 0)) return json(502, { error: "unavailable" });
     const renewed = await seal(key, { r: data.refresh_token || session.r, e: session.e });
-    return json(200, { accessToken: data.access_token, expiresAt: Date.now() + data.expires_in * 1000, email: session.e },
-      [setCookie(sessionName, renewed, SESSION_SECONDS, "Strict")]);
+    const answer = { accessToken: data.access_token, expiresAt: Date.now() + data.expires_in * 1000, email: session.e, folder: chooser };
+    return json(200, answer, [setCookie(sessionName, renewed, SESSION_SECONDS, "Strict")]);
   }
 
   return json(404, { error: "not-found" });

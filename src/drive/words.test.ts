@@ -5,7 +5,8 @@ import { driveFile, MARK_PREFIX, ACCOUNT_KEY } from "./marks";
 import type { ProjectState } from "./sync";
 import { MemStorage } from "./testWorld";
 import {
-  CONFLICT, NEWER_OPEN, NEWER_WAITS, savedRow, signOutQuestion, sizeWords, statusLine, TRASHED,
+  allInDrive, CONFLICT, folderNews, NEWER_OPEN, NEWER_WAITS, noFolder, savedRow, signOutQuestion, sizeWords, statusLine,
+  TRASHED,
 } from "./words";
 
 const account = { email: "writer@example.com" };
@@ -95,4 +96,32 @@ it("knows of a file in Drive only for the signed-in account, and not once it is 
   expect(driveFile("p", kv)).toBeNull();
   mark({ fileId: "f" });
   expect(driveFile("p", kv)).toBeNull();
+});
+
+describe("Storage location", () => {
+  it.each<[string, DriveState, boolean]>([
+    ["all sent", state({ a: sent }), true],
+    ["nothing was ever sent", state({}), false],
+    ["one waits", state({ a: sent, b: waiting }), false],
+    ["one is not in Drive", state({ a: sent, b: trashed }), false],
+    ["not yet gone through", state({ a: sent }, { looked: undefined }), false],
+    ["the sign-in has lapsed", state({ a: sent }, { phase: "reconnect" }), false],
+  ])("speaks of Drive only when it is true: %s", (_name, drive, says) => expect(allInDrive(drive)).toBe(says));
+});
+
+describe("the folder row", () => {
+  it("says where to sign in when there is no folder to show", () => {
+    expect(noFolder(state({}, { account: null, phase: "off" }))).toBe("Sign in under General to see the folder your projects are saved in.");
+    expect(noFolder(state({}, { phase: "reconnect" }))).toBe(
+      "Reconnect Google Drive under General to see the folder your projects are saved in.");
+    expect(noFolder(state({}, { phase: "unavailable" }))).toBe("Google Drive cannot be reached just now.");
+    expect(noFolder(state())).toBeNull();
+  });
+  it("counts what is left of a move", () => {
+    expect(folderNews({ moving: 3 })).toBe("Moving the projects: 3 are left.");
+    expect(folderNews({ moving: 1 })).toBe("Moving the projects: 1 is left.");
+    expect(folderNews({ choosing: true, failed: "x" })).toBe("Choose the folder in the window that opened.");
+    expect(folderNews({ failed: "x" })).toBe("x");
+    expect(folderNews({})).toBe("");
+  });
 });

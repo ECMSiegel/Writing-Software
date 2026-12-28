@@ -54,7 +54,7 @@ function DriveNotices({ ctx }: { ctx: AppContext }) {
     if (state?.phase !== "reconnect" || doneThisSession(SIGN_IN_SAID)) return;
     noteDone(SIGN_IN_SAID);
     app.current.notify(
-      "Reconnect Google Drive, in Settings > Storage, to keep sending. What waits stays in this browser.");
+      "Reconnect Google Drive, in Settings > General, to keep sending. What waits stays in this browser.");
   }, [state?.phase]);
 
   return null;

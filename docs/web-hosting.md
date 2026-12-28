@@ -119,10 +119,41 @@ Google deletes a client that nobody has used for six months (it emails 30 days b
 ## Check after going live
 
 21. `https://freewritingsoftware.com` and `www` land on the app. The app opens again with the network off.
-22. In Safari and in Chrome, press **Save to Google Drive** in Settings > Storage: the window closes by itself and the app says
-    who is signed in. Press **Sign out**.
+22. In Safari and in Chrome, press **Sign into Google Drive** on the Projects page: the window closes by itself and
+    Settings > General says who is signed in. Press **Sign out** there.
     Signing out is for this browser only; the writer's other computers stay signed in. The permission itself is taken
     back at <https://myaccount.google.com/connections>.
+
+## Choosing a folder: try it first
+
+Settings > Storage can offer **Choose folder...**, which opens Google's own chooser (the Google Picker) in a small
+window. It shows only when the login service has `GOOGLE_API_KEY`; without it there is no link and no page, and the
+projects are saved in "Writing Software". Google's pages do not say that a folder picked this way may be written into
+with our `drive.file` permission, so **the key is not set on the live site until the owner and the coordinator have
+seen it work with a real Google account**. If Google refuses, the key stays unset and the chooser's code is taken out
+before launch.
+
+23. APIs & Services > Library > **Google Picker API** > Enable.
+24. APIs & Services > Credentials > Create credentials > **API key**. Restrict it: API restrictions > Google Picker
+    API only; Application restrictions > Websites: `https://app.freewritingsoftware.com/*`,
+    `https://docs.google.com/*` (the chooser is drawn from there) and, for the trial, `http://127.0.0.1:1430/*`.
+    **(not checked)** The key is public by nature; these limits are what protect it.
+25. In the client of step 15, add a second redirect URI for the trial: `http://127.0.0.1:1430/auth/callback`.
+26. Try it on this Mac, with no deploy. Each `read` waits for one value: paste it and press Return.
+
+    ```sh
+    npm run build:web
+    read -r GOOGLE_CLIENT_ID; read -rs GOOGLE_CLIENT_SECRET; read -r GOOGLE_API_KEY
+    export GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_API_KEY SESSION_KEY=$(openssl rand -base64 32)
+    GOOGLE_AUTH_URL=https://accounts.google.com/o/oauth2/v2/auth node web/build/serve.mjs
+    ```
+
+    Open `http://127.0.0.1:1430` (that address, not `localhost`), sign in, write a project, and under Settings >
+    Storage choose a folder. Right means: the chooser lists your folders and lets you pick one; the row shows its name;
+    at drive.google.com the project file is in that folder, and writing again changes that same file. Try Safari too.
+    If the window stays empty, its console says what was blocked **(not checked: the page's security rule,
+    `FOLDER_CSP` in `web/server/worker.js`, may need another of Google's addresses)**. Press Control-C to stop.
+27. If it all works: remove the two `127.0.0.1` entries again, then `npx wrangler@4 secret put GOOGLE_API_KEY`.
 
 ## Turning it off again
 
