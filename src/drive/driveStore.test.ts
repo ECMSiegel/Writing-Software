@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDrive, tokenFor } from "../../tests-web/fakeDrive";
 import { driveApi, DriveError } from "./driveApi";
-import { BLOCKED, createDriveStore, type Env, SIGN_OUT_FAILED } from "./driveStore";
+import { BLOCKED, OFFLINE, createDriveStore, type Env, SIGN_OUT_FAILED } from "./driveStore";
 import { BLOCKED_FOLDER } from "./folder";
 import { ACCOUNT_KEY, driveCopy, MARK_PREFIX } from "./marks";
 import { MemStorage } from "./testWorld";
@@ -105,6 +105,13 @@ describe("the store", () => {
     t.env.openWindow = () => null;
     t.store.signIn();
     expect(t.store.snapshot()).toMatchObject({ phase: "off", message: BLOCKED });
+  });
+
+  it("opens nothing while offline, and says so", () => {
+    t.env.online = () => false;
+    t.store.signIn();
+    expect(t.env.openWindow).not.toHaveBeenCalled();
+    expect(t.store.snapshot()).toMatchObject({ phase: "off", message: OFFLINE });
   });
 
   it("goes back to off when the window is closed, and still takes a late yes", async () => {
@@ -384,6 +391,14 @@ describe("choosing a folder", () => {
     answers({});
     await t.settle();
     expect(t.store.snapshot().folder).toMatchObject({ name: "Writing Software", choosing: false, failed: undefined });
+  });
+
+  it("opens nothing while offline, and says so", () => {
+    t.env.online = () => false;
+    vi.mocked(t.env.openWindow).mockClear();
+    t.store.chooseFolder();
+    expect(t.env.openWindow).not.toHaveBeenCalled();
+    expect(t.store.snapshot().folder).toMatchObject({ failed: OFFLINE });
   });
 
   it("stops waiting when the window is closed", () => {

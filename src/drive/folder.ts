@@ -25,8 +25,11 @@ export type FolderState = {
 
 export const BLOCKED_FOLDER = "The browser blocked the folder window. Allow pop-ups for this page, then try again.";
 const FOLDER = "application/vnd.google-apps.folder";
-const refusal = (to: string, from: string) =>
-  `Google Drive did not allow writing into “${to}”. Your projects are still saved in “${from}”.`;
+/** Before the id of a folder that refused: the move that is owed goes back out of it. */
+const BACK = "back:";
+type Placed = { id: string; parents?: string[]; modifiedTime: string };
+const notAllowed = (to: string) => `Google Drive did not allow writing into “${to}”.`;
+const refusal = (to: string, from: string) => `${notAllowed(to)} Your projects are still saved in “${from}”.`;
 const isRefusal = (e: unknown) => e instanceof DriveError && (e.kind === "other" || e.kind === "gone");
 
 export function folderKeeper(drive: Drive, clock: Clock, say: (state: FolderState) => void, chooser?: boolean) {
@@ -44,62 +47,98 @@ export function folderKeeper(drive: Drive, clock: Clock, say: (state: FolderStat
   const unmark = (id: string) => mark(id, { ws: null, at: null, from: null });
   const parentsOf = async (id: string) => (await drive.details<{ parents?: string[] }>(id, "fields=parents")).parents ?? [];
 
-  /** Into `to`. The file keeps its date: a move is no change of the writing. */
-  async function move(f: { id: string; parents?: string[]; modifiedTime: string }, to: string): Promise<void> {
-    const query = `addParents=${encodeURIComponent(to)}&removeParents=${encodeURIComponent((f.parents ?? []).join(","))}&fields=id`;
+  /** False: another computer has moved it on meanwhile, so that it is asked first which folder is chosen now. */
+  async function move(f: Placed, to: string): Promise<boolean> {
     try {
-      await drive.details(f.id, query, { modifiedTime: f.modifiedTime });
-    } catch (e) {
-      // Deleted meanwhile, or moved by another computer: nothing is owed for it.
-      if (!isRefusal(e) || ((e as DriveError).kind !== "gone" && !(await parentsOf(f.id)).includes(to))) throw e;
-    }
-  }
-
-  /** A folder refused: the one before is the folder again, and what had moved goes back. */
-  async function back(folder: Marked): Promise<string> {
-    const { from = "" } = folder.appProperties;
-    let name = FOLDER_NAME;
-    let old = false;
-    try {
-      name = (await drive.details<{ name: string }>(from, "fields=name")).name;
-      // Marked before the other is unmarked, so that no new folder is made in between.
-      await mark(from, { ws: "folder", at: String(Number(folder.appProperties.at) + 1) });
-      old = true;
+      await drive.move(f, to);
+      return true;
     } catch (e) {
       if (!isRefusal(e)) throw e;
+      let now: string[];
+      try {
+        now = await parentsOf(f.id);
+      } catch (e) {
+        // Deleted meanwhile: nothing is owed for it.
+        if (e instanceof DriveError && e.kind === "gone") return true;
+        throw e;
+      }
+      if (now.includes(to)) return true;
+      // It is where it was: the folder refused, also when that was said as "not found".
+      if (now.join() === (f.parents ?? []).join()) throw e;
+      return false;
     }
-    await unmark(folder.id);
-    if (old)
-      for (const f of await drive.placed())
-        if (f.parents?.includes(folder.id)) await move(f, from).catch(() => {});
-    return name;
   }
 
-  async function carry(folder: Marked): Promise<void> {
+  /**
+   * A folder refused: the one before is the folder again, and what had moved is owed to it. Marked before the other is
+   * unmarked, so that no new folder is made in between.
+   */
+  async function back(folder: Marked): Promise<void> {
+    const { from = "" } = folder.appProperties;
+    const at = String(Number(folder.appProperties.at) + 1);
+    let old: Marked | null = null;
+    try {
+      const { name, trashed } = await drive.details<{ name: string; trashed?: boolean }>(from, "fields=name,trashed");
+      if (!trashed) {
+        old = { id: from, name, appProperties: { at, from: BACK + folder.id } };
+        await mark(from, { ws: "folder", ...old.appProperties });
+      }
+    } catch (e) {
+      if (!isRefusal(e)) throw e;
+      old = null;
+    }
+    // The later time says which is the folder, should this not get through.
+    await unmark(folder.id).catch((e) => {
+      if (!old) throw e;
+    });
+    if (old) return carry(old, folder.name);
+    tell({ name: FOLDER_NAME, moving: undefined, owed: false, failed: refusal(folder.name, FOLDER_NAME) });
+  }
+
+  /** Moves what is owed to the folder. `refused`: the name of the one it comes back from. */
+  async function carry(folder: Marked, refused?: string): Promise<void> {
     const to = folder.id;
+    const { at = "0", from = "" } = folder.appProperties;
+    // On the way back only what had moved is moved; what cannot be stays where it is.
+    const only = from.startsWith(BACK) ? from.slice(BACK.length) : null;
     const done = new Set<string>();
-    tell({ failed: undefined });
+    tell({ name: folder.name, failed: undefined });
     try {
       for (;;) {
+        const [latest] = await drive.folders();
+        // Chosen later, on another computer: that one is the folder, and what was moved here goes there.
+        if (latest && latest.id !== to && Number(latest.appProperties.at ?? 0) > Number(at)) {
+          await unmark(to).catch(() => {});
+          return await carry(latest);
+        }
         // Listed again after each round: one can have been sent to the old folder meanwhile.
-        const left = (await drive.placed()).filter((f) => !done.has(f.id) && !f.parents?.includes(to));
+        const left = (await drive.placed()).filter((f) =>
+          !done.has(f.id) && !f.parents?.includes(to) && (!only || f.parents?.includes(only)));
         if (!left.length) break;
         for (const [i, f] of left.entries()) {
           tell({ moving: left.length - i });
-          await move(f, to);
+          try {
+            if (!(await move(f, to))) break;
+          } catch (e) {
+            if (!only || !isRefusal(e)) throw e;
+          }
           done.add(f.id);
         }
       }
       await mark(to, { from: null });
-      tell({ moving: undefined, owed: false, failed: undefined });
+      tell({ moving: undefined, owed: false, failed: refused && refusal(refused, folder.name) });
     } catch (e) {
-      if (isRefusal(e)) {
-        const name = await back(folder);
-        return tell({ name, moving: undefined, owed: false, failed: refusal(folder.name, name) });
+      const { moving } = state;
+      if (isRefusal(e) && !only) {
+        try {
+          return await back(folder);
+        } catch {
+          return tell({ moving: undefined, owed: true, failed: `${notAllowed(folder.name)} Google Drive could not be reached to go back.` });
+        }
       }
-      const left = state.moving;
-      const count = left === undefined ? "" : left === 1 ? " 1 project is left." : ` ${left} projects are left.`;
-      tell({ moving: undefined, owed: true, failed: `The move to “${folder.name}” stopped.${count}` });
+      const count = moving === undefined ? "" : moving === 1 ? " 1 project is left." : ` ${moving} projects are left.`;
+      tell({ moving: undefined, owed: true,
+        failed: `${refused ? `${notAllowed(refused)} ` : ""}The move ${only ? "back " : ""}to “${folder.name}” stopped.${count}` });
     }
   }
 
@@ -156,9 +195,9 @@ export function folderKeeper(drive: Drive, clock: Clock, say: (state: FolderStat
     look: () => queue(look),
     /** The folder picked in Google's window. */
     choose: (id: string) => queue(() => choose(id)),
-    /** Google's window, opened at the press; null: the browser blocked it. */
-    opened(popup: { readonly closed: boolean } | null): void {
-      if (!popup) return tell({ failed: BLOCKED_FOLDER });
+    /** Google's window, opened at the press; null: it could not be, and `why`. */
+    opened(popup: { readonly closed: boolean } | null, why = BLOCKED_FOLDER): void {
+      if (!popup) return tell({ failed: why });
       unwatch?.();
       asked = true;
       tell({ choosing: true, failed: undefined });

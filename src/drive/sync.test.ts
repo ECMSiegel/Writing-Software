@@ -438,6 +438,30 @@ describe("an upload that was given up and lands after all", () => {
         expect(a.changes.filter(Boolean)).toEqual([]);
       });
 
+  it("also when it lands between the two looks after a reload", async () => {
+    await signIn(a);
+    const id = a.create("Tides");
+    a.write(id, "one");
+    await world.later(3 * MINUTE);
+    a.write(id, "two");
+    (await upToPut(a)).answer("late");
+    await world.settle();
+    void a.reload();
+    a.write(id, "three");
+    let looks = 0;
+    const between = (p: { method: string; url: string }) => {
+      if (p.method === "GET" && /\/files\/[^/?]+\?/.test(p.url) && ++looks === 2) for (const land of world.late.splice(0)) land();
+      return "ok" as const;
+    };
+    await world.drain(between);
+    await world.later(5 * MINUTE, between);
+    expect(looks).toBeGreaterThan(1);
+    expect(world.late).toEqual([]);
+    expect(a.projects.size).toBe(1);
+    expect(await driveTexts()).toEqual(["one two three"]);
+    expect(a.changes.filter(Boolean)).toEqual([]);
+  });
+
   it("and another computer that took it in still gets the newer writing with no second project", async () => {
     await signIn(a);
     const id = a.create("Tides");
@@ -515,6 +539,41 @@ it("a file that is no project any more is left alone, and Put back makes a new o
   expect(old.revisions.at(-1)!.id).toBe("bad");
   const [made] = files().filter((f) => f !== old);
   expect(await textIn(world.drive.head(made).data)).toBe("one two");
+  // It is not offered to be opened, not after a reload either, until it holds something else.
+  await sync(a);
+  expect(a.elsewhere).toEqual([]);
+  void a.reload();
+  await world.drain();
+  await world.later(5 * MINUTE);
+  expect(a.elsewhere).toEqual([]);
+  old.revisions.push({ id: "good", modifiedTime: new Date(world.time).toISOString(), data: world.drive.head(made).data });
+  await sync(a);
+  expect(a.elsewhere.map((e) => e.fileId)).toEqual([old.id]);
+});
+
+it("a file that cannot be read when it is opened is not listed at the next look", async () => {
+  await signIn(a);
+  a.write(a.create("Tides"), "one");
+  await world.later(3 * MINUTE);
+  files()[0].revisions.push({ id: "bad", modifiedTime: new Date(world.time).toISOString(), data: new Uint8Array([1, 2, 3]) });
+  await signIn(b);
+  expect(b.elsewhere).toHaveLength(1);
+  await expect(world.run(b, () => b.engine!.openFromDrive(files()[0].id))).rejects.toThrow();
+  await sync(b);
+  expect(b.elsewhere).toEqual([]);
+});
+
+it("a project that was on its way for the first time when another folder was chosen follows it", async () => {
+  await signIn(a);
+  a.write(a.create("Tides"), "one");
+  const put = await upToPut(a);
+  const novel = world.drive.addFolder(EMAIL, "Novel");
+  novel.appProperties = { ws: "folder", at: String(world.time) };
+  put.answer("ok");
+  await world.drain();
+  await world.later(5 * MINUTE);
+  expect(files().map((f) => f.parents)).toEqual([[novel.id]]);
+  expect(await driveTexts()).toEqual(["one"]);
 });
 
 describe("the writer's own choices in Drive", () => {

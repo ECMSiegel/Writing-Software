@@ -188,6 +188,16 @@ test("the link: Cancel is quiet, Drive left unticked and a blocked window are to
   await expect(foot(page).getByRole("button")).toHaveCount(0);
   await expect(link(page)).toHaveText("Sign into Google Drive");
   await expect(link(page)).toHaveClass(/settings-text-action/);
+  // Clear of the button beside it.
+  const start = (await button(page, "Start new project").boundingBox())!;
+  expect(Math.round((await link(page).boundingBox())!.x - start.x - start.width)).toBe(20);
+
+  // Offline no window opens onto the browser's error page.
+  await page.context().setOffline(true);
+  await link(page).click();
+  await expect(notice(page).filter({ hasText: "offline" })).toHaveText("You are offline. Connect, then try again.");
+  expect(page.context().pages()).toHaveLength(1);
+  await page.context().setOffline(false);
 
   await press(page, "Cancel");
   await expect(link(page)).toBeVisible();
@@ -212,6 +222,10 @@ test("the link: Cancel is quiet, Drive left unticked and a blocked window are to
   await expect(foot(page)).toContainText(ON);
   await expect(link(page)).toHaveCount(0);
   await expect(button(page, "Start new project")).toBeFocused();
+  // Who is signed in stands in its place, with a tick.
+  const connected = page.locator(".library-toolbar").getByText(`Connected to ${EMAIL}`);
+  await expect(connected).toBeVisible();
+  await expect(page.locator(".library-toolbar .library-import svg")).toBeVisible();
   await expect(group(page)).toHaveCount(0);
   await expect.poll(() => files().map((f) => f.name), { timeout: 30_000 }).toEqual(["Tides.pwproject"]);
 });
@@ -268,6 +282,9 @@ test("Sign out with everything in Drive asks nothing, and Send now sends", async
   await button(page, "Send now").click();
   await sent(page, ["Start. More."]);
   await expect(page.getByText("All projects are in Google Drive")).toBeVisible();
+  // With nothing to send there is no button to send it, and a second press does not land on Sign out.
+  await expect(button(page, "Send now")).toHaveCount(0);
+  await expect(button(page, "Sign out")).not.toBeFocused();
   await button(page, "Sign out").click();
   await expect(googleButton(page)).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Sign out" })).toHaveCount(0);
@@ -547,6 +564,7 @@ test("in a window as narrow as a phone, none of it is cut off", async ({ browser
   await b.keyboard.press("Escape");
   await signIn(b);
   await expect(group(b).getByRole("listitem")).toHaveCount(2);
+  await uncut(b, [".library-toolbar .library-import"]);
   await uncut(b, ["[aria-label='In Google Drive'] h2", "[aria-label='In Google Drive'] .settings-text-action",
     "main.library .storage-note > span"]);
   await button(b, "Open Tides from Google Drive").click();
@@ -569,12 +587,12 @@ test("in a window as narrow as a phone, none of it is cut off", async ({ browser
   await projects(b);
   await settings(b);
   await expect(b.getByRole("status").filter({ hasText: `Signed in as ${EMAIL}` })).toBeVisible();
-  await uncut(b, [".settings-page p:has-text('Signed in as')", "button:has-text('Send now')",
-    "button:has-text('Sign out')"]);
+  await uncut(b, [".settings-page p:has-text('Signed in as')", "button:has-text('Sign out')"]);
   down = true;
   await b.keyboard.press("Escape");
   await createFromProjects(b, "Waits");
   await settings(b);
+  await uncut(b, ["button:has-text('Send now')"]);
   await button(b, "Sign out").click();
   await uncut(b, ["[role=dialog]:has(> h2:has-text('Sign out')) .dialog-body",
     "[role=dialog]:has(> h2:has-text('Sign out')) button"]);

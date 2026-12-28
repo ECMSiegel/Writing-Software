@@ -1,5 +1,6 @@
 /** The Projects page in the web version: signing in, the foot's words on Google Drive, and the projects only there. */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { Check } from "lucide-react";
 import { DialogResult } from "../app/ProjectDialogs";
 import { postNotice } from "../components/noticeQueue";
 import { OverflowTip } from "../components/OverflowTip";
@@ -37,23 +38,34 @@ function SignIn({ label, onPress, left }: { label: string; onPress(): void; left
   useLayoutEffect(() => () => {
     if (document.activeElement === button.current) queueMicrotask(left);
   }, []);
-  // In the room, and with the spacing, of the button it replaces.
-  return (
-    <span className="library-import row">
-      <button ref={button} type="button" className="settings-text-action" onClick={onPress}>{label}</button>
-    </span>
-  );
+  return <button ref={button} type="button" className="settings-text-action" onClick={onPress}>{label}</button>;
 }
 
-/** Stands where the Mac app has "Import writing": signing in, while nobody is signed in or a sign-in has lapsed. */
+/** In the room, and with the spacing, of the button it replaces: the toolbar's own edge is none. */
+const PLACE = { "--edge": "var(--space-3)", minWidth: 0 } as CSSProperties;
+
+/** Stands where the Mac app has "Import writing": signing in, or who is signed in. Nothing while Drive is out of reach. */
 export function DriveLink({ next }: { next: RefObject<HTMLButtonElement | null> }) {
   const drive = useDrive();
   if (!drive) return null;
   const { state: { account, phase }, store } = drive;
-  if (phase === "unavailable" || (account && phase !== "reconnect" && phase !== "signing-in")) return null;
+  if (phase === "unavailable") return null;
+  if (account && phase === "on") {
+    const words = `Connected to ${account.email}`;
+    return (
+      <span className="library-import row" style={PLACE}>
+        <Check size={14} aria-hidden="true" style={{ flex: "none" }} />
+        <OverflowTip label={words}>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{words}</span>
+        </OverflowTip>
+      </span>
+    );
+  }
   return (
-    <SignIn label={account ? "Reconnect Google Drive" : "Sign into Google Drive"} left={() => next.current?.focus()}
-      onPress={() => { store.signIn(); tell(store); }} />
+    <span className="library-import row" style={PLACE}>
+      <SignIn label={account ? "Reconnect Google Drive" : "Sign into Google Drive"} left={() => next.current?.focus()}
+        onPress={() => { store.signIn(); tell(store); }} />
+    </span>
   );
 }
 

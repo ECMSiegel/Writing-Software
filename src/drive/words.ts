@@ -11,6 +11,7 @@ export const NEWER_WAITS = "A newer copy is in Google Drive. It comes in when yo
 export const NEWER_OPEN = "A newer copy is in Google Drive. Close this project's tab, then open the project again to get it.";
 export const TRASHED = "This project is no longer in Google Drive.";
 export const DAMAGED = "The file in Google Drive can no longer be read. Put back makes a new one and leaves that one alone.";
+const DAMAGED_THERE = "The file in Google Drive can no longer be read. Open the project and press its Saved mark.";
 export const OTHER_ACCOUNT = "This project is kept in another account's Google Drive, not in this one.";
 
 export const isNewer = (p: ProjectState) => p.message === NEWER_WAITS || p.message === NEWER_OPEN;
@@ -33,7 +34,9 @@ export function statusLine({ projects, looked }: DriveState, titles: ReadonlyMap
   const trouble = all.find(([, p]) => p.state === "failed") ?? all.find(([, p]) => p.state === "not-in-drive");
   if (trouble) {
     const title = titles.get(trouble[0]);
-    return `${title ? `“${short(title)}”: ` : ""}${trouble[1].message}`;
+    // "Put back" stands under the project's Saved mark, not here.
+    const said = trouble[1].message === DAMAGED ? DAMAGED_THERE : trouble[1].message;
+    return `${title ? `“${short(title)}”: ` : ""}${said}`;
   }
   if (!looked) return "Looking at Google Drive…";
   const waiting = all.filter(([, p]) => unsent(p)).length;

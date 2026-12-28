@@ -4,6 +4,8 @@
  */
 export const ACCOUNT_KEY = "folio.drive.account";
 export const MARK_PREFIX = "folio.drive.mark.";
+/** Files in Drive that were replaced because they could not be read, by id, with the head they had. */
+export const UNREADABLE_KEY = "folio.drive.unreadable";
 
 export type Mark = {
   fileId?: string;

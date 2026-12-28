@@ -28,6 +28,7 @@ export type DriveState = {
   folder?: FolderState;
 };
 
+export const OFFLINE = "You are offline. Connect, then try again.";
 export const BLOCKED = "The browser blocked the sign-in window. Allow pop-ups for this page, then try again.";
 export const SIGN_OUT_FAILED = "Could not sign out. Check the connection, then try again.";
 const SAID: Record<string, string> = {
@@ -200,6 +201,7 @@ export function createDriveStore(env: Env) {
     /** Must be called in the press itself, or the window is blocked. */
     signIn(): void {
       listen();
+      if (!env.online()) return set({ message: OFFLINE });
       const popup = env.openWindow("/auth/start");
       if (!popup) return set({ message: BLOCKED });
       cancelWatch?.();
@@ -216,7 +218,8 @@ export function createDriveStore(env: Env) {
     /** Google's chooser, in a window of its own. Must be called in the press itself, as signIn. */
     chooseFolder(): void {
       listen();
-      folders?.opened(env.openWindow("/auth/folder"));
+      if (env.online()) folders?.opened(env.openWindow("/auth/folder"));
+      else folders?.opened(null, OFFLINE);
     },
     /** For the Settings row, and to try a stopped move again: another computer may have chosen another folder. */
     lookAtFolder: async (): Promise<void> => folders?.look(),

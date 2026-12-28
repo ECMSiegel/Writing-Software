@@ -129,6 +129,67 @@ describe("choosing a folder", () => {
     expect(t.state.failed).toContain("“Writing Software”");
   });
 
+  it("owes the way back when the connection goes too, and finishes it later", async () => {
+    const one = await t.project("One");
+    const two = await t.project("Two");
+    const aside = t.drive.addFolder(EMAIL, "Aside");
+    const three = await t.project("Three");
+    const home = one.parents[0];
+    const novel = mine();
+    // From the refusal on: nothing gets through; or nothing but the mark on the old folder.
+    for (const last of [false, true]) {
+      let moves = 0;
+      t.cut = (request) => {
+        if (request.includes(`addParents=${novel.id}`)) return ++moves === 3 ? 403 : null;
+        if (moves < 3) return null;
+        return last && (request.startsWith(`GET`) || !request.includes("addParents")) ? null : "offline";
+      };
+      await t.keeper().choose(novel.id);
+      expect(t.state).toMatchObject({ moving: undefined, owed: true });
+      // In the first case not even the refusal could be looked into.
+      expect(t.state.failed).toContain(last ? "did not allow writing into “Novel”" : "The move to “Novel” stopped.");
+      // Moved by hand meanwhile: that one is left alone.
+      three.parents = [aside.id];
+      // The folder still refuses, at another start.
+      t.cut = (request) => (request.includes(`addParents=${novel.id}`) ? 403 : null);
+      await t.keeper().look();
+      expect([one.parents, two.parents]).toEqual([[home], [home]]);
+      expect(t.state).toMatchObject({ name: "Writing Software", moving: undefined, owed: false });
+      expect(await t.api.folder()).toBe(home);
+      expect(t.drive.files.get(home)!.appProperties.from).toBeUndefined();
+      three.parents = [home];
+    }
+  });
+
+  it("goes back also when the refusal is called “not found”", async () => {
+    const one = await t.project("One");
+    const home = [...one.parents];
+    const novel = mine();
+    t.cut = (request) => (request.includes(`addParents=${novel.id}`) ? 404 : null);
+    await t.keeper().choose(novel.id);
+    expect(t.state.failed).toContain("did not allow writing into “Novel”");
+    expect(t.state).toMatchObject({ name: "Writing Software", owed: false });
+    expect(one.parents).toEqual(home);
+  });
+
+  it("gives way to a folder chosen later on another computer, and takes along what it had moved", async () => {
+    const all = [await t.project("One"), await t.project("Two"), await t.project("Three")];
+    const novel = mine();
+    const later = t.drive.addFolder(EMAIL, "Later");
+    let moves = 0;
+    t.cut = (request) => {
+      if (request.includes(`addParents=${novel.id}`) && ++moves === 2) {
+        later.appProperties = { ws: "folder", at: String(Date.now() + 1_000) };
+        all.forEach((f) => { if (f.parents[0] !== novel.id) f.parents = [later.id]; });
+      }
+      return null;
+    };
+    await t.keeper().choose(novel.id);
+    expect(all.map((f) => f.parents)).toEqual([[later.id], [later.id], [later.id]]);
+    expect(t.state).toMatchObject({ name: "Later", moving: undefined, owed: false, failed: undefined });
+    expect(t.marked()).toEqual(["Later"]);
+  });
+
   it("is not refused for a project that another computer has just moved", async () => {
     const one = await t.project("One");
     const novel = mine();

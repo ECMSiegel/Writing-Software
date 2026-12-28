@@ -5,7 +5,7 @@ import { driveFile, MARK_PREFIX, ACCOUNT_KEY } from "./marks";
 import type { ProjectState } from "./sync";
 import { MemStorage } from "./testWorld";
 import {
-  allInDrive, CONFLICT, folderNews, NEWER_OPEN, NEWER_WAITS, noFolder, savedRow, signOutQuestion, sizeWords, statusLine,
+  allInDrive, CONFLICT, DAMAGED, folderNews, NEWER_OPEN, NEWER_WAITS, noFolder, savedRow, signOutQuestion, sizeWords, statusLine,
   TRASHED,
 } from "./words";
 
@@ -45,6 +45,9 @@ describe("the line in Settings", () => {
     ["not looked", state({}, { looked: undefined }), "Looking at Google Drive…"],
     ["the first trouble, a failure before a file in the trash", state({ a: trashed, b: failed }), "“Shore”: Drive is full."],
     ["a file in the trash", state({ a: trashed, c: waiting }), `“Tides”: ${TRASHED}`],
+    // The button is under the project's Saved mark.
+    ["a file that cannot be read", state({ a: { state: "not-in-drive", message: DAMAGED } }),
+      "“Tides”: The file in Google Drive can no longer be read. Open the project and press its Saved mark."],
   ])("%s", (_, drive, words) => expect(statusLine(drive, titles)).toBe(words));
 });
 

@@ -17,7 +17,7 @@ import { type Unpacked, unpackCarryFile } from "../carry/unpack";
 import { projectOrigin } from "../model";
 import { wordsOf } from "../save-queue";
 import { type Drive, type DriveFile, DriveError } from "./driveApi";
-import { type Mark, MARK_PREFIX, type Marks, noteSave, readMarks, writeMarks } from "./marks";
+import { type Mark, MARK_PREFIX, type Marks, noteSave, readMarks, UNREADABLE_KEY, writeMarks } from "./marks";
 import { CONFLICT, DAMAGED, NEWER_OPEN, NEWER_WAITS, OTHER_ACCOUNT, TRASHED } from "./words";
 
 export type Info = {
@@ -85,9 +85,9 @@ const lineage = (file: Unpacked) =>
 const linked = (drive: DriveFile, file: Unpacked): Mark => ({
   fileId: drive.id, head: drive.headRevisionId, headAt: drive.modifiedTime, fp: file.fingerprint, was: lineage(file),
 });
-/** Whether a revision holds what this project itself sent, or gave up sending: the writing here came after it. */
+/** Whether a revision holds what this project itself sent, or tried to send: the writing here came after it. */
 const own = (mark: Mark, file: Unpacked) =>
-  file.fingerprint === mark.fp || !!mark.given?.includes(short(file.fingerprint));
+  file.fingerprint === mark.fp || !!gaveUp(mark).given?.includes(short(file.fingerprint));
 /** An upload that nobody waits for any longer. It can still land. */
 const gaveUp = ({ sending, ...mark }: Mark): Mark =>
   sending ? { ...mark, given: [...new Set([short(sending.fp), ...(mark.given ?? [])])].slice(0, 20) } : mark;
@@ -129,6 +129,13 @@ export function createEngine(o: EngineOptions) {
   const tries = new Map<string, number>();
   /** How many saves of each project have been told of. */
   const saves = new Map<string, number>();
+  /** Files that are no project files, with the head they had: not offered to be opened. */
+  let unreadable: Record<string, string> = {};
+  try {
+    unreadable = { ...JSON.parse(kv.getItem(UNREADABLE_KEY) ?? "{}") };
+  } catch {
+    // As if none were known.
+  }
   let listTries = 0;
   let looked = false;
   let cancel: (() => void) | null = null;
@@ -276,7 +283,7 @@ export function createEngine(o: EngineOptions) {
     if (!markOf(other)?.fileId) {
       const info = (await shelf.info(other))!;
       // The file is the other's from now on, and so is what may still land in it.
-      keep(other, { ...linked(now, file), revision: info.revision, stamp: info.stamp, given: markOf(id)?.given });
+      keep(other, { ...linked(now, file), revision: info.revision, stamp: info.stamp, given: gaveUp(markOf(id)!).given });
       say(other, { state: "sent" });
       forElsewhere(now.id);
     }
@@ -302,7 +309,7 @@ export function createEngine(o: EngineOptions) {
     }
     const bundle = await shelf.read(id);
     const link = (revision: number, stamp: string) => {
-      keep(id, { ...linked(now, file), revision, stamp, sentAt: clock.now(), given: mark.given });
+      keep(id, { ...linked(now, file), revision, stamp, sentAt: clock.now(), given: gaveUp(mark).given });
       shelf.confirmed(id, { originId: info.originId, revision, fp: file.fingerprint });
       sayKept(id, markOf(id)!, before);
     };
@@ -364,6 +371,17 @@ export function createEngine(o: EngineOptions) {
     }
   }
 
+  /** A folder chosen while a first upload was on its way: the new file goes there too. */
+  async function follow(made: DriveFile, from: string): Promise<void> {
+    try {
+      const [chosen] = await drive.folders();
+      if (chosen?.appProperties.at && chosen.id !== from)
+        await drive.move({ id: made.id, parents: [from], modifiedTime: made.modifiedTime }, chosen.id);
+    } catch {
+      // It was sent, and is found wherever it is.
+    }
+  }
+
   async function send(id: string, owed: Mark): Promise<void> {
     const mark = gaveUp(owed);
     const before = saves.get(id);
@@ -384,10 +402,11 @@ export function createEngine(o: EngineOptions) {
     const fileId = mark.fileId ?? (await drive.newId());
     const originId = projectOrigin(bundle.project);
     const { title } = bundle.project;
+    const folder = create ? await drive.folder() : null;
     const meta = {
       name: title + CARRY_EXTENSION,
       appProperties: { ws: "project", originId: propertyOf(originId), fp },
-      ...(create && { parents: [await drive.folder()] }),
+      ...(folder && { parents: [folder] }),
     };
     const sending = { from: mark.head, fromAt: mark.headAt, fp, was, revision, stamp };
     // Noted before Drive is asked to change anything.
@@ -403,6 +422,7 @@ export function createEngine(o: EngineOptions) {
     forElsewhere(fileId);
     since.delete(id);
     sayKept(id, next, before);
+    if (folder) await follow(made, folder);
     // Written on while it was going up.
     const info = await shelf.info(id);
     if (info && info.stamp !== stamp) touched(id);
@@ -524,7 +544,7 @@ export function createEngine(o: EngineOptions) {
 
   function otherProjects(known: string[]): void {
     const taken = new Set(known.map((id) => markOf(id)?.fileId));
-    elsewhere = files.filter((f) => !taken.has(f.id)).map((f) =>
+    elsewhere = files.filter((f) => !taken.has(f.id) && unreadable[f.id] !== f.headRevisionId).map((f) =>
       ({ fileId: f.id, title: titleOf(f.name), modifiedAt: f.modifiedTime, bytes: Number(f.size ?? 0) }));
     looked = true;
     publish();
@@ -638,7 +658,11 @@ export function createEngine(o: EngineOptions) {
       return lane(fileId, async () => {
         const now = await drive.get(fileId);
         if (!now || now.trashed) throw new Error("That project is no longer in Google Drive.");
-        const file = await readFile(fileId, now.headRevisionId);
+        const file = await readFile(fileId, now.headRevisionId).catch((e) => {
+          // From the next look on it is not listed.
+          if (!(e instanceof DriveError) && wordsOf(e) !== NEWER) unreadable[fileId] = now.headRevisionId;
+          throw e;
+        });
         adding += 1;
         try {
           const id = await add(file);
@@ -663,6 +687,10 @@ export function createEngine(o: EngineOptions) {
         const mark = markOf(id) ?? {};
         const now = mark.fileId ? await drive.get(mark.fileId) : null;
         if (now?.trashed) await drive.untrash(now.id);
+        if (now && mark.damaged) {
+          unreadable[now.id] = mark.damaged;
+          kv.setItem(UNREADABLE_KEY, JSON.stringify(unreadable));
+        }
         // Deleted for good, or no longer a project file: a new one.
         keep(id, now && !mark.damaged ? { ...mark, gone: undefined } : {});
         say(id, { state: "waiting" });

@@ -150,6 +150,12 @@ export function driveApi(token: (fresh: boolean) => Promise<string>, fetcher: ty
         body: JSON.stringify(change),
       }));
     },
+    /** Into the folder `to`. The file keeps its date: a move is no change of the writing. */
+    async move(f: { id: string; parents?: string[]; modifiedTime: string }, to: string): Promise<void> {
+      await this.details(f.id,
+        `addParents=${encodeURIComponent(to)}&removeParents=${encodeURIComponent((f.parents ?? []).join(","))}&fields=id`,
+        { modifiedTime: f.modifiedTime });
+    },
     revisions: (id: string) =>
       all<Revision>(`${file(id)}/revisions?pageSize=1000&fields=nextPageToken,revisions(id,modifiedTime)`, "revisions"),
     async revision(id: string, revision: string): Promise<Uint8Array> {

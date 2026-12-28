@@ -28,7 +28,8 @@ const firstOfTheirOwn = () => new Promise<void>((resolve) => {
 
 /**
  * Resolves when nothing is on its way to Google Drive any more: what is told then is true, and a project that is about
- * to be sent is not called the only copy. At once for a writer who is not signed in, or when Drive cannot be had.
+ * to be sent is not called the only copy. At once for a writer who is not signed in, or when Drive cannot be had; after
+ * a minute in any case, for a network that lets the sign-in through and Google Drive not.
  */
 async function driveSettled(): Promise<void> {
   if (!localStorage.getItem(ACCOUNT_KEY)) return;
@@ -40,11 +41,13 @@ async function driveSettled(): Promise<void> {
   };
   if (settled()) return;
   await new Promise<void>((resolve) => {
-    const off = driveStore.subscribe(() => {
-      if (!settled()) return;
+    const done = () => {
+      clearTimeout(limit);
       off();
       resolve();
-    });
+    };
+    const limit = setTimeout(done, 60_000);
+    const off = driveStore.subscribe(() => void (settled() && done()));
   });
 }
 

@@ -5,7 +5,7 @@ import { DialogResult, ModalFrame } from "../app/ProjectDialogs";
 import { saveEverything } from "../app/saveGate";
 import type { DriveState } from "../drive/driveStore";
 import { useDrive } from "../drive/useDrive";
-import { folderNews, noFolder, signOutQuestion, statusLine } from "../drive/words";
+import { folderNews, noFolder, signOutQuestion, statusLine, unsent } from "../drive/words";
 import { storage } from "../storage";
 
 /** In a window as narrow as a phone this column is narrower than the first word: it may break, and is not cut. */
@@ -21,6 +21,8 @@ function sentence({ account, phase }: DriveState): string {
     "to open on another computer, and the app sees only the files it makes there.";
 }
 
+const canSend = ({ phase, projects }: DriveState) => phase === "on" && Object.values(projects).some(unsent);
+
 export function DriveSettings() {
   const drive = useDrive();
   const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map());
@@ -35,6 +37,11 @@ export function DriveSettings() {
     if (pressed.current && !question && document.activeElement === document.body)
       box.current?.querySelector("button")?.focus();
   }, [drive?.state.phase, question]);
+  // "Send now" goes once all is sent. Not to "Sign out" then, which a second press would work.
+  const sending = !!drive && canSend(drive.state);
+  useLayoutEffect(() => {
+    if (pressed.current && !sending && document.activeElement === document.body) box.current?.focus();
+  }, [sending]);
   if (!drive) return null;
   const { state, store } = drive;
   const { account, phase } = state;
@@ -56,13 +63,13 @@ export function DriveSettings() {
 
   return (
     // One thing to a row, as "This browser" has it: a narrow window breaks a button's words and cuts none of them.
-    <div ref={box} className="stack gap-2" onClickCapture={() => (pressed.current = true)}>
+    <div ref={box} tabIndex={-1} className="stack gap-2" onClickCapture={() => (pressed.current = true)}>
       <div className="row"><p role="status" className="quiet-note">{sentence(state)}</p></div>
       {on && <div className="row"><p className="quiet-note">{statusLine(state, titles)}</p></div>}
       {/* Signed out, this button takes the line of the row's name, with the sentence under it. The sign-in is asked in
           the press itself, or the browser blocks the window. */}
       {!on && (!account || phase !== "unavailable") && action(account ? RECONNECT : "Sign into Google Drive", () => store.signIn(), true)}
-      {on && action("Send now", () => void store.syncNow())}
+      {sending && action("Send now", () => void store.syncNow())}
       {account && action("Sign out", () => void signOut())}
       {account && <p className="quiet-note">Sign out is for this browser only. Your projects stay here.</p>}
       <DialogResult text={state.message ?? ""} />
