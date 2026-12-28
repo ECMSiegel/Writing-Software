@@ -1,5 +1,5 @@
 /** The Projects page in the web version: signing in, the foot's words on Google Drive, and the projects only there. */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { Check } from "lucide-react";
 import { DialogResult } from "../app/ProjectDialogs";
 import { postNotice } from "../components/noticeQueue";
@@ -41,16 +41,28 @@ function SignIn({ label, onPress, left }: { label: string; onPress(): void; left
   return <button ref={button} type="button" className="settings-text-action" onClick={onPress}>{label}</button>;
 }
 
+function onLine(tell: () => void): () => void {
+  addEventListener("online", tell);
+  addEventListener("offline", tell);
+  return () => {
+    removeEventListener("online", tell);
+    removeEventListener("offline", tell);
+  };
+}
+
 /** In the room, and with the spacing, of the button it replaces: the toolbar's own edge is none. */
 const PLACE = { "--edge": "var(--space-3)", minWidth: 0 } as CSSProperties;
 
 /** Stands where the Mac app has "Import writing": signing in, or who is signed in. Nothing while Drive is out of reach. */
 export function DriveLink({ next }: { next: RefObject<HTMLButtonElement | null> }) {
   const drive = useDrive();
+  const online = useSyncExternalStore(onLine, () => navigator.onLine);
   if (!drive) return null;
   const { state: { account, phase }, store } = drive;
-  if (phase === "unavailable") return null;
+  // "off" with an account: the login service has not answered yet.
+  if (phase === "unavailable" || (account && phase === "off")) return null;
   if (account && phase === "on") {
+    if (!online) return null;
     const words = `Connected to ${account.email}`;
     return (
       <span className="library-import row" style={PLACE}>

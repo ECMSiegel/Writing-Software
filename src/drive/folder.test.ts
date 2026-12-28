@@ -161,6 +161,38 @@ describe("choosing a folder", () => {
     }
   });
 
+  it("still owes the first move after a second folder refused", async () => {
+    const all = [await t.project("One"), await t.project("Two"), await t.project("Three")];
+    const novel = mine();
+    let moves = 0;
+    t.cut = (request) => (request.includes(`addParents=${novel.id}`) && ++moves > 1 ? "offline" : null);
+    await t.keeper().choose(novel.id);
+    const other = t.drive.addFolder(EMAIL, "Other");
+    t.cut = (request) => (request.includes(`addParents=${other.id}`) ? 403 : null);
+    await t.keeper().choose(other.id);
+    expect(all.map((f) => f.parents)).toEqual([[novel.id], [novel.id], [novel.id]]);
+    expect(t.state).toMatchObject({ name: "Novel", owed: false });
+    expect(t.state.failed).toContain("did not allow writing into “Other”. Your projects are still saved in “Novel”");
+    expect(novel.appProperties).toEqual({ ws: "folder", at: novel.appProperties.at });
+    expect(t.marked()).toEqual(["Novel"]);
+  });
+
+  it("does not go round for ever while Drive's list is behind", async () => {
+    const one = await t.project("One");
+    const novel = mine();
+    const aside = t.drive.addFolder(EMAIL, "Aside");
+    const real = t.api.placed;
+    let lists = 0;
+    t.api.placed = async () => {
+      if (++lists > 20) throw new Error("endless");
+      return (await real()).map((f) => ({ ...f, parents: ["elsewhere"] }));
+    };
+    one.parents = [aside.id];
+    await t.keeper().choose(novel.id);
+    expect(lists).toBeLessThan(5);
+    expect(t.state).toMatchObject({ moving: undefined });
+  });
+
   it("goes back also when the refusal is called “not found”", async () => {
     const one = await t.project("One");
     const home = [...one.parents];

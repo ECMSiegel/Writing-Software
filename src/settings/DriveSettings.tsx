@@ -68,7 +68,7 @@ export function DriveSettings() {
       {on && <div className="row"><p className="quiet-note">{statusLine(state, titles)}</p></div>}
       {/* Signed out, this button takes the line of the row's name, with the sentence under it. The sign-in is asked in
           the press itself, or the browser blocks the window. */}
-      {!on && (!account || phase !== "unavailable") && action(account ? RECONNECT : "Sign into Google Drive", () => store.signIn(), true)}
+      {(!account || phase === "reconnect" || phase === "signing-in") && action(account ? RECONNECT : "Sign into Google Drive", () => store.signIn(), true)}
       {sending && action("Send now", () => void store.syncNow())}
       {account && action("Sign out", () => void signOut())}
       {account && <p className="quiet-note">Sign out is for this browser only. Your projects stay here.</p>}

@@ -157,7 +157,8 @@ before launch.
 
     Open `http://127.0.0.1:1430` (that address, not `localhost`), sign in, write a project, and under Settings >
     Storage choose a folder. Right means: the chooser lists your folders and lets you pick one; the row shows its name;
-    at drive.google.com the project file is in that folder, and writing again changes that same file. Try Safari too.
+    at drive.google.com the project file is in that folder, and writing again changes that same file. Then put one project file by hand into another folder at drive.google.com
+    and choose a third folder: that file should follow. Try Safari too.
     If the window stays empty, its console says what was blocked **(not checked: the page's security rule,
     `FOLDER_CSP` in `web/server/worker.js`, may need another of Google's addresses)**. Press Control-C to stop.
 28. If it all works: remove the two `127.0.0.1` entries again. The key alone switches the chooser on, and Google's script

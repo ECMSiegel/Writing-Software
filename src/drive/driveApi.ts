@@ -20,8 +20,11 @@ export type DriveFile = {
   appProperties?: Record<string, string>;
 };
 export type Revision = { id: string; modifiedTime: string };
-/** A folder with the app's mark. `at`: when it was chosen; `from`: a move out of that folder is owed. */
-export type Marked = { id: string; name: string; appProperties: { at?: string; from?: string } };
+/**
+ * A folder with the app's mark. `at`: when it was chosen; `from`: a move out of that folder is owed; `then`: what the
+ * folder before it still owed itself, for the way back.
+ */
+export type Marked = { id: string; name: string; appProperties: { at?: string; from?: string; then?: string } };
 export const FOLDER_NAME = "Writing Software";
 
 /** `busy`: try again later. `auth`: the writer has to sign in again. `gone`: there is no such file. */

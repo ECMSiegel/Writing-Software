@@ -226,6 +226,11 @@ test("the link: Cancel is quiet, Drive left unticked and a blocked window are to
   const connected = page.locator(".library-toolbar").getByText(`Connected to ${EMAIL}`);
   await expect(connected).toBeVisible();
   await expect(page.locator(".library-toolbar .library-import svg")).toBeVisible();
+  // Not while there is no connection.
+  await page.context().setOffline(true);
+  await expect(connected).toHaveCount(0);
+  await page.context().setOffline(false);
+  await expect(connected).toBeVisible();
   await expect(group(page)).toHaveCount(0);
   await expect.poll(() => files().map((f) => f.name), { timeout: 30_000 }).toEqual(["Tides.pwproject"]);
 });
@@ -859,6 +864,29 @@ test("a first project on its way to Drive is not called the only copy; one that 
   await type(other, "Words.");
   await hide(other);
   await expect(notice(other)).toContainText("This browser holds the only copy of your writing.", { timeout: 30_000 });
+});
+
+test("at a start nobody signed in is asked to reconnect before the login service has answered", async ({ browser }) => {
+  const page = await withTides(browser);
+  await projects(page);
+  let answer = () => {};
+  const held = new Promise<void>((done) => (answer = done));
+  let asked = 0;
+  await page.context().route("**/auth/token", async (route) => {
+    asked += 1;
+    await held;
+    await route.continue();
+  });
+  await page.reload();
+  await expect(foot(page)).toContainText("looking at Google Drive");
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await expect(link(page)).toHaveCount(0);
+  await settings(page);
+  await expect(inSettings(page, "Sign out")).toBeVisible();
+  await expect(googleButton(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  answer();
+  await expect(page.locator(".library-toolbar").getByText(`Connected to ${EMAIL}`)).toBeVisible();
 });
 
 test("a project opens although the code for Drive never arrives", async ({ browser }) => {

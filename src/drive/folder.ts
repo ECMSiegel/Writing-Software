@@ -25,8 +25,9 @@ export type FolderState = {
 
 export const BLOCKED_FOLDER = "The browser blocked the folder window. Allow pop-ups for this page, then try again.";
 const FOLDER = "application/vnd.google-apps.folder";
-/** Before the id of a folder that refused: the move that is owed goes back out of it. */
+/** Before the id of a folder that refused: the move that is owed goes back out of it; out of any, with a star. */
 const BACK = "back:";
+const ANY = "*";
 type Placed = { id: string; parents?: string[]; modifiedTime: string };
 const notAllowed = (to: string) => `Google Drive did not allow writing into “${to}”.`;
 const refusal = (to: string, from: string) => `${notAllowed(to)} Your projects are still saved in “${from}”.`;
@@ -44,7 +45,7 @@ export function folderKeeper(drive: Drive, clock: Clock, say: (state: FolderStat
 
   const mark = (id: string, appProperties: Record<string, string | null>) =>
     drive.details(id, "fields=id", { appProperties });
-  const unmark = (id: string) => mark(id, { ws: null, at: null, from: null });
+  const unmark = (id: string) => mark(id, { ws: null, at: null, from: null, then: null });
   const parentsOf = async (id: string) => (await drive.details<{ parents?: string[] }>(id, "fields=parents")).parents ?? [];
 
   /** False: another computer has moved it on meanwhile, so that it is asked first which folder is chosen now. */
@@ -74,13 +75,13 @@ export function folderKeeper(drive: Drive, clock: Clock, say: (state: FolderStat
    * unmarked, so that no new folder is made in between.
    */
   async function back(folder: Marked): Promise<void> {
-    const { from = "" } = folder.appProperties;
+    const { from = "", then } = folder.appProperties;
     const at = String(Number(folder.appProperties.at) + 1);
     let old: Marked | null = null;
     try {
       const { name, trashed } = await drive.details<{ name: string; trashed?: boolean }>(from, "fields=name,trashed");
       if (!trashed) {
-        old = { id: from, name, appProperties: { at, from: BACK + folder.id } };
+        old = { id: from, name, appProperties: { at, from: then ?? BACK + folder.id } };
         await mark(from, { ws: "folder", ...old.appProperties });
       }
     } catch (e) {
@@ -102,6 +103,7 @@ export function folderKeeper(drive: Drive, clock: Clock, say: (state: FolderStat
     // On the way back only what had moved is moved; what cannot be stays where it is.
     const only = from.startsWith(BACK) ? from.slice(BACK.length) : null;
     const done = new Set<string>();
+    const again = new Set<string>();
     tell({ name: folder.name, failed: undefined });
     try {
       for (;;) {
@@ -113,19 +115,24 @@ export function folderKeeper(drive: Drive, clock: Clock, say: (state: FolderStat
         }
         // Listed again after each round: one can have been sent to the old folder meanwhile.
         const left = (await drive.placed()).filter((f) =>
-          !done.has(f.id) && !f.parents?.includes(to) && (!only || f.parents?.includes(only)));
+          !done.has(f.id) && !f.parents?.includes(to) && (!only || only === ANY || f.parents?.includes(only)));
         if (!left.length) break;
         for (const [i, f] of left.entries()) {
           tell({ moving: left.length - i });
           try {
-            if (!(await move(f, to))) break;
+            if (!(await move(f, to))) {
+              // Once more after a new look. Then it is left: Drive's list can be behind for a while.
+              if (again.has(f.id)) done.add(f.id);
+              again.add(f.id);
+              break;
+            }
           } catch (e) {
             if (!only || !isRefusal(e)) throw e;
           }
           done.add(f.id);
         }
       }
-      await mark(to, { from: null });
+      await mark(to, { from: null, then: null });
       tell({ moving: undefined, owed: false, failed: refused && refusal(refused, folder.name) });
     } catch (e) {
       const { moving } = state;
@@ -171,11 +178,13 @@ export function folderKeeper(drive: Drive, clock: Clock, say: (state: FolderStat
       const at = String(Math.max(clock.now(), Number(old?.appProperties.at ?? 0) + 1));
       // "-": there was no folder; projects can be somewhere all the same.
       const from = old?.id ?? "-";
-      await mark(id, { ws: "folder", at, from });
+      const owed = old?.appProperties.from;
+      const then = owed && (owed.startsWith(BACK) ? BACK + ANY : owed);
+      await mark(id, { ws: "folder", at, from, then: then ?? null });
       // Should one of these not get through, the later time still says which is the folder.
       for (const other of before) if (other.id !== id) await unmark(other.id).catch(() => {});
       tell({ name, owed: false });
-      await carry({ id, name, appProperties: { at, from } });
+      await carry({ id, name, appProperties: { at, from, then } });
     } catch (e) {
       tell({ failed: isRefusal(e) ? refusal(name, before[0]?.name ?? FOLDER_NAME)
         : "Google Drive could not be reached; the folder is as it was." });
