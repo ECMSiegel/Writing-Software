@@ -4,6 +4,7 @@ import { Plugin } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { CellSelection, TableMap, cellAround, columnResizingPluginKey, inSameTable } from "@tiptap/pm/tables";
 import { drawnBox } from "../../components/floating";
+import { isTouch } from "../../components/touchHold";
 import type { LivePart } from "./index";
 
 /** How near a column's edge a finger must be, in px on screen. */
@@ -72,7 +73,7 @@ export const part: LivePart = {
         props: {
           handleDOMEvents: {
             pointerdown(_, event) {
-              touch = event.pointerType !== "mouse";
+              touch = isTouch(event);
               return false;
             },
             touchstart(view, event) {

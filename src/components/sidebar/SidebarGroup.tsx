@@ -84,7 +84,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
     openCustomColour,
   } = ctx;
   const { sections, fragmentEntries, allFragments, shownIn, allIn, bibliographyRow, shownItem, shownSources, shownLoose, shownNotes } = ctx.find;
-  const { setMenu, menuProps, moveItems, chord, openBesideItem } = ctx.menu;
+  const { setMenu, menuProps, moveItems, chord, openItem, openBesideItem } = ctx.menu;
   const { onSelect, onRename, onAdd, onReorder } = props;
   const ms = isManuscriptGroup(project, id);
   const custom = ms && id !== "manuscript";
@@ -163,7 +163,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
   const onlyOpen = (id: string) => props.openIds?.size === 1 && props.openIds.has(id);
   /** One section or fragment row's menu (right-click, Shift+F10, and the row's More button). */
   const rowItemsFor = (e: Entry) => (): ContextMenuItem[] => [
-    { label: "Open", run: () => onSelect(e.id) },
+    openItem(() => onSelect(e.id)),
     openBesideItem({ kind: "entry", id: e.id }, () => props.onOpenBeside({ kind: "entry", id: e.id }), onlyOpen(e.id)),
     { label: "Rename", run: () => onRename(e) },
     ...moveItems(e.id, e.title, entries.map((x) => x.id), groupAll, move),

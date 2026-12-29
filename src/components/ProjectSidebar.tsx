@@ -291,7 +291,15 @@ export function ProjectSidebar(props: Props) {
       ?.focus();
   });
   // Right-click menus, Option+Up/Down and the Move items (see useSidebarMenu).
-  const menuState = useSidebarMenu({ aside, announce, pendingFocus });
+  // By touch, going somewhere puts the hidden sidebar away again: nothing else would.
+  const arrived = () => { if (!docked && byTouch()) setRevealed(false); };
+  // From a hold menu too. The menu has given the row the focus back as for a key, and a sidebar that the new pane then
+  // tucks away would stay over the page for it.
+  const chosen = () => {
+    if (byTouch() && aside.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    arrived();
+  };
+  const menuState = useSidebarMenu({ aside, announce, pendingFocus, chosen });
   const { menu, setMenu, closeMenu } = menuState;
   // Line rail: one SpyRail per list group, a button per item (named by its title);
   // the row buttons stay as they are. useSpyDock magnifies the lines by pointer proximity.
@@ -346,15 +354,16 @@ export function ProjectSidebar(props: Props) {
     // The pointer may already be over the page after a keyboard reveal. Let the press through.
     // A mouse leaves a floating sidebar by moving off it; a finger has only the press outside, and that tap does nothing
     // else (as with a menu). A finger's tap outside an open menu only closes the menu, so the sidebar stays for that one.
-    const outside = (target: Element) => !shell.current?.contains(target) && !target.closest('[role="menu"], [role="dialog"], .modal-backdrop');
+    // By touch a press on a notice, which lies above the sidebar, or on a dialog's backdrop is not one outside either.
+    const outside = (target: Element) => !shell.current?.contains(target) && !target.closest('[role="menu"], [role="dialog"]')
+      && !(byTouch() && target.closest(".notice, .error-banner, .modal-backdrop"));
     return onPressOutside((target) => (byTouch() ? !document.querySelector('[role="menu"]:not([data-state="closing"])') : !isFloating) && outside(target), () => {
       setRevealed(false);
       swallowTap();
     }, true);
   }, [docked, isFloating, revealed]);
-  // By touch, a tap on a row goes there and puts the hidden sidebar away again: nothing else would.
   const rowTapped = (event: React.MouseEvent) => {
-    if (!docked && event.detail && byTouch() && (event.target as Element).closest(ROW_TAPS)) setRevealed(false);
+    if (event.detail && (event.target as Element).closest(ROW_TAPS)) arrived();
   };
   const floatTop = props.floatFit?.top ?? 0;
   // floatFit is in viewport px; the shell is placed inside .app, which sits

@@ -48,7 +48,7 @@ function collectionRow(
           item.id,
           item.title,
           () => [
-            { label: "Open", run: open },
+            menu.openItem(open),
             ...(item.beside
               ? [menu.openBesideItem(item.beside, () => props.onOpenBeside(item.beside!))]
               : []),

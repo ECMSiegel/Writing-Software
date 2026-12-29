@@ -110,9 +110,8 @@ async function openPdfBeside(page: Page) {
   await f.up();
   await f.tap(...await middle(item(page, /^Open beside/)));
   await expect(page.locator(".split-pane:has(.pdf-viewer)")).toHaveCount(1);
-  // A sidebar over the page stays after a menu: a tap outside it puts it away, and does nothing else.
-  if (await page.locator(".sidebar-shell.is-revealed").count()) await page.touchscreen.tap(page.viewportSize()!.width - 20, 400);
-  await expect(page.locator(".sidebar-shell.is-revealed")).toHaveCount(0);
+  // No sidebar is left over the page, also where the new pane is what tucked a pinned one away (1366 wide).
+  await expect(page.locator(".sidebar-shell.is-overlay.is-revealed")).toHaveCount(0);
 }
 
 test.describe("on a touch screen", () => {

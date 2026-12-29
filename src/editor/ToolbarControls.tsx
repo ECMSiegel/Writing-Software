@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, t
 import type { LucideIcon } from "lucide-react";
 import { keepKeyFromText } from "../components/keepKeyFromText";
 import { OverflowTip } from "../components/OverflowTip";
+import { isTouch } from "../components/touchHold";
 import { Popover } from "../components/Popover";
 import { hintForLabel, visibleLabel } from "../actions/registry";
 
@@ -9,7 +10,7 @@ let touch = false;
 /** For the bar: a finger or a pencil on a button leaves the keyboard, the on-screen keys and the selected words where
  *  they are, in the text. On an iPad the press would take them away before the button acts on them. */
 export const keepText = {
-  onPointerDown: (event: PointerEvent) => { touch = event.pointerType !== "mouse"; },
+  onPointerDown: (event: PointerEvent) => { touch = isTouch(event); },
   onMouseDown: (event: MouseEvent) => {
     if (touch && !(event.target as Element).closest("input, textarea, select, label")) event.preventDefault();
   },

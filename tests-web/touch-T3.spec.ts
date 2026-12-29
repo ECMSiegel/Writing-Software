@@ -332,6 +332,66 @@ test.describe("upright", () => {
     await expect(page.getByRole("menuitem", { name: /^(Select|Deselect)$/ })).toHaveCount(0);
   });
 
+  test("Open and Open beside from a hold menu put the hidden sidebar away, as a tap on the row does", async ({ page }) => {
+    await open(page);
+    const f = await finger(page);
+    const item = (name: string | RegExp) => page.getByRole("menuitem", { name, exact: true });
+    const chooseOn = async (name: string, choice: string | RegExp) => {
+      await showSidebar(page);
+      // The sheet has finished sliding in.
+      await page.waitForTimeout(400);
+      const box = (await row(page, name).locator(".entry-main").boundingBox())!;
+      await f.hold(box.x + 60, box.y + box.height / 2);
+      await f.up();
+      await f.tap(...await middle(item(choice)));
+      await expect(item("Rename")).toHaveCount(0);
+    };
+    const revealed = page.locator(".sidebar-shell.is-revealed");
+    // Anything that goes nowhere leaves it.
+    await chooseOn("Second", "Select");
+    await expect(revealed).toHaveCount(1);
+    await chooseOn("Third", "Move up");
+    await expect(revealed).toHaveCount(1);
+    await chooseOn("Second", "Open");
+    await expect(current(page)).toHaveText("Second");
+    await expect(revealed).toHaveCount(0);
+    await chooseOn("Third", /^Open beside/);
+    await expect(page.locator(".split-pane")).toHaveCount(2);
+    await expect(revealed).toHaveCount(0);
+    // By a key, also after fingers, and by a mouse, it stays. Looked at at once: a mouse that moved off would hide it.
+    await showSidebar(page);
+    await row(page, "Opening").locator(".entry-main").focus();
+    await page.keyboard.press("Shift+F10");
+    await expect(item("Open")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(item("Rename")).toHaveCount(0);
+    expect(await revealed.count()).toBe(1);
+    await row(page, "Second").locator(".entry-main").click({ button: "right" });
+    await item("Open").click();
+    expect(await revealed.count()).toBe(1);
+  });
+
+  test("Undo in a notice takes one tap while the sidebar lies over the page", async ({ page }) => {
+    // The session's notice of what puts the writing at risk would stand where Undo's comes.
+    await page.addInitScript(() => sessionStorage.setItem("folio.web.warned", "1"));
+    await open(page);
+    await showSidebar(page);
+    // The sheet has finished sliding in.
+    await page.waitForTimeout(400);
+    const f = await finger(page);
+    const box = (await row(page, "Third").locator(".entry-main").boundingBox())!;
+    await f.hold(box.x + 60, box.y + box.height / 2);
+    await f.up();
+    await f.tap(...await middle(page.getByRole("menuitem", { name: "Delete", exact: true })));
+    await expect(row(page, "Third")).toHaveCount(0);
+    const undo = page.locator(".notice").getByRole("button", { name: "Undo" });
+    await expect(undo).toBeVisible();
+    await page.waitForTimeout(400);
+    await f.tap(...await middle(undo));
+    await expect(row(page, "Third")).toHaveCount(1);
+    await expect(page.locator(".sidebar-shell.is-revealed")).toHaveCount(1);
+  });
+
   test("a tap outside an open menu closes the menu only, and the sidebar stays", async ({ page }) => {
     await open(page);
     await showSidebar(page);
@@ -706,6 +766,33 @@ test.describe("a computer", () => {
     await open(page, { mouse: true });
     await refusedDate(page);
     await expect(reason(page)).toBeHidden();
+  });
+
+  test("a mouse press on a dialog's backdrop closes a sidebar brought out by key, as before", async ({ page }) => {
+    await page.setViewportSize(PORTRAIT);
+    await open(page, { mouse: true });
+    await page.locator(".sidebar-edge").focus();
+    await page.keyboard.press("Enter");
+    const revealed = page.locator(".sidebar-shell.is-revealed");
+    await expect(revealed).toHaveCount(1);
+    await page.keyboard.press("Meta+,");
+    await expect(page.locator(".modal-backdrop")).toBeVisible();
+    await page.mouse.click(PORTRAIT.width - 8, PORTRAIT.height - 8);
+    await expect(revealed).toHaveCount(0);
+  });
+
+  test("a drawing tablet's pen takes a bar's button as a mouse does", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "only Chromium can be given a pen");
+    await open(page, { mouse: true });
+    await page.getByRole("textbox", { name: "Writing editor" }).first().click();
+    const italic = page.getByRole("button", { name: /^Italic/ }).first();
+    const at = await middle(italic);
+    const pen = await pencil(page);
+    await pen.over(...at);
+    await pen.down(...at);
+    // The button has the press, as before the iPad work; a finger would leave the focus in the writing.
+    await expect(italic).toBeFocused();
+    await pen.up(...at);
   });
 
   test("a drawing tablet's pen is a mouse: the edge, moving away, Focus mode's bar and a slow press", async ({ page, browserName }) => {
