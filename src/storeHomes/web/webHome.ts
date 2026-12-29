@@ -8,7 +8,7 @@ import { checkCount } from "../../carry/manifest";
 import { lacking, neededFiles } from "../../carry/neededFiles";
 import type { CompleteBundle, RecoveryCopy, StoreHome, StoredMeta } from "../types";
 import { type StoreName, ask, openWebDb, tx, within } from "./idb";
-import { keepLibrary, readLibrary, writeLibrary } from "./library";
+import { readLibrary, writeLibrary } from "./library";
 import { requestPersistence } from "../../web/persist";
 import { ALREADY_EXISTS_MSG, checkSave, planBlobs, retained } from "./rules";
 import { MACHINE } from "../../machineWord";
@@ -387,7 +387,6 @@ export const webHome: StoreHome = {
   kind: "web",
   readLibrary,
   writeLibrary,
-  keepLibrary,
   async list() {
     const rows: ProjectRow[] = await run(["projects"], "readonly", (t) => ask(t.objectStore("projects").getAll()));
     const projects = rows

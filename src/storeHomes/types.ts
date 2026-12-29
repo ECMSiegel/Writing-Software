@@ -49,8 +49,6 @@ export interface StoreHome {
   readonly kind: HomeKind;
   readLibrary(): Promise<unknown>;
   writeLibrary(state: LibraryState): Promise<void>;
-  /** The web version only: the state asked for and not yet written. */
-  keepLibrary?(state: LibraryState): void;
   list(): Promise<Listing>;
   /** A plain read: no validation, and it changes nothing. */
   loadRaw(id: string): Promise<Project | null>;

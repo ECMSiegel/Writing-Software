@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import type { Editor } from "@tiptap/react";
+import type { Transaction } from "@tiptap/pm/state";
+import { findKey } from "../editor/find";
 import { MIN_PANE_WIDTH, shares, type Split } from "../split";
 import { setCardsMode } from "../comments/commentViewStore";
 import { FLOAT_GAP, pagePad, scrollBarWidth } from "../components/floating";
 import { fitWorkspace, MIN_SPLIT_PANE, PAGE_SCALE_MIN, RESIZER_ROOM, type FitCards, type FitHeld, type FitPane } from "./workspaceFit";
 import { ASIDE_MIN, type DividerKind } from "./asideResizer";
 
-/** On a touch screen, the narrowest writing that is still read. Narrower, and what stands beside it lies over it, or
- *  one pane of a split takes the whole room (shell-touch.css). */
+/** On a touch screen, what is still read. Narrower continuous writing, or a smaller page, and what stands beside it
+ *  lies over it; halves of a PDF split narrower than this, and one of them takes the whole room (shell-touch.css). */
 export const READABLE_WIDTH = 480;
+/** The share of its size a page is drawn at: under this, 12 pt type is under 12 px. */
+export const READABLE_PAGE = 0.75;
 const touch = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 export type WorkspaceFit = {
@@ -141,7 +146,15 @@ export function useWorkspaceFit({
   };
   /** The fit with the hand "bring it back" in it. */
   const settle = (row: number, fitPanes: FitPane[], panel: number | null, docked = sidebarDocked, held: FitHeld | null = null) => {
-    const narrow = (r: ReturnType<typeof fitWorkspace>) => touch() && r.paneWidths.some((width, i) => fitPanes[i].writing && width < READABLE_WIDTH);
+    // Page view draws the page to the room, so its drawn size decides, and only where what stands beside it is what
+    // makes it small: a zoom the writer chose does not count.
+    const paged = onPage && room.column === undefined && room.inset !== undefined;
+    const narrow = (r: ReturnType<typeof fitWorkspace>) => {
+      if (!touch()) return false;
+      if (!paged) return r.paneWidths.some((width, i) => fitPanes[i].writing && width < READABLE_WIDTH);
+      const alone = fit(row, fitPanes, null, false, null, room.historyStays ? room.history : 0).fitScale;
+      return r.fitScale < Math.min((READABLE_PAGE * 100) / zoom, alone) - 1e-9;
+    };
     let base = fit(row, fitPanes, panel, docked, held);
     const lying = room.historyStays ? 0 : room.history;
     const over = (panel !== null || lying > 0) && narrow(base);
@@ -171,8 +184,13 @@ export function useWorkspaceFit({
   const onePane = touch() && panes.length > 1 && panes.some((p) => !p.writing) && row !== null && row < panes.length * READABLE_WIDTH;
   const [front, setFront] = useState<"writing" | "pdf">("writing");
   useEffect(() => {
+    if (!touch()) return;
     const pdf = () => setFront("pdf");
-    const writing = () => setFront("writing");
+    const writing = () => {
+      // At once, not at the next drawing: what asked for the writing may give it the keyboard straight away.
+      if (rowRef.current?.hasAttribute("data-one-pane")) rowRef.current.setAttribute("data-one-pane", "writing");
+      setFront("writing");
+    };
     const touched = (event: Event) => {
       const pane = (event.target as Element).closest?.(".split-pane");
       if (pane) setFront(pane.querySelector(".pdf-viewer, .pdf-empty") ? "pdf" : "writing");
@@ -189,6 +207,20 @@ export function useWorkspaceFit({
   useEffect(() => {
     if (panes.length < 2) setFront("writing");
   }, [panes.length]);
+  // Nothing changes or searches writing that is not seen: whatever does (typing with the PDF in front, Undo, a
+  // Research or Fragments button) brings it to the front.
+  useEffect(() => {
+    if (!onePane || front !== "pdf") return;
+    const seen = ({ transaction }: { transaction: Transaction }) => {
+      if (transaction.docChanged || transaction.getMeta(findKey)) window.dispatchEvent(new Event("personal-word:show-writing"));
+    };
+    const hidden = [...rowRef.current!.querySelectorAll<HTMLElement & { editor?: Editor }>(".split-pane .ProseMirror")]
+      .flatMap((element) => element.editor ?? []);
+    for (const editor of hidden) editor.on("transaction", seen);
+    return () => {
+      for (const editor of hidden) editor.off("transaction", seen);
+    };
+  });
   const { base, result, over } = row === null ? { base: null, result: null, over: false }
     : settle(row, onePane ? [{ share: 1, writing: true }, { share: 1, writing: false }] : panes, livePanel, sidebarDocked, before && { ...before, dragging: dragging! });
   useLayoutEffect(() => {

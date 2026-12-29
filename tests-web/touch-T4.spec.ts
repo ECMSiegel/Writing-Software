@@ -3,7 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { closeSettings, openSettings, showTuckedSidebar } from "../tests/helpers/settings";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { openDoor } from "./door";
-import { openProject, pdfViewer } from "./print-page";
+import { openProject, pdfViewer, pressPrint } from "./print-page";
 
 // iPad, card T4: the shell and files. Set PW_BROWSER=webkit for WebKit. Neither engine here is iPad Safari: the
 // touch flag is what tells the app a finger is in use, and what iPadOS itself does has to be seen on an iPad.
@@ -76,12 +76,12 @@ const writingPane = (page: Page) => page.locator(".split-pane[data-focused]");
 const pdfPane = (page: Page) => page.locator(".split-pane:has(.pdf-viewer)");
 const paneWidth = async (page: Page) => (await writingPane(page).boundingBox())!.width;
 
-/** A project with a PDF among its sources, and a few lines of writing. */
-async function openWithPdf(page: Page) {
+/** A project with a PDF among its sources, and a few lines of writing; in Page view at `zoom` when one is given. */
+async function openWithPdf(page: Page, zoom?: number) {
   const bytes = Array.from(await textPdf([["Tides and harbours", "A page of the source to read."]]));
   const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
   await openDoor(page);
-  await page.evaluate(async ({ version, bytes }) => {
+  await page.evaluate(async ({ version, bytes, zoom }) => {
     localStorage.setItem("personal-word.lastSeenVersion", version);
     const { webHome, newProject, createPendingPdf } = window.door;
     const pdf = await createPendingPdf(new Uint8Array(bytes));
@@ -91,8 +91,9 @@ async function openWithPdf(page: Page) {
     project.entries[0]!.content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A few words." }] }] };
     project.research = { sources: [{ id: crypto.randomUUID(), kind: "book", title: "Northern Tides", authors: ["Jane Doe"], year: "1998",
       pdf: { assetId: pdf.id, name: "northern-tides.pdf", byteLength: pdf.bytes.length } }], notes: [], footnotes: [] } as never;
+    if (zoom) project.pageLayout = { mode: "pages", paper: "letter", margin: 96, zoom };
     await webHome.createProject(project, [pdf]);
-  }, { version, bytes });
+  }, { version, bytes, zoom });
   await page.goto("/");
   await page.locator("[data-key]", { hasText: "Tides" }).first().click();
   await expect(editor(page)).toBeVisible();
@@ -288,42 +289,83 @@ test.describe("on a touch screen", () => {
     await expect(page.getByRole("dialog", { name: "Command palette" }).locator("input")).toBeFocused();
   });
 
-  /** A folder is made and named on the Projects page, and the page is put away with the name still in its box. */
-  async function nameFolder(page: Page) {
+  const folder = (page: Page, name: string) => page.locator("[data-key]", { hasText: name }).first();
+  /** What the store itself holds of the folder list. */
+  const storedFolders = (page: Page) => page.evaluate(async () => {
+    const [{ name }] = await indexedDB.databases();
+    const db = await new Promise<IDBDatabase>((done) => { const open = indexedDB.open(name!); open.onsuccess = () => done(open.result); });
+    const rows = await new Promise<unknown[]>((done) => { const all = db.transaction("library").objectStore("library").getAll(); all.onsuccess = () => done(all.result); });
+    db.close();
+    return JSON.stringify(rows);
+  });
+  /** The store refuses the folder list while `t4.refuse` says how often and with what: a closed database, a full disk. */
+  const refusingStore = (page: Page) => page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
+      const [name, times] = (sessionStorage.getItem("t4.refuse") ?? "").split(" ");
+      if (this.name !== "library" || !(Number(times) > 0)) return put.apply(this, args);
+      sessionStorage.setItem("t4.refuse", `${name} ${Number(times) - 1}`);
+      this.transaction.abort();
+      throw new DOMException("gone", name);
+    };
+  });
+  const refuse = (page: Page, how: string) => page.evaluate((value) => sessionStorage.setItem("t4.refuse", value), how);
+  async function namingFolder(page: Page, name: string) {
     await openProject(page);
     await page.getByRole("button", { name: "Projects", exact: true }).tap();
     await page.getByRole("button", { name: "New folder", exact: true }).tap();
-    const name = page.getByRole("textbox", { name: "Folder name" });
-    await name.fill("Essays");
-    return name;
+    await page.getByRole("textbox", { name: "Folder name" }).fill(name);
+  }
+  async function savedFolder(page: Page, name: string) {
+    await namingFolder(page, name);
+    await page.getByRole("textbox", { name: "Folder name" }).press("Enter");
+    await expect.poll(() => storedFolders(page)).toContain(name);
+  }
+  async function renameFolder(page: Page, from: string, to: string) {
+    // A mouse throughout: in the test browser's WebKit a tap after a right press does nothing to the menu's rows.
+    await folder(page, from).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+    await page.getByRole("textbox", { name: "Folder name" }).fill(to);
+    await page.getByRole("textbox", { name: "Folder name" }).press("Enter");
+    await expect(page.getByText("Folders could not be saved.")).toBeVisible();
   }
 
-  test("a folder's name is kept when the store has not had it yet", async ({ page }) => {
-    const name = await nameFolder(page);
-    await page.evaluate(() => {
-      const put = IDBObjectStore.prototype.put;
-      IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
-        if (this.name !== "library") return put.apply(this, args);
-        this.transaction.abort();
-        throw new DOMException("gone", "AbortError");
-      };
-    });
+  test("a folder's name the store has not had is written again when the page is put away", async ({ page }) => {
+    await refusingStore(page);
+    await namingFolder(page, "Essays");
+    await refuse(page, "AbortError 1");
     await putAway(page);
-    await expect(name).toHaveCount(0);
+    await expect.poll(() => storedFolders(page)).toContain("Essays");
     await page.reload();
-    await expect(page.getByText("Essays", { exact: true })).toBeVisible();
+    await expect(folder(page, "Essays")).toBeVisible();
   });
 
-  test("a folder's name is kept when the page is thrown out of memory at once", async ({ page, context, browserName }) => {
-    test.skip(browserName !== "chromium", "only Chromium can be told to crash a page");
-    await nameFolder(page);
-    const session = await context.newCDPSession(page);
+  test("a folder name the store refused never goes over a newer folder list", async ({ page }) => {
+    await refusingStore(page);
+    await savedFolder(page, "Alpha");
+    await refuse(page, "AbortError 1");
+    await renameFolder(page, "Alpha", "Beta");
+    await folder(page, "Beta").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "New project here", exact: true }).click();
+    await page.getByLabel("Project title").fill("Novel");
+    await page.getByRole("button", { name: /^(Save|Create)$/ }).tap();
+    await expect(editor(page)).toBeVisible();
+    await expect.poll(() => storedFolders(page)).toContain("placement");
     await putAway(page);
-    void session.send("Page.crash").catch(() => {});
-    await page.waitForEvent("crash");
-    const again = await context.newPage();
-    await again.goto("/");
-    await expect(again.getByText("Essays", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(folder(page, "Alpha")).toBeVisible();
+    await expect(folder(page, "Novel")).toHaveAttribute("data-depth", "1");
+  });
+
+  test("a full store costs the folder list nothing", async ({ page }) => {
+    await refusingStore(page);
+    await savedFolder(page, "Alpha");
+    await refuse(page, "QuotaExceededError 99");
+    await renameFolder(page, "Alpha", "Beta");
+    await page.reload();
+    await expect(folder(page, "Alpha")).toBeVisible();
+    await expect(page.getByRole("button", { name: "New folder", exact: true })).toBeEnabled();
+    await expect(page.getByText("Folders could not be loaded.")).toHaveCount(0);
   });
 
   test("an on-screen keyboard's height comes off the app's and a dialog's", async ({ page }) => {
@@ -341,6 +383,21 @@ test.describe("on a touch screen", () => {
     await runCommand(page, "Print");
     await page.getByRole("dialog", { name: "Print preview" }).getByRole("button", { name: "Print", exact: true }).tap();
     await expect.poll(() => shared(page)).toEqual(["Tides.pdf"]);
+  });
+
+  test("a touch screen that is not an iPad's keeps the browser's own Print", async ({ page }) => {
+    await page.addInitScript(() => {
+      delete (Navigator.prototype as { standalone?: boolean }).standalone;
+      Object.defineProperties(Navigator.prototype, {
+        canShare: { configurable: true, value: () => true },
+        share: { configurable: true, value: async () => {} },
+      });
+    });
+    await pdfViewer(page, true);
+    await openProject(page);
+    await runCommand(page, "Print");
+    await expect(page.getByRole("dialog", { name: "Print preview" }).locator("iframe[src^='blob:']")).toBeVisible();
+    expect(await pressPrint(page, false)).toBe(1);
   });
 
   test("the app does not rubber-band as a whole", async ({ page }) => {
@@ -373,6 +430,9 @@ test.describe("on a touch screen", () => {
       await openPdfBeside(page);
       await expect.poll(async () => (await pdfPane(page).boundingBox())!.width).toBeGreaterThan(830);
       await expect(editor(page)).toBeHidden();
+      // And it stays there: nothing the app does by itself takes it away.
+      await page.waitForTimeout(1500);
+      await expect(editor(page)).toBeHidden();
       // Upright to on its side: there is room for both, and the one touched last stays in front when turned back.
       await page.setViewportSize({ width: 1194, height: 834 });
       await expect(editor(page)).toBeVisible();
@@ -383,6 +443,42 @@ test.describe("on a touch screen", () => {
       await expect(editor(page)).toBeVisible();
       await expect(page.locator(".split-pane")).toHaveCount(1);
       expect(await writingWidth(page)).toBeGreaterThan(400);
+    });
+
+    /** The command palette, opened with nothing focused: the writing is behind the PDF. */
+    async function commandBehind(page: Page, label: string) {
+      await page.keyboard.press("Meta+Shift+p");
+      await page.getByRole("dialog", { name: "Command palette" }).locator("input").fill(label);
+      await page.keyboard.press("Enter");
+    }
+
+    test("a footnote put in from Research brings the writing to the front", async ({ page }) => {
+      await openWithPdf(page);
+      await openResearch(page);
+      await openPdfBeside(page);
+      await expect(editor(page)).toBeHidden();
+      await page.getByRole("button", { name: "Insert footnote at cursor" }).first().tap();
+      await expect(editor(page)).toBeVisible();
+      await expect(writingPane(page).locator(".footnote-reference")).toHaveCount(1);
+    });
+
+    test("Find and replace is asked of writing that is seen", async ({ page }) => {
+      await openWithPdf(page);
+      await openPdfBeside(page);
+      await expect(editor(page)).toBeHidden();
+      await commandBehind(page, "Find and replace");
+      await expect(page.getByRole("search", { name: "Find in this section" })).toBeVisible();
+      await expect(editor(page)).toBeVisible();
+    });
+
+    test("Undo takes nothing back unseen", async ({ page }) => {
+      await openWithPdf(page);
+      await editor(page).tap();
+      await page.keyboard.type("More. ");
+      await openPdfBeside(page);
+      await expect(editor(page)).toBeHidden();
+      await page.keyboard.press("Meta+z");
+      await expect(editor(page)).toBeVisible();
     });
 
     test("a section chosen in the sidebar is shown in front of it, and it is not kept as a setting", async ({ page }) => {
@@ -410,6 +506,43 @@ test.describe("on a touch screen", () => {
     await settings.getByRole("tab", { name: "Appearance", exact: true }).tap();
     await settings.locator('[data-setting="accent"] .settings-label').hover();
     await expect(page.getByText("The colour of selected and active controls;")).toHaveText(/"System" follows your device\./);
+  });
+
+  const paper = async (page: Page) => (await page.locator(".editor-paper").first().boundingBox())!;
+  /** The panel starts where the page ends, or further right. */
+  const besidePage = async (page: Page) => (await page.locator(".research-aside").first().boundingBox())!.x >= (await paper(page)).x + (await paper(page)).width - 1;
+
+  test.describe("Page view, the iPad upright", () => {
+    test.use(size(834, 1194));
+
+    test("what would shrink the page below three quarters of its size lies over it", async ({ page }) => {
+      await openWithPdf(page, 100);
+      const { width } = await paper(page);
+      expect(width).toBeGreaterThan(0.9 * 816);
+      for (const command of ["Go to Research", "Go to Fragments", "Document setup", "Go to History"]) {
+        await runCommand(page, command);
+        await expect(page.locator(command === "Go to History" ? ".versions" : ".research-aside").first(), command).toBeVisible();
+        await expect.poll(async () => Math.abs((await paper(page)).width - width), { message: command }).toBeLessThan(2);
+      }
+    });
+
+    test("a zoom the writer chose does not count: a panel that does not shrink the page stands beside it", async ({ page }) => {
+      // 850 wide: the panel leaves less than 480 px, and a page at 50% (408 px) still fits whole.
+      await page.setViewportSize({ width: 850, height: 1194 });
+      await openWithPdf(page, 50);
+      const { width } = await paper(page);
+      await openResearch(page);
+      await expect.poll(() => besidePage(page)).toBe(true);
+      expect(Math.abs((await paper(page)).width - width)).toBeLessThan(2);
+    });
+
+    test("on its side the panel stands beside the page", async ({ page }) => {
+      await page.setViewportSize({ width: 1194, height: 834 });
+      await openWithPdf(page, 100);
+      await openResearch(page);
+      await expect.poll(() => besidePage(page)).toBe(true);
+      expect((await paper(page)).width).toBeGreaterThanOrEqual(0.75 * 816);
+    });
   });
 
   test.describe("a third of the screen in Split View", () => {

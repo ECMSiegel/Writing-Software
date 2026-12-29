@@ -4,12 +4,7 @@ import { placeDuplicate } from "./duplicatePlacement";
 export const PLACE_DUPLICATE_EVENT = "pw:library-place-duplicate";
 export type PlaceDuplicateDetail = { originalId: string; copyId: string; handled: boolean; placed: boolean };
 
-type LibraryStorage = {
-  readLibrary(): Promise<unknown>;
-  writeLibrary(state: LibraryState): Promise<void>;
-  /** Puts the state where a page thrown out of memory leaves it, before the write that waits its turn. */
-  keepLibrary?(state: LibraryState): void;
-};
+type LibraryStorage = { readLibrary(): Promise<unknown>; writeLibrary(state: LibraryState): Promise<void> };
 
 /**
  * The Projects page's library state and its one-at-a-time write queue (used by useLibrary).
@@ -19,6 +14,8 @@ export class LibraryStore {
   current: LibraryState = emptyLibrary;
   private writable = false;
   private writes: Promise<void> = Promise.resolve();
+  /** The store has not had `current`: its write is under way, or failed. */
+  private unsaved = false;
 
   constructor(
     private storage: LibraryStorage,
@@ -45,13 +42,23 @@ export class LibraryStore {
     if (next === this.current) return true;
     this.current = next;
     this.hooks.onState(next);
-    this.storage.keepLibrary?.(next);
+    this.write(next);
+    return true;
+  }
+
+  /** The page is being put away: what the store has not had is written again. */
+  again(): void {
+    if (this.unsaved) this.write(this.current);
+  }
+
+  private write(next: LibraryState): void {
+    this.unsaved = true;
     // One write at a time, in order, so an older state never lands after a newer one.
     this.writes = this.writes
       .then(() => this.storage.writeLibrary(next))
+      .then(() => { this.unsaved = next !== this.current; })
       // The web version's refusal says why, and what to do.
       .catch((e) => this.hooks.onError(e?.name === "LibraryRefused" ? e.message : "Folders could not be saved."));
-    return true;
   }
 
   /** The Duplicate action's request. Synchronous: sets the flags before returning. */
