@@ -7,6 +7,7 @@ import "./app/topbar.css";
 import "./settings/settings-rows.css";
 import "./components/layout.css";
 import "./components/icon-magnify.css";
+import "./components/touch-hold.css";
 import "./components/prose-issues.css";
 import "./settings/appearance-settings.css";
 import "./editor/side-ruler.css";
@@ -17,6 +18,7 @@ import { migrateInterfaceFont } from "./fonts/migrateInterfaceFont";
 import { installPageCopy } from "./native/pageCopy";
 import { installWebMenuGuard } from "./native/webMenu";
 import { guardPageKeys } from "./components/keepKeyFromText";
+import { installTouchHold } from "./components/touchHold";
 // In a browser that refuses its storage, naming it already throws: asked inside, where that gives the default look.
 applyAppearance(document.documentElement, readAppearance(
   import.meta.env.VITE_FOLIO_HOME === "web" ? { getItem: (key) => localStorage.getItem(key) } : localStorage));
@@ -27,6 +29,7 @@ installWebMenuGuard(document);
 installPageCopy(document);
 // Before React mounts, so these are the first window listeners.
 guardPageKeys();
+installTouchHold();
 const root = document.getElementById("root")!;
 if (import.meta.env.VITE_FOLIO_HOME === "web") {
   // One tab writes at a time, and no project is read before this tab holds the lock. Too old a browser keeps

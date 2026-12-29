@@ -1,0 +1,43 @@
+/* Fingers only (touchHold.ts); with a mouse nothing here applies. */
+@media (pointer: coarse) {
+  /* A hold here is the app's, so the iPad starts neither a selection nor its link and picture card. */
+  :is([data-drag-index]:not(.source-item), .source-toggle, .outline-row, .outline-heading, .context-menu) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .outline-row :is(input, textarea) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .outline-resize {
+    touch-action: none;
+  }
+
+  /* What a finger drags can be taken from further off. Drawn sizes stay. */
+  :is(.outline-resize, .sidebar-resize, .aside-resizer, .split-divider, .ruler-margin-marker, .side-ruler-marker,
+    .continuous-top-gap-handle)::before {
+    position: absolute;
+    content: "";
+  }
+  .outline-resize::before {
+    inset: 0 -8px;
+  }
+  /* Mostly over the page: the other side has the sidebar's own buttons. */
+  .sidebar-resize::before {
+    inset: 0 -14px 0 0;
+  }
+  :is(.aside-resizer, .split-divider)::before {
+    inset: 0 -8px;
+  }
+  .ruler-margin-marker::before {
+    inset: 0 -16px;
+  }
+  .side-ruler-marker::before {
+    inset: -16px 0;
+  }
+  /* Upwards only: the first line of writing starts right under it. */
+  .continuous-top-gap-handle::before {
+    inset: -20px -4px 0;
+  }
+}
