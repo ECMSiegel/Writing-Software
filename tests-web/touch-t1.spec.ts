@@ -1,66 +1,52 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { setRulerBox } from "../tests/helpers/documentSetup";
 import { openList, openSettings } from "../tests/helpers/settings";
 import { create, createHere } from "../tests/pages-helpers";
 import { finger } from "./finger";
+import { counted, countMenus, IPAD, isWebKit, item, menu, middle, row, sections, shown, withSections } from "./touchPage";
 
 // T1: menus, reordering and dividers by finger on an iPad. Chromium gets real touches, WebKit a stand-in for Safari's
 // (finger.ts says which). Set PW_BROWSER=webkit for the same cases in WebKit. Neither is an iPad.
 
-const IPAD = { width: 1180, height: 820 };
 test.use({ hasTouch: true, viewport: IPAD, screen: IPAD, actionTimeout: 10000 });
 
-const menu = (page: Page) => page.locator(".context-menu:not([data-state=closing])");
-const item = (page: Page, name: string | RegExp) => menu(page).getByRole("menuitem", { name });
-const row = (page: Page, title: string) => page.locator(".entry-row", { hasText: title });
-const sections = (page: Page) => page.locator('[data-group="manuscript"] .entry-main').allTextContents();
-const shown = (page: Page) => page.locator('[data-group="manuscript"] .entry-row.selected .entry-main').textContent();
-async function middle(where: Locator, dx = 0) {
-  const box = (await where.boundingBox())!;
-  return [box.x + box.width / 2 + dx, box.y + box.height / 2] as const;
-}
+// Safari may or may not click after a long touch. Chromium's own touches answer that for themselves.
+for (const lateClick of [true, false]) {
+  const after = lateClick ? "" : " (no click after a long touch)";
+  test(`a hold on a section opens its menu once, letting go presses nothing, and a tap on an item does it${after}`, async ({ page }) => {
+    test.skip(!lateClick && !isWebKit(page));
+    await withSections(page, ["One", "Two"]);
+    await countMenus(page);
+    const f = await finger(page, { lateClick });
+    await f.hold(...await middle(row(page, "One")));
+    await expect(item(page, "Rename")).toBeVisible();
+    await f.up();
+    await page.waitForTimeout(400);
+    await expect(item(page, "Rename")).toBeVisible();
+    expect(await shown(page)).toBe("Two");
+    expect(await counted(page)).toEqual({ asks: 1, menus: 1 });
+    await f.tap(...await middle(item(page, "Rename")));
+    await expect(page.getByLabel("Title", { exact: true })).toHaveValue("One");
+    await expect(menu(page)).toHaveCount(0);
+  });
 
-/** A project with the sections Opening, One, Two and so on; the last is open. */
-async function withSections(page: Page, titles: string[]) {
-  await create(page, "Tides");
-  for (const title of titles) {
-    await page.locator('[data-group="manuscript"] .group-heading').hover();
-    await page.getByRole("button", { name: "New section", exact: true }).click();
-    await page.getByLabel("Title", { exact: true }).fill(title);
-    await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
-    await expect(row(page, title)).toBeVisible();
-  }
-  await page.mouse.move(700, 600);
+  test(`hold, then move, reorders the sections and puts the menu away; the drop opens nothing${after}`, async ({ page }) => {
+    test.skip(!lateClick && !isWebKit(page));
+    await withSections(page, ["One", "Two", "Three"]);
+    const before = await sections(page);
+    const f = await finger(page, { lateClick });
+    await f.hold(...await middle(row(page, "One")));
+    await expect(menu(page)).toBeVisible();
+    const [x, y] = await middle(row(page, "Three"));
+    await f.slide(x, y + 6);
+    await expect(menu(page)).toHaveCount(0);
+    await expect(page.locator('.entry-row[data-drag-state="lifted"]')).toHaveCount(1);
+    await f.up();
+    await expect.poll(() => sections(page)).toEqual([before[0], "Two", "Three", "One"]);
+    await page.waitForTimeout(300);
+    expect(await shown(page)).toBe("Three");
+  });
 }
-/** Counts every `contextmenu` that reaches the page's own handlers, and every menu that opens. */
-const countMenus = (page: Page) => page.evaluate(() => {
-  const w = window as unknown as { asks: number; menus: number };
-  w.asks = w.menus = 0;
-  document.addEventListener("contextmenu", () => { w.asks++; }, true);
-  new MutationObserver((records) => {
-    for (const r of records) for (const n of r.addedNodes) if (n instanceof Element && n.matches(".context-menu")) w.menus++;
-  }).observe(document.body, { childList: true, subtree: true });
-});
-const counted = (page: Page) => page.evaluate(() => {
-  const { asks, menus } = window as unknown as { asks: number; menus: number };
-  return { asks, menus };
-});
-
-test("a hold on a section opens its menu once, letting go presses nothing, and a tap on an item does it", async ({ page }) => {
-  await withSections(page, ["One", "Two"]);
-  await countMenus(page);
-  const f = await finger(page);
-  await f.hold(...await middle(row(page, "One")));
-  await expect(item(page, "Rename")).toBeVisible();
-  await f.up();
-  await page.waitForTimeout(400);
-  await expect(item(page, "Rename")).toBeVisible();
-  expect(await shown(page)).toBe("Two");
-  expect(await counted(page)).toEqual({ asks: 1, menus: 1 });
-  await f.tap(...await middle(item(page, "Rename")));
-  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("One");
-  await expect(menu(page)).toHaveCount(0);
-});
 
 test("a tap still opens a section, and a slow tap on a menu's item still does it", async ({ page }) => {
   await withSections(page, ["One", "Two"]);
@@ -70,7 +56,7 @@ test("a tap still opens a section, and a slow tap on a menu's item still does it
   await f.hold(...await middle(row(page, "Two")));
   await f.up();
   await expect(item(page, "Open").first()).toBeVisible();
-  if (page.context().browser()!.browserType().name() === "webkit") { // Chromium makes no click of a long touch
+  if (isWebKit(page)) { // Chromium makes no click of a long touch
     await f.hold(...await middle(item(page, "Open").first()));
     await f.up();
     await expect.poll(() => shown(page)).toBe("Two");
@@ -92,24 +78,8 @@ test("a tap outside closes the menu and presses nothing underneath", async ({ pa
   await expect.poll(() => shown(page)).not.toBe("Two");
 });
 
-test("hold, then move, reorders the sections and puts the menu away; the drop opens nothing", async ({ page }) => {
-  await withSections(page, ["One", "Two", "Three"]);
-  const before = await sections(page);
-  const f = await finger(page);
-  await f.hold(...await middle(row(page, "One")));
-  await expect(menu(page)).toBeVisible();
-  const [x, y] = await middle(row(page, "Three"));
-  await f.slide(x, y + 6);
-  await expect(menu(page)).toHaveCount(0);
-  await expect(page.locator('.entry-row[data-drag-state="lifted"]')).toHaveCount(1);
-  await f.up();
-  await expect.poll(() => sections(page)).toEqual([before[0], "Two", "Three", "One"]);
-  await page.waitForTimeout(300);
-  expect(await shown(page)).toBe("Three");
-});
-
 test("a swipe over the sections scrolls and never drags", async ({ page }) => {
-  await page.setViewportSize({ width: 1180, height: 420 });
+  await page.setViewportSize({ width: 1194, height: 420 });
   const titles = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
   await withSections(page, titles);
   const list = page.locator(".sidebar-groups");
@@ -131,7 +101,7 @@ test("a swipe over the sections scrolls and never drags", async ({ page }) => {
   expect(await sections(page)).toEqual(before);
   await expect(menu(page)).toHaveCount(0);
   // Only Chromium scrolls by itself; the stand-in for Safari ends at the pointercancel.
-  if (page.context().browser()!.browserType().name() === "chromium")
+  if (!isWebKit(page))
     expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(30);
 });
 

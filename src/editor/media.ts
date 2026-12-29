@@ -334,14 +334,19 @@ export const Image = Node.create({
           const finish = () => {
             handle.removeEventListener("pointermove", move);
             handle.removeEventListener("pointerup", finish);
-            handle.removeEventListener("pointercancel", finish);
+            handle.removeEventListener("pointercancel", cancel);
             // A click that dragged nothing is no edit; it only puts back what a drag there and back changed on screen.
             if (width === Math.round(startWidth)) paint();
             else setAttrs({ width, height: null });
           };
+          // A touch the system takes away changes nothing.
+          const cancel = () => {
+            width = Math.round(startWidth);
+            finish();
+          };
           handle.addEventListener("pointermove", move);
           handle.addEventListener("pointerup", finish);
-          handle.addEventListener("pointercancel", finish);
+          handle.addEventListener("pointercancel", cancel);
         });
       }
       paint();

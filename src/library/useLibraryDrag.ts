@@ -81,7 +81,7 @@ export function useLibraryDrag({
     const known = latest.current.info(source);
     if (!known || known.pinnedTop) return;
     end();
-    holdDrags(e);
+    holdDrags(e, row, end);
     // The selection moves together, in the order it is drawn; band rows never move.
     const picked = latest.current.selected;
     const sources: ItemKey[] = picked.includes(source) && picked.length > 1
