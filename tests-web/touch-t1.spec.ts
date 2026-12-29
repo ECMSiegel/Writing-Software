@@ -285,10 +285,10 @@ test("the rulers follow the finger", async ({ page }) => {
   await expect.poll(() => value(top)).toBeGreaterThan(before + 10);
 });
 
-test("the edges of the sidebar, the research panel and the split follow the finger", async ({ page }) => {
-  // Wider than an iPad, where the open panel puts the sidebar away: here all three edges can be had in one go.
+test("the edges of the sidebar and the research panel follow the finger", async ({ page }) => {
+  // Wider than an iPad, where the open panel puts the sidebar away: here both edges can be had in one go.
   await page.setViewportSize({ width: 1440, height: 1024 });
-  await withSections(page, ["One"]);
+  await create(page, "Tides");
   const f = await finger(page);
   const sidebar = page.locator(".sidebar-resize");
   const was = await value(sidebar);
@@ -302,9 +302,11 @@ test("the edges of the sidebar, the research panel and the split follow the fing
   const wide = await value(panel);
   await drag(f, panel, [-9, 0], [-20, 0]);
   await expect.poll(() => value(panel)).toBe(wide + 20);
-  await page.locator('[data-group="research"] .group-title').click();
-  await expect(panel).toHaveCount(0);
+});
 
+test("the split view's divider follows the finger", async ({ page }) => {
+  await withSections(page, ["One"]);
+  const f = await finger(page);
   await f.hold(...await middle(row(page, "Opening")));
   await f.up();
   await f.tap(...await middle(item(page, "Open beside")));
