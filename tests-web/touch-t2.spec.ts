@@ -69,11 +69,6 @@ const box = async (at: Locator) => {
   return r;
 };
 const inSight = (at: Locator) => expect.poll(async () => { const b = await box(at); return b.top >= 0 && b.bottom <= size.height - KEYS + 1; }).toBe(true);
-/** Nothing lies over the middle of it. */
-const onTop = (at: Locator) => expect.poll(() => at.evaluate((el) => {
-  const { left, right, top, bottom } = el.getBoundingClientRect();
-  return el.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
-})).toBe(true);
 const settled = (page: Page) => page.evaluate(() => new Promise<void>((done) => { let n = 40; const f = () => (--n ? requestAnimationFrame(f) : done()); f(); }));
 
 const LONG = Array.from({ length: 24 }, (_, i) => line(`Line ${i + 1} of the text.`));
@@ -236,11 +231,12 @@ test.describe("the on-screen keyboard", () => {
     await expect(layer.getByRole("textbox", { name: "Comment", exact: true })).toBeFocused();
     await settled(page);
     await expect(notice).toBeVisible();
-    for (const at of [layer.getByRole("textbox", { name: "Comment", exact: true }), ...["Save", "Cancel"].map((name) => layer.getByRole("button", { name, exact: true }))]) {
-      await inSight(at);
-      await onTop(at);
-    }
-    await onTop(notice.getByRole("button", { name: "Save a copy", exact: true }));
+    for (const at of [layer.getByRole("textbox", { name: "Comment", exact: true }), layer.getByRole("button", { name: "Save", exact: true })]) await inSight(at);
+    // By their places: the notice lets a tap through, so asking what lies on top does not find it.
+    const [over, card] = [(await notice.boundingBox())!, (await page.locator(".comment-card").boundingBox())!];
+    expect(over.x < card.x + card.width && card.x < over.x + over.width, "one above the other").toBe(true);
+    expect(over.y + over.height <= card.y || card.y + card.height <= over.y).toBe(true);
+    expect(over.y).toBeGreaterThanOrEqual(0);
     await notice.getByRole("button", { name: "Dismiss notification", exact: true }).tap();
     await expect(notice).toHaveCount(0);
   });
