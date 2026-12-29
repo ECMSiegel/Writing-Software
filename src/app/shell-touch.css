@@ -22,24 +22,39 @@
     }
   }
 }
-/* A narrow window (Split View): a side panel lies over the writing and does not squeeze it to a strip. History stays
-   beside a version that is open, or it would cover what it shows. The same query is in useWorkspaceFit.ts, which then
-   gives such a panel no room. */
-@media (pointer: coarse) and (max-width: 700px) {
-  /* Every panel sits in a box of the slot's that draws nothing (AsideHost), so it is two levels down. */
-  .app > div > .aside-resizer {
-    display: none;
-  }
-  .app > div > .research-aside:not(.out-of-flow),
-  .app > div > div:has(.research-aside):not(.out-of-flow),
-  .app:not(:has(.version-pages)) > div > .versions {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 0;
-    max-width: 100%;
-    z-index: var(--layer-bar);
-    box-shadow: var(--shadow-raised);
-  }
+/* Where the writing would be left too narrow to read (useWorkspaceFit.ts sets these, on touch only): a side panel, and
+   History unless a version is open beside it, lie over the writing; and of a split one pane is shown, the whole room
+   wide. A panel sits in a box of the slot's that draws nothing (AsideHost), so it is two levels down. */
+.app[data-panels-over] > div > .aside-resizer {
+  display: none;
+}
+.app[data-panels-over] > div > .research-aside:not(.out-of-flow),
+.app[data-panels-over] > div > div:has(.research-aside):not(.out-of-flow),
+.app[data-panels-over]:not(:has(.version-pages)) > div > .versions {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  max-width: 100%;
+  z-index: var(--layer-bar);
+  box-shadow: var(--shadow-raised);
+}
+/* The panes lie on one another, so the one not shown keeps its place and its scroll. The writing's own pane is the
+   focused one: a PDF's never is. */
+.app[data-one-pane] .split-panes {
+  position: relative;
+}
+.app[data-one-pane] .split-pane {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+.app[data-one-pane="writing"] .split-pane[data-focused],
+.app[data-one-pane="pdf"] .split-pane:has(.pdf-viewer, .pdf-empty) {
+  visibility: visible;
+}
+.app[data-one-pane] .split-panes > [role="separator"],
+.app[data-one-pane="pdf"] .split-toolbar {
+  display: none;
 }
 /* The narrowest: dialogs stand closer to the edges, and a Settings row too tight for its control folds. */
 @media (pointer: coarse) and (max-width: 560px) {

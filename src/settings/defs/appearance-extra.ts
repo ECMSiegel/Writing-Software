@@ -5,6 +5,7 @@ import { applyAppearanceControls, HEX, isDark, type AppearanceControls } from ".
 import { applyLook, resolveLook } from "../../looks/looks";
 import { lookId } from "./look";
 import { defineSetting, onSettingsChange, parseBool, readSetting } from "../store";
+import { MACHINE } from "../../machineWord";
 
 const colour = (raw: unknown): string | undefined =>
   raw === "default" || (typeof raw === "string" && HEX.test(raw)) ? raw as string : undefined;
@@ -13,7 +14,7 @@ const accentValue = (raw: unknown): string | undefined =>
 
 export const accent = defineSetting<string>({
   id: "accent", reach: "app", default: "default", parse: accentValue,
-  help: `The colour of selected and active controls; "System" follows ${import.meta.env.VITE_FOLIO_HOME === "web" ? "your computer" : "macOS"}. With Palette set to Color, it colours only the page.`,
+  help: `The colour of selected and active controls; "System" follows ${import.meta.env.VITE_FOLIO_HOME === "web" ? `your ${MACHINE}` : "macOS"}. With Palette set to Color, it colours only the page.`,
   label: "Accent colour", tab: "appearance", group: "Page and accent colours", order: 20,
   keywords: ["accent", "colour", "color", "system"],
   control: { kind: "custom", render: ({ value, set }) => createElement(ColourField, {

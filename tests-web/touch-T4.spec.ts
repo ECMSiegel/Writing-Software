@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { closeSettings, openSettings } from "../tests/helpers/settings";
+import { closeSettings, openSettings, showTuckedSidebar } from "../tests/helpers/settings";
+import { textPdf } from "../src/research/pdf/testPdfs";
+import { openDoor } from "./door";
 import { openProject } from "./print-page";
 
 // iPad, card T4: the shell and files. Set PW_BROWSER=webkit for WebKit. Neither engine here is iPad Safari: the
@@ -52,6 +55,39 @@ async function openResearch(page: Page) {
   await expect(page.locator(".research-aside").first()).toBeVisible();
 }
 const writingWidth = (page: Page) => editor(page).evaluate((el) => el.getBoundingClientRect().width);
+
+// The least width the writing is left with on a touch screen (READABLE_WIDTH), or the whole window where it is narrower.
+const READABLE = 480;
+const writingPane = (page: Page) => page.locator(".split-pane[data-focused]");
+const pdfPane = (page: Page) => page.locator(".split-pane:has(.pdf-viewer)");
+const paneWidth = async (page: Page) => (await writingPane(page).boundingBox())!.width;
+
+/** A project with a PDF among its sources, and a few lines of writing. */
+async function openWithPdf(page: Page) {
+  const bytes = Array.from(await textPdf([["Tides and harbours", "A page of the source to read."]]));
+  const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
+  await openDoor(page);
+  await page.evaluate(async ({ version, bytes }) => {
+    localStorage.setItem("personal-word.lastSeenVersion", version);
+    const { webHome, newProject, createPendingPdf } = window.door;
+    const pdf = await createPendingPdf(new Uint8Array(bytes));
+    const project = newProject("Tides");
+    project.entries[0]!.title = "Introduction";
+    project.entries[0]!.text = "A few words.";
+    project.entries[0]!.content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A few words." }] }] };
+    project.research = { sources: [{ id: crypto.randomUUID(), kind: "book", title: "Northern Tides", authors: ["Jane Doe"], year: "1998",
+      pdf: { assetId: pdf.id, name: "northern-tides.pdf", byteLength: pdf.bytes.length } }], notes: [], footnotes: [] } as never;
+    await webHome.createProject(project, [pdf]);
+  }, { version, bytes });
+  await page.goto("/");
+  await page.locator("[data-key]", { hasText: "Tides" }).first().click();
+  await expect(editor(page)).toBeVisible();
+}
+async function openPdfBeside(page: Page) {
+  await showTuckedSidebar(page);
+  await page.getByRole("button", { name: "Open northern-tides.pdf beside" }).tap();
+  await expect(page.locator(".split-pane:has(.pdf-viewer)")).toHaveCount(1);
+}
 
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true, serviceWorkers: "block", ...size(1180, 820) });
@@ -152,6 +188,70 @@ test.describe("on a touch screen", () => {
     await expect(page.locator("html")).toHaveCSS("overscroll-behavior-y", "none");
   });
 
+  test("every iPad width, with a PDF and a panel open: the writing is wide enough to read", async ({ page }) => {
+    await openWithPdf(page);
+    await page.setViewportSize({ width: 1366, height: 1024 });
+    await openPdfBeside(page);
+    await editor(page).tap();
+    await openResearch(page);
+    // The owner's 11-inch iPad Pro first: upright, on its side, and its Split View widths (not from Apple). Then the
+    // other iPads'.
+    for (const width of [834, 1194, 320, 375, 504, 592, 809, 1366, 1180, 1024, 981, 744, 678, 507]) {
+      await page.setViewportSize({ width, height: 1194 });
+      await expect.poll(() => paneWidth(page), { message: `${width}` }).toBeGreaterThanOrEqual(Math.min(width, READABLE) - 2);
+      await expect(writingPane(page), `${width}`).toBeVisible();
+      const panel = (await page.locator(".research-aside").first().boundingBox())!;
+      expect(panel.x + panel.width, `${width}`).toBeLessThanOrEqual(width + 0.5);
+    }
+  });
+
+  test.describe("a PDF where two halves could not be read", () => {
+    test.use(size(834, 1194));
+
+    test("takes the whole pane, and one tap gives the writing back", async ({ page }) => {
+      await openWithPdf(page);
+      await openPdfBeside(page);
+      await expect.poll(async () => (await pdfPane(page).boundingBox())!.width).toBeGreaterThan(830);
+      await expect(editor(page)).toBeHidden();
+      // Upright to on its side: there is room for both, and the one touched last stays in front when turned back.
+      await page.setViewportSize({ width: 1194, height: 834 });
+      await expect(editor(page)).toBeVisible();
+      await expect(pdfPane(page)).toBeVisible();
+      await page.setViewportSize({ width: 834, height: 1194 });
+      await expect(editor(page)).toBeHidden();
+      await page.getByRole("button", { name: "Close right pane" }).tap();
+      await expect(editor(page)).toBeVisible();
+      await expect(page.locator(".split-pane")).toHaveCount(1);
+      expect(await writingWidth(page)).toBeGreaterThan(400);
+    });
+
+    test("a section chosen in the sidebar is shown in front of it, and it is not kept as a setting", async ({ page }) => {
+      await openWithPdf(page);
+      await openPdfBeside(page);
+      await expect(editor(page)).toBeHidden();
+      await showTuckedSidebar(page);
+      await page.locator(".sidebar").getByText("Introduction", { exact: true }).tap();
+      await expect(editor(page)).toBeVisible();
+      await expect(pdfPane(page)).toBeHidden();
+      await expect.poll(() => paneWidth(page)).toBeGreaterThan(830);
+      // The same PDF again brings it forward.
+      await openPdfBeside(page);
+      await expect(editor(page)).toBeHidden();
+      await page.reload();
+      await page.locator("[data-key]", { hasText: "Tides" }).first().click();
+      await expect(editor(page)).toBeVisible();
+    });
+  });
+
+  test('the words say "device", not "computer"', async ({ page }) => {
+    await openProject(page);
+    const settings = await openSettings(page, "Storage");
+    await expect(settings.getByText(/^Kept by .+, on this device only\.$/)).toBeVisible();
+    await settings.getByRole("tab", { name: "Appearance", exact: true }).tap();
+    await settings.locator('[data-setting="accent"] .settings-label').hover();
+    await expect(page.getByText("The colour of selected and active controls;")).toHaveText(/"System" follows your device\./);
+  });
+
   test.describe("a third of the screen in Split View", () => {
     test.use(size(507, 1024));
 
@@ -223,5 +323,20 @@ test.describe("with a mouse nothing is different", () => {
     await expect(page.locator("html")).not.toHaveCSS("overscroll-behavior-y", "none");
     await page.goto("/");
     await expect(page.locator("#import-project-json")).toHaveAttribute("accept", ".json,.pwproject");
+  });
+
+  test.describe("a narrow window", () => {
+    test.use(size(834, 1194));
+
+    test("a PDF stays beside the writing, in two halves, and the words stay", async ({ page }) => {
+      await openWithPdf(page);
+      await showTuckedSidebar(page);
+      await page.getByRole("button", { name: "Open northern-tides.pdf beside" }).click();
+      await expect(pdfPane(page)).toBeVisible();
+      await expect(editor(page)).toBeVisible();
+      expect(await paneWidth(page)).toBeLessThan(500);
+      const settings = await openSettings(page, "Storage");
+      await expect(settings.getByText(/^Kept by .+, on this computer only\.$/)).toBeVisible();
+    });
   });
 });
