@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { X } from "lucide-react";
 import { drawnBox, type Box } from "./floating";
+import { keyboard, onKeyboard, pageSize } from "../keyboardViewport";
 
 /** `restores`: the projects in Recently deleted its Undo would bring back. */
 export type NoticeAction = { label: string; run: () => void; restores?: string[] };
@@ -151,8 +152,18 @@ export default function Notice({ text, action, style, onDismiss, lingerMs, boxRe
       }
 
       const minFooterTop = Math.min(...footers.map((f) => f.getBoundingClientRect().top));
-      const bottomPx = Math.max(DEFAULT_BOTTOM, window.innerHeight - minFooterTop + space2);
+      const bottomPx = Math.max(DEFAULT_BOTTOM, pageSize().height - minFooterTop + space2);
       el.style.bottom = `${bottomPx}px`;
+
+      // An on-screen keyboard leaves little room: the notice goes above the box that is being typed in.
+      const typed = keyboard ? document.activeElement : null;
+      if (typed?.matches("input, textarea")) {
+        const box = drawnBox(typed.closest(".comment-card") ?? typed);
+        if (intersects(el.getBoundingClientRect(), box)) {
+          el.style.bottom = `${pageSize().height - box.top + space2}px`;
+          return;
+        }
+      }
 
       const placed = el.getBoundingClientRect();
       const obstacles = Array.from(
@@ -179,6 +190,7 @@ export default function Notice({ text, action, style, onDismiss, lingerMs, boxRe
     const watchFooters = () => document.querySelectorAll<HTMLElement>(".pane-footer").forEach((f) => ro.observe(f));
     watchFooters();
     window.addEventListener("resize", place);
+    const offKeyboard = onKeyboard(place);
     // A menu opening or closing, or the sidebar overlay showing or hiding, while the notice shows
     // places it again (before that frame paints).
     // Only those changes run it, not every edit to the page (no layout reads while typing).
@@ -199,6 +211,7 @@ export default function Notice({ text, action, style, onDismiss, lingerMs, boxRe
       ro.disconnect();
       menus.disconnect();
       window.removeEventListener("resize", place);
+      offKeyboard();
       window.removeEventListener("pointerdown", down, true);
       window.removeEventListener("pointerup", up, true);
       window.removeEventListener("pointercancel", up, true);

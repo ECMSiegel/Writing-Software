@@ -17,9 +17,22 @@ export function covered(page: number, view: { height: number; scale: number }): 
   return under > LEAST ? under : 0;
 }
 
-let keyboard = 0;
-/** The height of the window that can be seen. */
-export const visibleHeight = () => window.innerHeight - keyboard;
+/** What the keyboard covers now. */
+export let keyboard = 0;
+let follows = false;
+const heard = new Set<() => void>();
+
+/** Runs when the keyboard has come, gone or changed, and when what is typed in has been brought above it. A pinch is none. */
+export function onKeyboard(run: () => void): () => void {
+  heard.add(run);
+  return () => { heard.delete(run); };
+}
+
+/** The page's size, the keyboard's part too. By touch it is the root's: a pinch makes WebKit's own `innerHeight` smaller. */
+export function pageSize(): { width: number; height: number } {
+  const root = document.documentElement;
+  return follows ? { width: root.clientWidth, height: root.clientHeight } : { width: window.innerWidth, height: window.innerHeight };
+}
 
 /** Scrolls what is being typed in out from under the keyboard, where that is still needed. */
 function reveal() {
@@ -29,29 +42,37 @@ function reveal() {
 }
 
 export function followKeyboard(): void {
-  // Safari enlarges the page when a box with small text gets the keyboard, unless the page says it may not. On an iPad
-  // two fingers still can; elsewhere the same words would forbid that, so only the engine that has this property gets them.
-  if (CSS.supports("-webkit-touch-callout", "none"))
-    document.querySelector<HTMLMetaElement>('meta[name="viewport"]')!.content += ", maximum-scale=1";
   const view = window.visualViewport;
-  if (!view) return;
+  if (!view || !navigator.maxTouchPoints) return;
+  follows = true;
   const root = document.documentElement;
+  const tell = () => heard.forEach((run) => run());
   let frame = 0;
   const later = (frames: number) => {
     cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => (frames ? later(frames - 1) : reveal()));
+    frame = requestAnimationFrame(() => {
+      if (frames) return later(frames - 1);
+      reveal();
+      tell();
+    });
   };
   const follow = () => {
     const next = covered(root.clientHeight, view);
     // Safari has pushed the whole page up to show the line behind the keyboard, and the toolbar with it. The page makes
     // the room itself. Not while it is enlarged: then the writer has moved it.
-    if ((next || keyboard) && view.scale < 1.01 && (view.offsetTop > 0 || window.scrollY > 0)) window.scrollTo(0, 0);
-    if (next === keyboard) return;
+    if ((next || keyboard) && view.scale < 1.001 && (view.offsetTop > 0 || window.scrollY > 0)) window.scrollTo(0, 0);
+    // A pinch gives the same number again, give or take the rounding.
+    if (next === keyboard || (next && Math.abs(next - keyboard) < 3)) return;
     keyboard = next;
     if (next) root.style.setProperty("--keyboard", `${next}px`);
     else root.style.removeProperty("--keyboard");
+    tell();
     if (next) later(FRAMES);
   };
   view.addEventListener("resize", follow);
   view.addEventListener("scroll", follow);
+  // From the text into a box, with the keyboard already there.
+  document.addEventListener("focusin", (event) => {
+    if (keyboard && (event.target as Element).matches("input, textarea")) later(FRAMES);
+  });
 }

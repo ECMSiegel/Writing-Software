@@ -8,6 +8,10 @@ import type { LivePart } from "./index";
 
 /** How near a column's edge a finger must be, in px on screen. */
 const NEAR = 14;
+/** A finger that has gone less far than this, in px, or that rested this long first, in ms, does not pull: that is a tap,
+ *  or a hold, and a hold in the text is iPadOS's. */
+const SLOP = 5;
+const REST = 450;
 
 /** The cell whose right edge is under a finger, by its place in the document; -1: none, or the table's own left edge. */
 function edgeUnder(view: EditorView, { clientX, target }: Touch): number {
@@ -28,19 +32,43 @@ export const part: LivePart = {
     name: "touchCells",
     addProseMirrorPlugins() {
       let touch = false; // the latest press in this text was a finger or a pencil
-      let edge: { cell: number; x: number; y: number; pulling: boolean } | null = null;
+      let composing = false;
+      let edge: { cell: number; x: number; y: number; since: number; pulled?: Touch } | null = null;
       // The table library hears only a mouse: it is told of the finger as one.
       const mouse = (type: string, { clientX, clientY }: Touch, to: EventTarget = window) =>
         to.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, buttons: 1 }));
-      const letGo = (view: EditorView, event: TouchEvent) => {
-        if (edge?.pulling) {
-          mouse("mouseup", event.changedTouches[0]);
-          view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setHandle: -1 }));
-        }
+      const letGo = (view: EditorView) => {
+        const pulled = edge?.pulled;
         edge = null;
+        if (!pulled) return false;
+        mouse("mouseup", pulled);
+        view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setHandle: -1 }));
         return false;
       };
+      // Only a move sideways, begun at once, pulls the edge. A tap, a hold and a scroll that begin there stay what they are.
+      const pull = (view: EditorView, event: TouchEvent) => {
+        if (!edge) return;
+        const finger = event.touches[0];
+        if (!edge.pulled) {
+          const [x, y] = [Math.abs(finger.clientX - edge.x), Math.abs(finger.clientY - edge.y)];
+          if (event.timeStamp - edge.since > REST) edge = null;
+          else if (Math.max(x, y) < SLOP) return;
+          else if (x <= y || !event.cancelable) edge = null;
+          if (!edge) return;
+          view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setHandle: edge.cell }));
+          mouse("mousedown", finger, finger.target);
+        }
+        edge.pulled = finger;
+        event.preventDefault();
+        mouse("mousemove", finger);
+      };
       return [new Plugin({
+        // Not one of the handlers below: ProseMirror hears `touchmove` as a passive listener, which cannot stop the scroll.
+        view(view) {
+          const move = (event: TouchEvent) => pull(view, event);
+          view.dom.addEventListener("touchmove", move, { passive: false });
+          return { destroy: () => view.dom.removeEventListener("touchmove", move) };
+        },
         props: {
           handleDOMEvents: {
             pointerdown(_, event) {
@@ -48,36 +76,30 @@ export const part: LivePart = {
               return false;
             },
             touchstart(view, event) {
+              letGo(view); // a second finger ends a pull
               const finger = event.touches[0];
-              const cell = event.touches.length === 1 ? edgeUnder(view, finger) : -1;
-              edge = cell < 0 ? null : { cell, x: finger.clientX, y: finger.clientY, pulling: false };
+              // With words selected, a finger there may be on one of the selection's handles.
+              const cell = event.touches.length === 1 && view.state.selection.empty ? edgeUnder(view, finger) : -1;
+              if (cell >= 0) edge = { cell, x: finger.clientX, y: finger.clientY, since: event.timeStamp };
               return false;
-            },
-            // Only a move sideways pulls the edge. A tap, a hold and a scroll that begin there stay what they are.
-            touchmove(view, event) {
-              if (!edge) return false;
-              const finger = event.touches[0];
-              if (!edge.pulling) {
-                if (event.touches.length > 1 || Math.abs(finger.clientX - edge.x) <= Math.abs(finger.clientY - edge.y)) {
-                  edge = null;
-                  return false;
-                }
-                edge.pulling = true;
-                view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setHandle: edge.cell }));
-                mouse("mousedown", finger, finger.target);
-              }
-              event.preventDefault();
-              mouse("mousemove", finger);
-              return true;
             },
             touchend: letGo,
             touchcancel: letGo,
+            compositionstart() {
+              composing = true;
+              return false;
+            },
+            compositionend() {
+              composing = false;
+              return false;
+            },
           },
           // A mouse drags over the cells; on an iPad the handles of the selection are dragged, and the page hears only
-          // that the selection changed. One that reaches from a cell into another picks the cells between them.
+          // that the selection changed. One that reaches from a cell into another picks the cells between them. Not for
+          // words being composed (dictation, Japanese): they go where the page's own selection is, as after a mouse.
           createSelectionBetween(view, $anchor, $head) {
             const { doc, selection } = view.state;
-            if (!touch || $anchor.pos === $head.pos || $head.doc !== doc) return null;
+            if (!touch || composing || $anchor.pos === $head.pos || $head.doc !== doc) return null;
             const ends = [cellAround($head), cellAround($anchor)];
             // Once cells are picked, the page's own selection is the last one's text: the end that has left it leads on.
             const picked = selection instanceof CellSelection ? selection : null;

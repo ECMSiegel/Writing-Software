@@ -1,4 +1,4 @@
-import { Command } from "lucide-react";
+import { Search } from "lucide-react";
 import { getAction, runAction } from "../../actions/registry";
 import { coarsePointer, defineToolbarGroup } from "../core";
 
@@ -12,6 +12,6 @@ if (coarsePointer()) {
     fixed: true,
     end: true,
     render: ({ ctx, icon }) =>
-      icon({ id: "palette", label: getAction("commandPalette")!.label, icon: Command, run: () => runAction("commandPalette", ctx) }),
+      icon({ id: "palette", label: getAction("commandPalette")!.label, icon: Search, run: () => runAction("commandPalette", ctx) }),
   });
 }

@@ -1075,7 +1075,7 @@ p {
 }
 
 .notice {
-  bottom: 16px;
+  bottom: calc(16px + var(--keyboard, 0px));
   left: auto;
   right: 16px;
   transform: none;

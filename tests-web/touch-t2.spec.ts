@@ -3,12 +3,16 @@ import { create } from "../tests/pages-helpers";
 import { png } from "../tests/helpers/png";
 
 // T2: writing by touch on an iPad. No engine here has an on-screen keyboard: `keyboard` fakes the one thing an iPad tells
-// the page about it, a visual viewport that is less high. Set PW_BROWSER=webkit for the same cases in WebKit.
+// the page about it, a visual viewport that is less high. Set PW_BROWSER=webkit for the same cases in WebKit: it is a
+// Mac's, which says it has no touch points, so that number is an iPad's here, also in Chromium.
 
 const size = { width: 1180, height: 820 };
 test.use({ hasTouch: true, viewport: size, screen: size, actionTimeout: 5000 });
 /** An iPad's keyboard lying down, with its row of words. */
 const KEYS = 400;
+
+const isTouch = (page: Page) => page.addInitScript(() => Object.defineProperty(navigator, "maxTouchPoints", { get: () => 5 }));
+test.beforeEach(({ page }) => isTouch(page));
 
 const editor = (page: Page) => page.getByRole("textbox", { name: /^Writing editor/ }).first();
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
@@ -22,6 +26,10 @@ const keyboard = (page: Page, px: number, more: { scale?: number; offsetTop?: nu
   set("height", () => (document.documentElement.clientHeight - (px as number)) / scale);
   set("scale", () => scale);
   set("offsetTop", () => offsetTop);
+  // WebKit's own window is measured in the pinched page's px.
+  const { clientWidth, clientHeight } = document.documentElement;
+  Object.defineProperty(window, "innerHeight", { configurable: true, get: () => clientHeight / scale });
+  Object.defineProperty(window, "innerWidth", { configurable: true, get: () => clientWidth / scale });
   view.dispatchEvent(new Event("resize"));
 }, [px, more] as const);
 
@@ -61,6 +69,11 @@ const box = async (at: Locator) => {
   return r;
 };
 const inSight = (at: Locator) => expect.poll(async () => { const b = await box(at); return b.top >= 0 && b.bottom <= size.height - KEYS + 1; }).toBe(true);
+/** Nothing lies over the middle of it. */
+const onTop = (at: Locator) => expect.poll(() => at.evaluate((el) => {
+  const { left, right, top, bottom } = el.getBoundingClientRect();
+  return el.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+})).toBe(true);
 const settled = (page: Page) => page.evaluate(() => new Promise<void>((done) => { let n = 40; const f = () => (--n ? requestAnimationFrame(f) : done()); f(); }));
 
 const LONG = Array.from({ length: 24 }, (_, i) => line(`Line ${i + 1} of the text.`));
@@ -178,15 +191,84 @@ test.describe("the on-screen keyboard", () => {
     await keyboard(page, KEYS);
     await inSight(settings);
   });
+
+  test("an open panel keeps to the room above it, and a pinch leaves the panel alone", async ({ page }) => {
+    await write(page, LONG);
+    await button(page, "More formatting").tap();
+    const panel = page.locator(".popover").first();
+    await expect(panel).toBeVisible();
+    const keys = 560;
+    await keyboard(page, keys);
+    await expect.poll(async () => (await box(panel)).bottom).toBeLessThanOrEqual(size.height - keys);
+    await settled(page);
+    const before = await box(panel);
+    await keyboard(page, keys, { scale: 2 });
+    await settled(page);
+    expect(await box(panel)).toEqual(before);
+  });
+
+  test("a notice that is there when it comes goes above it, and goes back", async ({ page }) => {
+    await write(page, LONG);
+    const notice = page.locator(".notice");
+    await expect(notice).toContainText("only copy");
+    await settled(page);
+    const before = await box(notice);
+    await keyboard(page, KEYS);
+    await inSight(notice);
+    await keyboard(page, 0);
+    await expect.poll(() => box(notice)).toEqual(before);
+  });
+
+  test("a notice does not lie over a comment being written", async ({ page }) => {
+    await write(page, LONG);
+    const notice = page.locator(".notice");
+    await keyboard(page, KEYS);
+    await expect(notice).toContainText("only copy");
+    await select(page, "Line 14");
+    // The words low in what is left of the page, where the notice stands.
+    await editor(page).evaluate((el: any, low) => {
+      const scroller = el.closest(".writer-scroll");
+      const line = [...el.querySelectorAll("p")].find((p: any) => p.textContent.startsWith("Line 14"))!;
+      scroller.scrollBy(0, line.getBoundingClientRect().top - low);
+    }, size.height - KEYS - 90);
+    await button(page, "Comment on selection").tap();
+    const layer = page.locator(".comment-layer");
+    await expect(layer.getByRole("textbox", { name: "Comment", exact: true })).toBeFocused();
+    await settled(page);
+    await expect(notice).toBeVisible();
+    for (const at of [layer.getByRole("textbox", { name: "Comment", exact: true }), ...["Save", "Cancel"].map((name) => layer.getByRole("button", { name, exact: true }))]) {
+      await inSight(at);
+      await onTop(at);
+    }
+    await onTop(notice.getByRole("button", { name: "Save a copy", exact: true }));
+    await notice.getByRole("button", { name: "Dismiss notification", exact: true }).tap();
+    await expect(notice).toHaveCount(0);
+  });
 });
 
-test("only the engine of an iPad is told not to enlarge the page for a small box", async ({ page }) => {
-  await page.goto("/");
-  const words = () => page.locator('meta[name="viewport"]').getAttribute("content");
-  expect(await words()).not.toContain("maximum-scale");
-  await page.addInitScript(() => { const real = CSS.supports.bind(CSS); CSS.supports = ((...a: [any, any]) => a[0] === "-webkit-touch-callout" || real(...a)) as any; });
-  await page.reload();
-  await expect.poll(words).toBe("width=device-width, initial-scale=1, maximum-scale=1");
+test("with a mouse, a pinch leaves an open panel as it is", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: size, hasTouch: false });
+  await write(page, LONG);
+  await button(page, "More formatting").click();
+  const panel = page.locator(".popover").first();
+  await expect(panel).toBeVisible();
+  await settled(page);
+  const before = await box(panel);
+  await keyboard(page, 0, { scale: 3 });
+  await settled(page);
+  expect(await box(panel)).toEqual(before);
+  await page.close();
+});
+
+test("a second tap on the palette's button closes the palette", async ({ page }) => {
+  await write(page, [line("one")]);
+  const search = page.getByRole("combobox", { name: "Search commands" });
+  await button(page, "Command palette").tap();
+  await expect(search).toBeVisible();
+  await button(page, "Command palette").tap();
+  await expect(search).toHaveCount(0);
+  await settled(page);
+  await expect(search).toHaveCount(0);
 });
 
 test.describe("selected words", () => {
@@ -266,54 +348,149 @@ test("cells are picked with the selection's handles, merged and split from the t
   await expect(picked).toHaveCount(0);
 });
 
-/** A finger pressed, moved and lifted. Chromium's are the engine's own touches; WebKit gets the page's events only. */
-async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
-  const at = (n: number) => ({ x: from.x + ((to.x - from.x) * n) / 8, y: from.y + ((to.y - from.y) * n) / 8 });
+type Point = { x: number; y: number };
+/** Fingers on the glass: all that are down after the event. Chromium's are the engine's own touches; WebKit gets the page's events only. */
+async function fingers(page: Page) {
   if (page.context().browser()!.browserType().name() === "chromium") {
     const client = await page.context().newCDPSession(page);
-    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
-    for (let n = 1; n <= 8; n++) await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [at(n)] });
-    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    return;
+    return (type: "touchStart" | "touchMove" | "touchEnd", touchPoints: Point[]) =>
+      client.send("Input.dispatchTouchEvent", { type, touchPoints: touchPoints.map((p, id) => ({ ...p, id })) });
   }
-  await page.evaluate(([from, ...moves]) => {
-    const target = document.elementFromPoint(from.x, from.y)!;
-    const send = (type: string, { x, y }: { x: number; y: number }) => {
-      const event = new Event(type, { bubbles: true, cancelable: true });
-      const finger = { identifier: 1, target, clientX: x, clientY: y };
-      Object.assign(event, { touches: type === "touchend" ? [] : [finger], changedTouches: [finger] });
-      target.dispatchEvent(event);
-    };
-    send("touchstart", from);
-    for (const at of moves) send("touchmove", at);
-    send("touchend", moves.at(-1)!);
-  }, [from, ...Array.from({ length: 8 }, (_, n) => at(n + 1))]);
+  return (type: string, points: Point[]) => page.evaluate(([type, points]) => {
+    const w = window as any;
+    const made = points.map(({ x, y }, n) => {
+      const target = (type === "touchStart" ? w.down?.[n]?.target : w.down[n].target) ?? document.elementFromPoint(x, y)!;
+      return { identifier: n, target, clientX: x, clientY: y };
+    });
+    const event = new Event(type.toLowerCase(), { bubbles: true, cancelable: true });
+    Object.assign(event, { touches: made, changedTouches: made.length ? made.slice(-1) : w.down });
+    (made.at(-1) ?? w.down[0]).target.dispatchEvent(event);
+    w.down = made.length ? made : undefined;
+  }, [type, points] as const);
 }
+/** A finger pressed, moved in eight steps and, unless `hold`, lifted. */
+async function swipe(page: Page, from: Point, to: Point, { rest = 0, hold = false } = {}) {
+  const touch = await fingers(page);
+  await touch("touchStart", [from]);
+  if (rest) await page.waitForTimeout(rest);
+  for (let n = 1; n <= 8; n++) await touch("touchMove", [{ x: from.x + ((to.x - from.x) * n) / 8, y: from.y + ((to.y - from.y) * n) / 8 }]);
+  if (!hold) await touch("touchEnd", []);
+  return touch;
+}
+const widths = (page: Page) => editor(page).evaluate((el: any) => {
+  const out: (number | null)[] = [];
+  el.editor.state.doc.descendants((n: any) => { if (n.type.name === "tableCell") out.push(n.attrs.colwidth?.[0] ?? null); });
+  return out;
+});
+const NONE = [null, null, null, null, null, null];
+/** Just inside the right edge of the first cell. */
+const edgeOf = async (page: Page) => {
+  const b = (await editor(page).locator("td").first().boundingBox())!;
+  return { x: b.x + b.width - 6, y: b.y + b.height / 2 };
+};
 
-test("a column's edge is pulled by a finger; a scroll that begins there is a scroll", async ({ page }) => {
+test("a column's edge is pulled by a finger; a scroll, a hold and a selection's handle that begin there are not", async ({ page }) => {
   await write(page, [line("before"), table, ...LONG]);
   const first = editor(page).locator("td").first();
   await first.scrollIntoViewIfNeeded();
-  const widths = () => editor(page).evaluate((el: any) => {
-    const out: unknown[] = [];
-    el.editor.state.doc.descendants((n: any) => { if (n.type.name === "tableCell") out.push(n.attrs.colwidth?.[0] ?? null); });
-    return out;
-  });
-  const b = (await first.boundingBox())!;
-  const edge = { x: b.x + b.width - 6, y: b.y + b.height / 2 };
+  let edge = await edgeOf(page);
   await swipe(page, edge, { x: edge.x + 8, y: edge.y + 60 });
-  expect(await widths()).toEqual([null, null, null, null, null, null]);
-  const b2 = (await first.boundingBox())!;
-  await swipe(page, { x: b2.x + b2.width - 6, y: b2.y + b2.height / 2 }, { x: b2.x + b2.width - 86, y: b2.y + b2.height / 2 });
-  const [a1, b1, , a2] = (await widths()) as (number | null)[];
+  expect.soft(await widths(page)).toEqual(NONE);
+  edge = await edgeOf(page);
+  await swipe(page, edge, { x: edge.x - 48, y: edge.y }, { rest: 700 });
+  expect.soft(await widths(page)).toEqual(NONE);
+  // A finger that trembles, rests and then moves.
+  const touch = await fingers(page);
+  await touch("touchStart", [edge]);
+  await touch("touchMove", [{ x: edge.x - 2, y: edge.y }]);
+  await page.waitForTimeout(600);
+  for (const by of [20, 40]) await touch("touchMove", [{ x: edge.x - by, y: edge.y }]);
+  await touch("touchEnd", []);
+  expect.soft(await widths(page)).toEqual(NONE);
+  await select(page, "a1");
+  await swipe(page, edge, { x: edge.x - 48, y: edge.y });
+  expect.soft(await widths(page)).toEqual(NONE);
+
+  await select(page, "before");
+  await editor(page).evaluate((el: any) => el.editor.commands.setTextSelection(1));
+  const b = (await first.boundingBox())!;
+  edge = await edgeOf(page);
+  await swipe(page, edge, { x: edge.x - 80, y: edge.y });
+  const [a1, b1, , a2] = await widths(page);
   expect(a1).toBeGreaterThan(39);
   expect(a2).toBe(a1);
   expect(b1).toBeNull();
-  expect((await first.boundingBox())!.width).toBeLessThan(b2.width - 40);
+  expect((await first.boundingBox())!.width).toBeLessThan(b.width - 40);
   expect(await editor(page).evaluate((el: any) => el.editor.getText())).toContain("a1");
 });
 
-test("a picture: a tap selects it, its caption is typed in place, and its alt text is in the palette", async ({ page }) => {
+test("a second finger ends the pull there, and a later tap changes nothing", async ({ page }) => {
+  await write(page, [line("before"), table, ...LONG]);
+  const edge = await edgeOf(page);
+  const at = { x: edge.x - 80, y: edge.y };
+  const touch = await swipe(page, edge, at, { hold: true });
+  await touch("touchStart", [at, { x: at.x + 200, y: at.y + 150 }]);
+  await touch("touchEnd", []);
+  const after = await widths(page);
+  expect.soft(after[0]).toBeGreaterThan(39);
+  await expect.soft(editor(page)).not.toHaveClass(/resize-cursor/);
+  await page.touchscreen.tap(edge.x + 300, edge.y + 120);
+  await settled(page);
+  expect(await widths(page)).toEqual(after);
+  await expect.soft(editor(page)).not.toHaveClass(/resize-cursor/);
+});
+
+test("the page stays where it is under a pull, also where it can go sideways", async ({ page }) => {
+  await write(page, [line("before"), table, ...LONG]);
+  // As in a pane too narrow for the page at its smallest.
+  await page.addStyleTag({ content: ".is-paged { overflow-x: visible !important; } .editor-paper { margin-left: 600px !important; }" });
+  const scroller = page.locator(".writer-scroll").first();
+  await scroller.evaluate((el) => { el.scrollLeft = 150; });
+  expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(150);
+  await settled(page);
+  await page.evaluate(() => {
+    (window as any).moves = [];
+    window.addEventListener("touchmove", (e) => (window as any).moves.push(e.defaultPrevented), { passive: true });
+  });
+  const edge = await edgeOf(page);
+  const wide = (await editor(page).locator("td").first().boundingBox())!.width;
+  await swipe(page, edge, { x: edge.x - 80, y: edge.y });
+  const moves = await page.evaluate(() => (window as any).moves as boolean[]);
+  expect(moves.length).toBeGreaterThan(3);
+  expect(moves).not.toContain(false);
+  expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(150);
+  const now = (await editor(page).locator("td").first().boundingBox())!.width;
+  expect(Math.abs(wide - 80 - now)).toBeLessThan(25);
+});
+
+test("words composed over picked cells: the picked cells keep theirs", async ({ page, browserName }) => {
+  await write(page, [line("before"), table, line("after")]);
+  const before = await json(page);
+  await editor(page).locator("td", { hasText: "a1" }).tap();
+  await handles(page, "a1", "b1");
+  await expect(page.locator(".selectedCell")).toHaveCount(2);
+  await handles(page, "b1", "b2");
+  await expect(page.locator(".selectedCell")).toHaveCount(4);
+  await page.waitForTimeout(600); // another step for undo
+  if (browserName === "chromium") {
+    const client = await page.context().newCDPSession(page);
+    for (const text of ["t", "th", "the"]) await client.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+    await client.send("Input.insertText", { text: "the" });
+    await expect(editor(page).locator("td")).toHaveText(["a1", "b1", "c1", "a2", "the", "c2"]);
+    await settled(page);
+    await page.keyboard.press("ControlOrMeta+z");
+  } else {
+    // WebKit cannot be told to compose: only what the editor does when a composition begins.
+    await editor(page).evaluate((el) => {
+      el.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
+      el.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" }));
+    });
+    await settled(page);
+  }
+  expect(await json(page)).toBe(before);
+});
+
+async function picture(page: Page) {
   await write(page, [line("Before the picture.")]);
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
@@ -331,6 +508,11 @@ test("a picture: a tap selects it, its caption is typed in place, and its alt te
   await editor(page).locator("p").first().tap();
   await figure.locator("img").tap();
   await expect(figure).toHaveClass(/ProseMirror-selectednode/);
+  return figure;
+}
+
+test("a picture: a tap selects it, its caption is typed in place, and its alt text is in the palette", async ({ page }) => {
+  const figure = await picture(page);
   await figure.getByRole("textbox", { name: "Image caption" }).tap();
   await keyboard(page, KEYS);
   await inSight(figure.getByRole("textbox", { name: "Image caption" }));
@@ -342,6 +524,22 @@ test("a picture: a tap selects it, its caption is typed in place, and its alt te
   await page.getByRole("option", { name: /Edit alt text/ }).tap();
   await expect(page.getByLabel("Image alternative text").getByRole("textbox")).toHaveValue("Blue");
   expect(await json(page)).toContain('"caption":"The sea"');
+});
+
+test("a picture's corner is taken from beside its square", async ({ page }) => {
+  const figure = await picture(page);
+  const img = figure.locator("img");
+  await img.scrollIntoViewIfNeeded();
+  const b = (await img.boundingBox())!;
+  const from = { x: b.x + b.width + 13, y: b.y + b.height + 13 };
+  if (page.context().browser()!.browserType().name() === "chromium") await swipe(page, from, { x: from.x - 50, y: from.y });
+  else await page.evaluate(({ x, y }) => {
+    Element.prototype.setPointerCapture = () => {}; // refuses a pointer that the page made up
+    const target = document.elementFromPoint(x, y)!;
+    for (const [type, clientX] of [["pointerdown", x], ["pointermove", x - 50], ["pointerup", x - 50]] as const)
+      target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: "touch", clientX, clientY: y }));
+  }, from);
+  await expect.poll(async () => (await img.boundingBox())!.width).toBeLessThan(b.width - 60);
 });
 
 test("with a mouse there is no palette button and no Merge in the table panel", async ({ browser }) => {
