@@ -39,6 +39,11 @@
   z-index: var(--layer-bar);
   box-shadow: var(--shadow-raised);
 }
+/* Opened after History, a panel lies on it, not under. */
+.app[data-panels-over] > div[data-top] > .research-aside:not(.out-of-flow),
+.app[data-panels-over] > div[data-top] > div:has(.research-aside):not(.out-of-flow) {
+  z-index: var(--layer-popover);
+}
 /* The panes lie on one another, so the one not shown keeps its place and its scroll. The writing's own pane is the
    focused one: a PDF's never is. */
 .app[data-one-pane] .split-panes {

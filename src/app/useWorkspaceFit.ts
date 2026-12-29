@@ -144,30 +144,46 @@ export function useWorkspaceFit({
       cards: onPage ? cards : null, historyRoom: history, gutter: room.gutter, pageInset: room.inset, held,
     });
   };
+  // Page view draws the page to the room, so its drawn size decides, and only where what stands beside it is what
+  // makes it small: a zoom the writer chose does not count.
+  const paged = onPage && room.column === undefined && room.inset !== undefined;
+  /** Touch: the writing this fit leaves is too narrow, or its page too small, to be read. */
+  const narrow = (row: number, fitPanes: FitPane[], r: ReturnType<typeof fitWorkspace>) => {
+    if (!touch()) return false;
+    if (!paged) return r.paneWidths.some((width, i) => fitPanes[i].writing && width < READABLE_WIDTH);
+    const alone = fit(row, fitPanes, null, false, null, room.historyStays ? room.history : 0).fitScale;
+    return r.fitScale < Math.min((READABLE_PAGE * 100) / zoom, alone) - 1e-9;
+  };
+  /** The widest a panel of `most` may be drawn with the writing still read beside it; `most` itself where no width of
+   *  it would do, and it lies over. */
+  const readableWidth = (row: number, fitPanes: FitPane[], most: number, docked: boolean, held: FitHeld | null) => {
+    const read = (width: number) => !narrow(row, fitPanes, fit(row, fitPanes, width, docked, held));
+    if (most <= ASIDE_MIN || read(most) || !read(ASIDE_MIN)) return most;
+    let [low, high] = [ASIDE_MIN, Math.ceil(most)];
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if (read(middle)) low = middle;
+      else high = middle;
+    }
+    return low;
+  };
   /** The fit with the hand "bring it back" in it. */
-  const settle = (row: number, fitPanes: FitPane[], panel: number | null, docked = sidebarDocked, held: FitHeld | null = null) => {
-    // Page view draws the page to the room, so its drawn size decides, and only where what stands beside it is what
-    // makes it small: a zoom the writer chose does not count.
-    const paged = onPage && room.column === undefined && room.inset !== undefined;
-    const narrow = (r: ReturnType<typeof fitWorkspace>) => {
-      if (!touch()) return false;
-      if (!paged) return r.paneWidths.some((width, i) => fitPanes[i].writing && width < READABLE_WIDTH);
-      const alone = fit(row, fitPanes, null, false, null, room.historyStays ? room.history : 0).fitScale;
-      return r.fitScale < Math.min((READABLE_PAGE * 100) / zoom, alone) - 1e-9;
-    };
+  const settle = (row: number, fitPanes: FitPane[], stored: number | null, docked = sidebarDocked, held: FitHeld | null = null) => {
+    // Shown narrower, never stored so: the width the writer set is kept for where there is room for it.
+    const panel = stored === null ? null : readableWidth(row, fitPanes, stored, docked, held);
     let base = fit(row, fitPanes, panel, docked, held);
     const lying = room.historyStays ? 0 : room.history;
-    const over = (panel !== null || lying > 0) && narrow(base);
+    const over = (panel !== null || lying > 0) && narrow(row, fitPanes, base);
     const [aside, history] = over ? [null, room.history - lying] : [panel, room.history];
     if (over) base = fit(row, fitPanes, null, docked, held, history);
     // A split's writers keep the docked sidebar until a pane is under 112 px; on touch, until one is too narrow to read.
-    if (!held && docked && !base.tuckSidebar && narrow(base)) base = { ...fit(row, fitPanes, aside, false, null, history), tuckSidebar: true };
+    if (!held && docked && !base.tuckSidebar && narrow(row, fitPanes, base)) base = { ...fit(row, fitPanes, aside, false, null, history), tuckSidebar: true };
     if (!override || !base.tuckSidebar) return { base, result: base, over };
     // Brought back by hand: the sidebar docks at its stored width and the rest is fitted beside it.
     const beside = fit(row - dock.width, fitPanes, aside, false, null, history);
     // W25: with several writers a dock that leaves a pane under 112 px stays an overlay, as on touch one that leaves
     // the writing too narrow to read does.
-    const fits = (fitPanes.filter((p) => p.writing).length < 2 || Math.min(...beside.paneWidths) >= MIN_SPLIT_PANE) && !narrow(beside);
+    const fits = (fitPanes.filter((p) => p.writing).length < 2 || Math.min(...beside.paneWidths) >= MIN_SPLIT_PANE) && !narrow(row, fitPanes, beside);
     return { base, result: fits ? { ...beside, tuckSidebar: false } : base, over };
   };
   // While a divider is dragged the rest stays as it was last drawn. A panel or History that opens or closes in the
@@ -183,8 +199,9 @@ export function useWorkspaceFit({
   // lying under it. Which one is not kept: it is the one last opened or touched, so turning the iPad shows that one.
   const onePane = touch() && panes.length > 1 && panes.some((p) => !p.writing) && row !== null && row < panes.length * READABLE_WIDTH;
   const [front, setFront] = useState<"writing" | "pdf">("writing");
+  const coarse = touch(); // asked at each drawing: a laptop can be folded into a tablet
   useEffect(() => {
-    if (!touch()) return;
+    if (!coarse) return;
     const pdf = () => setFront("pdf");
     const writing = () => {
       // At once, not at the next drawing: what asked for the writing may give it the keyboard straight away.
@@ -203,7 +220,7 @@ export function useWorkspaceFit({
       window.removeEventListener("personal-word:show-pdf", pdf);
       window.removeEventListener("personal-word:show-writing", writing);
     };
-  }, []);
+  }, [coarse]);
   useEffect(() => {
     if (panes.length < 2) setFront("writing");
   }, [panes.length]);
@@ -221,8 +238,10 @@ export function useWorkspaceFit({
       for (const editor of hidden) editor.off("transaction", seen);
     };
   });
+  const drawnPanes = onePane ? [{ share: 1, writing: true }, { share: 1, writing: false }] : panes;
+  const heldNow = before && { ...before, dragging: dragging! };
   const { base, result, over } = row === null ? { base: null, result: null, over: false }
-    : settle(row, onePane ? [{ share: 1, writing: true }, { share: 1, writing: false }] : panes, livePanel, sidebarDocked, before && { ...before, dragging: dragging! });
+    : settle(row, drawnPanes, livePanel, sidebarDocked, heldNow);
   useLayoutEffect(() => {
     rowRef.current?.toggleAttribute("data-panels-over", over);
     if (onePane) rowRef.current?.setAttribute("data-one-pane", front);
@@ -249,6 +268,10 @@ export function useWorkspaceFit({
   const drawnPanel = result ? result.panelWidth : panelWidth;
   const sidebar = sidebarDocked && !result?.tuckSidebar ? dock.width : 0;
   const free = row === null ? Infinity : spare(row, panes, from);
+  // On touch a panel's edge stops where the writing beside it would stop being read: past that it would go over the
+  // writing, and there it has no divider to drag back.
+  const widest = row === null || drawnPanel === null || !touch() ? Infinity
+    : readableWidth(row, drawnPanes, free - RESIZER_ROOM - sidebar, sidebarDocked, heldNow);
   const pad = onPage ? result?.pagePad : null;
   return {
     tucked: !!result?.tuckSidebar,
@@ -256,7 +279,7 @@ export function useWorkspaceFit({
     bringBack,
     panelChosen,
     choosePanel,
-    panelMax: Math.max(drawnPanel ?? 0, free - RESIZER_ROOM - sidebar),
+    panelMax: Math.max(drawnPanel ?? 0, Math.min(widest, free - RESIZER_ROOM - sidebar)),
     sidebarMax: sidebar ? Math.max(sidebar, free - (drawnPanel === null ? 0 : drawnPanel + RESIZER_ROOM)) : Infinity,
     style: pad ? ({ "--page-pad-start": pad.start + "px", "--page-pad-end": pad.end + "px" } as CSSProperties) : undefined,
     over,

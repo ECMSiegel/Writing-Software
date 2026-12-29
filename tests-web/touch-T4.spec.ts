@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { closeSettings, openSettings, showTuckedSidebar } from "../tests/helpers/settings";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { openDoor } from "./door";
@@ -292,8 +292,8 @@ test.describe("on a touch screen", () => {
   const folder = (page: Page, name: string) => page.locator("[data-key]", { hasText: name }).first();
   /** What the store itself holds of the folder list. */
   const storedFolders = (page: Page) => page.evaluate(async () => {
-    const [{ name }] = await indexedDB.databases();
-    const db = await new Promise<IDBDatabase>((done) => { const open = indexedDB.open(name!); open.onsuccess = () => done(open.result); });
+    // By name: the app keeps its fonts in a database of their own, and the browser lists them in no promised order.
+    const db = await new Promise<IDBDatabase>((done) => { const open = indexedDB.open("folio-web"); open.onsuccess = () => done(open.result); });
     const rows = await new Promise<unknown[]>((done) => { const all = db.transaction("library").objectStore("library").getAll(); all.onsuccess = () => done(all.result); });
     db.close();
     return JSON.stringify(rows);
@@ -534,6 +534,54 @@ test.describe("on a touch screen", () => {
       await openResearch(page);
       await expect.poll(() => besidePage(page)).toBe(true);
       expect(Math.abs((await paper(page)).width - width)).toBeLessThan(2);
+    });
+
+    /** Nothing lies over the middle of it. */
+    const reachable = (locator: Locator) => locator.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+
+    test("dragged wider, a panel stops where the page would stop being read, and keeps its divider", async ({ page }) => {
+      await page.setViewportSize({ width: 1194, height: 834 });
+      await openWithPdf(page, 100);
+      await openResearch(page);
+      const divider = page.getByRole("separator", { name: "Resize side panel" });
+      const panelBox = async () => (await page.locator(".research-aside").first().boundingBox())!;
+      // A mouse on a touch screen: the limit is what is tried here, not the finger (the divider is another card's).
+      const dragTo = async (x: number) => {
+        const box = (await divider.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, 400);
+        await page.mouse.down();
+        await page.mouse.move(x, 400, { steps: 20 });
+        await page.mouse.up();
+      };
+      const before = (await panelBox()).width;
+      await dragTo(100);
+      await expect(divider).toBeVisible();
+      await expect.poll(() => besidePage(page)).toBe(true);
+      expect((await panelBox()).width).toBeGreaterThan(before);
+      expect((await paper(page)).width).toBeGreaterThanOrEqual(0.75 * 816 - 1);
+      await dragTo(1190);
+      await expect.poll(async () => (await panelBox()).width).toBeLessThan(before);
+    });
+
+    test("of two panels that lie over the page, the one opened last is on top", async ({ page }) => {
+      await page.setViewportSize({ width: 1194, height: 834 });
+      await openWithPdf(page, 100);
+      const research = page.getByRole("button", { name: "Close research" });
+      const history = page.getByRole("button", { name: "Close snapshots & history" });
+      await runCommand(page, "Go to History");
+      await expect(history).toBeVisible();
+      await openResearch(page);
+      await expect.poll(() => reachable(research)).toBe(true);
+      await research.tap();
+      await history.tap();
+      await expect(history).toHaveCount(0);
+      // The other way round: History, opened last, is on top.
+      await openResearch(page);
+      await runCommand(page, "Go to History");
+      await expect.poll(() => reachable(history)).toBe(true);
     });
 
     test("on its side the panel stands beside the page", async ({ page }) => {

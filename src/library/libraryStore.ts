@@ -57,8 +57,11 @@ export class LibraryStore {
     this.writes = this.writes
       .then(() => this.storage.writeLibrary(next))
       .then(() => { this.unsaved = next !== this.current; })
-      // The web version's refusal says why, and what to do.
-      .catch((e) => this.hooks.onError(e?.name === "LibraryRefused" ? e.message : "Folders could not be saved."));
+      .catch((e) => {
+        // The web version's refusal says why, and what to do. Refused, it is not tried again.
+        if (e?.name === "LibraryRefused") this.unsaved = false;
+        this.hooks.onError(e?.name === "LibraryRefused" ? e.message : "Folders could not be saved.");
+      });
   }
 
   /** The Duplicate action's request. Synchronous: sets the flags before returning. */
