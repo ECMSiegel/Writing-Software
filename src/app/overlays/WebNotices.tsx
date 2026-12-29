@@ -59,21 +59,36 @@ function WebNotices({ ctx }: { ctx: AppContext }) {
   const [line, setLine] = useState("");
 
   useEffect(() => {
+    // The box typed in since the keyboard came to it.
+    let typed: EventTarget | null = null;
+    const typing = (event: Event) => {
+      typed = event.target;
+    };
+    const entered = () => {
+      typed = null;
+    };
     // A best effort, never proof (K2.3). Whoever holds the page saves it, and may be emptying the store (O7).
     const save = () => {
       if (editsHeld()) return;
       // On a touch screen a page put away can be thrown out of memory, and a name or a value still in its box
-      // would go with it: leaving the box is what keeps it.
+      // would go with it. The box is told that it was left, which keeps it; the keyboard stays where it is.
       const box = document.activeElement;
-      if (box instanceof HTMLInputElement && matchMedia("(pointer: coarse)").matches) box.blur();
+      if (box instanceof HTMLInputElement && box === typed && matchMedia("(pointer: coarse)").matches) {
+        typed = null;
+        box.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      }
       void saveEverything();
     };
     const hidden = () => {
       if (document.hidden) save();
     };
+    document.addEventListener("input", typing, true);
+    document.addEventListener("focusin", entered, true);
     document.addEventListener("visibilitychange", hidden);
     addEventListener("pagehide", save);
     return () => {
+      document.removeEventListener("input", typing, true);
+      document.removeEventListener("focusin", entered, true);
       document.removeEventListener("visibilitychange", hidden);
       removeEventListener("pagehide", save);
     };

@@ -17,8 +17,9 @@
     .app-shell {
       max-height: var(--app-height);
     }
-    .dialog.dialog {
-      max-height: min(var(--dialog-cap), calc(var(--app-height) - 40px));
+    /* The large ones are sized by --dialog-cap. */
+    .dialog.dialog:not(.dialog-grand, .dialog-preview) {
+      max-height: calc(var(--app-height) - 40px);
     }
   }
 }
@@ -55,6 +56,18 @@
 .app[data-one-pane] .split-panes > [role="separator"],
 .app[data-one-pane="pdf"] .split-toolbar {
   display: none;
+}
+@media (pointer: coarse) {
+  /* A dialog wider than the window stops short of its edges. The large ones have their own widths. */
+  .dialog.dialog:not(.dialog-grand, .dialog-preview) {
+    max-width: calc(100vw - 32px);
+  }
+  /* Beside a sidebar brought back over a narrow window, a notice kept clear of it is a column of single words: it keeps
+     a readable width and lies over the sidebar's edge. */
+  :root:has(.sidebar-shell.is-overlay.is-revealed) .notice {
+    min-width: min(300px, calc(100vw - 32px));
+    z-index: var(--layer-overlay);
+  }
 }
 /* The narrowest: dialogs stand closer to the edges, and a Settings row too tight for its control folds. */
 @media (pointer: coarse) and (max-width: 560px) {

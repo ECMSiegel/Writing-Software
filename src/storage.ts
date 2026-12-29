@@ -96,6 +96,9 @@ export const storage = {
   async readLibrary(): Promise<unknown> {
     return home().readLibrary();
   },
+  keepLibrary(state: LibraryState): void {
+    home().keepLibrary?.(state);
+  },
   async writeLibrary(state: LibraryState): Promise<void> {
     return home().writeLibrary(state);
   },

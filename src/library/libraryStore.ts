@@ -4,7 +4,12 @@ import { placeDuplicate } from "./duplicatePlacement";
 export const PLACE_DUPLICATE_EVENT = "pw:library-place-duplicate";
 export type PlaceDuplicateDetail = { originalId: string; copyId: string; handled: boolean; placed: boolean };
 
-type LibraryStorage = { readLibrary(): Promise<unknown>; writeLibrary(state: LibraryState): Promise<void> };
+type LibraryStorage = {
+  readLibrary(): Promise<unknown>;
+  writeLibrary(state: LibraryState): Promise<void>;
+  /** Puts the state where a page thrown out of memory leaves it, before the write that waits its turn. */
+  keepLibrary?(state: LibraryState): void;
+};
 
 /**
  * The Projects page's library state and its one-at-a-time write queue (used by useLibrary).
@@ -40,6 +45,7 @@ export class LibraryStore {
     if (next === this.current) return true;
     this.current = next;
     this.hooks.onState(next);
+    this.storage.keepLibrary?.(next);
     // One write at a time, in order, so an older state never lands after a newer one.
     this.writes = this.writes
       .then(() => this.storage.writeLibrary(next))

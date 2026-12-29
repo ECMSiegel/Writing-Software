@@ -38,6 +38,12 @@ function WebPrint() {
 
   if (!asked) return null;
   const print = () => {
+    // A touch screen: iPadOS keeps its own Print in the share sheet, and prints no more than the first page of a PDF
+    // in a frame.
+    const file = new File([new Uint8Array(asked.bytes)], asked.name, { type: "application/pdf" });
+    if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
+      return void navigator.share({ files: [file] }).catch((e: Error) => e.name === "AbortError" || setCannot(REFUSED));
+    }
     try {
       frame.current!.contentWindow!.print();
     } catch {
