@@ -37,7 +37,8 @@ import { useSidebarFind } from "./sidebar/useSidebarFind";
 import { useSidebarMenu } from "./sidebar/useSidebarMenu";
 import { useSidebarDock, useSidebarPrefs } from "./sidebar/useSidebarDock";
 import { onPressOutside } from "./pressOutside";
-import { byTouch, isFinger } from "../touchInput";
+import { isFinger } from "../touchInput";
+import { byTouch } from "./touchHold";
 import { rowById, type CollectionRow, type Props, type SidebarCtx } from "./sidebar/types";
 
 /** What a tap goes somewhere by: a row, a heading, a find result, a rail line, Open beside. */
@@ -342,8 +343,10 @@ export function ProjectSidebar(props: Props) {
   useEffect(() => {
     if (docked || !revealed) return;
     // The pointer may already be over the page after a keyboard reveal. Let the press through.
-    // A mouse leaves a floating sidebar by moving off it; a finger has only the press outside.
-    return onPressOutside((target) => (!isFloating || byTouch()) && !shell.current?.contains(target) && !target.closest('[role="menu"], [role="dialog"]'), () => setRevealed(false), true);
+    // A mouse leaves a floating sidebar by moving off it; a finger has only the press outside. A finger's tap outside an
+    // open menu only closes the menu (ContextMenu), so the sidebar stays for that one.
+    const outside = (target: Element) => !shell.current?.contains(target) && !target.closest('[role="menu"], [role="dialog"]');
+    return onPressOutside((target) => (byTouch() ? !document.querySelector('[role="menu"]:not([data-state="closing"])') : !isFloating) && outside(target), () => setRevealed(false), true);
   }, [docked, isFloating, revealed]);
   // By touch, a tap on a row goes there and puts the hidden sidebar away again: nothing else would.
   const rowTapped = (event: React.MouseEvent) => {

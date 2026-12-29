@@ -1,4 +1,4 @@
-// Which pointer is in use, finger or mouse, and hover that does not stay lit.
+// Hover that does not stay lit after a finger. (Whether the latest press was a finger: byTouch, components/touchHold.ts.)
 //
 // Safari and Chrome leave :hover on whatever a finger tapped last. CSS has no way to take a hover rule back, so
 // while a finger is what is in use the rules are taken out: ":hover" in every stylesheet becomes a selector that
@@ -10,8 +10,6 @@ export const isFinger = (e: { pointerType: string; buttons: number }): boolean =
   e.pointerType === "touch" || (e.pointerType === "pen" && e.buttons > 0);
 
 let finger = false;
-/** True while the pointer last used was a finger (or a pencil). */
-export const byTouch = (): boolean => finger;
 
 const NEVER = ":not(*, :hover)";
 const muted = new Map<CSSStyleRule, string>();

@@ -52,6 +52,10 @@
   .group-heading {
     --hit-h: var(--bar-height);
   }
+  /* The pin stands near the sidebar's own edge. */
+  .sidebar-pin {
+    --hit-w: 40px;
+  }
   .stack > .settings-text-action {
     --hit-h: calc(100% + var(--space-2));
   }

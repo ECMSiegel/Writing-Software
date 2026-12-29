@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { openDoor } from "./door";
+import { finger } from "./finger";
 
 const PORTRAIT = { width: 834, height: 1194 };
 const LANDSCAPE = { width: 1194, height: 834 };
@@ -110,7 +111,7 @@ test.describe("upright", () => {
     const there = { x: end.x + end.width / 2, y: third.y + third.height / 2 };
     await page.touchscreen.tap(there.x, there.y);
     await expect(current(page)).toHaveText("Third");
-    await expect(page.locator(".split-pane")).toHaveCount(0);
+    await expect(page.locator(".split-divider")).toHaveCount(0);
   });
 
   test("the hidden sidebar: a tap on its edge shows it, a tap outside or on a row puts it away", async ({ page }) => {
@@ -172,30 +173,59 @@ test.describe("upright", () => {
   test("a row's hold menu has Select for a finger, and not for a mouse", async ({ page }) => {
     await open(page);
     await showSidebar(page);
+    // The sheet has finished sliding in.
+    await page.waitForTimeout(400);
     const second = row(page, "Second").locator(".entry-main");
     const third = row(page, "Third").locator(".entry-main");
-    // The hold itself is card T1's: it arrives as this event.
-    const held = (at: Locator) => at.dispatchEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
-    const pickIt = page.getByRole("menuitem", { name: "Select", exact: true });
-    // A finger is what is in use.
-    await header(page, "Manuscript").tap();
-    await showSidebar(page);
+    const f = await finger(page);
+    const held = async (at: Locator) => {
+      const box = (await at.boundingBox())!;
+      await f.hold(box.x + 60, box.y + box.height / 2);
+      await f.up();
+    };
+    const items = page.getByRole("menuitem");
+    // The menu's rows are tapped with the same finger: Playwright's own WebKit tap does not press them.
+    const touched = async (at: Locator) => {
+      const box = (await at.boundingBox())!;
+      await f.tap(box.x + box.width / 2, box.y + box.height / 2);
+    };
     for (const at of [second, third]) {
       await held(at);
-      await pickIt.tap();
+      // Where the Projects page has it: after the first.
+      await expect(items.nth(1)).toHaveText("Select");
+      await touched(items.nth(1));
       await expect(at).toHaveAttribute("aria-selected", "true");
     }
     await expect(second).toHaveAttribute("aria-selected", "true");
+    // Holding opened nothing by itself.
+    await expect(current(page)).toHaveText("Opening");
     // With two picked, the menu of one of them is the menu of both, and can let one go.
     await held(second);
-    await page.getByRole("menuitem", { name: "Deselect", exact: true }).tap();
+    await touched(page.getByRole("menuitem", { name: "Deselect", exact: true }));
     await expect(second).toHaveAttribute("aria-selected", "false");
     await expect(third).toHaveAttribute("aria-selected", "true");
+    // A mouse's menu is as it was.
     await page.mouse.move(600, 600);
     await showSidebar(page);
     await second.click({ button: "right" });
-    await expect(page.getByRole("menuitem").first()).toBeVisible();
+    await expect(items.first()).toBeVisible();
     await expect(page.getByRole("menuitem", { name: /^(Select|Deselect)$/ })).toHaveCount(0);
+  });
+
+  test("a tap outside an open menu closes the menu only, and the sidebar stays", async ({ page }) => {
+    await open(page);
+    await showSidebar(page);
+    await page.waitForTimeout(400);
+    const box = (await row(page, "Second").locator(".entry-main").boundingBox())!;
+    const f = await finger(page);
+    await f.hold(box.x + 60, box.y + box.height / 2);
+    await f.up();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.touchscreen.tap(PORTRAIT.width - 40, PORTRAIT.height / 2);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(shell(page)).toHaveClass(/is-revealed/);
+    await page.touchscreen.tap(PORTRAIT.width - 40, PORTRAIT.height / 2);
+    await expect(shell(page)).not.toHaveClass(/is-revealed/);
   });
 
   test("small buttons reach further than they are drawn, and no reach lies on a neighbour", async ({ page }) => {
@@ -205,6 +235,8 @@ test.describe("upright", () => {
     expect(await reaches(toggle, 0, -18)).toBe(true);
     expect(await reaches(toggle, 0, 18)).toBe(true);
     await showSidebar(page);
+    // The sheet has finished sliding in.
+    await page.waitForTimeout(400);
     const fragments = page.locator(".sidebar .sidebar-group", { hasText: "Fragments" });
     expect(await reaches(fragments.locator(".group-actions button").first(), -28, 0)).toBe(true);
     // Every control's drawn box still answers for itself. A row's label runs under the row's own buttons.

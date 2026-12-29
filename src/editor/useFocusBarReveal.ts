@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { focusByKey } from "../components/focusByKey";
-import { byTouch } from "../touchInput";
+import { byTouch } from "../components/touchHold";
 import type { ToolbarPanel } from "../toolbar/registry";
 
 export function useFocusBarReveal({

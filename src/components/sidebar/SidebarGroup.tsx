@@ -10,7 +10,7 @@ import { useSetting } from "../../settings/store";
 import { setCommentView, useCommentView } from "../../comments/commentViewStore";
 import { reorderSelection, toggle as toggleSelection } from "../../organization/selection";
 import { projectSelectionLabels } from "../../actions/defs/projectSelection";
-import { byTouch } from "../../touchInput";
+import { byTouch } from "../touchHold";
 import { groupOf, groupTitle, isBuiltIn, isManuscriptGroup } from "../../organization/groups";
 import { SWATCHES, type SectionColours, type Swatch } from "../../appearance";
 import type { ContextMenuSwatches, ContextMenuItem } from "../ContextMenu";
@@ -205,7 +205,8 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
       },
     ];
   };
-  /** Picking several is Cmd or Shift with a click; a finger has this row in the hold menu instead. */
+  /** Picking several is Cmd or Shift with a click; a finger has this row in the hold menu instead, placed and worded
+   *  as on the Projects page. A mouse's menu has no such row. */
   const pickItem = (id: string): ContextMenuItem => ({
     label: selectedIds.includes(id) ? projectSelectionLabels.deselect : projectSelectionLabels.select,
     run: () => {
@@ -220,15 +221,14 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
     const multiItems = selectedMenuItems(e);
     const multi = multiItems.length > 0;
     const menuItems = () => {
-      // Delete stays last.
-      const withPick = (items: ContextMenuItem[]) =>
-        ms && byTouch() ? [...items.slice(0, -1), pickItem(e.id), ...items.slice(-1)] : items;
-      if (multi) return withPick(multiItems);
+      const offered = ms && byTouch() ? [pickItem(e.id)] : [];
+      if (multi) return [...multiItems, ...offered];
       if (selectedIds.includes(e.id) && selectedSections.length > 1) {
         setSelectedIds([]);
         selectionAnchor.current = null;
       }
-      return withPick(rowItems());
+      const items = rowItems();
+      return [...items.slice(0, 1), ...offered, ...items.slice(1)];
     };
     const menuTarget = multi ? undefined : { kind: ms ? "section" as const : "fragment" as const, id: e.id };
     return (
