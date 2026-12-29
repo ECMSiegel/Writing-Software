@@ -1,7 +1,16 @@
-/* Touch screens. Nothing here applies where the main pointer is a mouse.
+/* Touch screens. Nothing here shows or acts where the main pointer is a mouse.
    A ":hover" in this file means a real hover, a trackpad's: src/touchInput.ts switches hover rules off while a
    finger is in use. Loaded after every other stylesheet (main.tsx). No spacing: src/layoutBudget.json keeps 0. */
+/* A reason a mouse reads in a tooltip, written out for a finger. */
+.touch-reason {
+  display: none;
+}
 @media (pointer: coarse) {
+  .touch-reason {
+    display: block;
+    white-space: normal;
+  }
+
   :root {
     -webkit-tap-highlight-color: transparent;
   }
@@ -52,17 +61,23 @@
   .group-heading {
     --hit-h: var(--bar-height);
   }
+  /* A menu opened from a bar is not that bar: its rows touch each other. */
+  .bar .popover {
+    --hit-h: var(--row-height);
+  }
   /* The pin stands near the sidebar's own edge. */
   .sidebar-pin {
     --hit-w: 40px;
   }
-  .stack > .settings-text-action {
-    --hit-h: calc(100% + var(--space-2));
+  /* Beside the open search box's words, not over them. */
+  .library-search[data-open] .library-search-field > button {
+    --hit-w: 100%;
   }
-  :is(.settings-button, .settings-page .dropdown-button) {
+  /* Forms: rows stand 4 px apart, so a box or a link reaches half way at most. */
+  :is(.settings-button, .settings-page .dropdown-button, .field-row .dropdown-button) {
     --hit-h: calc(100% + var(--space-1));
   }
-  .research-actions > .settings-text-action {
+  :is(.stack > .settings-text-action, .settings-page .settings-text-action, .research-actions > .settings-text-action) {
     --hit-h: calc(100% + var(--space-2));
   }
   /* The tab strip scrolls sideways, so a taller reach would make it scroll up and down too. */
@@ -82,7 +97,7 @@
 
   /* At the settings panel's edge: the reach goes left only, or the panel would scroll sideways. */
   .settings-page .settings-reset::before {
-    left: -12px;
+    left: calc(-1 * var(--space-2));
     right: 0;
   }
 

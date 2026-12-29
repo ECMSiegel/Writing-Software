@@ -253,6 +253,7 @@ export function CitationCard({
             <button type="button" onClick={addAnother}>Start over</button>
           </div>
         )}
+        {stage === "preview" && source && !onInsertFootnote && <p className="research-hint touch-reason">Open a section to cite</p>}
         {stage === "cited" && footnote && (
           <div className="citation-card-actions">
             <button type="button" onClick={addAnother}>Add another</button>

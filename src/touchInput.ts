@@ -1,26 +1,24 @@
-// Hover that does not stay lit after a finger. (Whether the latest press was a finger: byTouch, components/touchHold.ts.)
+// Hover that does not stay lit after a finger. (What counts as a finger: isTouch, components/touchHold.ts.)
 //
 // Safari and Chrome leave :hover on whatever a finger tapped last. CSS has no way to take a hover rule back, so
 // while a finger is what is in use the rules are taken out: ":hover" in every stylesheet becomes a selector that
 // matches nothing and weighs the same. A mouse or trackpad puts them back. A computer with no touch screen never
-// sends a finger, so nothing here ever runs on it.
+// sends a finger (a drawing tablet's pen is a mouse there), so nothing here ever runs on it.
 //
 // A pencil held over the glass (newer iPads) hovers as a mouse does, and lights what a mouse would. What it lit
 // stays for its tap, so that the tap lands on what is seen, and goes out when the pencil is taken away. A pencil
 // that does not hover is a finger.
+import { isTouch } from "./components/touchHold";
 
 /** A finger, or a pencil touching the glass. A pencil held over the glass hovers, as a mouse does. */
 export const isFinger = (e: { pointerType: string; buttons: number }): boolean =>
-  e.pointerType === "touch" || (e.pointerType === "pen" && e.buttons > 0);
+  isTouch(e) && (e.pointerType === "touch" || e.buttons > 0);
 
 let finger = false;
 let hand = false;
 
-/** A finger or a pencil, on the glass or over it. Neither comes near a place or leaves it the way a mouse does,
- *  so nothing opens or shuts for that. */
-export const isHand = (e: { pointerType: string }): boolean => e.pointerType === "touch" || e.pointerType === "pen";
-
-/** The same of the pointer that last pressed or moved, for where the event at hand does not say. */
+/** Whether the pointer that last pressed or moved is a finger or a pencil, for where the event at hand does not say.
+ *  Neither comes near a place or leaves it the way a mouse does, so nothing opens or shuts for that. */
 export const byHand = () => hand;
 
 const NEVER = ":not(*, :hover)";
@@ -61,8 +59,8 @@ export function installTouchInput(): void {
   const track = (event: PointerEvent) => {
     const { pointerType, type } = event;
     const off = isFinger(event);
-    hand = isHand(event);
-    if (pointerType !== "pen") pencil = "away";
+    hand = isTouch(event);
+    if (!hand || pointerType !== "pen") pencil = "away";
     else if (!off) {
       if (type !== "pointermove") return;
       pencil = "over";

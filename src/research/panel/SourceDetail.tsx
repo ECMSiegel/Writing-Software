@@ -51,6 +51,7 @@ export function SourceDetail({ source }: { source: Source }) {
               Add quote
             </button>
           </div>
+          {!onInsertFootnote && <p className="research-hint touch-reason">Open a section to cite</p>}
         </section>
       </SourceForm>
       {source.snapshot && project && (

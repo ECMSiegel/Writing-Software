@@ -44,6 +44,7 @@ export function CitationsAndNotes() {
               </button>
             </div>
           )}
+          {tab !== "notes" && !onInsertFootnote && <p className="research-hint touch-reason">Open a section to cite</p>}
         </div>
       </FoldSection>
       <CitationRules />

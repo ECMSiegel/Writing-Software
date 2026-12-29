@@ -3,6 +3,7 @@ import type { FocusEvent as ReactFocusEvent, PointerEvent as ReactPointerEvent, 
 import { createPortal } from "react-dom";
 import { nearestScrollBoundary } from "./Popover";
 import { isFinger } from "../touchInput";
+import { swallowTap, tapSwallowed } from "./touchHold";
 import { addDescribedBy, placeTip, removeDescribedBy, tipAnchor, tipHost, tipOwner, tipWanted } from "./tipPlacement";
 import "./overflow-tip.css";
 
@@ -19,7 +20,6 @@ import "./overflow-tip.css";
 const REST_MS = 500;
 /** How far a finger may wander and still be holding. */
 const HOLD_SLIP = 10;
-const menusShown = () => document.querySelectorAll('[role="menu"]').length;
 
 type ChildProps = {
   ref?: Ref<HTMLElement>;
@@ -224,21 +224,14 @@ export function OverflowTip({
   // The finger's hold, judged when it lifts.
   const hold = (down: ReactPointerEvent<HTMLElement>) => {
     const { pointerId, clientX, clientY, timeStamp } = down;
-    const menus = menusShown();
-    const noClick = (click: Event) => {
-      if (!childRef.current?.contains(click.target as Node)) return;
-      click.preventDefault();
-      click.stopPropagation();
-    };
     const end = (up: PointerEvent) => {
       if (up.pointerId !== pointerId) return;
       window.removeEventListener("pointerup", end, true);
       window.removeEventListener("pointercancel", end, true);
       if (up.type !== "pointerup" || up.timeStamp - timeStamp < REST_MS) return;
-      if (Math.hypot(up.clientX - clientX, up.clientY - clientY) > HOLD_SLIP || menusShown() > menus || !wanted()) return;
-      window.addEventListener("click", noClick, { capture: true, once: true });
-      // Where no click follows the hold, the next touch must not lose its own.
-      window.addEventListener("pointerdown", () => window.removeEventListener("click", noClick, true), { capture: true, once: true });
+      // No tip where the hold opened a menu, or where the press only closed one: it already presses nothing.
+      if (Math.hypot(up.clientX - clientX, up.clientY - clientY) > HOLD_SLIP || tapSwallowed() || !wanted()) return;
+      swallowTap();
       setShown({ source: "hold", host: tipHost(childRef.current!) });
     };
     window.addEventListener("pointerup", end, true);
@@ -257,7 +250,10 @@ export function OverflowTip({
     },
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
       props.onPointerDown?.(event);
-      if (isFinger(event)) hold(event);
+      if (!isFinger(event)) return;
+      // A tip a pencil's hover brought goes as it touches: the hold may open a menu there.
+      hide();
+      hold(event);
     },
     onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => {
       props.onPointerLeave?.(event);

@@ -45,7 +45,7 @@ let press: Press | null = null;
 
 type Pointer = Pick<PointerEvent, "pointerId">;
 /** A pen on a screen that also takes fingers is one; the pen of a drawing tablet at a computer is a mouse. */
-const isTouch = (e: PointerEvent) =>
+export const isTouch = (e: Pick<PointerEvent, "pointerType">) =>
   e.pointerType === "touch" || (e.pointerType === "pen" && window.matchMedia("(any-pointer: coarse)").matches);
 
 /** Was the latest press a finger or a pen? */
@@ -81,6 +81,9 @@ export const mayDrag = (e: Pointer) => !press || (press.id === e.pointerId && (!
 export function swallowTap(): void {
   if (press?.touch) press.swallow = true;
 }
+
+/** Whether the end of the latest press already presses nothing: its hold opened a menu, or it only closed one. */
+export const tapSwallowed = () => !!press?.swallow;
 
 /** A drag has started. */
 export function dragStarted(): void {
