@@ -14,6 +14,8 @@ export class LibraryStore {
   current: LibraryState = emptyLibrary;
   private writable = false;
   private writes: Promise<void> = Promise.resolve();
+  /** The store has not had `current`: its write is under way, or failed. */
+  private unsaved = false;
 
   constructor(
     private storage: LibraryStorage,
@@ -40,12 +42,26 @@ export class LibraryStore {
     if (next === this.current) return true;
     this.current = next;
     this.hooks.onState(next);
+    this.write(next);
+    return true;
+  }
+
+  /** The page is being put away: what the store has not had is written again. */
+  again(): void {
+    if (this.unsaved) this.write(this.current);
+  }
+
+  private write(next: LibraryState): void {
+    this.unsaved = true;
     // One write at a time, in order, so an older state never lands after a newer one.
     this.writes = this.writes
       .then(() => this.storage.writeLibrary(next))
-      // The web version's refusal says why, and what to do.
-      .catch((e) => this.hooks.onError(e?.name === "LibraryRefused" ? e.message : "Folders could not be saved."));
-    return true;
+      .then(() => { this.unsaved = next !== this.current; })
+      .catch((e) => {
+        // The web version's refusal says why, and what to do. Refused, it is not tried again.
+        if (e?.name === "LibraryRefused") this.unsaved = false;
+        this.hooks.onError(e?.name === "LibraryRefused" ? e.message : "Folders could not be saved.");
+      });
   }
 
   /** The Duplicate action's request. Synchronous: sets the flags before returning. */

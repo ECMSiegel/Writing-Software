@@ -17,6 +17,34 @@ export type SaveResult =
   | { outcome: "cancelled" }
   | { outcome: "failed"; message: string };
 
+/**
+ * For an app on an iPad's Home Screen, where a download opens a preview that cannot be left (WebKit bugs 236943 and
+ * 290847): the share sheet, with its "Save to Files". What it answers is what became of the file, so it waits for a
+ * second press where one is needed.
+ */
+async function share(file: File, again = false): Promise<SaveResult> {
+  try {
+    await navigator.share({ files: [file] });
+    return { outcome: "handed" };
+  } catch (error) {
+    const { name } = error as Error;
+    if (name === "AbortError") return { outcome: "cancelled" };
+    // Making the file outlasted the press that asked for it, and the sheet opens only from a press.
+    if (name === "NotAllowedError" && !again) {
+      const { pressToSave } = await import("../web/pressToSave");
+      return pressToSave<SaveResult>(file.name, () => share(file, true), { outcome: "cancelled" });
+    }
+    return { outcome: "failed", message: "The share sheet did not open, so the file was not saved." };
+  }
+}
+
+/**
+ * An iPad's Home Screen app. `navigator.standalone` is also true of a site in a Mac's Dock, where a download works; the
+ * main pointer is coarse on every iPad, also with a trackpad, and on no Mac.
+ */
+const homeScreenApp = () => !!(globalThis.navigator as { standalone?: boolean } | undefined)?.standalone
+  && matchMedia("(pointer: coarse)").matches;
+
 export async function saveFile({ name, data, type, filters }: FileRequest): Promise<SaveResult> {
   try {
     if (desktop) {
@@ -30,6 +58,10 @@ export async function saveFile({ name, data, type, filters }: FileRequest): Prom
 
     // The browser can accept the download without the writer keeping it.
     const blob = new Blob([typeof data === "string" ? data : new Uint8Array(data)], { type });
+    if (homeScreenApp()) {
+      const file = new File([blob], name, { type });
+      if (navigator.canShare?.({ files: [file] })) return await share(file);
+    }
     const url = URL.createObjectURL(blob);
     try {
       const a = document.createElement("a");

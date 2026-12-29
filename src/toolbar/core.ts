@@ -114,6 +114,9 @@ export type ToolbarGroupDef = {
   render: (t: ToolbarContext) => ReactNode;
 };
 
+/** A finger is what points here (a tablet), not a mouse or a trackpad. */
+export const coarsePointer = () => !!globalThis.matchMedia?.("(pointer: coarse)").matches;
+
 const groups: ToolbarGroupDef[] = [];
 
 export function defineToolbarGroup(def: ToolbarGroupDef): ToolbarGroupDef {

@@ -131,6 +131,43 @@ for (const clicks of [true, false]) test.describe(clicks ? "with the browser's c
   });
 });
 
+test("a finger that goes far and lifts on the same item presses nothing, also when the browser sees no scroll in it", async ({ page }) => {
+  await threeProjects(page);
+  const before = await projects(page);
+  await page.addStyleTag({ content: ".context-menu { touch-action: none; }" }); // so no `pointercancel` comes
+  const f = await finger(page);
+  await f.hold(...await middle(first(page), -200));
+  await f.up();
+  const [x, y] = await still(item(page, "Move down"));
+  await f.down(x - 30, y);
+  await f.slide(x + 30, y);
+  await f.up();
+  await page.waitForTimeout(400);
+  await expect(menu(page)).toBeVisible();
+  expect(await projects(page)).toEqual(before);
+});
+
+test("a touch that only stops a gliding menu presses nothing", async ({ page }) => {
+  test.skip(isWebKit(page), "Only real touches glide");
+  await threeProjects(page);
+  const before = await projects(page);
+  await page.addStyleTag({ content: ".context-menu { max-height: 110px !important; overflow: auto !important; }" });
+  const f = await finger(page, { clicks: false }); // Chromium's own click comes here; Safari's does not
+  await f.hold(...await middle(page.locator(".project-row").nth(1), -200)); // its "Move up" can be pressed
+  await f.up();
+  const [x, y] = await still(menu(page));
+  await page.evaluate(() => window.addEventListener("touchstart", (e) => { document.body.dataset.stoppable = String(e.cancelable); }, true));
+  await f.down(x, y + 35);
+  for (let i = 1; i <= 5; i++) { await f.slide(x, y + 35 - 13 * i, 1); await page.waitForTimeout(8); }
+  await f.up();
+  await page.waitForTimeout(20);
+  await f.tap(x, y);
+  await expect(page.locator("body")).toHaveAttribute("data-stoppable", "false"); // it did still glide
+  await page.waitForTimeout(400);
+  await expect(menu(page)).toBeVisible();
+  expect(await projects(page)).toEqual(before);
+});
+
 test("the engine's own tap: a hold menu, the sort menu, the command palette, and buttons that keep the words selected", async ({ page }) => {
   await threeProjects(page);
   const [a, b, c] = await projects(page);

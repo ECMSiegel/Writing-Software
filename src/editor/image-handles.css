@@ -46,3 +46,11 @@
 .ProseMirror figure.doc-image .doc-image-frame [hidden] {
   display: none;
 }
+/* A corner a finger can find: the square stays as it is, the place that takes the press grows. */
+@media (pointer: coarse) {
+  .ProseMirror figure.doc-image .doc-image-handle::after {
+    content: "";
+    position: absolute;
+    inset: -16px;
+  }
+}

@@ -11,7 +11,7 @@ import { getAction, runAction } from "../../actions/registry";
 import { takesPageBreak } from "../../editor/pageBreakKeys";
 import { FilePicker } from "../../components/controls/FilePicker";
 import { TABLE_COMMANDS } from "../../editor/TableContextMenu";
-import { defineToolbarGroup, type ToolbarContext, type ToolbarMenuRow } from "../core";
+import { coarsePointer, defineToolbarGroup, type ToolbarContext, type ToolbarMenuRow } from "../core";
 import { AltTextBox } from "../AltTextBox";
 import { ToolbarMenu } from "../ToolbarMenu";
 
@@ -122,11 +122,12 @@ function InsertGroup({ t }: { t: ToolbarContext }) {
           <div className="toolbar-popover-body panel">
             <span className="toolbar-field-title">Table controls</span>
             <div className="table-controls-grid stack gap-1">
-              {TABLE_COMMANDS.filter((command) => !command.menuOnly).map(({ name, label, danger }) => (
+              {TABLE_COMMANDS.filter((command) => !command.menuOnly || coarsePointer()).map(({ name, label, danger, menuOnly }) => (
                 <button
                   key={name}
                   type="button"
                   className={danger ? "toolbar-text-button is-danger" : "toolbar-text-button"}
+                  disabled={menuOnly && !editor.can()[name]()}
                   onClick={(e) => {
                     if (danger) setPanel(null);
                     editor.chain().focus()[name]().run();
