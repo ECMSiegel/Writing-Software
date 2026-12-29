@@ -142,8 +142,8 @@ test("panel: every way of leaving a blank draft leaves nothing behind", async ({
   await nothingLeft("Delete source");
 
   await draft();
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Sources", exact: true }).click();
   await expect(rows(page)).toHaveCount(1);
   await expect(enter(page), "another tab").not.toBeFocused();
   await nothingLeft("another tab");
@@ -348,7 +348,7 @@ test("panel: a PDF still being read is attached though the Notes tab was opened 
   await enter(page).click();
   await dropPath(page);
   expect(await attached(page, "Slow tab"), "stored at the drop, before the read").toEqual([["", ""]]);
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   await finishRead(page);
   await expect.poll(() => attached(page, "Slow tab")).toEqual([["", "dropped.pdf"]]);
 });

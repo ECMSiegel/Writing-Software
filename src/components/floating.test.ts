@@ -57,10 +57,10 @@ describe("floating margin fit", () => {
     expect(jointFit(page(1240, 612), research, 520)).toEqual({ left: { fits: true, width: 282 }, right: { fits: true, width: 282 } });
     // 1100 page view: 142 margins; neither side floats.
     expect(jointFit(page(1100), research, 520).left.fits).toBe(false);
-    // The fragment library stays whatever the card does, and the sheet moves only as far as it must: at 1600
-    // it stands 375 from the left, at 1400 175, too little for the sidebar.
-    expect(jointFit(page(1600), { sidebar: 270, aside: 393, asideStays: true }, 520).left).toEqual({ fits: true, width: 343 });
-    expect(jointFit(page(1400), { sidebar: 270, aside: 393, asideStays: true }, 520).left.fits).toBe(false);
+    // The fragment library stays whatever the card does, and the sheet stands in the middle of the room
+    // beside it: at 1700 245.5 from the left, at 1600 195.5, too little for the sidebar.
+    expect(jointFit(page(1700), { sidebar: 270, aside: 393, asideStays: true }, 520).left).toEqual({ fits: true, width: 213.5 });
+    expect(jointFit(page(1600), { sidebar: 270, aside: 393, asideStays: true }, 520).left.fits).toBe(false);
     // No aside, sidebar unpinned (never docks): only the margins of the full row count.
     expect(jointFit(page(1600), { sidebar: 0, aside: 0, asideStays: true }, 270).left).toEqual({ fits: true, width: 270 });
   });

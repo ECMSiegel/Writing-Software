@@ -13,7 +13,7 @@ export function useResearchRail(body: RefObject<HTMLElement | null>, openSource:
     const scroller = body.current;
     if (!scroller) return;
     const measure = () => {
-      const els = [...scroller.querySelectorAll<HTMLElement>("[data-research-row]")];
+      const els = [...scroller.querySelectorAll<HTMLElement>("[data-research-row]")].filter((el) => el.getClientRects().length); // not in a folded list
       const view = scroller.getBoundingClientRect();
       const fits = scroller.scrollHeight <= scroller.clientHeight + 1;
       const rows = els.length < 2 || fits ? [] : els.map((el) => ({ id: el.dataset.researchRow!, title: el.dataset.researchTitle || el.textContent!.trim().slice(0, 60) }));

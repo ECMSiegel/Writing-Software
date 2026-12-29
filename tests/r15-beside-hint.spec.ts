@@ -122,7 +122,7 @@ test("two panes where a third does not fit beside Research: it says so, and Rese
   await expect(panel(page)).toBeHidden();
   await page.getByRole("button", { name: "Close right pane" }).click();
   await expect(panel(page)).toBeVisible();
-  await expect(panel(page).getByRole("button", { name: "Sources", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(panel(page).locator(".research-tabs").getByRole("button", { name: "Sources", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(lookup).toHaveValue("10.1000/half-typed");
 });
 

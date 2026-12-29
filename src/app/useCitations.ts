@@ -92,9 +92,9 @@ export function useCitations({ project, projectSummary, destination, editorRef, 
   const apa = useProjectApa(apaIn, project?.id);
   const fragmentsIn = useMemo(() => project ? fragmentApaInput(project) : undefined, [project?.entries, project?.research]);
   const fragmentsApa = useProjectApa(fragmentsIn, project?.id);
-  // One list of sources for the page and the Research panel (the Chicago bibliography, or the APA
+  // The list of sources for the Bibliography page (the Chicago bibliography, or the APA
   // References); built only where it is shown so typing elsewhere does not rebuild it.
-  const showsBibliography = destination === "bibliography" || destination === "research";
+  const showsBibliography = destination === "bibliography";
   const bibliography = useMemo(
     () =>
       project && showsBibliography

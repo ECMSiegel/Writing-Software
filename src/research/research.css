@@ -14,6 +14,10 @@
   overflow: hidden;
   padding-bottom: 0;
 }
+/* The tabs fill the same 40 px band as the format bar and the sidebar's search row. */
+.research-aside > header:has(+ .research-panel) {
+  margin-bottom: 0;
+}
 /* A zero basis (RS-3): with `auto` the basis was the tall list's own height, and the column shrank the title bar
    and the tab strip below their 40 px to make room for it. */
 .research-aside.is-fixed-head > .research-panel,
@@ -179,8 +183,7 @@
   line-height: 1.5;
   color: var(--muted);
 }
-.research-help a,
-.research-bibliography summary {
+.research-help a {
   color: var(--accent);
 }
 /* RS-3: a foot link is never split across two lines. */
@@ -238,9 +241,12 @@
 .source-item {
   border-bottom: 1px solid var(--line);
 }
-/* The .research-rule below closes the list, so there is no second line just above it. */
+/* The rule over Citations and notes closes the list, so there is no second line just above it. */
 .source-item:last-child {
   border-bottom: 0;
+}
+.folder-source {
+  padding-block: var(--space-3);
 }
 .research-panel button.source-toggle {
   justify-content: space-between;
@@ -382,19 +388,6 @@
   font-size: var(--type-small);
   color: var(--text);
   cursor: default;
-}
-
-.research-bibliography summary {
-  padding: var(--space-1) 0;
-  cursor: default;
-}
-.research-bibliography ol {
-  margin: var(--space-2) 0 0;
-  padding-left: var(--space-4);
-}
-.research-bibliography li {
-  margin-bottom: var(--space-2);
-  overflow-wrap: anywhere;
 }
 
 /* Bibliography page (sidebar Research > Bibliography):

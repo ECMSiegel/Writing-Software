@@ -131,7 +131,8 @@ test("Space and Enter still press what has the focus", async ({ page }) => {
   }
   await expect(editorOf(page)).toHaveText(WORDS);
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  const list = page.locator(".research-aside details", { has: page.locator("summary", { hasText: "Bibliography" }) });
+  await page.getByRole("button", { name: "Enter manually" }).click();
+  const list = page.locator(".research-aside details.source-more");
   await aim(page, list.locator("summary"));
   expect.soft(await stopped(page, "Enter"), "Enter on a summary").toBe(false);
   await expect(list).toHaveAttribute("open", "");

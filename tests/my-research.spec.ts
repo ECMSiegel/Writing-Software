@@ -219,6 +219,8 @@ test("From this folder lists the readable siblings, names the damaged one once, 
   await expect(rows.filter({ hasText: "Beta book" })).toContainText(" -- Project Beta");
   await expect(panel.getByText(`Could not read: ${damagedId}`, { exact: true })).toHaveCount(1);
   await expect(panel.getByText(/Could not read/)).toHaveCount(1);
+  // One line between the two, none after the last (the rule over Citations and notes stands there).
+  expect(await rows.evaluateAll((all) => all.map((el) => getComputedStyle(el).borderBottomWidth))).toEqual(["1px", "0px"]);
   const overflow = await panel.evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
@@ -259,7 +261,7 @@ test("a lookup that answers after a switch never writes into the project now ope
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.getByRole("button", { name: "Enter manually" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Other book");
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   await page.getByRole("button", { name: "Add note", exact: true }).click();
   await page.locator(".note-list textarea").first().fill("Other note");
   await page.locator(".group-title").filter({ hasText: /^Manuscript$/ }).click();

@@ -101,12 +101,12 @@ test("Notes: the Text-only notes line shows the group heading and its first cont
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill("Some words to keep the caret in.");
   await openResearch(page);
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Add note", exact: true }).click();
   await editor.click();
   await page.keyboard.press("End");
   await page.getByRole("button", { name: "Insert footnote at cursor", exact: true }).click();
-  await expect(page.locator(".research-group .footnote-item")).toHaveCount(1);
+  await expect(page.locator('[data-fold="textOnlyNotes"] .footnote-item')).toHaveCount(1);
   await expect(rail(page).locator(".spy-line")).toHaveCount(7);
   const group = rail(page).locator('.spy-line[data-row-id="group:text-only-notes"]');
   await page.locator(".research-body").evaluate((el) => { el.scrollTop = 0; });
@@ -115,8 +115,8 @@ test("Notes: the Text-only notes line shows the group heading and its first cont
   await expect.poll(() =>
     page.evaluate(() => {
       const view = document.querySelector(".research-body")!.getBoundingClientRect();
-      const heading = document.querySelector(".research-group > h3.research-subhead")!.getBoundingClientRect();
-      const first = document.querySelector(".research-group .research-actions button")!.getBoundingClientRect();
+      const heading = document.querySelector('[data-fold="textOnlyNotes"] > h3')!.getBoundingClientRect();
+      const first = document.querySelector('[data-fold="textOnlyNotes"] .research-actions button')!.getBoundingClientRect();
       const inside = (r: DOMRect) => r.top >= view.top - 1 && r.bottom <= view.bottom + 1;
       return inside(heading) && inside(first);
     }),

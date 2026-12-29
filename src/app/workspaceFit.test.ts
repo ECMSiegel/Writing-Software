@@ -370,19 +370,19 @@ function drawn(input: FitInput, r: FitResult) {
 const MODEL_TABLE: string[] = [
   "| Case | row | tuck | cards | panel | page | paper left | pagePad |",
   "| --- | --- | --- | --- | --- | --- | --- | --- |",
-  "| Research | 2560 | no | off | 390 | 1.0000 | 737.0 | {721, 328} |",
-  "| Research | 1904 | no | off | 390 | 1.0000 | 409.0 | {393, 0} |",
-  "| Research | 1903 | no | off | 390 | 1.0000 | 408.0 | {392, 0} |",
+  "| Research | 2560 | no | off | 390 | 1.0000 | 540.5 | null |",
+  "| Research | 1904 | no | off | 390 | 1.0000 | 212.5 | null |",
+  "| Research | 1903 | no | off | 390 | 1.0000 | 212.0 | null |",
   "| Research | 1511 | no | off | 390 | 1.0000 | 16.0 | null |",
   "| Research | 1389 | no | off | 390 | 0.8505 | 16.0 | null |",
-  "| Research | 1388 | yes | off | 390 | 1.0000 | 163.0 | {147, 0} |",
+  "| Research | 1388 | yes | off | 390 | 1.0000 | 89.5 | null |",
   "| Research | 1119 | yes | off | 390 | 0.8505 | 16.0 | null |",
   "| Research | 1118 | yes | off | 389 | 0.8505 | 16.0 | null |",
   "| Research | 989 | yes | off | 260 | 0.8505 | 16.0 | null |",
   "| Research | 988 | yes | off | 260 | 0.8493 | 16.0 | null |",
   "| Research, sidebar 190, panel 260 | 1301 | no | off | 260 | 1.0000 | 16.0 | null |",
   "| Research, sidebar 190, panel 260 | 1179 | no | off | 260 | 0.8505 | 16.0 | null |",
-  "| Research, sidebar 190, panel 260 | 1178 | yes | off | 260 | 1.0000 | 83.0 | {67, 0} |",
+  "| Research, sidebar 190, panel 260 | 1178 | yes | off | 260 | 1.0000 | 49.5 | null |",
   "| Comments | 1446 | no | wide | none | 1.0000 | 16.0 | {0, 328} |",
   "| Comments | 1445 | no | slim | none | 1.0000 | 55.0 | {39, 288} |",
   "| Comments | 1406 | no | slim | none | 1.0000 | 16.0 | {0, 288} |",
@@ -403,7 +403,7 @@ const MODEL_TABLE: string[] = [
   "| Research and comments | 1399 | yes | slim | 260 | 1.0000 | 16.0 | {0, 288} |",
   "| Research and comments | 1398 | yes | slim | 260 | 0.9988 | 16.0 | {0, 288} |",
   "| Research and comments | 1277 | yes | slim | 260 | 0.8505 | 16.0 | {0, 288} |",
-  "| Research and comments | 1276 | yes | single | 390 | 1.0000 | 51.0 | {35, 0} |",
+  "| Research and comments | 1276 | yes | single | 390 | 1.0000 | 33.5 | null |",
   "| Research and comments | 988 | yes | single | 260 | 0.8493 | 16.0 | null |",
   "| Both, sidebar 190, panel 260 | 1629 | no | wide | 260 | 1.0000 | 16.0 | {0, 328} |",
   "| Both, sidebar 190, panel 260 | 1628 | no | slim | 260 | 1.0000 | 55.0 | {39, 288} |",
@@ -420,18 +420,18 @@ const MODEL_TABLE: string[] = [
   "| Comments, History 290 | 1735 | no | slim | none | 1.0000 | 55.0 | {39, 288} |",
   "| Comments, History 290 | 1695 | yes | slim | none | 1.0000 | 285.0 | {269, 288} |",
   "| Comments, History 290 | 1425 | no | single | none | 1.0000 | 24.5 | null |",
-  "| Research, History 290 | 1678 | yes | off | 390 | 1.0000 | 163.0 | {147, 0} |",
+  "| Research, History 290 | 1678 | yes | off | 390 | 1.0000 | 89.5 | null |",
   "| Research, History 290 | 1408 | yes | off | 389 | 0.8505 | 16.0 | null |",
   "| Both, History 290 | 2128 | no | slim | 390 | 1.0000 | 55.0 | {39, 288} |",
   "| Both, History 290 | 2088 | yes | slim | 390 | 1.0000 | 285.0 | {269, 288} |",
   "| Both, History 290 | 1689 | yes | slim | 260 | 1.0000 | 16.0 | {0, 288} |",
   "| Both, History 290 | 1567 | yes | slim | 260 | 0.8505 | 16.0 | {0, 288} |",
-  "| Both, History 290 | 1566 | yes | single | 390 | 1.0000 | 51.0 | {35, 0} |",
+  "| Both, History 290 | 1566 | yes | single | 390 | 1.0000 | 33.5 | null |",
   "| Both, zoom 75 | 1635 | no | wide | 390 | 1.0000 | 16.0 | {0, 328} |",
   "| Both, zoom 75 | 1634 | no | slim | 390 | 1.0000 | 55.0 | {39, 288} |",
   "| Both, zoom 75 | 1594 | yes | slim | 390 | 1.0000 | 285.0 | {269, 288} |",
   "| Both, zoom 75 | 1195 | yes | slim | 260 | 1.0000 | 16.0 | {0, 288} |",
-  "| Both, zoom 75 | 1103 | yes | single | 390 | 1.0000 | 82.0 | {66, 0} |",
+  "| Both, zoom 75 | 1103 | yes | single | 390 | 1.0000 | 49.0 | null |",
   "| Both, zoom 150 | 2254 | no | slim | 390 | 1.0000 | 63.0 | {39, 280} |",
   "| Both, zoom 150 | 2214 | yes | slim | 390 | 1.0000 | 293.0 | {269, 280} |",
   "| Both, zoom 150 | 1815 | yes | slim | 260 | 1.0000 | 24.0 | {0, 280} |",
@@ -441,7 +441,7 @@ const MODEL_TABLE: string[] = [
   "| Comments, zoom 150 | 1821 | yes | slim | none | 1.0000 | 293.0 | {269, 280} |",
   "| Comments, zoom 150 | 1551 | no | single | none | 1.0000 | 28.5 | null |",
   "| Research, zoom 150 | 1935 | no | off | 390 | 1.0000 | 24.0 | null |",
-  "| Research, zoom 150 | 1751 | yes | off | 390 | 1.0000 | 110.0 | {86, 0} |",
+  "| Research, zoom 150 | 1751 | yes | off | 390 | 1.0000 | 67.0 | null |",
   "| Comments, Continuous (`pageInset` 2) | 1432 | no | wide | none | 1.0000 | 2.0 | {0, 342} |",
   "| Comments, Continuous (`pageInset` 2) | 1392 | no | slim | none | 1.0000 | 2.0 | {0, 302} |",
   "| Both, Continuous (`pageInset` 2, `pageWidth` 600) | 1590 | no | slim | 390 | 1.0000 | 23.0 | {21, 302} |",
@@ -659,8 +659,11 @@ describe("A6: each threshold, one pixel under, exactly at and one pixel over", (
 
   it("the pads appear only when the page stands a whole px off where centring puts it", () => {
     const width = SIDEBAR + PANEL + RESIZER_ROOM + inset + page + inset;
-    const pads = [width - 1, width, width + 0.5, width + 1].map((rowWidth) => fitWorkspace(base({ rowWidth })).pagePad);
-    expect(pads).toEqual([null, null, null, { start: 1, end: 0 }]);
+    // A side panel alone never moves it: the page is in the middle of the room that is left.
+    for (const more of [0, 1, 400]) expect(fitWorkspace(base({ rowWidth: width + more, cards: null })).pagePad).toBeNull();
+    // A column that needs `more` than the page's own inset does, once it is a whole px.
+    const pads = [0, 0.5, 1].map((more) => fitWorkspace(base({ rowWidth: width + more, cards: { wide: inset + more, slim: inset + more } })).pagePad);
+    expect(pads).toEqual([null, null, { start: 0, end: 1 }]);
   });
 
   it("History and the scroll bar are not counted when the pane is split", () => {
@@ -707,12 +710,12 @@ describe("A6: each threshold, one pixel under, exactly at and one pixel over", (
 
   it("pageLeft: the clip edge, and where the right-hand column starts to push the page", async () => {
     const { pageLeft } = await import("./pageLeft");
-    const smallest = { alone: 1000, page: 204, inset, column: inset };
+    const smallest = { page: 204, inset, column: inset };
     const clip = [235, 236, 237].map((pane) => pageLeft({ ...smallest, pane }).clipped);
     expect(clip).toEqual([true, false, false]);
-    const pushed = (pane: number) => pageLeft({ alone: 2000, pane, page: 800, inset, column: 300 });
-    expect([1699, 1700, 1701].map((pane) => pushed(pane).centre)).toEqual([999, 1000, 1000]);
-    expect(pushed(1699)).toEqual({ centre: 999, start: 583, end: 284, clipped: false });
+    const pushed = (pane: number) => pageLeft({ pane, page: 800, inset, column: 300 });
+    expect([1398, 1400, 1402].map((pane) => pushed(pane).centre)).toEqual([698, 700, 701]);
+    expect(pushed(1398)).toEqual({ centre: 698, start: 282, end: 284, clipped: false });
   });
 });
 
@@ -897,8 +900,6 @@ describe("A6: the room rule over whole ranges", () => {
           const d = drawn(input, r);
           n++;
           if (d.clipped) continue;
-          const sidebar = r.tuckSidebar || !input.sidebarDocked ? 0 : input.sidebarWidth;
-          const alone = input.rowWidth - (input.historyRoom ?? 0) - (input.gutter ?? 0) - sidebar;
           const column = r.cards === "wide" ? CARD_NEED.wide : r.cards === "slim" ? CARD_NEED.slim : d.inset;
           const off = r.pagePad ? 1e-6 : 0.5; // with no pads the page is centred, within half a px of the model
           if (d.start < -1e-6 || d.end < -1e-6) fault("negative", input);
@@ -908,7 +909,7 @@ describe("A6: the room rule over whole ranges", () => {
             if (!floorDrag) fault("end >= column - inset", input);
           }
           if (r.pagePad && input.panelWidth === null && (r.cards === "off" || r.cards === "single")) fault("moved with nothing beside", input);
-          const free = alone / 2;
+          const free = d.pane / 2;
           if (d.inset + d.page / 2 <= free && free <= d.pane - column - d.page / 2 && Math.abs(d.left + d.page / 2 - free) > 0.5)
             fault("moved though there was room", input);
           if (!r.pagePad) {

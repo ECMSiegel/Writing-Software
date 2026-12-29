@@ -71,7 +71,7 @@ export function makeSidebarHandlers({
         setFullResearch(true);
         setResearchTab("notes");
         setFocusFootnote(undefined);
-        setFocusSource(undefined);
+        setFocusSource(id); // the panel unfolds the notes for it
         setResearchEpoch((n) => n + 1);
       } else {
         setFullResearch(true);

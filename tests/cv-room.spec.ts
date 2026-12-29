@@ -170,7 +170,7 @@ test("Floating: the citation card never lies on a comment card, and shows exactl
       // With the card the panel would take no room, so the page would stand as if it were alone beside the sidebar.
       const pane = width - (await page.locator(".sidebar-shell.is-floating").count() ? 0 : seen.sidebar?.width ?? 0);
       const column = taken(fitWorkspace({ rowWidth: pane, sidebarDocked: false, sidebarWidth: 270, panelWidth: null, panelMin: 260, panes: [{ share: 1, writing: true }], pageWidth: 816, zoom: 100, cards: CARD_NEED }).cards);
-      margin = pane - pageLeft({ alone: pane, pane, page: 816, inset: 16, column: column || 16 }).centre - 408 - column;
+      margin = pane - pageLeft({ pane, page: 816, inset: 16, column: column || 16 }).centre - 408 - column;
     }
     expect(float.length, `${width}: ${margin} px free for the citation card`).toBe(margin >= 2 * FLOAT_GAP + CARD_MIN ? 1 : 0);
     shown += float.length;

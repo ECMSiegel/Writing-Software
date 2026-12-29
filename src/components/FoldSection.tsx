@@ -49,18 +49,20 @@ export function useFoldMap(key: string, defaults: Record<string, boolean> = {}) 
   return { folded, toggle, unfold };
 }
 
-export function FoldSection({ id, title, open, onOpenChange, headingLevel = 3, children }: {
+export function FoldSection({ id, title, open, onOpenChange, headingLevel = 3, railId, children }: {
   id: string;
   title: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   headingLevel?: 2 | 3;
+  /** Gives the heading a line of its own on Research's rail. */
+  railId?: string;
   children: ReactNode;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
     <div className="fold-section stack" data-fold={id}>
-      <Heading>
+      <Heading data-research-row={railId} data-research-title={railId && title}>
         <button type="button" className="fold-row" id={`${id}-heading`} aria-expanded={open} aria-controls={`${id}-body`} onClick={() => onOpenChange(!open)}>
           <span className="fold-title">{title}</span>
           <ChevronDown size={14} className="group-chevron" data-collapsed={open ? undefined : "true"} />

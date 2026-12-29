@@ -227,7 +227,7 @@ test("Research 260 px wide in a 600 px window: the rules scroll into reach and n
 
   await panelOf(page).locator(".research-body").hover();
   await page.mouse.wheel(0, -20000);
-  const first = panelOf(page).locator("button.source-toggle.row").first();
+  const first = panelOf(page).locator("#sources-heading");
   await expect.poll(async () => {
     const box = (await first.boundingBox())!, outer = (await panelOf(page).locator(".research-body").boundingBox())!;
     return box.y >= outer.y && box.y + box.height <= outer.y + outer.height;

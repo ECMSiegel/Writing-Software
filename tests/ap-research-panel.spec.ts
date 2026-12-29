@@ -11,7 +11,7 @@ test("APA: the previews, the list name, the rules box and the help line", async 
   await expect(zone.locator(".citation-preview").nth(0)).toHaveText("(Okafor, 2019)");
   await expect(zone.locator(".citation-preview").nth(1)).toHaveText("Okafor (2019)");
   await expect(zone.locator(".citation-preview").nth(2)).toContainText("Okafor, A. (2019).");
-  await expect(panel.locator(".research-bibliography summary")).toHaveText("References");
+  await expect(panel.locator(".research-body")).not.toContainText("References");
   await expect(panel.locator(".citation-rules")).toHaveCount(0);
   await expect(panel.locator(".research-help")).toHaveText("Citations follow APA 7 (student paper). Instructor requirements take precedence.");
   await expect(panel.locator(".research-help a")).toHaveCount(0);
@@ -46,7 +46,7 @@ test("APA: the manual box reads Manual reference entry, and only for a source of
 test("Chicago: the panel is as before", async ({ page }) => {
   const panel = await withSource(page, "Chicago panel", false);
   await expect(panel.locator(".citation-previews .research-collapse-toggle")).toHaveText(["Note", "Shortened note", "Bibliography"]);
-  await expect(panel.locator(".research-bibliography summary")).toHaveText("Bibliography");
+  await expect(panel.locator("#sources-heading")).toHaveText("Sources");
   await expect(panel.locator(".citation-rules .fold-title")).toHaveText("Citation rules");
   await expect(panel.locator(".research-help a")).toHaveText(["citation guide", "Student paper layout"]);
   await panel.locator(".source-more summary").click();

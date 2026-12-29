@@ -75,8 +75,8 @@ test("the tab rule is as wide on Sources (with a rail) as on Notes", async ({ pa
   await expect(page.locator(".research-rail-box")).toHaveCount(1);
   const tabs = page.locator(".research-tabs");
   const onSources = await tabs.evaluate((el) => el.getBoundingClientRect().width);
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Notes", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
+  await expect(page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true })).toHaveAttribute("aria-pressed", "true");
   const onNotes = await tabs.evaluate((el) => el.getBoundingClientRect().width);
   expect(Math.abs(onSources - onNotes)).toBeLessThanOrEqual(0.5);
 });

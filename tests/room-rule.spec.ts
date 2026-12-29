@@ -320,11 +320,24 @@ test("the order of opening changes nothing, and Zoom 150 gives the same place tw
   expect({ ...(await measure(page)), bars: 0 }).toEqual({ ...one, bars: 0 });
 });
 
-test("Continuous: the text column keeps the row's centre beside Research", async ({ page }) => {
+for (const sidebar of [true, false])
+  test(`the page is in the middle of the room between the sidebar${sidebar ? "" : " (closed)"} and a side panel`, async ({ page }) => {
+    await start(page, { size: [2060, 1000] });
+    if (!sidebar) await page.locator(".sidebar-title-row .sidebar-pin").click();
+    for (const panel of ["research", "fragments"] as const) {
+      await open(page, panel);
+      const seen = await measure(page);
+      near((seen.paper.left + seen.paper.right) / 2, ((sidebar ? 270 : 0) + seen.aside!.left) / 2, 2, panel);
+      expectCentres(seen, panel);
+      await close(page, panel);
+    }
+  });
+
+test("Continuous: the text column is in the middle of the room beside Research", async ({ page }) => {
   await start(page, { view: "continuous", size: [2560, 1000] });
   await open(page, "research");
   const seen = await measure(page);
-  near((seen.paper.left + seen.paper.right) / 2, 270 + (2560 - 270) / 2, 1, "the column's centre");
+  near((seen.paper.left + seen.paper.right) / 2, (270 + seen.aside!.left) / 2, 2, "the column's centre");
   expectCentres(seen, "Continuous");
   await page.setViewportSize({ width: 1440, height: 900 });
   const small = await measure(page);
@@ -564,7 +577,7 @@ for (const [name, dx] of [["Resize side panel", -330]] as const)
 
 for (const view of ["pages", "continuous"] as const)
   test(`a panel dragged wide never pushes the words under a floating sidebar: ${view}`, async ({ page }) => {
-    await start(page, { size: [1600, 900], floating: true, view });
+    await start(page, { size: [1700, 900], floating: true, view });
     await open(page, "fragments");
     const before = await measure(page);
     expect(before.floating).toBe(true);

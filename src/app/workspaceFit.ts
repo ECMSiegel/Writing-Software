@@ -143,9 +143,8 @@ function fitPage(input: FitInput): FitResult {
     cards && (mode === "wide" || mode === "slim") ? cards[mode] : inset;
 
   const answer = (tuckSidebar: boolean, panel: number | null, scale: number, mode: FitCardsMode): FitResult => {
-    const alone = room - (tuckSidebar ? 0 : sidebar);
-    const pane = alone - panelRoom(panel);
-    const at = pageLeft({ alone, pane, page: scale * fullPage, inset, column: columnFor(mode), from });
+    const pane = room - (tuckSidebar ? 0 : sidebar) - panelRoom(panel);
+    const at = pageLeft({ pane, page: scale * fullPage, inset, column: columnFor(mode), from });
     return {
       tuckSidebar,
       panelWidth: panel,
