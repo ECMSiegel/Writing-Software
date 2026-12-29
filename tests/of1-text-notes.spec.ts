@@ -16,7 +16,7 @@ test("Text-only notes live on the Notes tab, not the Sources tab", async ({ page
   await expect(tab(page, "Sources")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: "Text-only notes" })).toHaveCount(0);
   // L4: the one button here is the Citations and notes block's own.
-  await expect(page.locator(".research-group")).toHaveCount(0);
+  await expect(page.locator('[data-fold="textOnlyNotes"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Insert footnote at cursor" })).toHaveCount(1);
 
   // Notes tab: the whole block.
@@ -24,7 +24,7 @@ test("Text-only notes live on the Notes tab, not the Sources tab", async ({ page
   await expect(page.getByRole("heading", { name: "Text-only notes" })).toBeVisible();
   await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
   await page.getByLabel("Footnote text", { exact: true }).fill("A text-only note");
-  const item = page.locator(".research-group .footnote-item");
+  const item = page.locator('[data-fold="textOnlyNotes"] .footnote-item');
   await expect(item).toHaveCount(1);
   await expect(item.locator(".footnote-where")).toContainText("in ");
   await expect(item.getByRole("button", { name: "Go to", exact: true })).toBeVisible();
@@ -35,7 +35,7 @@ test("Text-only notes live on the Notes tab, not the Sources tab", async ({ page
   await expect(page.locator(".footnote-item")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Text-only notes" })).toHaveCount(0);
   await tab(page, "Notes").click();
-  await expect(page.locator(".research-group .footnote-item")).toHaveCount(1);
+  await expect(page.locator('[data-fold="textOnlyNotes"] .footnote-item')).toHaveCount(1);
 });
 const editorBox = (page: Page) => page.getByRole("textbox", { name: "Writing editor", exact: true });
 
@@ -58,9 +58,9 @@ async function twoNotes(page: Page, openSection: "One" | "Two") {
   await tab(page, "Notes").click();
   for (const label of ["Note A", "Note B"]) {
     await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
-    await page.locator(".research-group .footnote-item textarea").last().fill(label);
+    await page.locator('[data-fold="textOnlyNotes"] .footnote-item textarea').last().fill(label);
   }
-  await expect(page.locator(".research-group .footnote-item")).toHaveCount(2);
+  await expect(page.locator('[data-fold="textOnlyNotes"] .footnote-item')).toHaveCount(2);
   if (openSection === "One") {
     await sidebarRow(page, "One").click();
     // Research stays open beside the section (A7): its row leads back to it, on Notes.
@@ -70,7 +70,7 @@ async function twoNotes(page: Page, openSection: "One" | "Two") {
   await expect(page.getByRole("button", { name: "Rename section" })).toHaveText(openSection);
 }
 
-const rows = (page: Page) => page.locator(".research-group .footnote-item");
+const rows = (page: Page) => page.locator('[data-fold="textOnlyNotes"] .footnote-item');
 const del = (page: Page, n: number) => rows(page).nth(n).getByRole("button", { name: "Delete footnote", exact: true });
 
 test("Delete in a section that is not open: confirm, cancel, snapshot, renumber, reload", async ({ page }) => {
@@ -150,4 +150,36 @@ test("a cited footnote's action row says exactly Unlink source (no stray index)"
   const actions = page.locator(".source-body .footnote-item .item-actions");
   await expect(actions).toHaveCount(1);
   await expect(actions).toHaveText("Unlink source");
+});
+
+test("Notes and Text-only notes fold under their headings, and what is asked for unfolds them", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await create(page, "Folding notes");
+  await editorBox(page).fill("Words.");
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await tab(page, "Notes").click();
+  const notes = page.locator("#looseNotes-heading"), textOnly = page.locator("#textOnlyNotes-heading");
+  await expect(notes).toHaveCount(0); // no heading over nothing
+  await page.getByRole("button", { name: "Add note", exact: true }).click();
+  await page.locator(".note-item textarea").fill("A loose note");
+  await expect(notes).toHaveText("Notes");
+  await notes.click();
+  await textOnly.click();
+  await expect(page.locator(".note-item")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Insert footnote at cursor" })).toBeHidden();
+
+  // Folded still when the panel comes back; a note's own row in the sidebar opens its group only.
+  await page.getByRole("button", { name: "Close research" }).click();
+  await expect(page.locator(".research-aside")).toHaveCount(0);
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await expect(notes).toHaveAttribute("aria-expanded", "false");
+  await page.locator('.sidebar [data-group="research"] .entry-main').filter({ hasText: "A loose note" }).click();
+  await expect(notes).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".note-item")).toBeVisible();
+  await expect(textOnly).toHaveAttribute("aria-expanded", "false");
+
+  // A new note shows itself.
+  await notes.click();
+  await page.getByRole("button", { name: "Add note", exact: true }).click();
+  await expect(page.locator(".note-item textarea").last()).toBeFocused();
 });

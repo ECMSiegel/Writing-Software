@@ -41,8 +41,6 @@ export function ResearchAside({ open, instant, ...props }: ComponentProps<typeof
 function ResearchAsideBody({
   asideRef,
   attachPdf,
-  bibliography,
-  bibliographyEmpty,
   citationContext,
   currentRef,
   deleteSource,
@@ -68,8 +66,6 @@ function ResearchAsideBody({
   asideRef: RefObject<HTMLElement | null>;
   asideWidth: number;
   attachPdf: (sourceId: string, file: File, fill?: (source: Source) => Source) => Promise<void>;
-  bibliography: PanelProps["bibliography"];
-  bibliographyEmpty: PanelProps["bibliographyEmpty"];
   citationContext: PanelProps["citationContext"];
   currentRef: MutableRefObject<Project | null>;
   deleteSource: (sourceId: string) => void;
@@ -180,8 +176,6 @@ function ResearchAsideBody({
         onGoToFootnote={goToFootnote}
         onDeleteSource={deleteSource}
         onDeleteTextOnlyFootnote={deleteTextOnlyFootnote}
-        bibliography={bibliography}
-        bibliographyEmpty={bibliographyEmpty}
         citationContext={citationContext}
         onInsertNote={insertResearchNote}
         onImportCsl={(result) => { if (currentRef.current?.id !== project.id) return; setCslImportPreview({ ...result, projectId: project.id }); }}

@@ -132,7 +132,7 @@ test("Research Go to keeps a deep footnote visible in a long section", async ({ 
   await seedSections(page, { count: 40, scroll: true, blocks: longFootnoteBlocks });
   await seedFootnote(page, "A deep note");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   await page.evaluate(() => {
     const scroller = document.querySelector(".writer-scroll")!;
     const samples: number[] = [];
@@ -207,7 +207,7 @@ test("Research Go to made while the view is still moving keeps a deep footnote i
   await seedSections(page, { count: 40, scroll: true, blocks: longFootnoteBlocks });
   await seedFootnote(page, "A deep note");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   const goTo = page.locator(".footnote-item").filter({ hasText: "A deep note" }).getByRole("button", { name: "Go to", exact: true });
   await goTo.scrollIntoViewIfNeeded();
   // A scroll still coasting (not the window's own) when the jump lands: 4 px a frame for 1.5 s.
@@ -247,7 +247,7 @@ test("Research Go to survives a remount of every editor made while it waits", as
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await expect(row(page, 10)).toHaveCount(0);
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   const goTo = page.locator(".footnote-item").filter({ hasText: "A distant note" }).getByRole("button", { name: "Go to", exact: true });
   await expect(goTo).toBeVisible();
   // Go to, and in the same task the notice's Undo, which remounts every editor before the jump can finish.

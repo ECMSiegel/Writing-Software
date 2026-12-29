@@ -4,7 +4,6 @@ import { useLookup } from "../useLookup";
 import { blankSource, citeRider, draftHasText, patchResearchNote, patchSource as patchSourceData, patchFootnote as patchFootnoteData, removeSource } from "../citationActions";
 import { useDragReorder } from "../../components/useDragReorder";
 import { useAnnouncer } from "../../components/useAnnouncer";
-import type { BibliographyItem } from "../bibliography";
 import { citationStyleOf, markKind } from "../citationStyle";
 import { useApaFormatted } from "../apa/useApaFormatted";
 import { previewInput } from "../apa/previewInput";
@@ -68,14 +67,11 @@ export type ResearchPanelProps = {
   initialTab?: ResearchTab;
   /** Opens Sources at the footnote's source (Notes for a note with no source) and focuses its text. */
   focusFootnoteId?: string;
-  /** Opens Sources with this source expanded and scrolled into view. */
+  /** Opens Sources with this source expanded and scrolled into view. A note's id unfolds Notes. */
   focusSourceId?: string;
   citationContext?: CitationContext;
   onImportCsl?: (result: CslImportResult) => void;
   onCaptureQuote?: (note: ResearchNote) => void;
-  bibliography?: BibliographyItem[];
-  /** What stands there while `bibliography` has no entry. */
-  bibliographyEmpty?: string;
   /** `fill` completes the source in the same write as the attachment. */
   onAttachPdf?: (sourceId: string, file: File, fill?: (source: Source) => Source) => Promise<void>;
   /** Stores a PDF in Research without a source. */
@@ -108,7 +104,6 @@ export function useResearchState({
   citationContext = {},
   onImportCsl,
   onCaptureQuote,
-  bibliography: entries = [],
   onAttachPdf,
   onUploadPdf,
   onOpenPdf,
@@ -126,11 +121,21 @@ export function useResearchState({
   useEffect(() => {
     if (tab === "pdfs" && !hasPdfs) setTab("sources");
   }, [tab, hasPdfs]);
-  const { folded: collapsed, toggle: toggleCollapsed } = useFoldMap(
+  const { folded: collapsed, toggle: toggleCollapsed, unfold } = useFoldMap(
     "personal-word.researchCollapsed",
     { citationRules: true },
   );
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, showSource] = useState<string | null>(null);
+  // Whatever opens a source (its row, a rail line, a footnote, a lookup) unfolds the list it stands in.
+  const setOpenId = (id: string | null) => {
+    if (id) unfold("sources");
+    showSource(id);
+  };
+  // Folding the list closes the open source with it.
+  const toggleSources = () => {
+    if (!collapsed.sources) showSource(null);
+    toggleCollapsed("sources");
+  };
   const [draft, setDraft] = useState<Source | null>(null);
   // Read by the handlers, which may run twice before the next render; written only together with `draft`.
   const draftRef = useRef<Source | null>(null);
@@ -240,6 +245,7 @@ export function useResearchState({
 
   useEffect(() => {
     if (!focusSourceId) return;
+    if (latest.current.notes.some((note) => note.id === focusSourceId)) return unfold("looseNotes");
     setTab("sources");
     setOpenId(focusSourceId);
   }, [focusSourceId]);
@@ -264,10 +270,17 @@ export function useResearchState({
       else if (requested) setPendingFocus(requested);
       return;
     }
+    // Under a folded heading it cannot take the keyboard: unfold, and come back once it shows.
+    const fold = field.closest("[hidden]")?.closest<HTMLElement>("[data-fold]")?.dataset.fold;
+    if (fold) {
+      setPendingFocus(target);
+      unfold(fold);
+      return;
+    }
     field.scrollIntoView({ block: "nearest" });
     field.focus();
     setPendingFocus(null);
-  }, [pendingFocus, tab, openId, data, footnoteLocations]);
+  }, [pendingFocus, tab, openId, data, footnoteLocations, collapsed]);
 
   useEffect(() => {
     const id = pendingSourceFocus.current;
@@ -392,7 +405,7 @@ export function useResearchState({
     const held = draftRef.current;
     if (!held) return;
     holdDraft(null);
-    setOpenId((current) => (current === held.id ? null : current));
+    showSource((current) => (current === held.id ? null : current));
   };
   const startDraft = () => {
     const held = draftRef.current ?? blankSource();
@@ -462,8 +475,8 @@ export function useResearchState({
     onCaptureQuote, onOpenPdf, onGoToFootnote, onDeleteTextOnlyFootnote, onReorderSources, onImportCsl,
     onUploadPdf, latest, notify,
     // Shell state
-    panel, body, tab, setTab, hasPdfs, collapsed, toggleCollapsed, openId, setOpenId, noteSessions, noteSession,
-    rail, entries, textOnly, looseNotes,
+    panel, body, tab, setTab, hasPdfs, collapsed, toggleCollapsed, toggleSources, openId, setOpenId, noteSessions, noteSession,
+    rail, textOnly, looseNotes,
     // Sources
     sourceDrag, sourceAnnouncement, moveSourceBy, sourceNotes, usedInCounts, citationCount, inText,
     savedCopySourceId, setSavedCopySourceId, apaPreview, captureSourceId, setCaptureSourceId, capturingQuote,

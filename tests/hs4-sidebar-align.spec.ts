@@ -27,6 +27,26 @@ test("docked sidebar title and search line up with the top bar and format bar", 
   expect(Math.abs(search - format), `search ${search} format bar ${format}`).toBeLessThanOrEqual(1);
 });
 
+for (const pinned of [true, false])
+  test(`sidebar (${pinned ? "pinned" : "shown on hover"}) and Research share the lines of the two bars`, async ({ page }) => {
+    await page.setViewportSize({ width: 1800, height: 900 });
+    await page.addInitScript((pinned) => {
+      localStorage.setItem("personal-word.restoreTabs", "true");
+      localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ pinned }));
+    }, pinned);
+    await openProject(page);
+    if (!pinned) await page.locator(".sidebar-edge").hover();
+    await expect(page.locator(".sidebar-shell")).toHaveClass(pinned ? /is-pinned/ : /is-overlay.*is-revealed/);
+    await page.locator('.sidebar .group-title[data-row-id="research"]').click();
+    const top = await centreY(page, ".topbar");
+    const format = await centreY(page, ".writer > .format-bar");
+    for (const [selector, line] of [
+      [".sidebar-title-row .project-switch", top], [".research-aside .panel-title", top],
+      [".sidebar .search input", format], ['.research-tabs [data-tab="sources"]', format],
+    ] as const)
+      expect(Math.abs((await centreY(page, selector)) - line), selector).toBeLessThanOrEqual(1);
+  });
+
 test("floating sidebar title position is unchanged", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("personal-word.restoreTabs", "true");

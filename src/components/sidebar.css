@@ -129,10 +129,10 @@
 .sidebar .search {
   margin-bottom: var(--space-3);
 }
-/* HS4: docked sidebar only. The title row fills the same 40 px band as .topbar and the
+/* HS4: pinned or shown on hover, the title row fills the same 40 px band as .topbar and the
    search row the same 40 px band as the format bar, content centred, no new border lines.
-   Floating and overlay sidebars keep their top padding. */
-.sidebar-shell:not(.is-floating):not(.is-overlay) .sidebar {
+   The floating sidebar keeps its top padding. */
+.sidebar-shell:not(.is-floating) .sidebar {
   padding-top: 0;
 }
 .sidebar-groups {

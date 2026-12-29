@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { showTuckedSidebar } from "./helpers/settings";
 import { setPageView } from "./pages-helpers";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { openResearch, openRules } from "./helpers/research";
@@ -28,7 +29,7 @@ test("research panel has Sources and Notes tabs in the app font", async ({
     .locator(".research-panel")
     .evaluate((el) => getComputedStyle(el).fontFamily);
   expect(family).toMatch(/^-apple-system/);
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   await expect(page.getByText("No notes yet.")).toBeVisible();
 });
 
@@ -102,29 +103,25 @@ test("Sources tab: rules split Zotero, sources and text-only notes; helper texts
   await openResearch(page);
 
   const rules = page.locator(".research-panel hr.research-rule");
-  await expect(rules).toHaveCount(1);
+  await expect(rules).toHaveCount(0);
   const geometry = () =>
     page.evaluate(() => {
       const box = (el: Element | null) => {
         const r = el?.getBoundingClientRect();
         return r ? { top: r.top, bottom: r.bottom, height: r.height } : null;
       };
-      const rules = [...document.querySelectorAll(".research-panel hr.research-rule")];
+      const rules = [...document.querySelectorAll(".research-panel hr.research-rule, .research-body > .menu-rule")];
       return {
         zotero: box(document.querySelector(".zotero-refresh-section")),
         ruleA: box(rules[0] ?? null),
         list: box(document.querySelector(".source-list")),
         ruleB: box(rules[1] ?? null),
-        subhead: box(document.querySelector(".research-bibliography")),
-        ruleAStyle: rules[0] ? getComputedStyle(rules[0]).borderTopStyle : "",
-        ruleABackground: rules[0] ? getComputedStyle(rules[0]).backgroundImage : "",
+        subhead: box(document.querySelector('[data-fold="citations"]')),
       };
     });
 
-  // Zero sources: the Zotero area, one rule, then Bibliography, with no empty band.
+  // Zero sources: the Zotero area, one rule, then Citations and notes, with no empty band.
   let g = await geometry();
-  expect(g.ruleAStyle).toBe("solid");
-  expect(g.ruleABackground).toBe("none");
   expect(g.ruleA!.height).toBeLessThanOrEqual(1);
   expect(g.ruleA!.top).toBeGreaterThan(g.zotero!.bottom);
   expect(g.ruleA!.top).toBeLessThan(g.subhead!.top);
@@ -135,12 +132,31 @@ test("Sources tab: rules split Zotero, sources and text-only notes; helper texts
   await expect(page.getByText("3 sources to add")).toBeVisible();
   await page.getByRole("button", { name: "Add sources" }).click();
   await expect(page.locator(".source-list li")).toHaveCount(3);
-  await expect(rules).toHaveCount(2);
+  await expect(rules).toHaveCount(1);
   g = await geometry();
   expect(g.ruleA!.top).toBeGreaterThan(g.zotero!.bottom);
   expect(g.ruleA!.top).toBeLessThan(g.list!.top);
   expect(g.ruleB!.top).toBeGreaterThan(g.list!.bottom);
   expect(g.ruleB!.top).toBeLessThan(g.subhead!.top);
+
+  // The list folds under its own heading, stays folded, and opens again for a source asked for in the sidebar.
+  const heading = page.locator("#sources-heading");
+  const items = page.locator(".source-list .source-toggle.row");
+  await expect(heading).toHaveText("Sources");
+  await items.first().click();
+  await expect(items.first()).toHaveAttribute("aria-expanded", "true");
+  await heading.click();
+  await expect(items.first()).toBeHidden();
+  await page.getByRole("button", { name: "Close research" }).click();
+  await expect(page.locator(".research-aside")).toHaveCount(0);
+  await openResearch(page);
+  await expect(heading).toHaveAttribute("aria-expanded", "false");
+  await showTuckedSidebar(page);
+  await page.locator('.sidebar-group[data-group="research"] .entry-main').nth(1).click();
+  await expect(heading).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator('.source-list .source-toggle.row[aria-expanded="true"]')).toBeInViewport();
+  // The bibliography has its own page, in the sidebar.
+  await expect(page.locator(".research-body summary").filter({ hasText: "Bibliography" })).toHaveCount(0);
 });
 
 test("captured quote inserts with its citation and one undo removes both", async ({ page }) => {
@@ -410,7 +426,7 @@ test("Research sidebar group: no Bibliography without sources, notes sit under R
   await expect(rows).toHaveCount(0);
 
   await openResearch(page);
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   await page.getByRole("button", { name: "Add note", exact: true }).click();
   await page.getByLabel("Note", { exact: true }).first().fill("Remember the tide table");
   await page.getByRole("button", { name: "Close research", exact: true }).click();
@@ -419,7 +435,7 @@ test("Research sidebar group: no Bibliography without sources, notes sit under R
   // A prior source selection must not override the Notes tab when opening a
   // research note from the sidebar.
   await openResearch(page);
-  await page.getByRole("button", { name: "Sources", exact: true }).click(); // it reopens on Notes
+  await page.locator(".research-tabs").getByRole("button", { name: "Sources", exact: true }).click(); // it reopens on Notes
   await page.getByRole("button", { name: "Enter manually" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Lamps and Ledgers");
   await page.getByLabel("Authors", { exact: true }).fill("Marguerite Halloway");
@@ -439,7 +455,7 @@ test("Research sidebar group: no Bibliography without sources, notes sit under R
   await rows.nth(2).click();
   await expect(page.locator(".research-panel")).toBeVisible();
   await expect(page.getByLabel("Note", { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Notes", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true })).toHaveAttribute("aria-pressed", "true");
 
 });
 
@@ -490,7 +506,7 @@ test("a note has a visible Note label and room above its field", async ({
   await page.goto("/");
   await create(page, "Research note spacing");
   await openResearch(page);
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   await page.getByRole("button", { name: "Add note", exact: true }).click();
   const field = page.getByLabel("Note", { exact: true });
   await expect(field).toBeVisible();
@@ -513,7 +529,7 @@ test("Notes tab rework: add-note spacing, divider line only between notes, dropd
   await page.goto("/");
   await create(page, "Notes tab rework");
   await openResearch(page);
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
 
   await expect(page.getByText("No notes yet.")).toBeVisible();
 
@@ -525,12 +541,15 @@ test("Notes tab rework: add-note spacing, divider line only between notes, dropd
   const notes = page.locator(".note-item");
   await expect(notes).toHaveCount(1);
 
-  // Step 2: "Add note" row, then --space-4 (16px), then the notes
+  // "Add note", --space-4 (16px), the rule, then the notes under their heading
   const addBox = await addBtn.boundingBox();
+  const ruleBox = await page.locator(".research-panel hr.research-rule").first().boundingBox();
+  const headBox = await page.locator("#looseNotes-heading").boundingBox();
   const note1Box = await notes.nth(0).boundingBox();
-  expect(addBox).toBeTruthy();
-  expect(note1Box).toBeTruthy();
-  expect(Math.abs(note1Box!.y - (addBox!.y + addBox!.height) - 16)).toBeLessThanOrEqual(2);
+  expect(addBox && ruleBox && headBox && note1Box).toBeTruthy();
+  expect(Math.abs(ruleBox!.y - (addBox!.y + addBox!.height) - 16)).toBeLessThanOrEqual(2);
+  expect(headBox!.y).toBeGreaterThan(ruleBox!.y);
+  expect(note1Box!.y).toBeGreaterThanOrEqual(headBox!.y + headBox!.height);
 
   // Inside note 1: Attach to source dropdown and Delete note share one row (dropdown grows, Delete to its right)
   const dropdown = notes.nth(0).locator(".dropdown-button");
@@ -576,7 +595,7 @@ test("Notes tab: exactly one rendered line between two notes, no two lines withi
   await page.goto("/");
   await create(page, "Notes lines");
   await openResearch(page);
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   const addBtn = page.getByRole("button", { name: "Add note", exact: true });
   await addBtn.click();
   await addBtn.click();
@@ -619,11 +638,11 @@ test("Notes tab: exactly one rendered line between two notes, no two lines withi
     (l) => l.y > n1Bottom - 0.5 && l.y < n2Field!.y + 0.5,
   );
   expect(between.length, "rendered lines between notes: " + dump).toBe(1);
-  // No rule between the Add note button and the first note's first field.
+  // One rule between the Add note button and the first note's first field: the one over the heading.
   const above = lines.filter(
     (l) => !l.tab && l.y > addBox!.y + addBox!.height - 0.5 && l.y < n1Text!.y + 0.5,
   );
-  expect(above.length, "rendered lines above the first note: " + dump).toBe(0);
+  expect(above.length, "rendered lines above the first note: " + dump).toBe(1);
   // No two distinct horizontal lines within 8 px of each other outside the tabs nav.
   const rest = lines.filter((l) => !l.tab);
   const close: unknown[] = [];
@@ -646,8 +665,8 @@ test("Upload PDF stores a standalone PDF with no source, opens beside, survives 
   await expect(page.locator(".research-actions").getByRole("button", { name: "Enter manually" })).toBeVisible();
   await expect(page.locator(".research-pdfs")).toHaveCount(0);
   await expect(page.locator(".research-subhead").filter({ hasText: /^PDFs$/ })).toHaveCount(0);
-  // With nothing listed there is one rule, not two around an empty band.
-  await expect(page.locator(".research-panel hr.research-rule")).toHaveCount(1);
+  // With nothing listed only Citations and notes has a rule, with no second one around an empty band.
+  await expect(page.locator(".research-panel hr.research-rule")).toHaveCount(0);
   // Cancelled picker (no file chosen) creates nothing.
   await input.setInputFiles([]);
   await expect(page.locator(".source-item")).toHaveCount(0);

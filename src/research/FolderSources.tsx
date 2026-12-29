@@ -75,9 +75,9 @@ export function FolderSources({
         <p>No new sources to add from this folder.</p>
       ) : null}
       {!loading && !error && choices.length > 0 ? (
-        <ul className="source-list stack">
+        <ul className="source-list">
           {choices.map(({ projectId, projectTitle, source }) => (
-            <li className="row" key={`${projectId}:${source.id}`} data-research-row={`${projectId}:${source.id}`} data-research-title={sourceSummary(source)}>
+            <li className="row source-item folder-source" key={`${projectId}:${source.id}`} data-research-row={`${projectId}:${source.id}`} data-research-title={sourceSummary(source)}>
               <span className="row-label">
                 {sourceSummary(source)} -- <span>{projectTitle}</span>
               </span>

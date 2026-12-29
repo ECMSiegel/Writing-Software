@@ -179,14 +179,13 @@ const none: Fit = { fits: false, width: 0 };
  * Nothing here depends on what is docked now, so the result holds in the state it produces. */
 export function jointFit(row: Row, room: Room, sidebarWanted: number) {
   for (const [floatLeft, card] of [[true, true], [true, false], [false, true], [false, false]]) {
-    const alone = row.row - (floatLeft ? 0 : room.sidebar) - (room.history ?? 0);
-    const pane = alone - (room.asideStays || !card ? room.aside : 0);
+    const pane = row.row - (floatLeft ? 0 : room.sidebar) - (room.history ?? 0) - (room.asideStays || !card ? room.aside : 0);
     const column = row.pad === undefined ? row.colMax : Math.min(row.colMax, pane - row.pad);
     const { inset = 0 } = row;
     const cards = room.cards?.(floatLeft, card) ?? 0;
     // No pad (a column that keeps its width): the middle of its pane.
     const centre = row.pad === undefined ? pane / 2
-      : pageLeft({ alone, pane, page: column + row.pad - 2 * inset, inset, column: cards || inset }).centre;
+      : pageLeft({ pane, page: column + row.pad - 2 * inset, inset, column: cards || inset }).centre;
     const left = floatLeft ? marginFit("left", centre - column / 2 + row.skew, sidebarWanted) : none;
     const right = card ? marginFit("right", pane - centre - column / 2 - row.skew - cards, CARD_MAX) : none;
     if ((!floatLeft || left.fits) && (!card || right.fits)) return { left, right };

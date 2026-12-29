@@ -1,8 +1,6 @@
 import type { CSSProperties } from "react";
 import { SpyRail } from "../components/SpyRail";
-import { Cite } from "./Cite";
 import { citationGuidance } from "./citations";
-import { listTitle } from "./citationStyle";
 import { CaptureQuote } from "./CaptureQuote";
 import { FolderSources } from "./FolderSources.tsx";
 import { PdfSearchPanel } from "./pdf/PdfSearchPanel";
@@ -23,7 +21,7 @@ import "../components/scroll-fade.css";
 /** The Research panel's shell: its tabs, the rail, and the body for the chosen tab. The parts read one shared state. */
 export function ResearchPanel(props: ResearchPanelProps) {
   const r = useResearchState(props);
-  const { project, data, tab, setTab, hasPdfs, panel, body, rail, latest, onChange, setOpenId, entries, isApa } = r;
+  const { project, data, tab, setTab, hasPdfs, panel, body, rail, latest, onChange, setOpenId, isApa } = r;
   const showInPdf = (holderId: string, jump: PdfJump) => {
     requestPdfJump(jump);
     r.onOpenPdf?.(holderId);
@@ -83,29 +81,6 @@ export function ResearchPanel(props: ResearchPanelProps) {
           <AddSource />
           <PdfList />
           <SourceList />
-          <hr className="research-rule" />
-          <details className="research-bibliography">
-            <summary>{listTitle(data)}</summary>
-            {entries.length ? (
-              <ol>
-                {entries.map((entry) =>
-                  entry.heading ? (
-                    <li key={entry.id} className="bibliography-heading">
-                      {entry.text}
-                    </li>
-                  ) : (
-                    <li key={entry.id}>
-                      <Cite parts={entry.parts} />
-                    </li>
-                  ),
-                )}
-              </ol>
-            ) : (
-              <p className="research-hint">
-                {props.bibliographyEmpty}
-              </p>
-            )}
-          </details>
         </>
       ) : (
         <NotesTab />

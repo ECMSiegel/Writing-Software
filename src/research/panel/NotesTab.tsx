@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Dropdown, type DropdownOption } from "../../components/Dropdown";
+import { FoldSection } from "../../components/FoldSection";
 import { CitationOptions, Field, Preview } from "../Cite";
 import { footnoteParts } from "../citations";
 import { firstWords, sourceSummary } from "../citationActions";
@@ -130,10 +131,10 @@ export function renderQuote(r: ResearchPanelValue, note: ResearchNote) {
   );
 }
 
-/** The Notes tab: loose notes, each optionally attached to a source, then the text-only footnotes. */
+/** The Notes tab: loose notes, each optionally attached to a source, then the text-only footnotes, each group under a folding heading. */
 export function NotesTab() {
   const r = useResearchPanel();
-  const { addNote, looseNotes, textOnly, data, onInsertFootnote, insertTextOnly, onDeleteTextOnlyFootnote, patchNote, deleteNote } = r;
+  const { addNote, looseNotes, textOnly, data, onInsertFootnote, insertTextOnly, onDeleteTextOnlyFootnote, patchNote, deleteNote, collapsed, toggleCollapsed } = r;
   return (
     <>
       <div className="research-actions note-actions">
@@ -145,81 +146,88 @@ export function NotesTab() {
         <p className="research-hint">No notes yet.</p>
       )}
       {looseNotes.length > 0 && (
-        <div className="note-list stack gap-5">
-          {looseNotes.map((note) => (
-            <div className="note-item stack gap-2" key={note.id} data-research-row={note.id} data-research-title={note.text.trim() ? `Note: ${firstWords(note.text)}` : "Note"}>
-              <div className="field">
-                <label htmlFor={`note-${note.id}-text`}>Note</label>
-                <textarea
-                  id={`note-${note.id}-text`}
-                  data-research-id={note.id}
-                  rows={3}
-                  placeholder="Write a note"
-                  value={note.text}
-                  onChange={(e) => patchNote(note.id, { text: e.target.value })}
-                />
-              </div>
-              <div className="note-row">
-                <div className="field note-source-field">
-                  <span className="field-label">Attach to source</span>
-                  <Dropdown<string>
-                    label="Attach to source"
-                    value={note.sourceId ?? ""}
-                    width="100%"
-                    options={[
-                      { value: "", label: "No source" },
-                      ...data.sources.map((s) => ({
-                        value: s.id,
-                        label: sourceSummary(s),
-                      })),
-                    ]}
-                    onChange={(value) =>
-                      patchNote(note.id, { sourceId: value || undefined })
-                    }
-                  />
+        <>
+          <hr className="research-rule" />
+          <FoldSection id="looseNotes" title="Notes" open={!collapsed.looseNotes} onOpenChange={() => toggleCollapsed("looseNotes")}>
+            <div className="note-list stack gap-5">
+              {looseNotes.map((note) => (
+                <div className="note-item stack gap-2" key={note.id} data-research-row={note.id} data-research-title={note.text.trim() ? `Note: ${firstWords(note.text)}` : "Note"}>
+                  <div className="field">
+                    <label htmlFor={`note-${note.id}-text`}>Note</label>
+                    <textarea
+                      id={`note-${note.id}-text`}
+                      data-research-id={note.id}
+                      rows={3}
+                      placeholder="Write a note"
+                      value={note.text}
+                      onChange={(e) => patchNote(note.id, { text: e.target.value })}
+                    />
+                  </div>
+                  <div className="note-row">
+                    <div className="field note-source-field">
+                      <span className="field-label">Attach to source</span>
+                      <Dropdown<string>
+                        label="Attach to source"
+                        value={note.sourceId ?? ""}
+                        width="100%"
+                        options={[
+                          { value: "", label: "No source" },
+                          ...data.sources.map((s) => ({
+                            value: s.id,
+                            label: sourceSummary(s),
+                          })),
+                        ]}
+                        onChange={(value) =>
+                          patchNote(note.id, { sourceId: value || undefined })
+                        }
+                      />
+                    </div>
+                    <div className="item-actions">
+                      <button
+                        type="button"
+                        className="is-danger"
+                        onClick={() => deleteNote(note.id)}
+                      >
+                        Delete note
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <div className="item-actions">
-                  <button
-                    type="button"
-                    className="is-danger"
-                    onClick={() => deleteNote(note.id)}
-                  >
-                    Delete note
-                  </button>
-                </div>
-              </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </FoldSection>
+        </>
       )}
-      <section className="research-group stack gap-3">
-        <h3 className="research-subhead" data-research-row="group:text-only-notes" data-research-title="Text-only notes">Text-only notes</h3>
-        <div className="research-actions">
-          <button
-            type="button"
-            disabled={!onInsertFootnote}
-            title={onInsertFootnote ? undefined : "Open a section to cite"}
-            onClick={insertTextOnly}
-          >
-            Insert footnote at cursor
-          </button>
-        </div>
-        {textOnly.map((note) =>
-          renderFootnote(
-            r,
-            note,
-            onDeleteTextOnlyFootnote && (
-              <button
-                type="button"
-                className="is-danger"
-                onClick={() => onDeleteTextOnlyFootnote(note.id)}
-              >
-                Delete footnote
-              </button>
+      <hr className="research-rule" />
+      <FoldSection id="textOnlyNotes" title="Text-only notes" railId="group:text-only-notes" open={!collapsed.textOnlyNotes} onOpenChange={() => toggleCollapsed("textOnlyNotes")}>
+        <div className="stack gap-3">
+          <div className="research-actions">
+            <button
+              type="button"
+              disabled={!onInsertFootnote}
+              title={onInsertFootnote ? undefined : "Open a section to cite"}
+              onClick={insertTextOnly}
+            >
+              Insert footnote at cursor
+            </button>
+          </div>
+          {textOnly.map((note) =>
+            renderFootnote(
+              r,
+              note,
+              onDeleteTextOnlyFootnote && (
+                <button
+                  type="button"
+                  className="is-danger"
+                  onClick={() => onDeleteTextOnlyFootnote(note.id)}
+                >
+                  Delete footnote
+                </button>
+              ),
             ),
-          ),
-        )}
-      </section>
+          )}
+        </div>
+      </FoldSection>
     </>
   );
 }

@@ -1440,7 +1440,6 @@ export default function App() {
               appendFragment={appendFragment}
               asideRef={researchAside}
               attachPdf={attachPdf}
-              bibliography={bibliography} bibliographyEmpty={bibliographyEmpty}
               citationContext={citationContext}
               currentRef={current}
               deleteSource={deleteSource} deleteTextOnlyFootnote={deleteTextOnlyFootnote}

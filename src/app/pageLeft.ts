@@ -2,10 +2,8 @@
 // Imports nothing: the room rule (app/workspaceFit.ts) and the floating panels' fit both use it.
 
 export type PageRoom = {
-  /** The width the page centres in with nothing beside it: the row less History, the page's scroll bar
-   * and the sidebar as drawn. */
-  alone: number;
-  /** `alone` less the side panel and its divider. */
+  /** The width the page centres in: the row less History, the page's scroll bar, the sidebar as drawn,
+   * and the side panel and its divider. */
   pane: number;
   /** The drawn page width. */
   page: number;
@@ -19,13 +17,13 @@ export type PageRoom = {
 
 /** `centre` is the page's, from the pane's left edge; `start` and `end` are the room left
  * beside its two insets. */
-export function pageLeft({ alone, pane, page, inset, column, from = inset }: PageRoom) {
+export function pageLeft({ pane, page, inset, column, from = inset }: PageRoom) {
   // Not even this page fits: no pads, and the pane scrolls sideways.
   if (from + page + inset > pane + 1e-9) {
     return { centre: inset + page / 2, start: 0, end: 0, clipped: true };
   }
   // When the column does not fit beside the page either, the page stays at the left inset.
-  const centre = Math.max(from + page / 2, Math.min(alone / 2, pane - column - page / 2));
+  const centre = Math.max(from + page / 2, Math.min(pane / 2, pane - column - page / 2));
   const left = centre - page / 2;
   return { centre, start: left - inset, end: pane - inset - centre - page / 2, clipped: false };
 }

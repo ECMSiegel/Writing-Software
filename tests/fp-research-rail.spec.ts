@@ -75,7 +75,7 @@ test("the rail never covers a row's text at a 280 px wide panel", async ({ page 
 test("Notes: a rail with a wider mark for the headed Text-only notes group", async ({ page }) => {
   await create(page, "Rail notes");
   await openResearch(page);
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
   for (let i = 0; i < 12; i++) await page.getByRole("button", { name: "Add note", exact: true }).click();
   await expect(rail(page).locator(".spy-line")).toHaveCount(13);
   // The marks take their width over a moment, so the comparison waits for it.
