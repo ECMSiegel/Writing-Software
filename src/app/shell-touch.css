@@ -6,17 +6,19 @@
   body {
     overscroll-behavior: none;
   }
-  /* `vh` is taller than what Safari shows while its bar is down. The heights set in `vh` stay for a browser without
-     `dvh`; here they are held to what is on screen. */
+  /* `vh` is taller than what Safari shows while its bar is down. `--app-height` is the height the app has, less what an
+     on-screen keyboard covers: the line in `dvh` of the one that styles.css sizes the shell and the dialogs from once
+     the writing card is merged. The three rules that use it here then say what styles.css already says. */
   @supports (height: 100dvh) {
     :root:root {
-      --dialog-cap: min(800px, calc(100dvh - var(--dialog-edge)));
+      --app-height: calc(100dvh - var(--keyboard, 0px));
+      --dialog-cap: min(800px, calc(var(--app-height) - var(--dialog-edge)));
     }
     .app-shell {
-      max-height: 100dvh;
+      max-height: var(--app-height);
     }
     .dialog.dialog {
-      max-height: min(var(--dialog-cap), calc(100dvh - 40px));
+      max-height: min(var(--dialog-cap), calc(var(--app-height) - 40px));
     }
   }
 }
