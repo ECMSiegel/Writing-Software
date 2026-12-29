@@ -123,6 +123,24 @@ describe("DragController", () => {
   });
 });
 
+describe("DragController rows that moved since the press", () => {
+  it("goes on from where they are now", () => {
+    const onReorder = vi.fn();
+    const c = new DragController(5, onReorder);
+    c.down(110, 0, tops, heights);
+    // The list slid up by 40: the pointer at 110 now stands two rows further down it.
+    c.remeasure(tops.map((t) => t - 40), heights);
+    expect(c.move(110)).toEqual({ from: 0, to: 2, dy: 40 });
+    c.up();
+    expect(onReorder).toHaveBeenCalledWith(0, 2);
+  });
+  it("does nothing without a press", () => {
+    const c = new DragController(5, vi.fn());
+    c.remeasure(tops, heights);
+    expect(c.move(150)).toBeNull();
+  });
+});
+
 describe("DragController release outside the row", () => {
   it("a move with no button down disarms a pending press, so a later move never lifts", () => {
     const c = new DragController(5, vi.fn());

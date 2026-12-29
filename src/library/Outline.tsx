@@ -6,6 +6,7 @@ import { useDragReorder } from "../components/useDragReorder";
 import { OverflowTip } from "../components/OverflowTip";
 import { useRovingLists } from "../components/rovingList";
 import { useAnnouncer } from "../components/useAnnouncer";
+import { byTouch } from "../components/touchHold";
 import type { LibraryColumn, LibrarySort } from "../libraryPreferences";
 import { PropertyCell } from "./PropertyCell";
 import type { PropertyDef, PropertyValue } from "./properties";
@@ -241,7 +242,7 @@ export function Outline({
         key={column}
         {...drag}
         onPointerDown={(event) => {
-          if (event.pointerType !== "mouse" && !(event.target as Element).closest(".outline-resize")) drag?.onPointerDown(event);
+          if (byTouch() && !(event.target as Element).closest(".outline-resize")) drag?.onPointerDown(event);
         }}
         role="columnheader"
         className={`outline-heading ${column.startsWith("prop:") ? "col-prop cell-inset" : `col-${column}`}`}
