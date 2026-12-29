@@ -428,6 +428,8 @@ export function ProjectSidebar(props: Props) {
         } as React.CSSProperties
       }
       onMouseEnter={cancelLeave}
+      // A mouse that has just left may still have the sidebar on its way out: a finger or pencil pressing in it keeps it.
+      onPointerDownCapture={(event) => { if (isTouch(event)) cancelLeave(); }}
       onMouseLeave={(event) => {
         if (byHand() || (!docked && !isFloating && event.buttons)) return;
         scheduleHide(() => keepOpen.current());

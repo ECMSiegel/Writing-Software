@@ -73,6 +73,10 @@
   .library-search[data-open] .library-search-field > button {
     --hit-w: 100%;
   }
+  /* Settings: no wider than drawn. A reach past a button's side counts as part of its words, which then read as cut off. */
+  .settings-page :is(.settings-button, .settings-text-action) {
+    --hit-w: 100%;
+  }
   :is(.stack > .settings-text-action, .settings-page .settings-text-action) {
     --hit-h: calc(100% + var(--space-2));
   }

@@ -511,9 +511,16 @@ const stolen = (page: Page) => page.evaluate(() => {
   for (const rule of reaches) rule.style.setProperty("content", "none");
   const drawn = at();
   for (const rule of reaches) rule.style.setProperty("content", '""');
-  const found = points.flatMap(({ el }, i) => {
+  // A notice is opaque and lets a tap through: what stands under its box is not seen, so its buttons lie on nothing there.
+  const hidden = (el: Element, to: Element, x: number, y: number) => {
+    const notice = to.closest(".notice");
+    if (!notice || notice.contains(el)) return false;
+    const box = notice.getBoundingClientRect();
+    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  };
+  const found = points.flatMap(({ el, x, y }, i) => {
     const to = reached[i];
-    return drawn[i] === el && to && to !== el ? [`${name(el)} <- ${name(to)}`] : [];
+    return drawn[i] === el && to && to !== el && !hidden(el, to, x, y) ? [`${name(el)} <- ${name(to)}`] : [];
   });
   return [...new Set(found)];
 });

@@ -3,7 +3,9 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { closeSettings, openSettings, showTuckedSidebar } from "../tests/helpers/settings";
 import { textPdf } from "../src/research/pdf/testPdfs";
 import { openDoor } from "./door";
+import { finger } from "./finger";
 import { openProject, pdfViewer, pressPrint } from "./print-page";
+import { item, middle } from "./touchPage";
 
 // iPad, card T4: the shell and files. Set PW_BROWSER=webkit for WebKit. Neither engine here is iPad Safari: the
 // touch flag is what tells the app a finger is in use, and what iPadOS itself does has to be seen on an iPad.
@@ -100,8 +102,17 @@ async function openWithPdf(page: Page, zoom?: number) {
 }
 async function openPdfBeside(page: Page) {
   await showTuckedSidebar(page);
-  await page.getByRole("button", { name: "Open northern-tides.pdf beside" }).tap();
+  // By touch a row's own buttons are on the open row only: the row's hold menu has the same.
+  // The finger goes where the row is, so the sidebar has finished sliding in first.
+  await page.waitForTimeout(400);
+  const f = await finger(page);
+  await f.hold(...await middle(page.locator(".sidebar .entry-row", { hasText: "northern-tides.pdf" }).locator(".entry-main")));
+  await f.up();
+  await f.tap(...await middle(item(page, /^Open beside/)));
   await expect(page.locator(".split-pane:has(.pdf-viewer)")).toHaveCount(1);
+  // A sidebar over the page stays after a menu: a tap outside it puts it away, and does nothing else.
+  if (await page.locator(".sidebar-shell.is-revealed").count()) await page.touchscreen.tap(page.viewportSize()!.width - 20, 400);
+  await expect(page.locator(".sidebar-shell.is-revealed")).toHaveCount(0);
 }
 
 test.describe("on a touch screen", () => {
