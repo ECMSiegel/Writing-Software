@@ -202,43 +202,48 @@ test.describe("the on-screen keyboard", () => {
     expect(await box(panel)).toEqual(before);
   });
 
-  test("a notice that is there when it comes goes above it, and goes back", async ({ page }) => {
+  test("a notice waits while it is up, however long, and is there whole afterwards", async ({ page }) => {
     await write(page, LONG);
     const notice = page.locator(".notice");
     await expect(notice).toContainText("only copy");
-    await settled(page);
     const before = await box(notice);
     await keyboard(page, KEYS);
-    await inSight(notice);
+    await expect(notice).toHaveCount(0);
+    // Over neither the toolbar, nor a comment on words high on the page, nor the line once the comment is cancelled.
+    await select(page, "Line 2");
+    await button(page, "Comment on selection").tap();
+    const layer = page.locator(".comment-layer");
+    await inSight(layer.getByRole("button", { name: "Save", exact: true }));
+    await expect(notice).toHaveCount(0);
+    await layer.getByRole("button", { name: "Cancel", exact: true }).tap();
+    await expect(layer.getByRole("textbox", { name: "Comment", exact: true })).toHaveCount(0);
+    await expect(notice).toHaveCount(0);
+    await page.waitForTimeout(10_500); // longer than it stays: that time has not run
+    await expect(notice).toHaveCount(0);
     await keyboard(page, 0);
+    await expect(notice).toContainText("only copy");
+    await expect(notice.getByRole("button", { name: "Save a copy", exact: true })).toBeVisible();
     await expect.poll(() => box(notice)).toEqual(before);
   });
 
-  test("a notice does not lie over a comment being written", async ({ page }) => {
+  test("no notice lies over the last row of an open panel", async ({ page }) => {
     await write(page, LONG);
-    const notice = page.locator(".notice");
+    await expect(page.locator(".notice")).toContainText("only copy");
+    await button(page, "More formatting").tap();
+    const last = page.locator(".popover").first().getByRole("button", { name: "Prose check", exact: true });
+    await expect(last).toBeVisible();
     await keyboard(page, KEYS);
-    await expect(notice).toContainText("only copy");
-    await select(page, "Line 14");
-    // The words low in what is left of the page, where the notice stands.
-    await editor(page).evaluate((el: any, low) => {
-      const scroller = el.closest(".writer-scroll");
-      const line = [...el.querySelectorAll("p")].find((p: any) => p.textContent.startsWith("Line 14"))!;
-      scroller.scrollBy(0, line.getBoundingClientRect().top - low);
-    }, size.height - KEYS - 90);
-    await button(page, "Comment on selection").tap();
-    const layer = page.locator(".comment-layer");
-    await expect(layer.getByRole("textbox", { name: "Comment", exact: true })).toBeFocused();
-    await settled(page);
-    await expect(notice).toBeVisible();
-    for (const at of [layer.getByRole("textbox", { name: "Comment", exact: true }), layer.getByRole("button", { name: "Save", exact: true })]) await inSight(at);
-    // By their places: the notice lets a tap through, so asking what lies on top does not find it.
-    const [over, card] = [(await notice.boundingBox())!, (await page.locator(".comment-card").boundingBox())!];
-    expect(over.x < card.x + card.width && card.x < over.x + over.width, "one above the other").toBe(true);
-    expect(over.y + over.height <= card.y || card.y + card.height <= over.y).toBe(true);
-    expect(over.y).toBeGreaterThanOrEqual(0);
-    await notice.getByRole("button", { name: "Dismiss notification", exact: true }).tap();
-    await expect(notice).toHaveCount(0);
+    await expect(page.locator(".notice")).toHaveCount(0);
+    await expect(last).toBeVisible();
+  });
+
+  test("an error of saving is shown at once, above it", async ({ page }) => {
+    await write(page, LONG);
+    await keyboard(page, KEYS);
+    await page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError"); }; });
+    await page.keyboard.type("more");
+    await expect(page.locator(".error-banner")).toBeVisible();
+    await inSight(page.locator(".error-banner"));
   });
 });
 
@@ -385,39 +390,57 @@ const edgeOf = async (page: Page) => {
   return { x: b.x + b.width - 6, y: b.y + b.height / 2 };
 };
 
-test("a column's edge is pulled by a finger; a scroll, a hold and a selection's handle that begin there are not", async ({ page }) => {
-  await write(page, [line("before"), table, ...LONG]);
-  const first = editor(page).locator("td").first();
-  await first.scrollIntoViewIfNeeded();
-  let edge = await edgeOf(page);
-  await swipe(page, edge, { x: edge.x + 8, y: edge.y + 60 });
-  expect.soft(await widths(page)).toEqual(NONE);
-  edge = await edgeOf(page);
-  await swipe(page, edge, { x: edge.x - 48, y: edge.y }, { rest: 700 });
-  expect.soft(await widths(page)).toEqual(NONE);
-  // A finger that trembles, rests and then moves.
-  const touch = await fingers(page);
-  await touch("touchStart", [edge]);
-  await touch("touchMove", [{ x: edge.x - 2, y: edge.y }]);
-  await page.waitForTimeout(600);
-  for (const by of [20, 40]) await touch("touchMove", [{ x: edge.x - by, y: edge.y }]);
-  await touch("touchEnd", []);
-  expect.soft(await widths(page)).toEqual(NONE);
-  await select(page, "a1");
-  await swipe(page, edge, { x: edge.x - 48, y: edge.y });
-  expect.soft(await widths(page)).toEqual(NONE);
+test.describe("a column's edge", () => {
+  // Each on a page of its own: a finger that comes down while the page still glides from the swipe before only stops it
+  // (Chromium says so by a touch that cannot be cancelled), and then no case here would show anything.
+  test.beforeEach(async ({ page }) => {
+    await write(page, [line("before"), table, ...LONG], 1);
+    await page.evaluate(() => window.addEventListener("touchstart", (e) => { (window as any).fresh = e.cancelable; }, { capture: true, passive: true }));
+  });
+  test.afterEach(async ({ page }) => expect(await page.evaluate(() => (window as any).fresh)).toBe(true));
 
-  await select(page, "before");
-  await editor(page).evaluate((el: any) => el.editor.commands.setTextSelection(1));
-  const b = (await first.boundingBox())!;
-  edge = await edgeOf(page);
-  await swipe(page, edge, { x: edge.x - 80, y: edge.y });
-  const [a1, b1, , a2] = await widths(page);
-  expect(a1).toBeGreaterThan(39);
-  expect(a2).toBe(a1);
-  expect(b1).toBeNull();
-  expect((await first.boundingBox())!.width).toBeLessThan(b.width - 40);
-  expect(await editor(page).evaluate((el: any) => el.editor.getText())).toContain("a1");
+  test("is pulled by a finger", async ({ page }) => {
+    const first = editor(page).locator("td").first();
+    const before = (await first.boundingBox())!.width;
+    const edge = await edgeOf(page);
+    await swipe(page, edge, { x: edge.x - 80, y: edge.y });
+    const [a1, b1, , a2] = await widths(page);
+    expect(a1).toBeGreaterThan(39);
+    expect(a2).toBe(a1);
+    expect(b1).toBeNull();
+    expect((await first.boundingBox())!.width).toBeLessThan(before - 40);
+    expect(await editor(page).evaluate((el: any) => el.editor.getText())).toContain("a1");
+  });
+
+  test("stays under a scroll that begins there", async ({ page }) => {
+    const edge = await edgeOf(page);
+    await swipe(page, edge, { x: edge.x + 8, y: edge.y + 60 });
+    expect(await widths(page)).toEqual(NONE);
+  });
+
+  test("stays when the finger held still first", async ({ page }) => {
+    const edge = await edgeOf(page);
+    await swipe(page, edge, { x: edge.x - 48, y: edge.y }, { rest: 700 });
+    expect(await widths(page)).toEqual(NONE);
+  });
+
+  test("stays when the finger trembled and held still first", async ({ page }) => {
+    const edge = await edgeOf(page);
+    const touch = await fingers(page);
+    await touch("touchStart", [edge]);
+    await touch("touchMove", [{ x: edge.x - 2, y: edge.y }]);
+    await page.waitForTimeout(700); // the hold itself
+    for (const by of [20, 40]) await touch("touchMove", [{ x: edge.x - by, y: edge.y }]);
+    await touch("touchEnd", []);
+    expect(await widths(page)).toEqual(NONE);
+  });
+
+  test("stays while words are selected, whose handle may be there", async ({ page }) => {
+    await select(page, "a1");
+    const edge = await edgeOf(page);
+    await swipe(page, edge, { x: edge.x - 48, y: edge.y });
+    expect(await widths(page)).toEqual(NONE);
+  });
 });
 
 test("a second finger ends the pull there, and a later tap changes nothing", async ({ page }) => {
