@@ -1,0 +1,124 @@
+/* Touch screens. Nothing here applies where the main pointer is a mouse.
+   A ":hover" in this file means a real hover, a trackpad's: src/touchInput.ts switches hover rules off while a
+   finger is in use. Loaded after every other stylesheet (main.tsx). No spacing: src/layoutBudget.json keeps 0. */
+@media (pointer: coarse) {
+  :root {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* A control's reach is 44 px each way, over what is drawn, which keeps its size. Where neighbours leave less room,
+     --hit-w and --hit-h (below) keep a reach off them. The first thirteen have a 24 px reach from styles.css already.
+     :where() keeps these weak, so a place rule of the control's own wins. */
+  :where(
+      .icon-button, .delete-entry, .group-actions button, .collection-open-beside, .open-beside, .sidebar-pin,
+      .split-close, .dialog-close, .fragment-icon, .project-tab > button:last-child, .library-display > button,
+      .topbar > div:first-child > button, .toolbar-icon,
+      .group-chevron, .group-title, .breadcrumb-title, .dropdown-button, .library-search-field > button,
+      .settings-text-action, .settings-button, .primary, .notice button, .error-banner button
+    ) {
+    position: relative;
+  }
+  :where(
+      .icon-button, .delete-entry, .group-actions button, .collection-open-beside, .open-beside, .sidebar-pin,
+      .split-close, .dialog-close, .fragment-icon, .project-tab > button:last-child, .library-display > button,
+      .topbar > div:first-child > button, .toolbar-icon,
+      .group-chevron, .group-title, .breadcrumb-title, .dropdown-button, .library-search-field > button,
+      .settings-text-action, .settings-button, .primary, .notice button, .error-banner button
+    )::before {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc(50% - var(--hit-h, 44px) / 2)) min(0px, calc(50% - var(--hit-w, 44px) / 2));
+  }
+  /* Side by side: half way to the neighbour. */
+  :is(.cluster, .row-trail) {
+    --hit-w: calc(100% + var(--gap, var(--space-1)));
+  }
+  :where(.cluster, .row-trail) > :where(:only-child) {
+    --hit-w: 44px;
+  }
+  :is(.toolbar-icon, .dropdown-button) {
+    --hit-w: 100%;
+  }
+  /* One above another: no taller than the bar or row. */
+  .bar {
+    --hit-h: var(--bar-height);
+  }
+  .bar-compact {
+    --hit-h: var(--control-height);
+  }
+  :is(.entry-row, .outline-row) {
+    --hit-h: var(--row-height);
+  }
+  .group-heading {
+    --hit-h: var(--bar-height);
+  }
+  .stack > .settings-text-action {
+    --hit-h: calc(100% + var(--space-2));
+  }
+  :is(.settings-button, .settings-page .dropdown-button) {
+    --hit-h: calc(100% + var(--space-1));
+  }
+  .research-actions > .settings-text-action {
+    --hit-h: calc(100% + var(--space-2));
+  }
+  /* The tab strip scrolls sideways, so a taller reach would make it scroll up and down too. */
+  .project-tabs {
+    --hit-w: 100%;
+    --hit-h: 100%;
+  }
+  /* A header's "+" and chevron touch each other; each takes the free room on its own outer side. */
+  .group-heading .group-actions > :first-child::before {
+    left: -20px;
+    right: 0;
+  }
+  .group-heading .group-chevron::before {
+    left: 0;
+    right: -8px;
+  }
+
+  /* At the settings panel's edge: the reach goes left only, or the panel would scroll sideways. */
+  .settings-page .settings-reset::before {
+    left: -12px;
+    right: 0;
+  }
+
+  /* What only a hover showed, and no hold menu holds: always shown. */
+  .group-actions,
+  .sidebar-pin,
+  .topbar > div:first-child > button,
+  .breadcrumb .delete-entry,
+  :is(.settings-row, .settings-field) .settings-reset:not(:disabled) {
+    opacity: 1;
+  }
+
+  /* A row's own buttons show on the open row, and its label makes room for them. On the others they are not there
+     to be tapped by mistake; the row's hold menu has what they do. The same for a project's trash and a footnote's
+     "Source details". Keyboard focus brings them back (:focus-visible), not the focus a tap gives: Chrome gives
+     that in the middle of the tap, and a button that came back then would take the click from the row. */
+  .entry-row[data-open] :is(.reorder, .collection-open-beside) {
+    opacity: 1;
+  }
+  .entry-list .entry-row[data-open] {
+    --trail-room: calc(2 * var(--slot));
+  }
+  .entry-row:not([data-open]):not(:hover):not(:has(:focus-visible)) :is(.reorder, .collection-open-beside),
+  .project-row:not(:hover):not(:has(:focus-visible)) .delete-entry,
+  .footnote-row:not(:hover):not(:has(:focus-visible, .footnote-source:focus)) .footnote-source {
+    pointer-events: none;
+  }
+
+  /* The hidden sidebar's edge is wider while the sidebar is away; open, it keeps off the rows. */
+  .sidebar-edge[aria-expanded="false"]::after {
+    content: "";
+    position: absolute;
+    inset: 0 -12px 0 0;
+  }
+
+  /* A notice stays above the on-screen keyboard (--keyboard is its height, set by the writing side). */
+  .notice {
+    bottom: calc(16px + var(--keyboard, 0px));
+  }
+  .error-banner {
+    bottom: calc(100px + var(--keyboard, 0px));
+  }
+}

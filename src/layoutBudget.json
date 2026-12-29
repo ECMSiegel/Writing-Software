@@ -56,5 +56,6 @@
   "src/settings/settings-rows.css": 5,
   "src/settings/shortcuts-settings.css": 4,
   "src/styles.css": 48,
+  "src/touch.css": 0,
   "src/toolbar/toolbar-extra.css": 0
 }

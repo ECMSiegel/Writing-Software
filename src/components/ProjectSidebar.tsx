@@ -37,7 +37,11 @@ import { useSidebarFind } from "./sidebar/useSidebarFind";
 import { useSidebarMenu } from "./sidebar/useSidebarMenu";
 import { useSidebarDock, useSidebarPrefs } from "./sidebar/useSidebarDock";
 import { onPressOutside } from "./pressOutside";
+import { byTouch, isFinger } from "../touchInput";
 import { rowById, type CollectionRow, type Props, type SidebarCtx } from "./sidebar/types";
+
+/** What a tap goes somewhere by: a row, a heading, a find result, a rail line, Open beside. */
+const ROW_TAPS = ".entry-main:not(.add-top-section), .group-title, .find-hit, .spy-line, .open-beside, .collection-open-beside";
 
 export function ProjectSidebar(props: Props) {
   const {
@@ -336,10 +340,15 @@ export function ProjectSidebar(props: Props) {
   );
   const shell = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (docked || isFloating || !revealed) return;
+    if (docked || !revealed) return;
     // The pointer may already be over the page after a keyboard reveal. Let the press through.
-    return onPressOutside((target) => !shell.current?.contains(target) && !target.closest('[role="menu"], [role="dialog"]'), () => setRevealed(false), true);
+    // A mouse leaves a floating sidebar by moving off it; a finger has only the press outside.
+    return onPressOutside((target) => (!isFloating || byTouch()) && !shell.current?.contains(target) && !target.closest('[role="menu"], [role="dialog"]'), () => setRevealed(false), true);
   }, [docked, isFloating, revealed]);
+  // By touch, a tap on a row goes there and puts the hidden sidebar away again: nothing else would.
+  const rowTapped = (event: React.MouseEvent) => {
+    if (!docked && event.detail && byTouch() && (event.target as Element).closest(ROW_TAPS)) setRevealed(false);
+  };
   const floatTop = props.floatFit?.top ?? 0;
   // floatFit is in viewport px; the shell is placed inside .app, which sits
   // below the project tabs, so convert to the parent's box. The parent also gets
@@ -422,7 +431,7 @@ export function ProjectSidebar(props: Props) {
           className="sidebar-edge"
           aria-label="Show sidebar"
           aria-expanded={expanded}
-          onMouseEnter={() => hoverReveal && reveal()}
+          onPointerEnter={(event) => hoverReveal && !isFinger(event) && reveal()}
           onClick={() => reveal(true)}
         />
       )}
@@ -431,6 +440,7 @@ export function ProjectSidebar(props: Props) {
         className="sidebar"
         aria-label="Project sidebar"
         inert={!expanded}
+        onClick={rowTapped}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             if (selectedIds.length) {

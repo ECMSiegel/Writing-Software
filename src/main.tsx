@@ -11,6 +11,8 @@ import "./components/prose-issues.css";
 import "./settings/appearance-settings.css";
 import "./editor/side-ruler.css";
 import "./fonts/bundledFaces.css";
+import "./touch.css";
+import { installTouchInput } from "./touchInput";
 import { applyAppearance, readAppearance } from "./appearance";
 import { initFonts } from "./fonts/registry";
 import { migrateInterfaceFont } from "./fonts/migrateInterfaceFont";
@@ -25,6 +27,7 @@ if (import.meta.env.VITE_FOLIO_HOME !== "web") migrateInterfaceFont();
 if (import.meta.env.VITE_FOLIO_HOME !== "web") void initFonts();
 installWebMenuGuard(document);
 installPageCopy(document);
+installTouchInput();
 // Before React mounts, so these are the first window listeners.
 guardPageKeys();
 const root = document.getElementById("root")!;

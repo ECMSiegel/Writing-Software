@@ -7,6 +7,7 @@
 // (src/editor/toolbar-motion.css). Reduce Motion: no magnification at all.
 import { useEffect, type RefObject } from "react";
 import { prefersReducedMotion } from "../motion";
+import { isFinger } from "../touchInput";
 
 export const DOCK_RADIUS = 84;
 export const DOCK_PEAK = 1.5;
@@ -51,7 +52,7 @@ export function useDock(bar: RefObject<HTMLElement | null>, remountKey?: unknown
       }
     };
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType === "touch" || prefersReducedMotion()) return;
+      if (isFinger(e) || prefersReducedMotion()) return;
       el.removeAttribute("data-dock-key");
       pending = { x: e.clientX, y: e.clientY };
       if (!frame) frame = requestAnimationFrame(flush);
