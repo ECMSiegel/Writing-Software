@@ -26,6 +26,7 @@
   "src/components/sidebar.css": 11,
   "src/components/split.css": 0,
   "src/components/tabs.css": 0,
+  "src/components/touch-hold.css": 0,
   "src/editor/editor.css": 46,
   "src/editor/find.css": 0,
   "src/editor/focus-options.css": 0,

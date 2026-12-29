@@ -4,6 +4,7 @@ import { slideFrom } from "../motion";
 import { focusByKey } from "./focusByKey";
 import { DragController, dropEdge, shiftFor } from "./dragReorder";
 import type { DragSnapshot } from "./dragReorder";
+import { dragStarted, holdDrags, mayDrag } from "./touchHold";
 
 type Options<T> = {
   items: readonly T[];
@@ -28,6 +29,7 @@ export type RowProps = {
  * Pointer-based drag-to-reorder for a list, vertical or horizontal (see drag-reorder.css; import it once where rows render).
  * Spread `rowProps(index)` on every row; rows must share one parent and sit in list order. Only `transform` is
  * animated. The lifted row follows the pointer, siblings step aside, the target row shows a 2 px accent drop line.
+ * A mouse drags at once; a finger or a pen has to hold first (touchHold.ts), and scrolls the list otherwise.
  * Escape or pointercancel cancels, and the click that ends a real drag is swallowed so the row's own action does not
  * fire. `onArrowKey` is Option+Up/Down for a list that reorders from its rows; other lists keep keys of their own.
  */
@@ -85,6 +87,7 @@ export function useDragReorder<T>({ items, onReorder, axis = "y", byPointer = fa
     if (!parent) return;
     const rows = Array.from(parent.querySelectorAll<HTMLElement>(":scope > [data-drag-index]"));
     if (rows.length !== items.length) return;
+    holdDrags(e);
     slide.current?.cancel(); // a press within the slide measures the rows at rest
     // Rows are measured where they rest, not where a slide (a fold's) still draws them.
     const rects = rows.map((r) => {
@@ -105,6 +108,7 @@ export function useDragReorder<T>({ items, onReorder, axis = "y", byPointer = fa
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
+    if (!mayDrag(e)) return;
     const s = controller.move(horizontal ? e.clientX : e.clientY, e.buttons);
     if (!s) {
       if (e.buttons === 0 && snap) cancel();
@@ -113,6 +117,7 @@ export function useDragReorder<T>({ items, onReorder, axis = "y", byPointer = fa
     if (!captured.current) {
       e.currentTarget.setPointerCapture?.(e.pointerId);
       captured.current = { el: e.currentTarget, id: e.pointerId };
+      dragStarted();
     }
     setSnap((old) => (old && old.from === s.from && old.to === s.to && old.dy === s.dy ? old : { ...s }));
   };

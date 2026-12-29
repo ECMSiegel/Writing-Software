@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { ChevronDown, ChevronRight, Folder as FolderIcon, Pin, Trash2 } from "lucide-react";
 import { formatCount as count, formatDate as date, type OutlineRow } from "./outline";
 import { keyboardMove } from "../components/dragReorder";
+import { useDragReorder } from "../components/useDragReorder";
 import { OverflowTip } from "../components/OverflowTip";
 import { useRovingLists } from "../components/rovingList";
 import { useAnnouncer } from "../components/useAnnouncer";
@@ -154,6 +155,10 @@ export function Outline({
   }, [rootRef]);
   // The header row is one Tab stop (sort buttons and resize handles in DOM order).
   const headerRoving = useRovingLists(headerRef, { lists: ".outline-header", rows: ".outline-header", line: true });
+  // A finger moves a column by hold and drag; the mouse keeps the browser's own drag, below.
+  const columnDrag = useDragReorder({
+    items: columns, axis: "x", onReorder: (from, to) => onReorderColumn?.(columns[from], columns[to]),
+  });
   const helpId = useId();
   // Keyboard resizing (Enter or Space on a handle starts it), one run at a time: the width it began at and,
   // once an arrow is pressed, the width being tried. The tried width is shown at once and saved only when it
@@ -229,15 +234,21 @@ export function Outline({
     const property = column.startsWith("prop:") ? properties.find((p) => p.id === column.slice(5)) : undefined;
     const label = column === "name" ? LABELS.name : property?.name ?? LABELS[column as Exclude<LibraryColumn, `prop:${string}`>];
     const width = measured[column] || columnWidths[column] || 120;
+    const cellStyle = column.startsWith("prop:") ? { gridColumn: `prop-${index}` } : undefined;
+    const drag = column === "name" ? undefined : columnDrag.rowProps(index);
     return (
       <div
         key={column}
+        {...drag}
+        onPointerDown={(event) => {
+          if (event.pointerType !== "mouse" && !(event.target as Element).closest(".outline-resize")) drag?.onPointerDown(event);
+        }}
         role="columnheader"
         className={`outline-heading ${column.startsWith("prop:") ? "col-prop cell-inset" : `col-${column}`}`}
         data-prop={property?.id}
         data-col={column}
         data-filtered={filters[column]?.trim() ? "" : undefined}
-        style={column === "name" || !column.startsWith("prop:") ? undefined : { gridColumn: `prop-${index}` } as CSSProperties}
+        style={{ ...cellStyle, ...drag?.style }}
         onContextMenu={(event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -469,6 +480,7 @@ export function Outline({
           ref={headerRef}
           className="outline-header row"
           role="row"
+          data-drag-axis="x"
           {...headerRoving}
           onContextMenu={(e) => {
             e.preventDefault();
