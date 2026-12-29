@@ -72,7 +72,7 @@ export function useLibraryDrag({
   }, [enabled, end]);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
-    if (!enabled || e.button !== 0 || !e.isPrimary || !tree.current) return;
+    if (!enabled || e.button !== 0 || (!e.isPrimary && e.pointerType !== "pen") || !tree.current) return;
     const target = e.target as Element;
     if (target.closest(NO_DRAG)) return;
     const row = target.closest<HTMLElement>(".outline-row[data-key]");

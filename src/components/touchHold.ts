@@ -16,11 +16,16 @@ const NO_HOLD = `${TEXT_AREAS}, [role="menu"], [role="slider"], [role="separator
 
 /** What follows its pointer from the first pixel. */
 const HANDLE = '[role="slider"], [role="separator"], .doc-image-handle';
+/** What a tap presses. */
+const ITEM = 'button, [role="option"], [role^="menuitem"]';
 
 type Row = { el: HTMLElement; place: DOMPoint; cancel: () => void };
 type Press = {
   id: number;
   type: string;
+  /** Its `pointerdown`, which tells later whether somebody prevented it. */
+  began: PointerEvent;
+  handle: boolean;
   /** A finger or a pen; everything but `down` and `dragging` is for these only. */
   touch: boolean;
   target: Element;
@@ -32,7 +37,9 @@ type Press = {
   /** Still down. */
   down: boolean;
   held: boolean;
-  /** Moved after the hold. */
+  /** The page gets touch events of it too: a finger's always, a pen's on an iPad. */
+  touched?: boolean;
+  /** Moved after the hold; what a handle has, at once. */
   moved: boolean;
   /** The row of a list that reorders, where it was last seen, and how to give its drag up. */
   row?: Row;
@@ -109,9 +116,28 @@ function shutOut(e: PointerEvent): boolean {
   if (p.id === e.pointerId) return false;
   // A new first finger (or pen) means that the old one has gone, however it went.
   if (e.type === "pointerdown" && e.isPrimary && e.pointerType === p.type) return false;
-  if (p.dragging || p.target.closest(HANDLE)) return true;
+  if (p.dragging) return true;
+  // A palm that only rests on a handle gives way to a pen.
+  if (p.handle && (p.moved || e.pointerType !== "pen")) return true;
   // A palm beside a pen, and a second finger beside one that holds something.
   return p.touch && e.pointerType === "touch" && (p.type === "pen" || (p.held && (!!p.row || p.swallow)));
+}
+
+/** The end of this press never came: everybody who waits for it hears that it was taken away. */
+function lose(p: Press | null): void {
+  if (p?.touch && p.down)
+    (p.target.isConnected ? p.target : window).dispatchEvent(new PointerEvent("pointercancel", {
+      bubbles: true, composed: true, pointerId: p.id, pointerType: p.type, isPrimary: p.began.isPrimary,
+    }));
+}
+
+/** A finger lifts from what it pressed. Where the `pointerdown` was prevented (a menu keeps the focus so) Safari may send no
+ *  click, so this is one, and the browser's own, if it comes, presses nothing. */
+function clickOnce(p: Press): void {
+  p.target.dispatchEvent(new MouseEvent("click", {
+    bubbles: true, cancelable: true, composed: true, view: window, detail: 1, clientX: p.x, clientY: p.y,
+  }));
+  p.swallow = true;
 }
 
 /** Whether the hold at `target` is ours: the nearest of the list above and `data-hold` decides. */
@@ -132,17 +158,26 @@ function hold(p: Press): void {
 export function installTouchHold(): void {
   const on = <K extends keyof WindowEventMap>(type: K, run: (e: WindowEventMap[K]) => void) =>
     window.addEventListener(type, run, { capture: true, passive: false });
+  /** The last `pointerdown` that was shut out, until its `touchstart`. */
+  let unheard: PointerEvent | null = null;
+  /** The press that lifted from an item, until its `touchend`. */
+  let tapped: Press | null = null;
   const onPointer = (type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel", run: (e: PointerEvent) => void) =>
-    on(type, (e) => { if (shutOut(e)) e.stopImmediatePropagation(); else run(e); });
+    on(type, (e) => {
+      if (!shutOut(e)) return run(e);
+      e.stopImmediatePropagation();
+      if (type === "pointerdown") unheard = e;
+    });
 
   onPointer("pointerdown", (e) => {
     window.clearTimeout(press?.timer);
     if (e.pointerType === "touch" && !e.isPrimary) return; // a second finger is a pinch
-    if (press?.down) giveUp(press); // it went without a word
+    lose(press); // it went without a word
+    unheard = tapped = null;
     const target = e.target;
     if (e.button !== 0 || !(target instanceof Element)) { press = null; return; }
     const p: Press = {
-      id: e.pointerId, type: e.pointerType, touch: isTouch(e), target, x: e.clientX, y: e.clientY, screenX: e.screenX, screenY: e.screenY,
+      id: e.pointerId, type: e.pointerType, began: e, handle: !!target.closest(HANDLE), touch: isTouch(e), target, x: e.clientX, y: e.clientY, screenX: e.screenX, screenY: e.screenY,
       down: true, held: false, moved: false, dragging: false, swallow: false,
     };
     press = p;
@@ -154,7 +189,7 @@ export function installTouchHold(): void {
     if (!p.touch) { if (!e.buttons) p.down = false; return; }
     // Both ways of counting: a page that slides under a finger at rest changes `clientX/Y` alone.
     if (!p.moved && Math.min(Math.hypot(e.clientX - p.x, e.clientY - p.y), Math.hypot(e.screenX - p.screenX, e.screenY - p.screenY)) < STRAY) return;
-    if (!p.held) { window.clearTimeout(p.timer); return; }
+    if (!p.held && !p.handle) { window.clearTimeout(p.timer); return; }
     // The row went away from under the finger during the hold: it would lift one row and stand on another.
     if (!p.moved && p.row && hasShifted(p.row)) giveUp(p);
     p.moved = true;
@@ -166,17 +201,42 @@ export function installTouchHold(): void {
     p.down = false;
     window.clearTimeout(p.timer);
     if (p.moved && p.row && hasShifted(p.row)) giveUp(p);
+    if (e.type !== "pointerup" || !p.touch || p.swallow || p.handle || !p.began.defaultPrevented) return;
+    if (!p.target.closest(ITEM)?.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
+    // At the `touchend` if there is one: that is where Safari lets a page open a file or a colour panel.
+    if (p.touched) tapped = p;
+    else clickOnce(p);
   };
   onPointer("pointerup", letGo);
   onPointer("pointercancel", letGo);
   // A turned iPad, a window made smaller: what was measured is gone.
   on("resize", () => { if (press?.touch && press.down) giveUp(press); });
+  on("blur", (e) => { if (e.target === window) lose(press); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) lose(press); });
+  on("touchstart", (e) => {
+    const again = unheard;
+    unheard = null;
+    if (!again) { if (press) press.touched = true; return; }
+    // Alone on the glass: the press that shut it out has long gone.
+    if (e.touches.length > 1 || !press?.touched) return;
+    lose(press);
+    again.target!.dispatchEvent(new PointerEvent("pointerdown", again));
+    if (press) press.touched = true;
+  });
+  // The glass is empty. The press has had its own end by now, or never gets one.
+  const empty = (e: TouchEvent) => { const p = press; if (!e.touches.length && p?.touched) window.setTimeout(() => lose(p)); };
+  on("touchcancel", empty);
   // Listened for all the time: Safari asks only the listeners that were there when the finger came down.
   on("touchmove", (e) => {
     if (press?.held && (press.row || press.swallow) && e.cancelable) e.preventDefault();
   });
   // No click, and no focus for what is underneath.
-  on("touchend", (e) => { if (press?.swallow && e.cancelable) e.preventDefault(); });
+  on("touchend", (e) => {
+    empty(e);
+    if (tapped) clickOnce(tapped);
+    tapped = null;
+    if (press?.swallow && e.cancelable) e.preventDefault();
+  });
   on("click", (e) => {
     if (!press?.swallow || !e.detail) return; // a key's click has no detail
     e.preventDefault();

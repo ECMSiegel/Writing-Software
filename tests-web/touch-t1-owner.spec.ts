@@ -164,6 +164,87 @@ test("a palm beside the pen takes nothing from it: sections", async ({ page }) =
   expect(await sections(page)).toEqual(before);
 });
 
+test("a pen that lands beside a resting palm still drags, also when the palm rests on a divider", async ({ page }) => {
+  await withSections(page, ["One", "Two", "Three"]);
+  const before = await sections(page);
+  const pen = await finger(page, { pen: true, standIn: true });
+  const palm = await finger(page, { standIn: true });
+  const drag = async (title: string, to: string) => {
+    await pen.hold(...await middle(row(page, title)));
+    const [x, y] = await middle(row(page, to));
+    await pen.slide(x, y + 6);
+    await expect(lifted(page)).toHaveCount(1);
+    await pen.up();
+  };
+  await palm.down(700, 700);
+  await drag("One", "Three");
+  await expect.poll(() => sections(page)).toEqual([before[0], "Two", "Three", "One"]);
+  await palm.up();
+  const [x] = await middle(page.locator(".sidebar-resize"));
+  await palm.down(x, 700);
+  await drag("Two", "One");
+  await expect.poll(() => sections(page)).toEqual([before[0], "Three", "One", "Two"]);
+  await palm.up();
+});
+
+// A press whose end never reaches the page may not switch the others off for good.
+test("after a pen that never lifted, a finger holds, drags and taps outside as ever", async ({ page }) => {
+  await withSections(page, ["One", "Two", "Three"]);
+  const before = await sections(page);
+  const pen = await finger(page, { pen: true, standIn: true });
+  const f = await finger(page);
+  const lose = async () => { await pen.down(700, 700); await pen.lost(); };
+  await lose();
+  await f.hold(...await middle(row(page, "One")));
+  await expect(menu(page)).toBeVisible();
+  await f.up();
+  await page.keyboard.press("Escape");
+  await lose();
+  await f.hold(...await middle(row(page, "One")));
+  const [x, y] = await middle(row(page, "Three"));
+  await f.slide(x, y + 6);
+  await f.up();
+  await expect.poll(() => sections(page)).toEqual([before[0], "Two", "Three", "One"]);
+  const health = page.locator(".health-popover:not([data-state=closing])");
+  await page.waitForTimeout(600);
+  await f.tap(...await middle(page.locator(".save-status")));
+  await expect(health).toBeVisible();
+  await lose();
+  await f.tap(700, 700);
+  await expect(health).toHaveCount(0);
+});
+
+for (const end of ["the glass is empty", "the window loses the focus", "the page is hidden"]) {
+  test(`a finger that never lifted from a divider gives the trackpad back when ${end}`, async ({ page }) => {
+    await withSections(page, ["One", "Two", "Three"]);
+    const before = await sections(page);
+    const f = await finger(page, { standIn: true });
+    const divider = page.locator(".sidebar-resize");
+    const wide = await divider.getAttribute("aria-valuenow");
+    const [dx, dy] = await middle(divider);
+    await f.down(dx, dy);
+    await f.slide(dx + 30, dy);
+    if (end === "the glass is empty") await f.unheard();
+    else {
+      await f.lost();
+      await page.evaluate((hidden) => {
+        if (!hidden) { window.dispatchEvent(new FocusEvent("blur")); return; }
+        Object.defineProperty(document, "hidden", { value: true, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+        delete (document as { hidden?: boolean }).hidden;
+      }, end === "the page is hidden");
+    }
+    await expect(divider).toHaveAttribute("aria-valuenow", wide!); // not a clean lift, so nothing is kept
+    const [x, y] = await middle(row(page, "One"));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, (await middle(row(page, "Three")))[1] + 6, { steps: 6 });
+    await expect(lifted(page)).toHaveCount(1);
+    await page.mouse.up();
+    await expect.poll(() => sections(page)).toEqual([before[0], "Two", "Three", "One"]);
+  });
+}
+
 test("a palm beside the pen takes nothing from it: projects", async ({ page }) => {
   await threeProjects(page);
   const before = await projects(page);
@@ -250,6 +331,8 @@ test("a cancelled touch on a picture's corner puts the old size back", async ({ 
   const was = await width();
   const f = await finger(page);
   const corner = page.locator(".doc-image-handle-se");
+  // T2's rule (image-handles.css), until it is here: a finger on the bare 10 px lands on the caption beside them.
+  await page.addStyleTag({ content: ".ProseMirror figure.doc-image .doc-image-handle::after { content: ''; position: absolute; inset: -16px; }" });
   let [x, y] = await middle(corner);
   await f.down(x, y);
   await f.slide(x - 50, y);
@@ -452,7 +535,7 @@ test.describe("upright", () => {
     await expect(menu(page)).toBeVisible();
     const [x, y] = await middle(row(page, "Three"));
     await f.slide(x, y + 6);
-    await f.second.tap(600, 900);
+    await f.second.tap(...await middle(row(page, "Opening")));
     await expect(lifted(page)).toHaveCount(1);
     await f.up();
     await expect.poll(() => sections(page)).toEqual([before[0], "Two", "Three", "One"]);

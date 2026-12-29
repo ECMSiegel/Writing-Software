@@ -56,11 +56,9 @@ test("a tap still opens a section, and a slow tap on a menu's item still does it
   await f.hold(...await middle(row(page, "Two")));
   await f.up();
   await expect(item(page, "Open").first()).toBeVisible();
-  if (isWebKit(page)) { // Chromium makes no click of a long touch
-    await f.hold(...await middle(item(page, "Open").first()));
-    await f.up();
-    await expect.poll(() => shown(page)).toBe("Two");
-  }
+  await f.hold(...await middle(item(page, "Open").first()));
+  await f.up();
+  await expect.poll(() => shown(page)).toBe("Two");
 });
 
 test("a tap outside closes the menu and presses nothing underneath", async ({ page }) => {
