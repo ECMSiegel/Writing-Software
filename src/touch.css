@@ -65,20 +65,20 @@
   .bar .popover {
     --hit-h: var(--row-height);
   }
-  /* The pin stands near the sidebar's own edge. */
+  /* The pin stands beside the project's name: half way to it. */
   .sidebar-pin {
-    --hit-w: 40px;
+    --hit-w: calc(100% + var(--space-2));
   }
   /* Beside the open search box's words, not over them. */
   .library-search[data-open] .library-search-field > button {
     --hit-w: 100%;
   }
-  /* Forms: rows stand 4 px apart, so a box or a link reaches half way at most. */
-  :is(.settings-button, .settings-page .dropdown-button, .field-row .dropdown-button) {
-    --hit-h: calc(100% + var(--space-1));
-  }
-  :is(.stack > .settings-text-action, .settings-page .settings-text-action, .research-actions > .settings-text-action) {
+  :is(.stack > .settings-text-action, .settings-page .settings-text-action) {
     --hit-h: calc(100% + var(--space-2));
+  }
+  /* Forms: rows stand 4 px apart, so a box or a link reaches half way at most. */
+  :is(.settings-button, .settings-page .dropdown-button, .field-row .dropdown-button, .research-actions > .settings-text-action) {
+    --hit-h: calc(100% + var(--space-1));
   }
   /* The tab strip scrolls sideways, so a taller reach would make it scroll up and down too. */
   .project-tabs {
@@ -97,7 +97,7 @@
 
   /* At the settings panel's edge: the reach goes left only, or the panel would scroll sideways. */
   .settings-page .settings-reset::before {
-    left: calc(-1 * var(--space-2));
+    left: calc(-1 * var(--space-1));
     right: 0;
   }
 

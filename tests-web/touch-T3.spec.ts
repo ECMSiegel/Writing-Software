@@ -494,9 +494,10 @@ const stolen = (page: Page) => page.evaluate(() => {
   };
   for (const sheet of Array.from(document.styleSheets)) walk(sheet.cssRules);
   if (!reaches.length) return ["no touch areas found"];
-  // Just inside each edge, and across the middle: a neighbour's area comes in from outside.
+  // Just inside each edge (to the half pixel: hit testing rounds), and across the middle: a neighbour's area comes in
+  // from outside.
   const along = (from: number, to: number) => {
-    const out = [from + 1, from + 2.5, (from + to) / 2, to - 2.5, to - 1];
+    const out = [from + 0.5, from + 2.5, (from + to) / 2, to - 2.5, to - 0.5];
     for (let v = from + 5; v < to - 4; v += 4) out.push(v);
     return out;
   };
