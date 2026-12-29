@@ -152,6 +152,7 @@ import { standalonePdfSource } from "./research/pdfHolders";
 import { selectFootnoteMarker } from "./editor/selectFootnoteMarker";
 import { useProjectSwapMotion } from "./research/pageMotion";
 import { useFragmentActions } from "./app/useFragmentActions";
+import { keyboard } from "./keyboardViewport";
 
 const ONE_PAGE = { current: 1, total: 1 };
 export default function App() {
@@ -393,7 +394,11 @@ export default function App() {
   useLayoutEffect(() => registerSaveSource({
     queue,
     open: () => tabsRef.current,
-    refused: () => setNotice("A change made while your writing was being saved was not applied."),
+    refused: () => {
+      // No notice shows beside an on-screen keyboard, and this one cannot wait: the keyboard goes.
+      if (keyboard) (document.activeElement as HTMLElement | null)?.blur();
+      setNotice("A change made while your writing was being saved was not applied.");
+    },
   }), [queue]);
   const refreshLibrary = useCallback(async () => {
     const { projects, damaged } = await storage.list();
