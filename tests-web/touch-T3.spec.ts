@@ -61,6 +61,24 @@ async function hold(page: Page, control: Locator, ms: number) {
   await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }
 
+/** A pencil that hovers (iPad Pro from 2022): held over the glass it sends moves with nothing down. Chromium only. */
+async function pencil(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: "mouseMoved" | "mousePressed" | "mouseReleased", x: number, y: number, buttons = 0) =>
+    cdp.send("Input.dispatchMouseEvent", { type, x, y, buttons, pointerType: "pen", clickCount: 1, button: type === "mouseMoved" ? "none" : "left" });
+  return {
+    over: (x: number, y: number) => send("mouseMoved", x, y),
+    async tap(x: number, y: number) { await send("mousePressed", x, y, 1); await send("mouseReleased", x, y); },
+    /** Out of reach of the glass. CDP has no such thing, so the event a browser sends for it. */
+    away: () => page.evaluate(() => { document.body.dispatchEvent(new PointerEvent("pointerout", { pointerType: "pen", bubbles: true })); }),
+  };
+}
+
+const middle = async (at: Locator) => {
+  const box = (await at.boundingBox())!;
+  return [box.x + box.width / 2, box.y + box.height / 2] as const;
+};
+
 test.describe("upright", () => {
   test.use({ viewport: PORTRAIT, screen: PORTRAIT, hasTouch: true });
 
@@ -146,6 +164,64 @@ test.describe("upright", () => {
     await expect(bar).toHaveAttribute("data-toolbar-revealed", "");
     await page.touchscreen.tap(PORTRAIT.width / 2, PORTRAIT.height / 2);
     await expect(bar).not.toHaveAttribute("data-toolbar-revealed", "");
+  });
+
+  test("a hovering pencil opens no sidebar, and does not shut the one it tapped open", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "only Chromium can be given a pencil");
+    await open(page);
+    const pen = await pencil(page);
+    // Passing the left edge, as a hand does while it writes.
+    await pen.over(2, 600);
+    await page.waitForTimeout(500);
+    await expect(shell(page)).not.toHaveClass(/is-revealed/);
+    await pen.tap(2, 600);
+    await expect(shell(page)).toHaveClass(/is-revealed/);
+    await page.waitForTimeout(400);
+    await pen.over(700, 600);
+    await page.waitForTimeout(1000);
+    await expect(shell(page)).toHaveClass(/is-revealed/);
+  });
+
+  test("a pencil's hover lights, stays through its tap, goes with it, and takes no second tap", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "only Chromium can be given a pencil");
+    await open(page);
+    const pen = await pencil(page);
+    // The open project's tab: a tap on it moves nothing.
+    const tab = page.locator(".project-tab button", { hasText: "Tides" }).first();
+    const [x, y] = await middle(tab);
+    await pen.over(x, y);
+    await expect.poll(() => weight(tab)).not.toBe("none");
+    await pen.tap(x, y);
+    expect.soft(await weight(tab), "no blink as it touches").not.toBe("none");
+    await pen.over(x + 1, y);
+    await pen.away();
+    expect.soft(await weight(tab), "nothing lit once it is gone").toBe("none");
+    // A row that is not open: its buttons come under the pencil, and the first tap presses the one aimed at.
+    await showSidebar(page);
+    await page.waitForTimeout(400);
+    const at = await middle(row(page, "Third").locator(".reorder button").first());
+    await pen.over(...at);
+    await expect(row(page, "Third").locator(".reorder")).toHaveCSS("opacity", "1");
+    await pen.tap(...at);
+    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(current(page)).toHaveText("Opening");
+  });
+
+  test("a pencil passing over the top of the writing does not bring Focus mode's bar, and a tap does", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "only Chromium can be given a pencil");
+    await open(page);
+    await page.getByRole("textbox", { name: "Writing editor" }).first().tap();
+    await page.keyboard.press("Meta+Shift+f");
+    const bar = page.locator(".writer > .format-bar").first();
+    await expect(bar).toHaveAttribute("data-focus-hidden", "");
+    await page.waitForTimeout(400);
+    const top = (await page.locator(".writer").first().boundingBox())!.y;
+    const pen = await pencil(page);
+    await pen.over(PORTRAIT.width / 2, top + 20);
+    await page.waitForTimeout(400);
+    await expect(bar).not.toHaveAttribute("data-toolbar-revealed", "");
+    await pen.tap(PORTRAIT.width / 2, top + 20);
+    await expect(bar).toHaveAttribute("data-toolbar-revealed", "");
   });
 
   test("a tap shows no tip", async ({ page }) => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { focusByKey } from "../components/focusByKey";
 import { byTouch } from "../components/touchHold";
+import { byHand } from "../touchInput";
 import type { ToolbarPanel } from "../toolbar/registry";
 
 export function useFocusBarReveal({
@@ -80,15 +81,19 @@ export function useFocusBarReveal({
       last = event;
       if (!frame) frame = requestAnimationFrame(onMove);
     };
-    // A finger comes near only by touching: a tap near the top shows the bar, a tap elsewhere puts it away. On the
-    // click, so that a bar sliding in cannot get under the finger and take the tap.
+    // A finger or a pencil comes near only by touching (a pencil passing over while it writes is not asking): a tap
+    // near the top shows the bar, a tap elsewhere puts it away. On the click, so that a bar sliding in cannot get
+    // under the finger and take the tap.
     const onTap = (event: MouseEvent) => {
       if (event.detail && byTouch()) onPointer(event as PointerEvent);
     };
-    document.addEventListener("pointermove", onPointer);
+    const onNear = (event: PointerEvent) => {
+      if (!byHand()) onPointer(event);
+    };
+    document.addEventListener("pointermove", onNear);
     document.addEventListener("click", onTap, true);
     return () => {
-      document.removeEventListener("pointermove", onPointer);
+      document.removeEventListener("pointermove", onNear);
       document.removeEventListener("click", onTap, true);
       cancelAnimationFrame(frame);
       window.clearTimeout(hideTimer.current);

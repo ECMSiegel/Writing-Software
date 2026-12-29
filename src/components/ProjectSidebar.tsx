@@ -37,7 +37,7 @@ import { useSidebarFind } from "./sidebar/useSidebarFind";
 import { useSidebarMenu } from "./sidebar/useSidebarMenu";
 import { useSidebarDock, useSidebarPrefs } from "./sidebar/useSidebarDock";
 import { onPressOutside } from "./pressOutside";
-import { isFinger } from "../touchInput";
+import { byHand, isHand } from "../touchInput";
 import { byTouch } from "./touchHold";
 import { rowById, type CollectionRow, type Props, type SidebarCtx } from "./sidebar/types";
 
@@ -425,7 +425,7 @@ export function ProjectSidebar(props: Props) {
       }
       onMouseEnter={cancelLeave}
       onMouseLeave={(event) => {
-        if (!docked && !isFloating && event.buttons) return;
+        if (byHand() || (!docked && !isFloating && event.buttons)) return;
         scheduleHide(() => keepOpen.current());
       }}
     >
@@ -434,7 +434,7 @@ export function ProjectSidebar(props: Props) {
           className="sidebar-edge"
           aria-label="Show sidebar"
           aria-expanded={expanded}
-          onPointerEnter={(event) => hoverReveal && !isFinger(event) && reveal()}
+          onPointerEnter={(event) => hoverReveal && !isHand(event) && !byHand() && reveal()}
           onClick={() => reveal(true)}
         />
       )}
