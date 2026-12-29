@@ -4,6 +4,7 @@ import type { Split } from "../split";
 import { FLOAT_GAP, useMarginFit, type Room } from "../components/floating";
 import { isAside } from "./destinations";
 import type { DividerKind } from "./asideResizer";
+import { panelsOver } from "./useWorkspaceFit";
 
 export function useFloatLayout({
   workspaceRef, writing, preview, historyOpen, project, shown, setupOpen, stoodAside, active, focusMode, split, floating, asideWidth, fullResearch, sidebarMax, sidebarPinned, comments, cardRoom, held,
@@ -93,6 +94,6 @@ export function useFloatLayout({
   const [cardLow, setCardLow] = useState(false);
   // WS-1: the room an aside takes is the width it is drawn at (the fit may narrow it), so App passes it in.
   const noticeClear = (panelWidth: number) =>
-    showCard ? (cardLow ? floatFitRaw.right.width + FLOAT_GAP : 0) : asideOnScreen ? panelWidth : 0;
+    showCard ? (cardLow ? floatFitRaw.right.width + FLOAT_GAP : 0) : asideOnScreen && !panelsOver() ? panelWidth : 0;
   return { floatFitRaw, floatFit, cardFits, cardFace, showCard, setCardLow, noticeClear };
 }

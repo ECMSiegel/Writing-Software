@@ -10,6 +10,7 @@ import "./components/icon-magnify.css";
 import "./components/prose-issues.css";
 import "./settings/appearance-settings.css";
 import "./editor/side-ruler.css";
+import "./app/shell-touch.css";
 import "./fonts/bundledFaces.css";
 import { applyAppearance, readAppearance } from "./appearance";
 import { initFonts } from "./fonts/registry";

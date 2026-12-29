@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { toBase64 } from "../assets/assets";
+import { postNotice } from "../components/noticeQueue";
 import { safeFilename } from "../export/document";
 import { desktop } from "../storage";
 
@@ -17,6 +18,24 @@ export type SaveResult =
   | { outcome: "cancelled" }
   | { outcome: "failed"; message: string };
 
+/**
+ * For an app on an iPad's Home Screen, where a download opens a preview that cannot be left (WebKit bugs 236943 and
+ * 290847): the share sheet, with its "Save to Files". `navigator.standalone` is true nowhere else.
+ */
+async function share(file: File): Promise<SaveResult> {
+  try {
+    await navigator.share({ files: [file] });
+    return { outcome: "handed" };
+  } catch (error) {
+    const { name, message } = error as Error;
+    if (name === "AbortError") return { outcome: "cancelled" };
+    if (name !== "NotAllowedError") return { outcome: "failed", message };
+    // Making the file outlasted the press that asked for it, and the sheet opens only from a press.
+    postNotice({ text: `${file.name} is ready.`, action: { label: "Save", run: () => void share(file) } });
+    return { outcome: "cancelled" };
+  }
+}
+
 export async function saveFile({ name, data, type, filters }: FileRequest): Promise<SaveResult> {
   try {
     if (desktop) {
@@ -30,6 +49,10 @@ export async function saveFile({ name, data, type, filters }: FileRequest): Prom
 
     // The browser can accept the download without the writer keeping it.
     const blob = new Blob([typeof data === "string" ? data : new Uint8Array(data)], { type });
+    if ((globalThis.navigator as { standalone?: boolean } | undefined)?.standalone) {
+      const file = new File([blob], name, { type });
+      if (navigator.canShare?.({ files: [file] })) return await share(file);
+    }
     const url = URL.createObjectURL(blob);
     try {
       const a = document.createElement("a");

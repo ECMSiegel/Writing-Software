@@ -61,7 +61,12 @@ function WebNotices({ ctx }: { ctx: AppContext }) {
   useEffect(() => {
     // A best effort, never proof (K2.3). Whoever holds the page saves it, and may be emptying the store (O7).
     const save = () => {
-      if (!editsHeld()) void saveEverything();
+      if (editsHeld()) return;
+      // On a touch screen a page put away can be thrown out of memory, and a name or a value still in its box
+      // would go with it: leaving the box is what keeps it.
+      const box = document.activeElement;
+      if (box instanceof HTMLInputElement && matchMedia("(pointer: coarse)").matches) box.blur();
+      void saveEverything();
     };
     const hidden = () => {
       if (document.hidden) save();

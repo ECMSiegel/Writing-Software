@@ -5,6 +5,10 @@ import { FLOAT_GAP, pagePad, scrollBarWidth } from "../components/floating";
 import { fitWorkspace, MIN_SPLIT_PANE, PAGE_SCALE_MIN, RESIZER_ROOM, type FitCards, type FitHeld, type FitPane } from "./workspaceFit";
 import { ASIDE_MIN, type DividerKind } from "./asideResizer";
 
+/** The query of shell-touch.css: a side panel lies over the writing, so it takes no room. */
+const PANELS_OVER = "(pointer: coarse) and (max-width: 700px)";
+export const panelsOver = () => typeof matchMedia === "function" && matchMedia(PANELS_OVER).matches;
+
 export type WorkspaceFit = {
   tucked: boolean;
   panelWidth: number | null;
@@ -53,7 +57,7 @@ function useRoom(rowRef: RefObject<HTMLElement | null>, workspaceRef: RefObject<
     const read = () => {
       const next: Room = {
         row: row.getBoundingClientRect().width,
-        history: history?.offsetWidth ?? 0,
+        history: history && getComputedStyle(history).position !== "absolute" ? history.offsetWidth : 0,
         gutter: viewport ? scrollBarWidth() : 0,
         inset: viewport ? parseFloat(getComputedStyle(viewport).paddingLeft) - pagePad(main!) : undefined,
         column,
@@ -121,7 +125,8 @@ export function useWorkspaceFit({
     // last of the page: the stored width comes back when there is room.
     const chosen = panelChosen && panel !== null && fitPanes.filter((p) => p.writing).length < 2;
     return fitWorkspace({
-      rowWidth: row, sidebarDocked: docked, sidebarWidth: dock.width, panelWidth: panel,
+      rowWidth: row, sidebarDocked: docked, sidebarWidth: dock.width,
+      panelWidth: panelsOver() ? null : panel,
       panelMin: chosen ? Math.max(ASIDE_MIN, Math.min(panel, spare(row, fitPanes) - RESIZER_ROOM)) : ASIDE_MIN, panes: fitPanes, pageWidth: room.column ?? pageWidth, zoom,
       cards: onPage ? cards : null, historyRoom: room.history, gutter: room.gutter, pageInset: room.inset, held,
     });
@@ -129,7 +134,8 @@ export function useWorkspaceFit({
   /** The fit with the hand "bring it back" in it. */
   const settle = (row: number, fitPanes: FitPane[], panel: number | null, docked = sidebarDocked, held: FitHeld | null = null) => {
     const base = fit(row, fitPanes, panel, docked, held);
-    if (!override || !base.tuckSidebar) return { base, result: base };
+    // Where panels lie over the writing, so does a sidebar brought back: it stays tucked and is shown as an overlay.
+    if (!override || !base.tuckSidebar || panelsOver()) return { base, result: base };
     // Brought back by hand: the sidebar docks at its stored width and the rest is fitted beside it.
     const beside = fit(row - dock.width, fitPanes, panel, false);
     // W25: with several writers a dock that leaves a pane under 112 px stays an overlay.

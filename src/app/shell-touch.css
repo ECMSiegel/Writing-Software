@@ -1,0 +1,50 @@
+/* The iPad's shell. Everything here is for a touch screen: with a mouse or a trackpad as the pointer, and in the Mac
+   app, none of it applies. */
+@media (pointer: coarse) {
+  /* A swipe that nothing can scroll must not drag the whole app about. */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+  /* `vh` is taller than what Safari shows while its bar is down. The heights set in `vh` stay for a browser without
+     `dvh`; here they are held to what is on screen. */
+  @supports (height: 100dvh) {
+    :root:root {
+      --dialog-cap: min(800px, calc(100dvh - var(--dialog-edge)));
+    }
+    .app-shell {
+      max-height: 100dvh;
+    }
+    .dialog.dialog {
+      max-height: min(var(--dialog-cap), calc(100dvh - 40px));
+    }
+  }
+}
+/* A narrow window (Split View): a side panel lies over the writing and does not squeeze it to a strip. History stays
+   beside a version that is open, or it would cover what it shows. The same query is in useWorkspaceFit.ts, which then
+   gives such a panel no room. */
+@media (pointer: coarse) and (max-width: 700px) {
+  /* Every panel sits in a box of the slot's that draws nothing (AsideHost), so it is two levels down. */
+  .app > div > .aside-resizer {
+    display: none;
+  }
+  .app > div > .research-aside:not(.out-of-flow),
+  .app > div > div:has(.research-aside):not(.out-of-flow),
+  .app:not(:has(.version-pages)) > div > .versions {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    max-width: 100%;
+    z-index: var(--layer-bar);
+    box-shadow: var(--shadow-raised);
+  }
+}
+/* The narrowest: dialogs stand closer to the edges, and a Settings row too tight for its control folds. */
+@media (pointer: coarse) and (max-width: 560px) {
+  :root:root {
+    --dialog-edge: 32px;
+  }
+  .project-settings .settings-field {
+    flex-wrap: wrap;
+  }
+}
