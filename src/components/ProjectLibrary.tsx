@@ -25,6 +25,7 @@ import { ContextMenuSlot } from "./ContextMenuSlot";
 import { prune as pruneSelection, range as selectionRange, toggle as toggleSelection } from "../organization/selection";
 import { projectSelectionLabels } from "../actions/defs/projectSelection";
 import { focusByKey } from "./focusByKey";
+import { byTouch } from "./touchHold";
 import { useAnnouncer } from "./useAnnouncer";
 import { stripMove } from "./stripMove";
 import {
@@ -636,10 +637,11 @@ export function ProjectLibrary({
     ];
   };
   /** A row's menu: on a selection of several it is the selection's menu; otherwise the row's own
-   *  items. While a selection exists the row's items also offer Select / Deselect after the first. */
+   *  items. While a selection exists the row's items also offer Select / Deselect after the first; to a finger
+   *  always, since it has no Cmd-click to begin one with. */
   const withSelection = (key: ItemKey, focus: string, at: Point, items: ContextMenuItem[]): ContextMenuItem[] => {
     if (picked.length > 1 && picked.includes(key)) return [...selectionItems(focus, at), selectMenuItem(key)];
-    if (!picked.length) return items;
+    if (!picked.length && !byTouch()) return items;
     return [...items.slice(0, 1), selectMenuItem(key), ...items.slice(1)];
   };
   const folderItems = (f: LibraryFolder, at: Point): ContextMenuItem[] =>

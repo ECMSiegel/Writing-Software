@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "../components/popover.css";
 import { describeLastCopy } from "../carry/lastCopy";
 import { keepKeyFromText } from "../components/keepKeyFromText";
+import { onPressOutside } from "../components/pressOutside";
 import { formatDate } from "../dates";
 import { backupFolder } from "../settings/defs/backup";
 import { DriveHealth } from "./DriveHealth";
@@ -112,15 +113,12 @@ export function HealthPopover({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose(true);
     };
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Element | null;
-      if (!target?.closest?.(".health-popover")) onClose(false);
-    };
     document.addEventListener("keydown", onKey);
-    document.addEventListener("mousedown", onDown);
+    // A press and not a `mousedown`: an iPad sends none for a tap on what is not a control.
+    const unpress = onPressOutside((target) => !target.closest(".health-popover"), () => onClose(false));
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.removeEventListener("mousedown", onDown);
+      unpress();
     };
   }, [onClose]);
 

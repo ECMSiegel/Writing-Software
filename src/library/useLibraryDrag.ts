@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { dragStarted, holdDrags, mayDrag } from "../components/touchHold";
 import { itemKey, type ItemKey } from "./folders";
 import { outlineDropTarget, type Drop, type RowRect } from "./outlineDrag";
 
@@ -26,7 +27,7 @@ function measure(tree: HTMLElement, info: (key: ItemKey) => DragRowInfo | undefi
 
 /**
  * Pointer dragging on the Projects outline (OB5). Spread `onPointerDown` on the outline root. A
- * press on a row that travels 4 px becomes a drag (rows in the pinned band never drag): `drag`
+ * press on a row that travels 4 px (a finger: that was held first, touchHold.ts) becomes a drag (rows in the pinned band never drag): `drag`
  * names the source and the current drop from `outlineDropTarget` (the caller draws the state).
  * Release applies through `onDrop`; Escape or pointercancel cancels. Rows are measured on every
  * move, so scrolling mid-drag is fine. Nothing else moves while dragging, and the click that ends
@@ -80,6 +81,7 @@ export function useLibraryDrag({
     const known = latest.current.info(source);
     if (!known || known.pinnedTop) return;
     end();
+    holdDrags(e);
     // The selection moves together, in the order it is drawn; band rows never move.
     const picked = latest.current.selected;
     const sources: ItemKey[] = picked.includes(source) && picked.length > 1
@@ -95,9 +97,12 @@ export function useLibraryDrag({
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
       if (ev.buttons === 0) return end();
-      if (cancelled) return;
+      if (cancelled || !mayDrag(ev)) return;
       if (!active && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < THRESHOLD) return;
-      if (!active) window.getSelection()?.removeAllRanges();
+      if (!active) {
+        window.getSelection()?.removeAllRanges();
+        dragStarted();
+      }
       active = true;
       const el = tree.current;
       if (!el) return end();
