@@ -179,7 +179,7 @@ describe("design tokens", () => {
       body
         .split(";")
         .map((part) => part.split(":")[0].trim())
-        .filter((prop) => prop.startsWith("--") && !/^--(type|space|ease|duration|focus|pressed|disabled|elevation|shadow-raised|control|header|icon|emph|dialog|bar-height|row-height|slot|edge|layer|tip-width$|page$|desk$|page-text$|page-muted$|density$)/.test(prop))
+        .filter((prop) => prop.startsWith("--") && !/^--(type|space|ease|duration|focus|pressed|disabled|elevation|shadow-raised|control|header|icon|emph|dialog|bar-height|row-height|slot|edge|layer|tip-width$|page$|desk$|page-text$|page-muted$|density$|app-height$)/.test(prop))
         .sort();
     const lightNames = names(find(":root")!.body);
     const darkNames = names(find(':root[data-theme="dark"]')!.body);

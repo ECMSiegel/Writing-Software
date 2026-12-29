@@ -249,7 +249,7 @@
 /* The two large sizes, and a window held at the top. */
 .dialog.dialog-grand { width: min(calc(100vw - var(--dialog-edge)), var(--dialog-grand)); max-height: var(--dialog-cap); min-height: var(--dialog-least); }
 .dialog.dialog-preview { width: var(--dialog-preview); height: var(--dialog-cap); max-height: var(--dialog-cap); }
-.modal-backdrop.is-pinned { align-items: flex-start; padding-block-start: calc((100vh - var(--dialog-cap)) / 2); }
+.modal-backdrop.is-pinned { align-items: flex-start; padding-block-start: calc((var(--app-height) - var(--dialog-cap)) / 2); }
 
 /* A list of rows in a dialog or a page. */
 .choice-list { --edge: 0px; padding-inline: var(--edge); }

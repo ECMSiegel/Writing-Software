@@ -1,9 +1,19 @@
-import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { keepKeyFromText } from "../components/keepKeyFromText";
 import { OverflowTip } from "../components/OverflowTip";
 import { Popover } from "../components/Popover";
 import { hintForLabel, visibleLabel } from "../actions/registry";
+
+let touch = false;
+/** For the bar: a finger or a pencil on a button leaves the keyboard, the on-screen keys and the selected words where
+ *  they are, in the text. On an iPad the press would take them away before the button acts on them. */
+export const keepText = {
+  onPointerDown: (event: PointerEvent) => { touch = event.pointerType !== "mouse"; },
+  onMouseDown: (event: MouseEvent) => {
+    if (touch && !(event.target as Element).closest("input, textarea, select, label")) event.preventDefault();
+  },
+};
 
 /** The shared tip on a bar control, "Name (Key)", with the key More's row shows. In More there is none. */
 export function ToolbarTip({ label, hint = hintForLabel(label), inMore, closed, children }: {

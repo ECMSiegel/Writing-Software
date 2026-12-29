@@ -17,7 +17,7 @@ import {
 import { createPortal } from "react-dom";
 import type { PageLayout } from "./formatting";
 import type { ImageInserter } from "./media";
-import { PanelButton, ToolbarTip } from "./ToolbarControls";
+import { keepText, PanelButton, ToolbarTip } from "./ToolbarControls";
 import { useRovingLists } from "../components/rovingList";
 import { focusByKey } from "../components/focusByKey";
 import {
@@ -529,9 +529,7 @@ export function FormatBar({
             open={panel === "more" || (panel !== null && folded(panel))}
             onToggle={() => setPanel(panel === "more" ? null : "more")}
             onEscape={() => closePanel("more")}
-            buttonRef={(el) => {
-              panelTriggers.current.more = el;
-            }}
+            buttonRef={(el) => { panelTriggers.current.more = el; }}
           >
             <div
               onClickCapture={(event) => {
@@ -582,6 +580,7 @@ export function FormatBar({
       role="toolbar"
       aria-label="Formatting"
       ref={setBar}
+      {...keepText}
       data-focus-hidden={hidesBar ? "" : undefined}
       data-toolbar-revealed={hidesBar && revealed ? "" : undefined}
       data-reveal={hidesBar && revealed && revealByKey ? "key" : undefined}
