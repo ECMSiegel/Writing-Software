@@ -16,7 +16,7 @@
 
   /* What a finger drags can be taken from further off. Drawn sizes stay. */
   :is(.outline-resize, .sidebar-resize, .aside-resizer, .split-divider, .ruler-margin-marker, .side-ruler-marker,
-    .continuous-top-gap-handle, .doc-image-handle)::before {
+    .continuous-top-gap-handle)::before {
     position: absolute;
     content: "";
   }
@@ -39,8 +39,5 @@
   /* Upwards only: the first line of writing starts right under it. */
   .continuous-top-gap-handle::before {
     inset: -20px -4px 0;
-  }
-  .doc-image-handle::before {
-    inset: -12px;
   }
 }

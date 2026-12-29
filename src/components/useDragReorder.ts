@@ -99,7 +99,8 @@ export function useDragReorder<T>({ items, onReorder, axis = "y", byPointer = fa
   };
 
   const onPointerDown = (index: number) => (e: ReactPointerEvent<HTMLElement>) => {
-    if (e.button !== 0 || !e.isPrimary) return;
+    // Beside a resting hand a pen may not count as the first pointer.
+    if (e.button !== 0 || (!e.isPrimary && e.pointerType !== "pen")) return;
     const parent = e.currentTarget.parentElement;
     if (!parent) return;
     const rows = rowsIn(parent);
