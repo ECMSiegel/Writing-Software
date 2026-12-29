@@ -642,6 +642,7 @@ export default function App() {
   // Reads the split through a ref so jumps that run after a dialog or an
   // await still see the panes as they are now.
   const openEntry = (id: string) => {
+    window.dispatchEvent(new Event("personal-word:show-writing"));
     const open = splitRef.current;
     if (open) changeSplit(select(open, id));
     else setActive(id);
@@ -678,6 +679,7 @@ export default function App() {
       if (refuseThirdPane({ kind: "entry", id })) return;
       const opened = openBeside(split, active, { kind: "entry", id }, splitRatio);
       if (opened !== split) changeSplit(opened);
+      window.dispatchEvent(new Event("personal-word:show-writing"));
       next = opened ? activeOf(opened) : active;
     } else if (jump) visitSection(id, "start");
     else openEntry(id); // an action's own selection (a split or merge) is no jump: the view stays (SC-16)
@@ -1499,7 +1501,7 @@ export default function App() {
         {(error || status.state === "error" || mirrorError) && (
           <ErrorBanner error={error} status={status} mirrorError={mirrorError} run={run} saveAll={saveAll} refreshLibrary={refreshLibrary} dismiss={() => { setError(""); written(); }} />
         )}
-        <NoticeSlot style={noticeClear(panelWidth) ? { right: `calc(${noticeClear(panelWidth)}px + var(--space-4))` } : undefined} />
+        <NoticeSlot style={noticeClear(workspace.over ? 0 : panelWidth) ? { right: `calc(${noticeClear(workspace.over ? 0 : panelWidth)}px + var(--space-4))` } : undefined} />
         <CommandPalette
           open={paletteOpen}
           commands={paletteCommands}

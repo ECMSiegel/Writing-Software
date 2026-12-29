@@ -1,5 +1,4 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { dockTuckedSidebar } from "../tests/helpers/settings";
 import { create } from "../tests/pages-helpers";
 
 // What the touch specs of T1 share.
@@ -17,11 +16,18 @@ export async function middle(where: Locator, dx = 0) {
   return [box.x + box.width / 2 + dx, box.y + box.height / 2] as const;
 }
 
+/** Upright the sidebar has no room beside a page, so its button lays it over the page until something else is pressed. */
+async function showSidebar(page: Page) {
+  if (page.viewportSize()!.width >= 996) return;
+  if (!(await page.locator(".sidebar-shell.is-revealed").count())) await page.getByRole("button", { name: "Toggle sidebar", exact: true }).tap();
+  await expect(page.locator(".sidebar-shell.is-overlay.is-revealed .sidebar")).toBeVisible();
+}
+
 /** A project with the sections Opening, One, Two and so on; the last is open. */
 export async function withSections(page: Page, titles: string[]) {
   await create(page, "Tides");
-  if (page.viewportSize()!.width < 996) await dockTuckedSidebar(page);
   for (const title of titles) {
+    await showSidebar(page);
     await page.locator('[data-group="manuscript"] .group-heading').hover();
     await page.getByRole("button", { name: "New section", exact: true }).click();
     await page.getByLabel("Title", { exact: true }).fill(title);
@@ -29,6 +35,7 @@ export async function withSections(page: Page, titles: string[]) {
     await expect(row(page, title)).toBeVisible();
   }
   await page.mouse.move(700, 600);
+  await showSidebar(page);
 }
 /** Counts every `contextmenu` that reaches the page's own handlers, and every menu that opens. */
 export const countMenus = (page: Page) => page.evaluate(() => {

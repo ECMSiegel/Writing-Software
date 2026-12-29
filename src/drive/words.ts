@@ -5,8 +5,9 @@
 import { formatDate } from "../dates";
 import type { DriveState } from "./driveStore";
 import type { ProjectState } from "./sync";
+import { MACHINE } from "../machineWord";
 
-export const CONFLICT = "This project was changed here and on another computer. Both are kept, as two projects.";
+export const CONFLICT = `This project was changed here and on another ${MACHINE}. Both are kept, as two projects.`;
 export const NEWER_WAITS = "A newer copy is in Google Drive. It comes in when you open the project.";
 export const NEWER_OPEN = "A newer copy is in Google Drive. Close this project's tab, then open the project again to get it.";
 export const TRASHED = "This project is no longer in Google Drive.";
