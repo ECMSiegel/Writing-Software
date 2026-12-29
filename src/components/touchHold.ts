@@ -39,6 +39,8 @@ type Press = {
   held: boolean;
   /** The page gets touch events of it too: a finger's always, a pen's on an iPad. */
   touched?: boolean;
+  /** Its lift is no tap: it went too far, or it only stopped a list that still glided. */
+  noTap?: boolean;
   /** Moved after the hold; what a handle has, at once. */
   moved: boolean;
   /** The row of a list that reorders, where it was last seen, and how to give its drag up. */
@@ -189,6 +191,7 @@ export function installTouchHold(): void {
     if (!p.touch) { if (!e.buttons) p.down = false; return; }
     // Both ways of counting: a page that slides under a finger at rest changes `clientX/Y` alone.
     if (!p.moved && Math.min(Math.hypot(e.clientX - p.x, e.clientY - p.y), Math.hypot(e.screenX - p.screenX, e.screenY - p.screenY)) < STRAY) return;
+    p.noTap = true;
     if (!p.held && !p.handle) { window.clearTimeout(p.timer); return; }
     // The row went away from under the finger during the hold: it would lift one row and stand on another.
     if (!p.moved && p.row && hasShifted(p.row)) giveUp(p);
@@ -201,7 +204,7 @@ export function installTouchHold(): void {
     p.down = false;
     window.clearTimeout(p.timer);
     if (p.moved && p.row && hasShifted(p.row)) giveUp(p);
-    if (e.type !== "pointerup" || !p.touch || p.swallow || p.handle || !p.began.defaultPrevented) return;
+    if (e.type !== "pointerup" || !p.touch || p.swallow || p.noTap || p.handle || !p.began.defaultPrevented) return;
     if (!p.target.closest(ITEM)?.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
     // At the `touchend` if there is one: that is where Safari lets a page open a file or a colour panel.
     if (p.touched) tapped = p;
@@ -213,15 +216,17 @@ export function installTouchHold(): void {
   on("resize", () => { if (press?.touch && press.down) giveUp(press); });
   on("blur", (e) => { if (e.target === window) lose(press); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) lose(press); });
+  // The browser lets nobody stop a touch that lands on a gliding list: that one belongs to the scrolling.
+  const heard = (e: TouchEvent) => { if (press) { press.touched = true; press.noTap ||= !e.cancelable; } };
   on("touchstart", (e) => {
     const again = unheard;
     unheard = null;
-    if (!again) { if (press) press.touched = true; return; }
+    if (!again) return heard(e);
     // Alone on the glass: the press that shut it out has long gone.
     if (e.touches.length > 1 || !press?.touched) return;
     lose(press);
     again.target!.dispatchEvent(new PointerEvent("pointerdown", again));
-    if (press) press.touched = true;
+    heard(e);
   });
   // The glass is empty. The press has had its own end by now, or never gets one.
   const empty = (e: TouchEvent) => { const p = press; if (!e.touches.length && p?.touched) window.setTimeout(() => lose(p)); };
