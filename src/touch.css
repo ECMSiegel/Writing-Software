@@ -117,12 +117,4 @@
     position: absolute;
     inset: 0 -12px 0 0;
   }
-
-  /* A notice stays above the on-screen keyboard (--keyboard is its height, set by the writing side). */
-  .notice {
-    bottom: calc(16px + var(--keyboard, 0px));
-  }
-  .error-banner {
-    bottom: calc(100px + var(--keyboard, 0px));
-  }
 }
