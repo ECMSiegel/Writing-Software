@@ -193,11 +193,11 @@ export async function lineUp(page: Page, windows: WindowLines[]): Promise<string
         if (!left && on((t.left + t.right) / 2, 1, true)) continue;
         if (!left && !right) { tell(t, `${say(t, "left")}, ${say(t, "right")}`); continue; }
         // What stands at the right belongs to a row that begins at the left, on one centre line with it.
-        // A row may be two lines high: then the middle of what stands beside it counts, and not one of its lines.
-        const beside = [...(t.el.closest("button, a") ?? t.el).parentElement!.children].some((n) => {
-          const r = n.getBoundingClientRect();
-          return !n.contains(t.el) && Math.abs((r.top + r.bottom) / 2 - t.mid) <= 1.5 && all.some((o) => n.contains(o.el) && holds(o, "left"));
-        });
+        // A row may be some lines high: then the middle of what stands beside it, or beside the group it is in, counts, and not one of its lines.
+        const middle = (n: Element) => { const r = n.getBoundingClientRect(); return Math.abs((r.top + r.bottom) / 2 - t.mid) <= 1.5; };
+        let beside = false;
+        for (let n = t.el.closest("button, a") ?? t.el; n !== frame && !beside && middle(n); n = n.parentElement!)
+          beside = [...n.parentElement!.children].some((o) => o !== n && middle(o) && all.some((x) => o.contains(x.el) && holds(x, "left")));
         if (!left && !trailing && !beside && !all.some((n) => sameRow(t, n) && level(t, n) && holds(n, "left"))) {
           const row = all.filter((n) => n !== t && n.kind !== "rule" && holds(n, "left")).reduce<Thing | null>((a, b) => (!a || Math.abs(b.mid - t.mid) < Math.abs(a.mid - t.mid) ? b : a), null);
           tell(t, row ? `not level with a row: ${Math.abs(t.mid - row.mid).toFixed(1)} px ${t.mid < row.mid ? "above" : "below"} ${row.what}` : "no row begins at the left");

@@ -26,6 +26,14 @@
   --name-width: 243px;
   position: relative;
 }
+/* In a window as narrow as a phone the control stands under its name, and Reset at the end of the name's line. */
+@media (max-width: 600px) {
+  .project-settings .settings-field {
+    --name-width: 100%;
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+}
 .project-settings .settings-label {
   flex: 0 0 var(--name-width);
   font-size: var(--type-body);

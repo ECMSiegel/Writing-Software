@@ -195,7 +195,7 @@ const PLAINLY = `
     const texts = [];
     for (const { id } of (await w.webHome.list()).projects) {
       const p = await w.webHome.loadRaw(id).catch(() => null);
-      for (const e of p?.entries ?? []) if (e.kind === "section") texts.push({ projectId: p.id, projectTitle: p.title, entryId: e.id, entryTitle: e.title, text: e.text });
+      for (const e of p?.entries ?? []) if (e.kind === "section" || e.kind === "fragment") texts.push({ projectId: p.id, projectTitle: p.title, entryId: e.id, entryTitle: e.title, text: e.text });
     }
     if (!texts.length) return [];
     w.seedPreviewSearch(texts);

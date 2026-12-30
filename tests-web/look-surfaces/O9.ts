@@ -50,9 +50,10 @@ const surfaces: LookSurface[] = [
     // The longest of the three: Replace beside Keep both, and the list of files the project itself lacked.
     name: "bring-back-newer",
     async open(page) {
-      // Set up wide: a narrow window hides the sidebar the PDF is added from. The dialog is looked at as asked.
+      // Set up wide: a narrow window hides the sidebar the PDF is added from. From 1440 on Research opens the citation
+      // card, which has no PDF field. The dialog is looked at as asked.
       const size = page.viewportSize()!;
-      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.setViewportSize({ width: 1400, height: 900 });
       await start(page);
       await addPdf(page);
       await losePdf(page);

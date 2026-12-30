@@ -89,6 +89,11 @@ input[type="search"].settings-search.settings-search {
 .settings-field:has(> .stack) .settings-reset {
   top: calc(var(--row-height) / 2);
 }
+@media (max-width: 600px) {
+  .settings-field .settings-reset {
+    top: calc(var(--row-height) / 2);
+  }
+}
 .settings-row .settings-reset {
   order: -1;
 }
