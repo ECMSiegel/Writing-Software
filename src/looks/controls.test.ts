@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAppearanceControls, contrastRatio, readableColour, type AppearanceControls } from "./controls";
+import { applyAppearanceControls, caretOn, contrastRatio, readableColour, type AppearanceControls } from "./controls";
 import { newProject, validateProject } from "../model";
 import { isSwatch, parseAppearance } from "../appearance";
 
@@ -66,6 +66,26 @@ describe("appearance control tokens", () => {
     expect(target.values.get("--desk")).toBe("#112233");
     expect(target.values.get("--type-scale")).toBe("1.2");
     expect(target.values.get("--density")).toBe("1.1");
+  });
+
+  it("leaves a light desk out in dark mode, and keeps a dark one", () => {
+    const desk = (value: string, dark: boolean) => {
+      const target = root();
+      target.values.set("--desk", "look-desk");
+      applyAppearanceControls(target, { ...defaults, desk: value }, dark);
+      return target.values.get("--desk");
+    };
+    expect(desk("#e0e0e0", true)).toBe("look-desk");
+    expect(desk("#e0e0e0", false)).toBe("#e0e0e0");
+    expect(desk("#112233", true)).toBe("#112233");
+  });
+
+  it("leaves a chosen caret out on a page where it would vanish", () => {
+    expect(caretOn("#000000", "#232327")).toBe("");
+    expect(caretOn("#ffffff", "#ffffff")).toBe("");
+    expect(caretOn("#000000", "#ffffff")).toBe("#000000");
+    expect(caretOn("#ff0000", "#232327")).toBe("#ff0000");
+    expect(caretOn("", "#ffffff")).toBe("");
   });
 
   it("can keep the page white in dark mode", () => {

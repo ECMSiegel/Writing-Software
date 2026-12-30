@@ -13,7 +13,7 @@ Rows are drawn by `SettingRow` (src/settings/SettingRow.tsx) except where a note
 |---|---|---|---|---|
 | When Writing Software opens | general.launch | App | Choose between starting on the Projects page or going straight back to the project and tabs you had open. | src/App.tsx:282 (tabs restored only for "tabs"); src/settings/defs/launch.ts:20-21 |
 | New projects | newProject.defaults | App | The page and export settings every new blank project starts with. Use a project you have already set up as the model. | src/settings/defs/defaults.ts:119-122 (Blank or the saved template only); src/settings/SetupBlock.tsx:119 |
-| Setup | setup.file | App | Saves your app-wide settings, shortcuts and own looks to a file, or loads them from one. Settings for a single project, templates and your writing are not included. | src/settings/setupFile.ts:18-27 |
+| Another Mac | setup.file | App | Copies your app-wide settings, shortcuts, own looks and own templates to a file, or brings them in from one. Settings for a single project and your writing are not included. | src/settings/setupFile.ts:18-27 |
 
 ### Appearance
 | Setting (as shown) | id | Reach | Explanation | Checked |

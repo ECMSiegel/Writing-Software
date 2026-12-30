@@ -5,7 +5,7 @@ import { apaInput } from "./apa/input";
 import type { ApaFormatted, ApaInput } from "./apa/types";
 import type { CitationPart } from "./citations";
 import { citationStyleOf, inlineParts, markKind } from "./citationStyle";
-import { resolveCitationContext, type CitationContext, type SectionReferences } from "./noteForms";
+import { firstById, resolveCitationContext, type CitationContext, type SectionReferences } from "./noteForms";
 import type { ResearchData } from "./types";
 
 export type FragmentCitations = {
@@ -34,6 +34,7 @@ export function fragmentApaInput(project: Pick<Project, "entries" | "research">)
 /** Each fragment's numbers, citations and note forms, by the fragment's id. */
 export function fragmentCitations(refs: SectionReferences, research?: ResearchData, apa?: ApaFormatted): Record<string, FragmentCitations> {
   const notes = new Map((research?.footnotes ?? []).map((n) => [n.id, n]));
+  const byId = firstById(research?.footnotes ?? []); // once for all of them
   const isInline = (id: string) => markKind(notes.get(id), research) === "inline";
   return Object.fromEntries(refs.map(({ sectionId, ids: all }) => {
     const ids = [...new Set(all)];
@@ -42,7 +43,7 @@ export function fragmentCitations(refs: SectionReferences, research?: ResearchDa
       inline: citationStyleOf(research) === "apa"
         ? Object.fromEntries(ids.filter(isInline).map((id) => [id, inlineParts(id, apa) ?? inlineParts(id)!]))
         : undefined,
-      context: resolveCitationContext({ order: [], entries: [], research }, [{ sectionId, ids }]),
+      context: resolveCitationContext({ order: [], entries: [], research }, [{ sectionId, ids }], byId),
     }];
   }));
 }

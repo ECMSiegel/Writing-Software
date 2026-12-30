@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
 import { setPageView } from "./pages-helpers";
 import { textPdf } from "../src/research/pdf/testPdfs";
-import { openResearch, openRules } from "./helpers/research";
+import { openResearch, openRules, insertFootnote } from "./helpers/research";
 import { mockCrossref } from "./helpers/crossref";
 
 async function create(page: Page, title: string, template = "Blank") {
@@ -90,7 +90,7 @@ test("text-only footnotes keep the insert-at-cursor flow", async ({ page }) => {
   await editor.fill("Evidence here.");
   await openResearch(page);
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await page
     .getByLabel("Footnote text", { exact: true })
     .fill("A supporting note.");
@@ -120,7 +120,7 @@ test("Sources tab: rules split Zotero, sources and text-only notes; helper texts
       };
     });
 
-  // Zero sources: the Zotero area, one rule, then Citations and notes, with no empty band.
+  // Zero sources: the Zotero area, one rule, then Citation style, with no empty band.
   let g = await geometry();
   expect(g.ruleA!.height).toBeLessThanOrEqual(1);
   expect(g.ruleA!.top).toBeGreaterThan(g.zotero!.bottom);
@@ -499,7 +499,7 @@ test("research hints span the whole field row and the repeat-rule fields are spa
   expect(second.top - first.bottom).toBeGreaterThanOrEqual(4);
 });
 
-test("a note has a visible Note label and room above its field", async ({
+test("a note field is named for assistive technology only, by its placeholder on screen", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -511,15 +511,8 @@ test("a note has a visible Note label and room above its field", async ({
   const field = page.getByLabel("Note", { exact: true });
   await expect(field).toBeVisible();
   await expect(field).toHaveAttribute("placeholder", "Write a note");
-  const label = page.locator(".note-item label", { hasText: /^Note$/ });
-  await expect(label).toBeVisible();
-  const add = await page
-    .getByRole("button", { name: "Add note", exact: true })
-    .evaluate((el) => el.getBoundingClientRect());
-  const labelBox = await label.evaluate((el) => el.getBoundingClientRect());
-  const fieldBox = await field.evaluate((el) => el.getBoundingClientRect());
-  expect(labelBox.top - add.bottom).toBeGreaterThanOrEqual(12);
-  expect(fieldBox.top - labelBox.bottom).toBeGreaterThanOrEqual(0);
+  // The grey "Note" over each field is gone (owner, 2026-12-29).
+  await expect(page.locator(".note-item").getByText("Note", { exact: true })).toHaveCount(0);
 });
 
 test("Notes tab rework: add-note spacing, divider line only between notes, dropdown and delete share a row", async ({
@@ -541,14 +534,17 @@ test("Notes tab rework: add-note spacing, divider line only between notes, dropd
   const notes = page.locator(".note-item");
   await expect(notes).toHaveCount(1);
 
-  // "Add note", --space-4 (16px), the rule, then the notes under their heading
+  // "Add note" is the "+" at the end of the Notes heading's row, its icon on the column's edge; the notes stand under it
   const addBox = await addBtn.boundingBox();
-  const ruleBox = await page.locator(".research-panel hr.research-rule").first().boundingBox();
   const headBox = await page.locator("#looseNotes-heading").boundingBox();
   const note1Box = await notes.nth(0).boundingBox();
-  expect(addBox && ruleBox && headBox && note1Box).toBeTruthy();
-  expect(Math.abs(ruleBox!.y - (addBox!.y + addBox!.height) - 16)).toBeLessThanOrEqual(2);
-  expect(headBox!.y).toBeGreaterThan(ruleBox!.y);
+  // At rest: under the pointer the icon grows.
+  await page.mouse.move(5, 5);
+  await expect.poll(async () => Math.round((await addBtn.locator("svg").boundingBox())!.width * 10) / 10).toBe(16);
+  const plusBox = await addBtn.locator("svg").boundingBox();
+  expect(addBox && plusBox && headBox && note1Box).toBeTruthy();
+  expect(Math.abs(addBox!.y + addBox!.height / 2 - headBox!.y - headBox!.height / 2)).toBeLessThanOrEqual(1);
+  expect(Math.abs(plusBox!.x + plusBox!.width - note1Box!.x - note1Box!.width)).toBeLessThanOrEqual(1);
   expect(note1Box!.y).toBeGreaterThanOrEqual(headBox!.y + headBox!.height);
 
   // Inside note 1: Attach to source dropdown and Delete note share one row (dropdown grows, Delete to its right)
@@ -618,8 +614,6 @@ test("Notes tab: exactly one rendered line between two notes, no two lines withi
       const st = getComputedStyle(el);
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0 || st.visibility === "hidden") continue;
-      // L4: the two sections after the tab's own content are lists of boxed dropdowns, not part of the notes.
-      if (el.closest('[data-fold="citations"], .citation-rules')) continue;
       const tab = !!el.closest(".research-tabs");
       const tag = el.tagName + "." + el.className.toString().slice(0, 30);
       const tw = parseFloat(st.borderTopWidth);
@@ -638,11 +632,11 @@ test("Notes tab: exactly one rendered line between two notes, no two lines withi
     (l) => l.y > n1Bottom - 0.5 && l.y < n2Field!.y + 0.5,
   );
   expect(between.length, "rendered lines between notes: " + dump).toBe(1);
-  // One rule between the Add note button and the first note's first field: the one over the heading.
+  // No rule between the Add note button and the first note's first field.
   const above = lines.filter(
     (l) => !l.tab && l.y > addBox!.y + addBox!.height - 0.5 && l.y < n1Text!.y + 0.5,
   );
-  expect(above.length, "rendered lines above the first note: " + dump).toBe(1);
+  expect(above.length, "rendered lines above the first note: " + dump).toBe(0);
   // No two distinct horizontal lines within 8 px of each other outside the tabs nav.
   const rest = lines.filter((l) => !l.tab);
   const close: unknown[] = [];
@@ -665,7 +659,7 @@ test("Upload PDF stores a standalone PDF with no source, opens beside, survives 
   await expect(page.locator(".research-actions").getByRole("button", { name: "Enter manually" })).toBeVisible();
   await expect(page.locator(".research-pdfs")).toHaveCount(0);
   await expect(page.locator(".research-subhead").filter({ hasText: /^PDFs$/ })).toHaveCount(0);
-  // With nothing listed only Citations and notes has a rule, with no second one around an empty band.
+  // With nothing listed only Citation style has a rule, with no second one around an empty band.
   await expect(page.locator(".research-panel hr.research-rule")).toHaveCount(0);
   // Cancelled picker (no file chosen) creates nothing.
   await input.setInputFiles([]);

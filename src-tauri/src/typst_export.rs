@@ -2,6 +2,7 @@
 //! the pictures reach it as data (`/doc.json`, `/img/<n>`), never as markup. The World below
 //! answers only those files, the template and the fonts it was given; every other path is
 //! refused, so template code cannot read the disk or the network.
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
 use base64::Engine as _;
@@ -221,6 +222,25 @@ fn decode_all(items: Vec<String>, what: &str) -> Result<Vec<Vec<u8>>, EngineErro
         .collect()
 }
 
+/// How long the layout of the last PDF is kept: a proofreader who fixes a word and looks again gets the next one quickly.
+const QUIET: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 1 } else { 300 });
+
+/// The PDFs asked for since the app started.
+static ASKED: AtomicUsize = AtomicUsize::new(0);
+
+/// Typst keeps the layout of every PDF it makes until it is told to forget. This drops what the PDF just made did not
+/// use, and the rest once `QUIET` has passed without another. It has its own thread, so that no PDF waits for it.
+/// `pdf` is that PDF's place in `ASKED`.
+fn forget_layouts(pdf: usize) {
+    let _ = std::thread::Builder::new().spawn(move || {
+        typst::comemo::evict(1);
+        std::thread::sleep(QUIET);
+        if ASKED.load(Ordering::SeqCst) == pdf {
+            typst::comemo::evict(0);
+        }
+    });
+}
+
 /// Runs the engine on a thread with a 64 MiB stack (deep layouts must not overflow the default
 /// one). A panic inside the engine becomes an `internal` error, never a crash.
 fn compile_on_big_stack(
@@ -228,13 +248,16 @@ fn compile_on_big_stack(
     images: Vec<Vec<u8>>,
     fonts: Vec<Vec<u8>>,
 ) -> Result<Vec<u8>, EngineError> {
+    let pdf = ASKED.fetch_add(1, Ordering::SeqCst) + 1;
     let handle = std::thread::Builder::new()
         .stack_size(64 * 1024 * 1024)
         .spawn(move || compile_answer(TEMPLATE, &json, images, fonts))
         .map_err(|e| EngineError::new("internal", format!("could not start the engine thread: {e}")))?;
-    handle
+    let answer = handle
         .join()
-        .unwrap_or_else(|_| Err(EngineError::new("internal", "the engine stopped unexpectedly")))
+        .unwrap_or_else(|_| Err(EngineError::new("internal", "the engine stopped unexpectedly")));
+    forget_layouts(pdf);
+    answer
 }
 
 /// The page's way in. `data` is the JSON text; `images` and `fonts` are base64 strings. The answer

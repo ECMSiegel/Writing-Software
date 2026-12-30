@@ -126,7 +126,7 @@ test("after Custom is chosen the colour input stays unseen and Settings does not
 });
 
 // No word outside its group and no two rows over each other, on every tab, also at the largest text size.
-for (const [width, height, scale] of [[850, 600, 1], [850, 600, 1.2], [1440, 900, 1.2], [2330, 1440, 1.2], [2560, 1440, 1], [2560, 1440, 1.2]] as const) {
+for (const [width, height, scale] of [[850, 600, 1], [850, 600, 1.2], [1440, 900, 1.2], [1500, 1000, 1.2], [2560, 1440, 1], [2560, 1440, 1.2]] as const) {
     test(`every tab fits at ${width}x${height}, text ${scale}`, async ({ page }) => {
       await page.addInitScript((s) => localStorage.setItem("folio.workspace.settings", JSON.stringify({ "text.scale": s, "backup.folder": "/Users/someone/Library/CloudStorage/Dropbox/Writing-Software-Backups" })), scale);
       const dialog = await open(page, "General", { width, height });

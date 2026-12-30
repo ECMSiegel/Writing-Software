@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { JSONContent } from "@tiptap/react";
 import { getSchema } from "@tiptap/core";
 import { EditorState } from "@tiptap/pm/state";
@@ -6,7 +6,7 @@ import { newProject, validateProject, type Annotation, type Entry, type Project 
 import { documentExtensions } from "../editor/extensions";
 import { posOf } from "../test/posOf";
 import { createCommentAnchor, resolveCommentAnchor, withCommentRevisions } from "../editor/commentAnchors";
-import { findFootnotesInProject, findInProject, findRanges, makeSnippet, replaceInContent, replaceInProject } from "./replaceAll";
+import { countedWith, findFootnotesInProject, findInProject, findRanges, makeSnippet, replaceInContent, replaceInProject, type ReplaceOptions } from "./replaceAll";
 
 const plain = { caseSensitive: false, wholeWord: false };
 const para = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
@@ -82,6 +82,28 @@ describe("replaceInContent", () => {
   it("deletes the match when the replacement is empty", () => {
     const out = replaceInContent(doc(para(txt("a cat b"))), "cat ", "", plain);
     expect(out.content.content?.[0].content).toEqual([txt("a b")]);
+  });
+
+  it("replaces across bold, italic and an empty piece, in every place a match can start or end", () => {
+    const bold = [{ type: "bold" }], italic = [{ type: "italic" }];
+    const content = doc(para(txt("c"), txt("a", bold), txt("", bold), txt("t", italic), txt("cat", italic), txt("s c", bold), txt("at", [])));
+    expect(replaceInContent(content, "cat", "hen", plain).content.content?.[0].content).toEqual([
+      txt("hen"), txt("hen", italic), txt("s hen", bold),
+    ]);
+    expect(replaceInContent(content, "cat", "", plain).content.content?.[0].content).toEqual([txt("s ", bold)]);
+  });
+
+  it("compares formatting for each piece of text, not for each letter: a long paragraph is copied in pieces", () => {
+    const words = "the quiet river carried every word we wrote ".repeat(200);
+    const content = doc(para(txt(words), txt(words, [{ type: "italic" }])));
+    const compared = vi.spyOn(JSON, "stringify");
+    const out = replaceInContent(content, "river", "stream", plain);
+    const times = compared.mock.calls.length;
+    compared.mockRestore();
+    expect(out.count).toBe(400);
+    expect(times).toBeLessThan(10); // two for each letter before: about 32,000
+    const changed = words.replaceAll("river", "stream");
+    expect(out.content.content?.[0].content).toEqual([txt(changed), txt(changed, [{ type: "italic" }])]);
   });
 
   it("returns the same node and zero when nothing matches", () => {
@@ -178,6 +200,67 @@ describe("replaceInProject", () => {
     const out = replaceInProject(p, "cat", "hen", plain);
     expect(out.replaced).toBe(0);
     expect(out.project).toBe(p);
+  });
+});
+
+describe("countedWith: when the count can stay while the replacement is typed", () => {
+  const schema = getSchema(documentExtensions());
+  it("gives the replacement itself only when nothing of it can be seen or it is a word that was found", () => {
+    const wholeWord = { caseSensitive: false, wholeWord: true };
+    for (const [word, opts] of [["", plain], [" ", plain], ["\u200b", plain], ["cat", plain], ["CAT", plain], ["Cat", wholeWord]] as const)
+      expect(countedWith("cat", word, opts)).toBe(word);
+    for (const [word, opts] of [["d", plain], ["ca", plain], ["cats", plain], ["the cat", plain], ["CAT", { caseSensitive: true, wholeWord: false }]] as const)
+      expect(countedWith("cat", word, opts)).toBeNull();
+  });
+
+  it("the counts are the same for every replacement it gives null for, with titles and comments that hang on what is typed", () => {
+    // Titles and comments that are nothing but the word, and a section that already reads as typed.
+    const made = (id: string, title: string, words: string) => entry(id, title, doc(para(txt(words))));
+    const entries = [made("a", "cat", "The cat sat."), made("b", "Cat cat", "Cat"), made("c", "One", "nothing here")];
+    const annotations = entries.slice(0, 2).map((e, i): Annotation => {
+      const node = schema.nodeFromJSON(e.content), from = i ? 1 : 5;
+      return { id: e.id, entryId: e.id, quote: node.textBetween(from, from + 3), text: "n", resolved: false, createdAt: "2026-01-01T00:00:00.000Z",
+        kind: "comment", anchor: createCommentAnchor(node, from, from + 3, 3)! };
+    });
+    const p: Project = { ...project(entries), annotations };
+    const counts = (word: string) => { const { replaced, hidden } = replaceInProject(p, "cat", word, { ...plain, titles: true }); return [replaced, hidden]; };
+    for (const word of ["d", "dog", "dog ", "ca", "cats", "the cat", ".", "\u{1F600}"]) {
+      expect(countedWith("cat", word, plain)).toBeNull();
+      expect(counts(word)).toEqual([7, 2]);
+    }
+    // The ones it does not: each of these gives a count of its own.
+    expect([counts(""), counts(" "), counts("\u200b"), counts("Cat")]).toEqual([[2, 0], [2, 0], [4, 2], [6, 1]]);
+  });
+});
+
+describe("countedWith: sections that already read as typed", () => {
+  const schema = getSchema(documentExtensions());
+  // Titles, pages and comments that are the word itself in one case or another, and ones that hold more.
+  const entries = ["River", "river", "River river", "a river runs", "(river)", "x X"].map((words, i) => entry(`e${i}`, words, doc(para(txt(words)))));
+  const annotations = entries.flatMap((e): Annotation[] => {
+    const words = e.title, node = schema.nodeFromJSON(e.content);
+    const note: Annotation = { id: `${e.id}-loose`, entryId: e.id, quote: words, text: "n", resolved: false, createdAt: "2026-01-01T00:00:00.000Z", kind: "comment" };
+    return [note, { ...note, id: `${e.id}-placed`, anchor: createCommentAnchor(node, 1, 1 + words.length, 3)! }];
+  });
+  const p: Project = { ...project(entries), annotations };
+  const counts = (query: string, word: string, opts: ReplaceOptions) => { const { replaced, hidden } = replaceInProject(p, query, word, opts); return `${replaced}, ${hidden} hidden`; };
+
+  it("'River' typed for 'river' counts again: the comment of a section that already says River is not counted", () => {
+    expect([counts("river", "Rive", plain), counts("river", "River", plain), counts("river", "Rivers", plain)]).toEqual(["18, 12 hidden", "17, 11 hidden", "18, 12 hidden"]);
+    expect([countedWith("river", "Rive", plain), countedWith("river", "River", plain), countedWith("river", "Rivers", plain)]).toEqual([null, "River", null]);
+  });
+
+  it("every replacement the count is kept for gives one and the same count", () => {
+    const typed = ["", " ", "\u00a0", "\u200b", "\u0007", ".", "x", "y", "X", "r", "Rive", "river", "River", "RIVER", "Rivers", "riverriver", "a ", "A ", " a", "the river", "stream", "\u00e9", "\u{1F600}"];
+    let kept = 0;
+    for (const query of ["river", "River", "x", "e", "a ", " "])
+      for (const caseSensitive of [false, true]) for (const wholeWord of [false, true]) for (const titles of [false, true]) {
+        const opts = { caseSensitive, wholeWord, titles };
+        const words = typed.filter((word) => countedWith(query, word, opts) === null);
+        kept += words.length;
+        expect([...new Set(words.map((word) => counts(query, word, opts)))], JSON.stringify([query, opts])).toHaveLength(1);
+      }
+    expect(kept).toBeGreaterThan(700);
   });
 });
 

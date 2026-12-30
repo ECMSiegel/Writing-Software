@@ -195,7 +195,7 @@ function repointRemembered(item: Entry, removedId: string, keptId: string, shift
   const origin = item.origin?.sectionId === removedId
     ? { ...item.origin, sectionId: keptId, from: item.origin.from + shift, to: item.origin.to + shift }
     : item.origin;
-  if (!item.uses?.some((use) => use.sectionId === removedId)) return { ...item, origin };
+  if (!item.uses?.some((use) => use.sectionId === removedId)) return origin === item.origin ? item : { ...item, origin };
   const uses = uniqueUses(item.uses.map((use) => use.sectionId === removedId ? { ...use, sectionId: keptId } : use));
   return { ...item, origin, uses };
 }

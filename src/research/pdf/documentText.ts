@@ -1,6 +1,7 @@
 /**
  * Reads the text and printed page labels of a whole PDF (PLAN part PV, D3).
- * The text lives in memory only: a cache keyed by the PDF's asset id, at most 8 documents, oldest first out.
+ * The text lives in memory only: a cache keyed by the PDF's asset id, limited by its size, oldest first out,
+ * and let go when the project it was read for is closed.
  * It is never written to the project, to disk or to any storage.
  */
 import { storage } from "../../storage";
@@ -8,7 +9,9 @@ import { openPdfDocument } from "./pdfjs";
 import { usableLabels } from "./pageLabels";
 import { buildPageText, type DocumentText, type PageText, type PdfTextItem } from "./pageText";
 
-export const MAX_CACHED_DOCUMENTS = 8;
+/** Kept in all, about 16 books of 300 pages. The eight PDFs used last stay whatever their size. */
+const MAX_KEPT_BYTES = 150_000_000;
+const ALWAYS_KEPT_DOCUMENTS = 8;
 /** Fewer normalised characters per page than this on average: the PDF is a scan or has no real text. */
 const MIN_CHARS_PER_PAGE = 20;
 /** More than this share of U+FFFD: the text did not decode. */
@@ -18,6 +21,7 @@ export type LoadOptions = {
   signal?: AbortSignal;
   onProgress?: (done: number, total: number) => void;
   readBytes?: (projectId: string, assetId: string) => Promise<Uint8Array>;
+  keepBytes?: number;
 };
 
 /** Puts the pages of a PDF together as a DocumentText and decides whether it has readable text. */
@@ -71,6 +75,9 @@ async function readDocumentText(
 }
 
 type Entry = {
+  projectId: string;
+  /** Known once the text is read. */
+  bytes: number;
   promise: Promise<DocumentText>;
   controller: AbortController;
   /** Callers that gave a signal and are still waiting; `forever` counts callers with no signal, who never cancel. */
@@ -85,13 +92,23 @@ function drop(assetId: string, entry: Entry) {
   if (cache.get(assetId) === entry) cache.delete(assetId);
 }
 
+/** Lets go of the PDFs longest out of use while more is kept than allowed. */
+function trim(keepBytes: number) {
+  let bytes = 0;
+  [...cache].reverse().forEach(([assetId, entry], newer) => {
+    bytes += entry.bytes;
+    // Whoever is still waiting on the leaving entry gets their text; it is just not kept.
+    if (newer >= ALWAYS_KEPT_DOCUMENTS && bytes > keepBytes) cache.delete(assetId);
+  });
+}
+
 /**
  * The text and labels of one stored PDF, read once per session and kept in memory (the same call for the same asset id
  * returns the same promise). Rejects with the error `storage.readPdf` throws for a missing PDF, or with
  * `PdfReaderUnavailableError`. A caller's signal ends that caller's wait; the reading stops only when every caller has left.
  */
 export function loadDocumentText(projectId: string, assetId: string, options: LoadOptions = {}): Promise<DocumentText> {
-  const { signal, onProgress, readBytes = defaultReadBytes } = options;
+  const { signal, onProgress, readBytes = defaultReadBytes, keepBytes = MAX_KEPT_BYTES } = options;
   if (signal?.aborted) return Promise.reject(abortError());
   let entry = cache.get(assetId);
   if (entry) {
@@ -99,6 +116,8 @@ export function loadDocumentText(projectId: string, assetId: string, options: Lo
     cache.set(assetId, entry);
   } else {
     const made: Entry = {
+      projectId,
+      bytes: 0,
       controller: new AbortController(),
       waiting: 0,
       forever: false,
@@ -108,12 +127,11 @@ export function loadDocumentText(projectId: string, assetId: string, options: Lo
     made.promise = readDocumentText(projectId, assetId, readBytes, made.controller.signal, (done, total) =>
       made.listeners.forEach((listener) => listener(done, total)),
     );
-    made.promise.catch(() => drop(assetId, made));
+    made.promise.then(
+      (text) => { made.bytes = text.pages.reduce((sum, page) => sum + page.bytes, 0); trim(keepBytes); },
+      () => drop(assetId, made),
+    );
     cache.set(assetId, made);
-    while (cache.size > MAX_CACHED_DOCUMENTS) {
-      // Whoever is still waiting on the leaving entry gets their text; it is just not kept.
-      cache.delete(cache.keys().next().value as string);
-    }
     entry = made;
   }
   const current = entry;
@@ -139,6 +157,11 @@ export function loadDocumentText(projectId: string, assetId: string, options: Lo
       (error) => { signal.removeEventListener("abort", leave); reject(error); },
     );
   });
+}
+
+/** Lets go of the text read for a project: called when the project is closed. */
+export function forgetProjectText(projectId: string): void {
+  for (const [assetId, entry] of cache) if (entry.projectId === projectId) cache.delete(assetId);
 }
 
 /** Forgets the kept text of one PDF, or of every PDF when no id is given. */

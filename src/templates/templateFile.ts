@@ -29,12 +29,12 @@ function depthOk(node: unknown, depth = 0): boolean {
   const children = isObject(node) && Array.isArray(node.content) ? node.content : [];
   return children.every((child) => depthOk(child, depth + 1));
 }
-/** The largest setup, look or template file anything here will read. */
+/** The largest look or template file anything here will read. */
 export const MAX_FILE_BYTES = 1_000_000;
 
 /** The object in a setup, look or template file, or why the file is refused; `noun` names the kind in the sentence. */
-export function readEnvelope(text: string, format: string, noun: string): FileResult<{ parsed: Record<string, unknown> }> {
-  if (text.length > MAX_FILE_BYTES) return { ok: false, reason: `The ${noun} file is over 1 MB.` };
+export function readEnvelope(text: string, format: string, noun: string, max = MAX_FILE_BYTES): FileResult<{ parsed: Record<string, unknown> }> {
+  if (text.length > max) return { ok: false, reason: `The ${noun} file is over ${max / 1_000_000} MB.` };
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch { return { ok: false, reason: `The ${noun} file is not valid JSON.` }; }
   if (!isObject(parsed) || parsed.format !== format) return { ok: false, reason: `This is not a Writing Software ${noun} file.` };

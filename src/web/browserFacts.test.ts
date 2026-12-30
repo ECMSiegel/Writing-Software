@@ -7,9 +7,8 @@ let cameIn: number | null = null;
 let journal = false;
 let last: { at: string; revision: number; outcome: "handed" } | null = null;
 vi.mock("../storage", () => ({
-  storage: { list: async () => ({ projects: [{ id: "p", title: "Book", updatedAt: "2026-12-01T00:00:00.000Z" }] }) },
+  storage: { list: async () => ({ projects: [{ id: "p", title: "Book", updatedAt: "2026-12-01T00:00:00.000Z", ...stored }] }) },
 }));
-vi.mock("../storeHomes/home", () => ({ home: () => ({ kind: "web", loadRaw: async () => stored }) }));
 vi.mock("../carry/sync", () => ({ readSync: () => sync }));
 vi.mock("../carry/lastCopy", () => ({ readLastCopy: () => last, readCameIn: () => cameIn }));
 vi.mock("../app/sessionState", () => ({ hasJournal: () => journal }));

@@ -36,7 +36,7 @@ export const sidebarFloating = defineSetting<boolean>({
   id: "sidebar.floating",
   help: "Puts the sidebar in the left margin with no panel behind it, and shows the citation card in place of the research panel, when the margins are wide enough.",
   reach: "app",
-  default: false,
+  default: true,
   parse: parseBool,
   label: "Floating sidebar and research",
   tab: "appearance",

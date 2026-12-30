@@ -34,7 +34,6 @@ function input(stored: StoredDocumentSettings | undefined, layout: PageLayout = 
     shownTopGap: 0,
     sheets: 1,
     fitScale: 1,
-    caretColourValue: null,
     selectionColourValue: null,
     documentSettings: stored,
   };

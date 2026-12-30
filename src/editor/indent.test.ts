@@ -3,7 +3,7 @@ import { Editor, getSchema, type JSONContent } from "@tiptap/core";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { documentExtensions } from "./extensions";
 import { shortcutsOf } from "../test/shortcutsOf";
-import { indentKeys, indentTextSelection, parseInches, stepIndent } from "./indent";
+import { changeIndent, indentKeys, indentTextSelection, parseInches, stepIndent } from "./indent";
 
 const schema = getSchema(documentExtensions());
 
@@ -85,6 +85,35 @@ describe("indent selection behavior", () => {
     const reversed = applySelectionIndent(1, -1, 0, increased);
     expect(reversed.firstLineIndent).toBe("0");
     expect(reversed.indentLeft).toBeNull();
+  });
+});
+
+describe("taking off the first-line indent that Tab gave", () => {
+  const own = applySelectionIndent(1, 1, 0);
+  const doc = (...paragraphs: Record<string, string | null>[]): JSONContent => ({
+    type: "doc",
+    content: paragraphs.map((attrs) => ({ type: "paragraph", attrs, content: [{ type: "text", text: "Some words." }] })),
+  });
+
+  it("works with Shift+Tab wherever the caret is", () => {
+    expect(own.firstLineIndent).toBe("0.5in");
+    for (const position of [1, 2, 19]) expect(applySelectionIndent(position, -1, 0, own).firstLineIndent).toBe("0");
+  });
+
+  it("works with the Decrease indent button, for every selected paragraph", () => {
+    const { editor } = makeIndentEditor(doc(own, { indentLeft: "1in", firstLineIndent: "0.5in" }, {}));
+    editor.commands.selectAll();
+    const read = () => editor.getJSON().content!.map((p) => [p.attrs!.indentLeft, p.attrs!.firstLineIndent]);
+    changeIndent(editor, -1);
+    expect(read()).toEqual([[null, "0"], ["0.5in", "0.5in"], [null, null]]);
+    changeIndent(editor, -1);
+    changeIndent(editor, -1);
+    expect(read()).toEqual([[null, "0"], ["0", "0"], [null, null]]);
+    editor.destroy();
+  });
+
+  it("leaves the first-line indent of the document's own look alone inside a paragraph", () => {
+    expect(applySelectionIndent(5, -1, 0.5).firstLineIndent).toBeNull();
   });
 });
 

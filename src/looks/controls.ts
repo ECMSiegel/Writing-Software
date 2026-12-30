@@ -45,6 +45,10 @@ export function readableColour(value: string, paper: string, dark: boolean): str
 export const paperFor = (dark: boolean, lookPaper?: string): string =>
   lookPaper && HEX.test(lookPaper.trim()) ? lookPaper.trim() : dark ? PAPER.dark : PAPER.light;
 
+/** A chosen caret colour as the page can show it: "" (the page's own) where it would all but vanish, as a black one does on a dark page. */
+export const caretOn = (caret: string, page: string): string =>
+  HEX.test(caret) && HEX.test(page) && contrastRatio(caret, page) >= 2 ? caret : "";
+
 /** Apply explicit appearance choices over the selected look. Defaults leave its tokens intact. */
 export function applyAppearanceControls(
   root: { style: Pick<CSSStyleDeclaration, "setProperty" | "removeProperty"> },
@@ -66,7 +70,8 @@ export function applyAppearanceControls(
     // The chosen comment's tint is the sheet's too: the light one is too strong under light text (styles.css).
     root.style.setProperty("--comment-hl-selected", lightPage ? "#ffd60a8c" : "#ffd60a58");
   }
-  if (HEX.test(values.desk)) root.style.setProperty("--desk", values.desk);
+  // Words stand on the desk too (the floating sidebar): a light one chosen for the day is left out in dark mode.
+  if (HEX.test(values.desk) && (!dark || contrastRatio(values.desk, "#ededf0") >= 4.5)) root.style.setProperty("--desk", values.desk);
 
   // Defaults leave the look's own size and density alone. Type tokens clamp at 12 px in styles.css.
   if (values.scale !== 1) root.style.setProperty("--type-scale", String(values.scale));

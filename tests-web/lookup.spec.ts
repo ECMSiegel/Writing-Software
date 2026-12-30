@@ -55,3 +55,20 @@ test("the citation card says the same", async ({ page }) => {
   const card = page.locator(".citation-card");
   await expect(card).toContainText(PRIVACY);
 });
+
+test("a service that takes the call and never answers is given up after 12 seconds, and nothing typed is lost", async ({ page }) => {
+  await start(page);
+  await page.route("https://api.crossref.org/**", () => {});
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  const box = page.getByRole("textbox", { name: "DOI, ISBN, or PubMed address" });
+  await box.fill("10.1234/example");
+  const asked = Date.now();
+  await box.press("Enter");
+  await expect(page.locator(".research-status")).toContainText("Looking up...");
+  await expect(page.locator(".research-status")).toContainText("Couldn't reach Crossref -- check the connection and try again", { timeout: 20_000 });
+  expect(Date.now() - asked).toBeGreaterThan(11_000);
+  await expect(box).toBeEnabled();
+  await expect(box).toHaveValue("10.1234/example");
+  await page.getByRole("button", { name: "Enter manually" }).click();
+  await expect(page.getByLabel("Title", { exact: true })).toBeVisible();
+});

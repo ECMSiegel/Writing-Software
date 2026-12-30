@@ -85,7 +85,7 @@
   color: var(--text);
 }
 .library .drop-target .library-empty {
-  padding-left: var(--space-3);
+  padding-left: var(--space-4); /* under the words of "Start new project" */
 }
 
 /* Empty state: one sentence and text controls, no illustration. */

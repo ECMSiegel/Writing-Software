@@ -5,6 +5,7 @@ import { chooseSetup, closeDocumentSetup, openDocumentSetup, setupRow } from "./
 import { deleteFromSidebar, editorOf, redoKey, row, setup, titles, undoKey } from "./helpers/sidebarUndo";
 import { pressAppUndo } from "./helpers/tab";
 import { storedProjects } from "./helpers/sectionScroll";
+import { insertFootnote } from "./helpers/research";
 
 // ED-9: Shift+Cmd+Z and the toolbar Redo redo a project change, and Cmd+Z works from a sidebar row.
 const rowButton = (page: Page, title: string) => row(page, title).locator(".entry-main");
@@ -117,7 +118,7 @@ test.describe("ED-10 redo for every kind of project change", () => {
     await editor.fill("Evidence here.");
     await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
     await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-    await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+    await insertFootnote(page);
     await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);
     await cycle(
       page,

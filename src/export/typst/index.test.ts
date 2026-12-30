@@ -3,9 +3,9 @@ import type { JSONContent } from "@tiptap/react";
 import { newProject } from "../../model";
 import type { ExportProject } from "../document";
 import type { ExportFontSource } from "../fontSource";
+import { toBase64 } from "../../assets/assets";
 import { imageAssets, PNG_ID } from "../media-fixtures";
 import * as fontsModule from "./fonts";
-import { bytesToBase64 } from "./bytes";
 import { exportTypstPdf, TYPST_FAILED, TYPST_NO_FONTS } from "./index";
 import type { TypstData, TypstText } from "./types";
 
@@ -60,8 +60,8 @@ describe("exportTypstPdf", () => {
     expect(data.version).toBe(1);
     expect(data.blocks.some((b) => b.kind === "image")).toBe(true);
     expect(args.images).toHaveLength(1);
-    expect(args.images[0]).toBe(bytesToBase64(imageAssets().get(PNG_ID)!.bytes));
-    expect(args.fonts).toEqual(faces.map(bytesToBase64));
+    expect(args.images[0]).toBe(toBase64(imageAssets().get(PNG_ID)!.bytes));
+    expect(args.fonts).toEqual(faces.map(toBase64));
 
     expect(blob).toBeInstanceOf(Blob);
     expect(blob.type).toBe("application/pdf");
@@ -148,17 +148,6 @@ describe("exportTypstPdf", () => {
     expect(planFonts).toHaveBeenCalledTimes(1);
     expect(planFonts.mock.calls[0][0]).toBe(pr);
     expect(planFonts.mock.calls[0][2]).toBe(source);
-  });
-
-  it("g: bytesToBase64 of 100,000 bytes decodes back to the same bytes", () => {
-    const bytes = Uint8Array.from({ length: 100_000 }, (_, i) => (i * 31 + (i >> 8)) & 0xff);
-    const text = bytesToBase64(bytes);
-    expect(text).toMatch(/^[A-Za-z0-9+/]*={0,2}$/);
-    const back = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-    expect(back.length).toBe(bytes.length);
-    expect(Buffer.from(back).equals(Buffer.from(bytes))).toBe(true);
-    expect(bytesToBase64(new Uint8Array(0))).toBe("");
-    expect(bytesToBase64(Uint8Array.from([1]))).toBe(btoa("\x01"));
   });
 
   it("APA: the citations are formatted first and the data names the APA layout", async () => {

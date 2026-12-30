@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { showTuckedSidebar } from "./helpers/settings";
 import { create } from "./pages-helpers";
+import { insertFootnote } from "./helpers/research";
 
 test("slide back through automatic saves, see the earlier text, restore it with a safety snapshot", async ({ page }) => {
   await create(page, "Slider history");
@@ -88,7 +89,7 @@ test("a footnote mark in the recovery preview shows its number, not a question m
   await editor.fill("Evidence here.");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await page.getByLabel("Footnote text", { exact: true }).fill("A text-only note");
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);
   // Two more automatic saves after the note, so the preview holds a state with the footnote either way.

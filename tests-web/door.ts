@@ -9,6 +9,12 @@ import type { createPendingPdf } from "../src/assets/pdf";
 import type { fingerprint } from "../src/carry/fingerprint";
 import type { unpackCarryFile } from "../src/carry/unpack";
 import type { LIMITS } from "../src/carry/manifest";
+import type { bringBack } from "../src/carry/bringBack";
+import type { packCarryFile } from "../src/carry/pack";
+import type { readStoredBundle } from "../src/carry/bundle";
+import type { writeSync } from "../src/carry/sync";
+import type { readBrowserFacts } from "../src/web/browserFacts";
+import type { searchProjects, seedPreviewSearch } from "../src/native/search";
 
 /**
  * A way to call the web store itself: the built app exposes nothing, and nothing is added to it for tests. The real
@@ -24,6 +30,9 @@ declare global {
       createPendingAsset: typeof createPendingAsset; createPendingPageCopy: typeof createPendingPageCopy;
       createPendingPdf: typeof createPendingPdf;
       fingerprint: typeof fingerprint; unpackCarryFile: typeof unpackCarryFile; LIMITS: typeof LIMITS;
+      bringBack: typeof bringBack; packCarryFile: typeof packCarryFile; readStoredBundle: typeof readStoredBundle;
+      writeSync: typeof writeSync; readBrowserFacts: typeof readBrowserFacts;
+      searchProjects: typeof searchProjects; seedPreviewSearch: typeof seedPreviewSearch;
     };
   }
 }
@@ -39,8 +48,15 @@ import { createPendingPdf } from "/src/assets/pdf.ts";
 import { fingerprint } from "/src/carry/fingerprint.ts";
 import { unpackCarryFile } from "/src/carry/unpack.ts";
 import { LIMITS } from "/src/carry/manifest.ts";
+import { bringBack } from "/src/carry/bringBack.ts";
+import { packCarryFile } from "/src/carry/pack.ts";
+import { readStoredBundle } from "/src/carry/bundle.ts";
+import { writeSync } from "/src/carry/sync.ts";
+import { readBrowserFacts } from "/src/web/browserFacts.ts";
+import { searchProjects, seedPreviewSearch } from "/src/native/search.ts";
 window.door = { storage, webHome, SaveQueue, newProject, entry, createPendingAsset, createPendingPageCopy, createPendingPdf,
-  fingerprint, unpackCarryFile, LIMITS };
+  fingerprint, unpackCarryFile, LIMITS, bringBack, packCarryFile, readStoredBundle, writeSync, readBrowserFacts,
+  searchProjects, seedPreviewSearch };
 `;
 
 let script: Promise<string> | null = null;

@@ -125,6 +125,7 @@ describe("storage adapter - desktop native", () => {
           revision: p.revision,
           order: p.order,
           research: p.research,
+          sidebarHidden: ["contents"],
           entryIds: p.entries.map((e) => e.id),
         },
         entries: p.entries,

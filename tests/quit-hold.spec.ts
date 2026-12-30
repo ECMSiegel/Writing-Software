@@ -353,6 +353,58 @@ test("a word typed while the readable copies are written is counted on the Proje
   await expect(page.locator(".outline-row").filter({ hasText: "Quit" }).locator(".col-words")).toHaveText("2");
 });
 
+test("the list of projects is asked for once at a launch and on a return to Projects, and not when a project opens", async ({ page }) => {
+  await two(page);
+  const asked = async (act: () => Promise<void>) => {
+    const before = await sent(page, "list_projects");
+    await act();
+    await page.waitForTimeout(500);
+    return (await sent(page, "list_projects")) - before;
+  };
+  expect(await asked(() => page.locator(".tabs-library").click())).toBe(1);
+  expect(await asked(async () => {
+    await tab(page, "Other").click();
+    await expect(editor(page)).toContainText("Elsewhere.");
+  })).toBe(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Start new project" }).waitFor();
+  await page.waitForTimeout(500);
+  // The development build runs a launch twice, so it is counted against the folder's path, which a launch asks for once.
+  expect(await sent(page, "list_projects")).toBe(await sent(page, "storage_path"));
+});
+
+test("a project made while the first list is still on its way stays in Open Recent and the Dock menu", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    const inner = w.__TAURI_INTERNALS__.invoke;
+    const late = new Promise<void>((go) => (w.__arrive = go));
+    let first = true;
+    w.__TAURI_INTERNALS__.invoke = async (name: string, args: unknown) => {
+      if (name === "set_dock_recent") w.__dock = JSON.stringify(args);
+      const answer = await inner(name, args); // what the disk held when the list was asked for
+      if (name === "list_projects" && first) {
+        first = false;
+        await late;
+        w.__arrived = true;
+      }
+      return answer;
+    };
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Start new project" }).click();
+  await page.getByRole("button", { name: "Blank", exact: true }).click();
+  await page.getByLabel("Project title").fill("Made meanwhile");
+  await page.getByRole("button", { name: /^(Save|Create)$/ }).click();
+  await expect(tab(page, "Made meanwhile")).toBeVisible();
+  const recent = () => page.evaluate(() => `${localStorage.getItem("personal-word.recentProjects")} ${(window as any).__dock}`);
+  await expect.poll(recent).toMatch(/Made meanwhile.*Made meanwhile/);
+  await page.evaluate(() => (window as any).__arrive());
+  await page.waitForFunction(() => (window as any).__arrived);
+  await page.waitForTimeout(500);
+  expect(await recent()).toMatch(/Made meanwhile.*Made meanwhile/);
+  expect(await recent()).not.toContain("Quit"); // the stand-in's disk began empty again
+});
+
 // F8: the readable copies of a project that is not on screen.
 test("Retry keeps the message about another project's readable copies until those are written", async ({ page }) => {
   await two(page);
@@ -409,4 +461,16 @@ test("the message about another project's readable copies can be closed, and com
   await expect(editor(page)).toContainText("Kept.");
   await fails();
   await expect(banner(page)).toContainText("for “Quit”");
+});
+
+test("a project that is not on screen has its readable copies written before it goes to Recently deleted", async ({ page }) => {
+  await two(page);
+  await page.locator(".tabs-library").click();
+  await expect(page.getByRole("button", { name: "Delete project Other" })).toBeAttached();
+  const before = await mac(page, (m) => m.sent.length);
+  await page.getByRole("button", { name: "Delete project Other" }).click();
+  await expect.poll(() => sent(page, "delete_project")).toBe(1);
+  const calls = (await mac(page, (m) => m.sent)).slice(before);
+  expect(calls).toContain("flush_mirrors");
+  expect(calls.indexOf("flush_mirrors"), calls.join(", ")).toBeLessThan(calls.indexOf("delete_project"));
 });

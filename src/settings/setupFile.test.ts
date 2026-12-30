@@ -4,7 +4,8 @@ import "./registry";
 import { SETTINGS_MAP_KEY, allSettings, hasStoredSetting, readSetting, resetSetting, useStorage, writeSetting } from "./store";
 import { launch } from "./defs/launch";
 import { focusHideToolbar as hideToolbarSetting } from "./defs/focus";
-import { exportSetup, importSetup, loadSetup, makeUndo } from "./setupFile";
+import { exportSetup, importSetup, loadSetup, makeUndo, templatesLeftOut } from "./setupFile";
+import { defaultDocumentSettings } from "../research/types";
 import { setInterfaceFont } from "../fonts/registry";
 import { current, finishNotice } from "../components/noticeQueue";
 import { customLooks, saveCustomLook } from "../looks/looks";
@@ -176,8 +177,8 @@ describe("saved defaults must leave a project that opens", () => {
     expect(() => { r = importSetup(text); }).not.toThrow();
     expect(r?.ok).toBe(false);
   });
-  it("refuses a file over 1 MB", () => {
-    expect(importSetup(file() + " ".repeat(1_000_001)).ok).toBe(false);
+  it("refuses a file over 10 MB", () => {
+    expect(importSetup(file() + " ".repeat(10_000_001)).ok).toBe(false);
     expect(importSetup(file()).ok).toBe(true);
   });
 });
@@ -456,5 +457,61 @@ describe("a custom look shown under a free name (native fixes, 2026-12-07)", () 
     expect(JSON.parse(text).looks[0].name).toBe("Default");
     expect(loadSetup(text).ok).toBe(true);
     expect(customLooks().map((l) => l.id)).toEqual(["default-2"]);
+  });
+});
+
+describe("own templates travel in a setup file", () => {
+  const T = (name: string, title = "One") => ({ id: `id-${name}`, name, description: "Mine.", custom: true, settings: defaultDocumentSettings, sections: [{ title, content: { type: "doc", content: [{ type: "paragraph" }] } }] });
+  const own = () => JSON.parse(store.data.get("personal-word.templates")!) as { id: string; name: string; sections: { title: string }[] }[];
+  const keep = (...templates: unknown[]) => store.data.set("personal-word.templates", JSON.stringify(templates));
+  beforeEach(() => { vi.stubGlobal("localStorage", store); return () => vi.unstubAllGlobals(); });
+
+  it("the file holds them, and has no such part when there are none", () => {
+    expect(JSON.parse(exportSetup())).not.toHaveProperty("templates");
+    keep(T("Thesis"));
+    expect(JSON.parse(exportSetup()).templates.map((t: { name: string }) => t.name)).toEqual(["Thesis"]);
+  });
+  it("one already there is skipped, a different one of the same name gets a number, also when it is loaded twice", () => {
+    keep(T("Thesis"));
+    const text = exportSetup();
+    expect(loadSetup(text).ok).toBe(true);
+    expect(own().map((t) => t.name)).toEqual(["Thesis"]);
+    keep(T("Thesis", "Other"));
+    for (let i = 0; i < 2; i++) expect(loadSetup(text).ok).toBe(true);
+    expect(own().map((t) => [t.name, t.sections[0].title])).toEqual([["Thesis", "Other"], ["Thesis 2", "One"]]);
+    expect(own()[0].id).not.toBe(own()[1].id);
+  });
+  it("Undo takes back the ones it added and no other", () => {
+    keep(T("Thesis"), T("Letter"));
+    const text = exportSetup();
+    keep(T("Letter"));
+    const loaded = loadSetup(text);
+    expect(own().map((t) => t.name)).toEqual(["Letter", "Thesis"]);
+    keep(...own(), T("Later"));
+    expect(loaded.ok && loaded.undo()).toEqual({ ok: true });
+    expect(own().map((t) => t.name)).toEqual(["Letter", "Later"]);
+  });
+  it("one bad template refuses the whole file and changes nothing", () => {
+    for (const templates of [[T("Good"), { ...T("Bad"), sections: [] }], ["text"], [null], {}]) {
+      const before = JSON.stringify([...store.data]);
+      expect(importSetup(file({ settings: { "general.launch": "tabs" }, templates })).ok).toBe(false);
+      expect(JSON.stringify([...store.data])).toBe(before);
+    }
+  });
+  it("one this version cannot read is left out and named, so the file still loads", () => {
+    keep(T("Good"), { ...T("Broken"), sections: [] });
+    expect(templatesLeftOut()).toEqual(["Broken"]);
+    const text = exportSetup();
+    expect(JSON.parse(text).templates.map((t: { name: string }) => t.name)).toEqual(["Good"]);
+    expect(importSetup(text).ok).toBe(true);
+  });
+  it("a store with no room for them refuses the whole file", () => {
+    keep(T("Thesis"));
+    const text = exportSetup();
+    keep();
+    store.setItem = () => { throw new DOMException("full", "QuotaExceededError"); };
+    const before = JSON.stringify([...store.data]);
+    expect(importSetup(text)).toMatchObject({ ok: false });
+    expect(JSON.stringify([...store.data])).toBe(before);
   });
 });

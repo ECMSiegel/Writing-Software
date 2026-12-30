@@ -20,11 +20,14 @@
   line-height: 1.6;
   color: var(--muted);
 }
-/* One label column: the label is a fixed 180 px (181 only for a name that needs it: "When Writing Software opens" is 180.03); the control after it is at most 300 px (the longest dropdown value, the exported typeface, needs about 280). */
+/* The name and Reset share the space before the control, even when the row has no Reset.
+   At the wide window's 555 px per column this leaves 300 px for the field. */
+.project-settings .settings-field {
+  --name-width: 243px;
+  position: relative;
+}
 .project-settings .settings-label {
-  flex: 0 0 auto;
-  min-width: 180px;
-  max-width: 181px;
+  flex: 0 0 var(--name-width);
   font-size: var(--type-body);
   color: var(--text);
 }
@@ -40,9 +43,9 @@ input.number-field.number-field {
   font-size: var(--type-body);
   line-height: 1.5;
 }
-/* Dropdowns and the date field fill the 300 px control column. A word-list box takes the rest of its row. */
+/* The field fills its column up to the scope mark, when present. */
 .project-settings .settings-field > :is(.dropdown, input:not([type="number"]):not([type="checkbox"]):not(.settings-wide)) {
-  flex: 0 1 300px;
+  flex: 1 1 0;
   min-width: 0;
 }
 .project-settings .settings-field > .settings-wide {

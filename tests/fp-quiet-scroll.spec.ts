@@ -1,11 +1,12 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { create, keepAsFragment } from "./pages-helpers";
+import { enterSource, openResearch } from "./helpers/research";
 import { showTuckedSidebar } from "./helpers/settings";
 import { showAids } from "./helpers/toolbarMenus";
 
 // FP23: panels and menus hide the Mac scroll bar; inner scrollers fade their cut edges, framed
-// surfaces (dialogs, popovers, menus) do not. The writing page, Read, Bibliography and the
-// Projects list keep the bar.
+// surfaces (dialogs, popovers, menus) do not. The writing page, a version, Bibliography and the
+// Projects list hide it too, without a fade (owner, 30 Dec 2026).
 test.use({ viewport: { width: 1100, height: 600 } });
 
 const state = (loc: Locator) =>
@@ -144,7 +145,7 @@ test("the Prose issues list hides its bar and fades", async ({ page }) => {
   await expectKeysScroll(page, list, "Prose issues");
 });
 
-test("History: the Versions panel hides the bar with no fade; the version pages keep the Mac bar", async ({ page }) => {
+test("History: the Versions panel hides the bar with no fade; the version pages hide theirs too", async ({ page }) => {
   await create(page, "Quiet history");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
   await editor.fill(Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1} of the long snapshot.`).join("\n"));
@@ -160,12 +161,12 @@ test("History: the Versions panel hides the bar with no fade; the version pages 
   expect(aside.bar, "Versions panel scrollbar-width").toBe("none");
   expect(aside.top || aside.bottom || aside.mask !== "none", "Versions panel has no fade").toBe(false);
   await versions.getByRole("button", { name: /Long one/ }).click();
-  // A version opens as pages in the main area (FP3C): a document surface like Read, so the Mac bar stays.
+  // A version opens as pages in the main area (FP3C): a document surface like Read.
   const pages = page.locator(".version-pages");
   await expect(pages).toBeVisible();
   const shown = await state(pages);
   expect(shown.overflows, "version pages scroll").toBe(true);
-  expect(shown.bar, "version pages").toBe("auto");
+  expect(shown.bar, "version pages").toBe("none");
 });
 
 test("Find in project results hide their bar and fade", async ({ page }) => {
@@ -207,9 +208,32 @@ test("the project Settings panel, the sidebar and the Research panel hide their 
   await expectQuiet(page, page.locator(".settings-page .tabs-set > .tabs-panel"), "project Settings panel");
 });
 
-test("the writing page and the Projects list keep the Mac bar", async ({ page }) => {
-  await create(page, "Kept bars");
-  expect((await state(page.locator(".writer-scroll").first())).bar).toBe("auto");
+// A Mac with a mouse plugged in draws bars that stay and take room; Playwright hides Chromium's unless told not to.
+test("where bars take room the writing, Bibliography and the Projects list show none, and still scroll", async ({ playwright, browserName, baseURL }) => {
+  const browser = await playwright[browserName].launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  const page = await browser.newPage({ baseURL, viewport: { width: 1100, height: 600 } });
+  const expectNoBar = async (selector: string) => {
+    const scroller = page.locator(selector).first();
+    await expect(scroller).toBeVisible();
+    expect(await scroller.evaluate((el: HTMLElement) => {
+      const style = getComputedStyle(el);
+      return el.offsetWidth - el.clientWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+    }), selector).toBe(0);
+    expect((await state(scroller)).bar, selector).toBe("none");
+  };
+  await create(page, "No bars");
+  await page.getByRole("textbox", { name: "Writing editor" }).fill(words("line", 90));
+  await expectNoBar(".writer-scroll");
+  await page.locator(".writer-scroll").first().hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(async () => (await state(page.locator(".writer-scroll").first())).scrollTop).toBeGreaterThan(0);
+  await showTuckedSidebar(page);
+  await openResearch(page);
+  await enterSource(page, "Coastal Methods");
+  await showTuckedSidebar(page);
+  await page.locator(".sidebar").getByRole("button", { name: "Bibliography", exact: true }).click();
+  await expectNoBar(".bibliography-page");
   await page.getByRole("button", { name: "Projects", exact: true }).click();
-  expect((await state(page.locator(".library").first())).bar).toBe("auto");
+  await expectNoBar(".library");
+  await browser.close();
 });

@@ -6,7 +6,7 @@ import { projectAssetRefs } from "../../assets/refs";
 import type { AssetId, PendingAsset } from "../../assets/types";
 import { checkCount } from "../../carry/manifest";
 import { lacking, neededFiles } from "../../carry/neededFiles";
-import type { CompleteBundle, RecoveryCopy, StoreHome, StoredMeta } from "../types";
+import type { CompleteBundle, FoundSection, RecoveryCopy, StoreHome, StoredMeta } from "../types";
 import { type StoreName, ask, openWebDb, tx, within } from "./idb";
 import { readLibrary, writeLibrary } from "./library";
 import { requestPersistence } from "../../web/persist";
@@ -85,10 +85,26 @@ function parsed<T>(text: string): T {
   }
 }
 
+/** Where a project came from; undefined where its header cannot be read. Only a header that names an origin is parsed. */
+function originOf(id: string, headerText: string): string | undefined {
+  if (!headerText.includes('"originId"')) return id;
+  try {
+    return parsed<Header>(headerText).originId ?? id;
+  } catch {
+    return undefined;
+  }
+}
+
 function assemble(headerText: string, texts: (string | undefined)[]): Project {
   const { entryIds, ...header } = parsed<Header>(headerText);
   if (texts.length !== entryIds.length || texts.some((text) => text === undefined)) throw new Error(INCOMPLETE);
   return { ...header, entries: texts.map((text) => parsed<Entry>(text!)) };
+}
+
+/** The projects that are not in Recently deleted, the latest edit first. */
+async function liveRows(t: IDBTransaction): Promise<ProjectRow[]> {
+  const rows: ProjectRow[] = await ask(t.objectStore("projects").getAll());
+  return rows.filter((row) => !row.asideAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 /** The stored texts of a project's entries, in the row's order. */
@@ -97,6 +113,17 @@ async function entryTexts(t: IDBTransaction, row: ProjectRow): Promise<(string |
   const byId = new Map(rows.map((e) => [e.id, e.data]));
   return row.entries.map((e) => byId.get(e.id));
 }
+/** A project's sections and fragments, the two the Mac searches, each with its words in small letters (ς as σ, the same letter); none where any part of the project cannot be read. */
+async function sectionsOf(t: IDBTransaction, row: ProjectRow): Promise<{ id: string; low: string; section: Entry }[]> {
+  const texts = await entryTexts(t, row);
+  try {
+    return assemble(row.header, texts).entries.flatMap((e) =>
+      e.kind === "section" || e.kind === "fragment" ? [{ id: e.id, low: lowered(e.text), section: e }] : []);
+  } catch {
+    return [];
+  }
+}
+const lowered = (text: string) => text.toLowerCase().replaceAll("ς", "σ");
 async function blobTexts(t: IDBTransaction, projectId: string, keys: string[]): Promise<(string | undefined)[]> {
   const rows: (BlobRow | undefined)[] = await Promise.all(
     keys.map((key) => ask(t.objectStore("blobs").get([projectId, key]))),
@@ -362,9 +389,13 @@ async function importComplete(bundle: CompleteBundle): Promise<{ revision: numbe
     for (const row of rows) t.objectStore("assets").put(row);
     await requireFiles(t, next, true);
     await putState(t, old, next, crypto.randomUUID());
+    const put = new Set<string>(); // versions share most of their texts
     for (const { row, texts } of kept) {
       for (const { blob, data } of texts)
-        t.objectStore("blobs").put({ projectId: id, key: blob, data } satisfies BlobRow);
+        if (!put.has(blob)) {
+          put.add(blob);
+          t.objectStore("blobs").put({ projectId: id, key: blob, data } satisfies BlobRow);
+        }
       t.objectStore("snapshots").put({ ...row, blobs: texts.map((e) => e.blob) } satisfies SnapshotRow);
     }
   });
@@ -378,15 +409,39 @@ export const webHome: StoreHome = {
   readLibrary,
   writeLibrary,
   async list() {
-    const rows: ProjectRow[] = await run(["projects"], "readonly", (t) => ask(t.objectStore("projects").getAll()));
-    const projects = rows
-      .filter((row) => !row.asideAt)
-      .map(({ id, title, createdAt, updatedAt, wordCount, sectionCount }) =>
-        ({ id, title, createdAt, updatedAt, wordCount, sectionCount }))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const projects = (await run(["projects"], "readonly", liveRows))
+      .map(({ id, title, createdAt, updatedAt, wordCount, sectionCount, revision, header }) =>
+        ({ id, title, createdAt, updatedAt, wordCount, sectionCount, revision, originId: originOf(id, header) }));
     // Never a "damaged" one: that row's Set aside button calls delete, which erases here.
     return { projects, damaged: [] };
   },
+  /** One transaction, so all of it is of one moment. Every save, from any tab, gives a project a new writeId. */
+  findSections: (needle, limit, kept, stop) => run(["projects", "entries"], "readonly", async (t) => {
+    const wordsIn = async (row: ProjectRow): Promise<{ id: string; low: string; section?: Entry }[]> => {
+      const known = kept.get(row.id);
+      if (known?.writeId === row.writeId) return known.sections;
+      const sections = await sectionsOf(t, row);
+      kept.set(row.id, { writeId: row.writeId, sections: sections.map(({ id, low }) => ({ id, low })) });
+      return sections;
+    };
+    const textOf = async (projectId: string, id: string) => {
+      const { data }: EntryRow = await ask(t.objectStore("entries").get([projectId, id]));
+      return parsed<Entry>(data);
+    };
+    const found: FoundSection[] = [];
+    const rows = await liveRows(t);
+    // Ten at a time are asked for together: WebKit takes longer over each asking than over the reading.
+    for (let at = 0; at < rows.length && found.length < limit && !stop(); at += 10) {
+      const near = rows.slice(at, at + 10);
+      const words = await Promise.all(near.map(wordsIn));
+      for (const [i, { id: projectId, title: projectTitle }] of near.entries()) {
+        const hits = words[i].filter(({ low }) => low.includes(lowered(needle))).slice(0, limit - found.length);
+        for (const section of await Promise.all(hits.map((hit) => hit.section ?? textOf(projectId, hit.id))))
+          found.push({ projectId, projectTitle, section });
+      }
+    }
+    return found;
+  }),
   loadRaw: readProject,
   rawProject: readProject,
   adoptBase(id, revision) {

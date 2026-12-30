@@ -2,7 +2,6 @@ import type { RefObject } from "react";
 import { canonical } from "../carry/fingerprint";
 import { requestArrival } from "../editor/arrival";
 import { defaultPageLayout } from "../editor/formatting";
-import { previewWriting } from "../import/docxImport";
 import { fileProject, parseLibrary } from "../library/folders";
 import { now, validateProject, type Entry, type Project } from "../model";
 import { commentsForDisplay, forRestore } from "../organization/healComments";
@@ -180,6 +179,7 @@ export function useProjectActions({
     try {
       const buffer = await file.arrayBuffer();
       if (controller.signal.aborted) return;
+      const { previewWriting } = await import("../import/docxImport");
       const draft = await previewWriting(buffer, file.name, {
         signal: controller.signal,
       });

@@ -381,15 +381,13 @@ test("empty page with comments: the button and the cards share their edges", asy
   expect((await button.boundingBox())!.width).toBe(plain);
 });
 
-// ---------- 12: the rows of "Citations and notes" ----------
+// ---------- 12: the rows of "Citation style" ----------
 
 test("Research: with the longest answers too, the citation rows break all in one way at every panel width", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await create(page, "Citations");
   await showTuckedSidebar(page);
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  const rules = page.getByRole("button", { name: "Citation rules", exact: true });
-  if ((await rules.getAttribute("aria-expanded")) === "false") await rules.click();
   await page.getByLabel("Use repeat citation rules", { exact: true }).check();
   const pick = async (row: string, option: string) => {
     await page.locator(".research-panel .field-row").filter({ hasText: row }).locator(".dropdown-button").click();

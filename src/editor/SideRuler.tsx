@@ -1,6 +1,9 @@
-import type {
-  KeyboardEvent as ReactKeyboardEvent,
-  PointerEvent as ReactPointerEvent,
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import type { paperGeometry } from "./formatting";
 
@@ -29,6 +32,18 @@ export function SideRuler({
   onDragCancel,
   onKeyDown,
 }: Props) {
+  // Every tick is an element with a place of its own and a long section has thousands, so a page has its ticks only
+  // while it is on screen or within a window's size of it.
+  const ruler = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver((seen) => setNear(seen[seen.length - 1].isIntersecting), {
+      root: ruler.current!.closest(".writer-scroll"),
+      rootMargin: "100%",
+    });
+    observer.observe(ruler.current!);
+    return () => observer.disconnect();
+  }, []);
   const count = Math.floor((geometry.height - 1) / 12) + 1;
   const value = (edge: Edge) =>
     Math.round(edge === "top" ? geometry.margins.top : geometry.margins.bottom);
@@ -57,6 +72,7 @@ export function SideRuler({
   );
   return (
     <div
+      ref={ruler}
       className="side-ruler"
       role="group"
       aria-label={`Page ${pageIndex + 1} margin ruler`}
@@ -73,7 +89,7 @@ export function SideRuler({
         aria-hidden="true"
       />
       <div className="side-ruler-ticks" aria-hidden="true">
-        {Array.from({ length: count }, (_, i) => (
+        {near && Array.from({ length: count }, (_, i) => (
           <span
             key={i}
             className={`side-ruler-tick${i % 8 === 0 ? " is-inch" : ""}`}

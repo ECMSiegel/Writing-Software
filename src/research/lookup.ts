@@ -44,6 +44,8 @@ const crossrefDown =
 const openLibraryDown =
   "Couldn't reach Open Library -- check the connection and try again";
 const ncbiDown = "Couldn't reach PubMed -- check the connection and try again";
+/** As the Mac app (src-tauri/src/lookup.rs): for the whole of a request, until the last byte of the answer. */
+const TIMEOUT_MS = 12_000;
 const accept = "text/html,application/json;q=0.9,*/*;q=0.5";
 
 export class FetchFailure extends Error {
@@ -122,7 +124,7 @@ export async function fetchText(url: string): Promise<string> {
   }
   let response: Response;
   try {
-    response = await fetch(url, { headers: { Accept: accept } });
+    response = await fetch(url, { headers: { Accept: accept }, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
     throw new FetchFailure(browserBlocked);
   }

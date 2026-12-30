@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { searchProjects, type Hit } from "../native/search";
+import { useEffect, useRef, useState } from "react";
+import { SEARCH_REPLACED, searchProjects, type Hit } from "../native/search";
 import { whyOf } from "../save-queue";
+import type { KeptWords } from "../storeHomes/types";
 import { splitMatches } from "./searchMarks";
 import "./search-results.css";
 
@@ -41,6 +42,7 @@ export function useTextSearch(query: string): TextSearch {
   const [loading, setLoading] = useState(() => Boolean(query.trim()));
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState("");
+  const kept = useRef<KeptWords>(new Map());
 
   useEffect(() => {
     if (query.trim() === normalized) return;
@@ -54,11 +56,17 @@ export function useTextSearch(query: string): TextSearch {
     setTruncated(false);
     setError("");
     if (!normalized) {
+      kept.current = new Map();
       setLoading(false);
       return () => { current = false; };
     }
     setLoading(true);
-    void searchProjects(normalized, SEARCH_LIMIT + 1)
+    // Two searches can reach the Mac app in the wrong order: one that is still wanted asks again.
+    const ask = (): Promise<Hit[]> => searchProjects(normalized, SEARCH_LIMIT + 1, kept.current, () => !current).catch((reason: unknown) => {
+      if (current && reason === SEARCH_REPLACED) return ask();
+      throw reason;
+    });
+    void ask()
       .then((next) => {
         if (current) {
           setHits(next.slice(0, SEARCH_LIMIT));

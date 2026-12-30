@@ -92,7 +92,7 @@ test("one row in three places: Document setup, Research and Settings draw it the
   await closeDocumentSetup(page);
 
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  const research = await rowLook(page.locator('.research-panel [data-fold="citations"] .field-row').filter({ hasText: "Citation style" }));
+  const research = await rowLook(page.locator('.research-panel [data-fold="citations"] .field-row').filter({ hasText: /^Style/ }));
 
   await openSettings(page, "Writing");
   const settings = await rowLook(page.locator('[data-setting="export.pdfEngine"]'));
@@ -145,7 +145,7 @@ test("every field of the old rows shows in its new place, and stays as it was st
   await closeDocumentSetup(page);
 
   await inCitations(page, async (block) => {
-    await expect(block.getByRole("button", { name: "Citation style", exact: true })).toHaveText("APA 7");
+    await expect(block.getByRole("button", { name: "Style", exact: true })).toHaveText("APA 7");
     await expect(block.getByRole("button", { name: "Note placement", exact: true })).toHaveText("Endnotes");
     await expect(block.getByRole("button", { name: "Note numbering", exact: true })).toHaveText("Restart each section");
   });

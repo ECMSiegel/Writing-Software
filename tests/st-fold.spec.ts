@@ -89,7 +89,7 @@ test("the arrow turns after a click and is simply turned after a key", async ({ 
 
 test("the blocks are groups too, and each folds", async ({ page }) => {
   const dialog = await open(page, "Fold blocks", "General");
-  for (const [tab, name] of [["General", "Updates"], ["General", "Reset"], ["Goals", "Goals"], ["Storage", "Storage"]] as const) {
+  for (const [tab, name] of [["General", "Updates"], ["General", "New projects"], ["General", "All my settings"], ["Goals", "Goals"], ["Storage", "Storage"]] as const) {
     await dialog.getByRole("tab", { name: tab, exact: true }).click();
     await expect(fold(dialog, name), name).toHaveAttribute("aria-expanded", "true");
     const rows = group(dialog, name).getByRole("region", { name });
@@ -295,11 +295,11 @@ test("Reset everything leaves folds alone, and the setup file does not hold them
   const kept = await stored(page);
   await dialog.getByRole("tab", { name: "General", exact: true }).click();
   const download = page.waitForEvent("download");
-  await dialog.getByRole("button", { name: "Save..." }).click();
+  await dialog.getByRole("button", { name: "Copy settings to a file...", exact: true }).click();
   const text = readFileSync((await (await download).path())!, "utf8");
   expect(text).not.toContain("settingsFolded");
   expect(text).not.toContain("writing:Focus mode");
-  await dialog.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await dialog.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
   await page.getByRole("dialog", { name: "Reset everything to defaults?" }).getByRole("button", { name: "Reset everything", exact: true }).click();
   await expect(dialog.getByRole("status").filter({ hasText: /Undo/ })).toBeVisible();
   expect(await stored(page)).toBe(kept);

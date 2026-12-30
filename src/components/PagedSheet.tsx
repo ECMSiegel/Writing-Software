@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -30,6 +29,7 @@ export function PagedSheet({
   className,
   children,
   onPaginated,
+  measuring,
 }: {
   layout: PageLayout;
   settings: DocumentSettings;
@@ -41,6 +41,8 @@ export function PagedSheet({
   children: ReactNode;
   /** Told after every pass: the laid-out writing and how many pages it took. */
   onPaginated?: (surface: HTMLElement, pages: number) => void;
+  /** Never seen, and `onPaginated` plans the pages itself: the writing is laid out in one piece, without breaks or a count. */
+  measuring?: boolean;
 }) {
   const geometry = paperGeometry(layout);
   const { width, height, gap, margin, margins } = geometry;
@@ -54,10 +56,11 @@ export function PagedSheet({
   const run = useCallback(() => {
     const el = surface.current;
     if (!el) return;
+    if (measuring) return paginated.current?.(el, 0);
     const count = paginateStatic(el, { pageHeight: height, gap, margin, marginTop: margins.top, marginBottom: margins.bottom, reserve: 0 });
     setPages((previous) => (previous === count ? previous : count));
     paginated.current?.(el, count);
-  }, [height, gap, margin, margins.top, margins.right, margins.bottom, margins.left]);
+  }, [height, gap, margin, margins.top, margins.right, margins.bottom, margins.left, measuring]);
   // A pane narrower than the page scales the paper down (CSS zoom), never reflows it.
   useLayoutEffect(() => {
     const el = viewport.current;
@@ -75,9 +78,10 @@ export function PagedSheet({
     return () => observer.disconnect();
   }, [width]);
   useLayoutEffect(run, [run, contentKey, fit]);
-  useEffect(() => {
+  // In the same breath as the first pass, which asks for its faces: only one still on its way sets the text anew.
+  useLayoutEffect(() => {
     let alive = true;
-    document.fonts?.ready.then(() => alive && run());
+    if (document.fonts?.status === "loading") document.fonts.ready.then(() => alive && run());
     const stopFaces = onFacesChange(run);
     // An image that finishes loading changes its block's height.
     const el = viewport.current;

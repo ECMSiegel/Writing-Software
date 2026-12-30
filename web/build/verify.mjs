@@ -95,6 +95,17 @@ if (!existsSync(outDir)) {
     }
   }
 
+  // The packages of vite.config.ts: one that asks for a file of the app gets a new name with every version, and each
+  // update downloads it again.
+  const PACKAGE = /^assets\/(helpers|react|editor|pdflib|fontkit|citeproc|jszip|docx|markdownIt|exportFonts|pdf\.worker\.min)-[^/]*\.js$/;
+  const packages = files.map((full) => relative(outDir, full).split("\\").join("/")).filter((rel) => PACKAGE.test(rel));
+  if (packages.length !== 11) problems.push(`expected 11 package files, found ${packages.join(", ")}`);
+  for (const rel of packages) {
+    for (const [, asked] of readFileSync(join(outDir, rel), "utf8").matchAll(/(?:from|import)\s*"\.\/([^"]+\.js)"/g)) {
+      if (!PACKAGE.test(`assets/${asked}`)) problems.push(`${rel} asks for ${asked}, a file of the app`);
+    }
+  }
+
   const stylesPath = join(root, "src/styles.css");
   const bootCssPath = join(outDir, "boot.css");
   if (!existsSync(bootCssPath)) {

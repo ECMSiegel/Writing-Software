@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Project } from "../model";
+import type { Listing } from "../storage";
 import { type Change, headerOf } from "../save-queue";
 import type { AssetMeta, PendingAsset } from "../assets/types";
 import { inspectImage, inspectPageCopy, toBase64 } from "../assets/assets";
@@ -39,6 +40,8 @@ export function importBody({ mode, project, versions, files, allowedMissing }: C
   return body;
 }
 
+let listed: Promise<unknown> = Promise.resolve();
+
 /** The Mac app: every member is a command of the Rust store. */
 export const macHome: StoreHome = {
   kind: "mac",
@@ -49,8 +52,11 @@ export const macHome: StoreHome = {
   async writeLibrary(state) {
     return invoke("write_library", { data: JSON.stringify(state) });
   },
+  // One at a time: an older list never arrives after a newer one.
   async list() {
-    return invoke("list_projects");
+    const list = listed.then(() => invoke<Listing>("list_projects"));
+    listed = list.catch(() => {});
+    return list;
   },
   async loadRaw(id) {
     return invoke<Project | null>("read_project", { id });

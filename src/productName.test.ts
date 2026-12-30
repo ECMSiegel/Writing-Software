@@ -29,7 +29,6 @@ const NEVER_CHANGE: [string, string][] = [
   [".pwsetup", "src/settings/SetupBlock.tsx"],
   [".pwlook", "src/settings/SetupBlock.tsx"],
   [".pwkeys", "src/settings/ShortcutsSettings.tsx"],
-  [".pwtemplate", "src/settings/SetupBlock.tsx"],
   ["personalword://", "src/native/links.ts"],
   ['"personalword:"', "src/native/links.ts"],
   ['name = "folio"', "src-tauri/Cargo.toml"],

@@ -47,7 +47,7 @@ The product is called Writing Software (it had another name before 0.5.0). Some 
 - every `folio.*` or `personal-word.*` storage key and every `folio:*` or `personal-word:*` event;
 - the `format` text inside saved files (`personal-word`, `personal-word-setup`, `personal-word-look`, `personal-word-keys`, `personal-word-template`, `personal-word-markdown-bundle`) and the numbering names in exported Word files (`personal-word-<kind>-<id>`);
 - the marker `.personal-word-backup.json`, the lock file `.personal-word-instance.lock` and the folder `personal-word-preview`;
-- the file extensions `.pwsetup`, `.pwkeys`, `.pwlook` and `.pwtemplate`, and the link scheme `personalword://`;
+- the file extensions `.pwsetup`, `.pwkeys` and `.pwlook`, and the link scheme `personalword://`;
 - the crate, library and program names `folio` and `folio_lib`, the npm package name, and the `node_modules/.cache/personal-word-*` paths.
 
 `src/productName.test.ts` fails if a visible string says the old name and if any of these names changes.

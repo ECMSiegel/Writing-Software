@@ -17,8 +17,8 @@
   justify-content: center;
   color: var(--muted);
   /* Each tab is a .row: its --edge is the room between the focus ring and the label. The strip's
-     .gap-2 plus these two edges keep labels 16 px apart, and the strip's .flush-start takes the first
-     edge back, so the first label's ink stays on the heading's edge. */
+     .gap-2 plus these two edges keep labels 16 px apart. The strip's rule starts and ends where the content's
+     lines do, so the first label stands 4 px in. */
   --edge: var(--space-1);
   min-height: 0;
   padding-block: 0;
@@ -47,10 +47,4 @@
   font-weight: 600;
   color: var(--accent);
   box-shadow: inset 0 -1px 0 var(--accent);
-}
-/* Settings: the strip's rule starts and ends where the content's lines do. .flush-start pulls the strip
-   4 px left so the first label's ink sits on the heading's edge; here the rule matters more, so the strip
-   sits on the content's edge and the labels move 4 px right with it. */
-.tabs.settings-nav {
-  margin-inline-start: 0;
 }

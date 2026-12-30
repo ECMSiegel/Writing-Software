@@ -74,13 +74,15 @@ function useRoom(rowRef: RefObject<HTMLElement | null>, workspaceRef: RefObject<
  * narrowed panel and a hand override last for the session and end on the next window resize.
  */
 export function useWorkspaceFit({
-  rowRef, workspaceRef, dock, floatFits, panes, pageWidth, zoom, panelWidth, stoodAside, onPage, cards, held: dragging,
+  rowRef, workspaceRef, dock, floatFits, card, panes, pageWidth, zoom, panelWidth, stoodAside, onPage, cards, held: dragging,
 }: {
   rowRef: RefObject<HTMLElement | null>;
   workspaceRef: RefObject<HTMLElement | null>;
   dock: { pinned: boolean; width: number };
   /** The floating sidebar is in its margin, so it takes no room in the row. */
   floatFits: boolean;
+  /** The floating citation card shows. */
+  card: boolean;
   panes: FitPane[];
   pageWidth: number;
   zoom: number;
@@ -124,6 +126,7 @@ export function useWorkspaceFit({
       rowWidth: row, sidebarDocked: docked, sidebarWidth: dock.width, panelWidth: panel,
       panelMin: chosen ? Math.max(ASIDE_MIN, Math.min(panel, spare(row, fitPanes) - RESIZER_ROOM)) : ASIDE_MIN, panes: fitPanes, pageWidth: room.column ?? pageWidth, zoom,
       cards: onPage ? cards : null, historyRoom: room.history, gutter: room.gutter, pageInset: room.inset, held,
+      floats: { sidebar: dock.pinned && floatFits ? dock.width : 0, card },
     });
   };
   /** The fit with the hand "bring it back" in it. */

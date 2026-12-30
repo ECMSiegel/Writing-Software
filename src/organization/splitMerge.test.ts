@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { EditorState } from "@tiptap/pm/state";
-import type { Annotation, Project } from "../model";
+import type { Annotation, Entry, Project } from "../model";
 import { entry, newProject, textOf, validateProject } from "../model";
 import { vi } from "vitest";
 import { getAction } from "../actions/registry";
@@ -316,6 +316,24 @@ describe("split and merge manuscript sections", () => {
     expect(JSON.stringify(merged)).not.toContain(second.id);
     // The input is untouched, so Undo brings the remembered section back.
     expect(p.entries.find((item) => item.id === fragment.id)!.origin?.sectionId).toBe(second.id);
+  });
+
+  it("a merge gives back every other entry as the very object it was: the save and the journal send what is another object", () => {
+    const p = newProject("Untouched");
+    const [first, second, third] = [p.entries[0], entry("section", "Second"), entry("section", "Third")];
+    const [plain, elsewhere, came, went] = ["Plain", "Elsewhere", "Came from there", "Went there"].map((title) => entry("fragment", title));
+    const from = (sectionId: string) => ({ sectionId, sectionTitle: "", from: 1, to: 2, context: "", removedAt: stamp });
+    delete (plain as Partial<Entry>).origin;
+    elsewhere.origin = from(third.id);
+    elsewhere.uses = [{ projectId: p.id, sectionId: first.id, date: stamp }];
+    came.origin = from(second.id);
+    went.uses = [{ projectId: p.id, sectionId: second.id, date: stamp }];
+    p.entries.push(second, third, plain, elsewhere, came, went);
+    p.order.push(second.id, third.id);
+
+    const merged = mergeEntries(p, first.id, second.id);
+    const others = merged.entries.filter((item) => !p.entries.includes(item)).map((item) => item.title);
+    expect(others).toEqual([first.title, "Came from there", "Went there"]);
   });
 });
 

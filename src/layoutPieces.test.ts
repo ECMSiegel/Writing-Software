@@ -98,7 +98,7 @@ describe("shared layout pieces", () => {
     expect(PIECES.filter((selector) => !all.includes(selector))).toEqual([]);
   });
 
-  it("splits into two columns at exactly two of 480 and one --space-6", () => {
+  it("splits into two columns at the one threshold, two of 480 and one --space-6", () => {
     const wanted = `${2 * 480 + parseInt(token(":root", "--space-6"), 10)}px`;
     expect(containerLengths(layout)).toEqual([wanted, wanted]);
   });

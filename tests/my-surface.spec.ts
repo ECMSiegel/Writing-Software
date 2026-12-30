@@ -21,9 +21,25 @@ async function start(page: Page, title: string) {
 const viewportStyle = (page: Page, name: string) =>
   page.locator(".writer-scroll").first().evaluate((el, n) => (el as HTMLElement).style.getPropertyValue(n), name);
 
+// The caret's colour is weighed against the page's, so it stands with the look on the root.
+const caretToken = (page: Page) => page.evaluate(() => document.documentElement.style.getPropertyValue("--caret-colour"));
+
+test("a black caret chosen for the day gives way to the page's own in Dark, and comes back", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.addInitScript(() => localStorage.setItem("folio.workspace.settings", JSON.stringify({ "caret.colour": "#000000" })));
+  const editor = await start(page, "Black caret");
+  await expect(editor).toHaveCSS("caret-color", "rgb(0, 0, 0)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(() => caretToken(page)).toBe("");
+  const [caret, words] = await editor.evaluate((el) => [getComputedStyle(el).caretColor, getComputedStyle(el).color]);
+  expect(caret).toBe(words);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(editor).toHaveCSS("caret-color", "rgb(0, 0, 0)");
+});
+
 test("defaults add no caret or selection colour and no tint", async ({ page }) => {
   const editor = await start(page, "Surface defaults");
-  await expect.poll(() => viewportStyle(page, "--caret-colour")).toBe("");
+  await expect.poll(() => caretToken(page)).toBe("");
   await expect.poll(() => viewportStyle(page, "--selection-colour")).toBe("");
   await expect(page.locator(".editor-viewport")).not.toHaveClass(/show-current-line/);
   await expect(page.locator(".editor-viewport")).not.toHaveClass(/caret-steady/);
@@ -41,7 +57,7 @@ test("caret colour, selection colour, current line and blink follow their settin
   });
   const editor = await start(page, "Surface set");
   await editor.click();
-  await expect.poll(() => viewportStyle(page, "--caret-colour")).toBe("#ff0000");
+  await expect.poll(() => caretToken(page)).toBe("#ff0000");
   await expect.poll(() => viewportStyle(page, "--selection-colour")).toBe("#00ff00");
   await expect(editor).toHaveCSS("caret-color", "rgb(255, 0, 0)");
   await expect(page.locator(".editor-viewport")).toHaveClass(/show-current-line/);

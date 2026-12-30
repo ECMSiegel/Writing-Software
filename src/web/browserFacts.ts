@@ -4,7 +4,6 @@ import { type LastCopy, readCameIn, readLastCopy } from "../carry/lastCopy";
 import { readSync } from "../carry/sync";
 import type { Summary } from "../model";
 import { storage } from "../storage";
-import { home } from "../storeHomes/home";
 import { persisted, storageEstimate } from "./persist";
 
 export type BrowserFacts = {
@@ -34,12 +33,10 @@ export async function isPrivateWindow(): Promise<boolean> {
   }
 }
 
-async function asBroughtIn(id: string): Promise<boolean> {
+function asBroughtIn({ id, revision }: Summary): boolean {
   const brought = readSync(id);
-  const revision = brought?.receivedFp ? brought.revision : readCameIn(id);
   // What waits in the recovery journal was changed since, though the stored revision does not say so.
-  if (revision === null || hasJournal(id)) return false;
-  return (await home().loadRaw(id).catch(() => null))?.revision === revision;
+  return revision === (brought?.receivedFp ? brought.revision : readCameIn(id)) && !hasJournal(id);
 }
 
 export async function readBrowserFacts(): Promise<BrowserFacts> {
@@ -49,8 +46,8 @@ export async function readBrowserFacts(): Promise<BrowserFacts> {
     online: navigator.onLine,
     estimate,
     persisted: kept,
-    projects: await Promise.all(projects.map(async ({ id, title, updatedAt }) =>
-      ({ title, updatedAt, lastCopy: readLastCopy(id), asBrought: await asBroughtIn(id) }))),
+    projects: projects.map((project) =>
+      ({ title: project.title, updatedAt: project.updatedAt, lastCopy: readLastCopy(project.id), asBrought: asBroughtIn(project) })),
   };
 }
 

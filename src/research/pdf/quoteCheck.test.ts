@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { JSONContent } from "@tiptap/core";
 import { entry, newProject, type Project } from "../../model";
 import type { Source } from "../types";
-import { buildPageText, type DocumentText, type PdfTextItem } from "./pageText";
+import { buildPageText, type DocumentText, type PageText, type PdfTextItem } from "./pageText";
 import { PdfReaderUnavailableError } from "./pdfjs";
 import { runQuoteCheck } from "./quoteCheck";
 
@@ -88,6 +88,17 @@ describe("runQuoteCheck", () => {
     );
     expect(loaded).toEqual(["A"]);
     expect(report.rows.length).toBeLessThan(3);
+  });
+
+  it("cuts a page into words once in a check, however many quotations read it, and keeps none of it afterwards", async () => {
+    let cut = 0;
+    const pages = docs.A.pages.map((page): PageText => ({ ...page, text: (variant) => (cut++, page.text(variant)) }));
+    const counted: DocumentText = { ...docs.A, pages };
+    const check = () => runQuoteCheck(build(), async (assetId) => (assetId === "A" ? counted : docs[assetId]));
+    await check();
+    expect(cut).toBe(1);
+    await check();
+    expect(cut).toBe(2);
   });
 
   it("never changes the project, even a frozen one", async () => {

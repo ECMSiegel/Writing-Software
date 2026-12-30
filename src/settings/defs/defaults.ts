@@ -4,7 +4,7 @@ import type { PageLayout } from "../../editor/formatting";
 import { newProject, validateProject, type Project } from "../../model";
 import { parseDocumentSettingsPart, withoutRunningKeys } from "../../templates/templateFile";
 import { writingTemplates } from "../../templates";
-import { LookFileButtons, NewProjectBlock, SetupBlock, TemplateFileButtons } from "../SetupBlock";
+import { LookFileButtons, NewProjectBlock, SetupBlock, TemplatesBlock } from "../SetupBlock";
 import { defineSetting, readSetting, writeSetting } from "../store";
 import { scrollThroughSections } from "./scrollThroughSections";
 
@@ -18,22 +18,22 @@ export type NewProjectDefaults = {
 
 /** Every label the file and new-project buttons show (SetupBlock.tsx reads them here). */
 export const SETUP_LABELS = {
-  saveSetup: "Save...",
-  loadSetup: "Load...",
-  setupFileChooser: "Choose setup file",
+  saveSetup: "Copy settings to a file...",
+  loadSetup: "Bring settings in...",
+  setupFileChooser: "Choose settings file",
   undoSetup: "Undo",
-  useThisProject: "Use this project's settings",
-  clearDefaults: "Clear",
+  useThisProject: "Start them like this project",
+  clearDefaults: "Back to standard",
   saveLook: "Save this look...",
   loadLook: "Load a look...",
   deleteLook: "Delete this look",
   lookDeleted: (name: string) => `Deleted the look ${name}`,
   lookPutBack: (name: string) => `Put back the ${name} look.`,
   lookFileChooser: "Choose look file",
-  saveTemplate: "Save template...",
-  loadTemplate: "Load a template...",
-  templateToSave: "Template to save",
-  templateFileChooser: "Choose template file",
+  addTemplate: "Make one from this project",
+  // The list of the person's own templates, and Delete beside it ("template" is added for a screen reader).
+  template: "My templates",
+  deleteTemplate: "Delete",
 };
 
 function parseDefaults(raw: unknown): NewProjectDefaults | undefined {
@@ -75,9 +75,9 @@ function parseDefaults(raw: unknown): NewProjectDefaults | undefined {
   return out;
 }
 
-/** The words of the Reset group on General: the "Reset everything" button with its confirm dialog. */
+/** The words of the Start over row: the "Reset everything to defaults" button with its confirm dialog. */
 export const RESET_LABELS = {
-  everything: "Reset everything",
+  everything: "Reset everything to defaults",
   title: "Reset everything to defaults?",
   body: "Every setting goes back to its default, the hidden ones, the sidebar width and pin, and shortcuts included, and the saved new-project defaults are cleared. Your writing, projects, custom looks, templates and ignored words and phrases are kept.",
   confirm: "Reset everything",
@@ -91,27 +91,27 @@ export const newProjectDefaults = defineSetting<NewProjectDefaults>({
   reach: "app",
   default: {},
   parse: parseDefaults,
-  label: "New projects",
+  label: "Blank projects",
   tab: "general",
-  group: "My setup",
-  order: 20,
+  group: "New projects",
+  order: 10,
   keywords: ["new project", "defaults", "page", "export", "template"],
   control: { kind: "custom", render: () => createElement(NewProjectBlock) },
 });
 
-// The three below hold nothing; each only draws file buttons (setupFile.ts leaves them out).
+// The three below hold nothing; each only draws buttons (setupFile.ts leaves them out).
 const buttonsOnly = (id: string, label: string, tab: "general" | "appearance" | "writing", group: string, order: number, keywords: string[], block: () => ReturnType<typeof createElement>, help?: string) =>
   defineSetting<null>({
     id, help, reach: "app", default: null, parse: () => undefined, label, tab, group, order, keywords, buttonsOnly: true,
     control: { kind: "custom", render: block },
   });
-export const setupFileButtons = buttonsOnly("setup.file", "Setup", "general", "My setup", 10,
-  ["setup", "save", "load", "backup", "export", "import"], () => createElement(SetupBlock),
-  "Saves your app-wide settings, shortcuts and own looks to a file, or loads them from one. Settings for a single project, templates and your writing are not included.");
+export const setupFileButtons = buttonsOnly("setup.file", "Another Mac", "general", "All my settings", 10,
+  ["setup", "settings", "copy", "move", "transfer", "new computer", "save", "load", "backup", "export", "import"], () => createElement(SetupBlock),
+  "Copies your app-wide settings, shortcuts, own looks and own templates to a file, or brings them in from one. Settings for a single project and your writing are not included.");
 export const lookFileButtons = buttonsOnly("look.file", "Look file", "appearance", "Theme", 50,
   ["look", "share", "save", "load", "file"], () => createElement(LookFileButtons));
-export const templateFileButtons = buttonsOnly("template.file", "Template file", "general", "My setup", 50,
-  ["template", "share", "save", "load", "file"], () => createElement(TemplateFileButtons));
+export const templatesRow = buttonsOnly("template.file", "My templates", "general", "New projects", 20,
+  ["template", "templates", "save", "new project", "delete"], () => createElement(TemplatesBlock));
 
 /** The id of the template a new project starts from when none is chosen, if the person set one. */
 export const newProjectTemplateId = (): string | undefined => readSetting(newProjectDefaults).templateId;

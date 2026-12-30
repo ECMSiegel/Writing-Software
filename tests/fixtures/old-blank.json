@@ -1,1 +1,1 @@
-{"newProject.defaults": {"documentSettings": {"font": "sans", "lineSpacing": 1.5, "firstLineIndent": false}, "scrollThroughSections": false}}
+{"newProject.defaults": {"documentSettings": {"font": "sans", "lineSpacing": 1.5, "firstLineIndent": false}, "scrollThroughSections": false}, "toolbar.order": ["history", "zoom", "paragraph", "font", "size", "marks", "colour", "align", "insert", "lists", "indent", "spacing", "outline", "aids", "commentView", "comment", "fragments"], "toolbar.hidden": []}

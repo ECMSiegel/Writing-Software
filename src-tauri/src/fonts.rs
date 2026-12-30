@@ -151,14 +151,10 @@ fn root(state: &State<crate::State>) -> Result<std::path::PathBuf> {
 }
 
 #[tauri::command]
-pub fn font_add(
-    file_name: String,
-    family: String,
-    style: String,
-    data: Vec<u8>,
-    state: State<crate::State>,
-) -> Result<FontMeta> {
-    add(&root(&state)?, &file_name, &family, &style, &data)
+pub fn font_add(request: tauri::ipc::Request, state: State<crate::State>) -> Result<FontMeta> {
+    let data = crate::sent_bytes(request.body()).unwrap_or_default();
+    let text = |key| crate::sent_text(request.headers(), key).unwrap_or_default();
+    add(&root(&state)?, &text("fileName"), &text("family"), &text("style"), &data)
 }
 
 #[tauri::command]
@@ -167,8 +163,8 @@ pub fn font_list(state: State<crate::State>) -> Result<Vec<FontMeta>> {
 }
 
 #[tauri::command]
-pub fn font_read(id: String, state: State<crate::State>) -> Result<Vec<u8>> {
-    read(&root(&state)?, &id)
+pub fn font_read(id: String, state: State<crate::State>) -> Result<tauri::ipc::Response> {
+    read(&root(&state)?, &id).map(tauri::ipc::Response::new)
 }
 
 #[tauri::command]

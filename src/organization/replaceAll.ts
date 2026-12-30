@@ -22,6 +22,9 @@ export type ReplaceOptions = FindOptions & { titles?: boolean };
 export type ProjectHit = { entryId: string; count: number; snippets: string[] };
 export type FootnoteHit = { footnoteId: string; entryId: string; count: number; snippet: string };
 
+/** Something a reader can see. */
+const SEEN = /[^\s\p{Cc}\p{Cf}]/u;
+
 const INLINE = new Set(["text", "hardBreak", "footnoteReference", "image"]);
 
 /** Start and end offsets of each match of `query` in `text`; the same rule as the Find bar. */
@@ -41,43 +44,33 @@ function replaceInText(text: string, query: string, replacement: string, opts: F
 /** Rewrites one run of inline nodes. A null replacement only counts. */
 function rewriteRun(node: JSONContent, query: string, replacement: string | null, opts: FindOptions): { node: JSONContent; count: number } {
   const children = node.content ?? [];
-  let text = "";
-  const owner: number[] = [];
-  children.forEach((child, index) => {
-    const part = child.type === "text" ? child.text ?? "" : LEAF;
-    for (let k = 0; k < part.length; k++) {
-      text += part[k];
-      owner.push(index);
-    }
-  });
+  const text = children.map((child) => (child.type === "text" ? child.text ?? "" : LEAF)).join("");
   const ranges = findRanges(text, query, opts);
   if (replacement === null || ranges.length === 0) return { node, count: ranges.length };
 
   const out: JSONContent[] = [];
-  const pushText = (value: string, marks: JSONContent["marks"]) => {
-    const last = out[out.length - 1];
-    if (last && last.type === "text" && JSON.stringify(last.marks ?? []) === JSON.stringify(marks ?? [])) {
-      last.text += value;
-    } else {
-      out.push(marks ? { type: "text", text: value, marks } : { type: "text", text: value });
-    }
-  };
-  let p = 0;
+  let end = 0; // of this child in `text`
+  let pos = 0; // copied up to here: a match can reach into the next child
   let r = 0;
-  while (p < text.length) {
-    const [from, to] = ranges[r] ?? [-1, -1];
-    if (p === from) {
-      // The replacement keeps the marks of the first matched character.
-      const first = children[owner[p]];
-      if (replacement !== "") pushText(replacement, first.marks);
-      p = to;
-      r++;
+  for (const child of children) {
+    if (child.type !== "text") {
+      out.push(child);
+      pos = ++end;
       continue;
     }
-    const child = children[owner[p]];
-    if (child.type === "text") pushText(text[p], child.marks);
-    else out.push(child);
-    p++;
+    end += child.text?.length ?? 0;
+    let value = "";
+    // The replacement keeps the marks of the first matched character.
+    for (; r < ranges.length && ranges[r][0] < end; r++) {
+      value += text.slice(pos, ranges[r][0]) + replacement;
+      pos = ranges[r][1];
+    }
+    value += text.slice(pos, end);
+    pos = Math.max(pos, end);
+    if (!value) continue;
+    const last = out[out.length - 1];
+    if (last?.type === "text" && JSON.stringify(last.marks ?? []) === JSON.stringify(child.marks ?? [])) last.text += value;
+    else out.push(child.marks ? { type: "text", text: value, marks: child.marks } : { type: "text", text: value });
   }
   return { node: { ...node, content: out }, count: ranges.length };
 }
@@ -190,7 +183,7 @@ function replaceEntry(entry: Entry, query: string, replacement: string, opts: Re
   const body = replaceInContent(entry.content, query, replacement, opts);
   let title = opts.titles ? replaceInText(entry.title, query, replacement, opts) : { text: entry.title, count: 0 };
   // A project with an empty title is never saved: a title that would be left with nothing to see stays, uncounted.
-  if (!/[^\s\p{Cc}\p{Cf}]/u.test(title.text)) title = { text: entry.title, count: 0 };
+  if (!SEEN.test(title.text)) title = { text: entry.title, count: 0 };
   // Texts the writer does not see on the page: the synopsis and a fragment's origin context.
   const synopsis = entry.synopsis ? replaceInText(entry.synopsis, query, replacement, opts) : { text: "", count: 0 };
   const origin = entry.origin?.context ? replaceInText(entry.origin.context, query, replacement, opts) : { text: "", count: 0 };
@@ -337,4 +330,14 @@ export function replaceInProject(project: Project, query: string, replacement: s
   if (research !== data) next.research = research;
   if (quotes.annotations !== project.annotations) next.annotations = quotes.annotations;
   return { project: next, replaced, hidden };
+}
+
+/**
+ * What the counts of `replaceInProject` depend on in a replacement: null for anything a reader can see that is not itself a
+ * match, as all of those give the same counts. With nothing to see, a title or a comment can be left empty; a match put
+ * back as it was changes no page, so its comments are not counted.
+ */
+export function countedWith(query: string, replacement: string, opts: FindOptions): string | null {
+  const found = findRanges(replacement, query, opts).some(([from, to]) => from === 0 && to === replacement.length);
+  return found || !SEEN.test(replacement) ? replacement : null;
 }

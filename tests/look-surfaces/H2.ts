@@ -1,11 +1,12 @@
 // H2: the Contents row in the sidebar and the Contents page.
 import { expect, type Page } from "@playwright/test";
-import { showTuckedSidebar } from "../helpers/settings";
+import { showContentsRow, showTuckedSidebar } from "../helpers/settings";
 import { openProjectWithEntry } from "../layout-helpers";
 import type { LookSurface } from "./types";
 
 async function withHeadings(page: Page) {
   const editor = await openProjectWithEntry(page, "Look contents");
+  await showContentsRow(page);
   await editor.click();
   await page.keyboard.press("Meta+a");
   await page.keyboard.press("Meta+Alt+1");

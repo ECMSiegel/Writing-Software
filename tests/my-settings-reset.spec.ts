@@ -38,8 +38,7 @@ test("Reset everything restores a changed setting on another tab and clears save
   await tab(page, "Appearance").click();
   await page.getByLabel("Reveal sidebar on hover").uncheck();
   await tab(page, "General").click();
-  // The project is named "Reset everything" too, so the button is reached through its own group.
-  await page.getByRole("region", { name: "Reset" }).getByRole("button", { name: "Reset everything", exact: true }).click();
+  await page.getByRole("region", { name: "All my settings" }).getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Reset everything to defaults?" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Reset everything", exact: true }).click();
@@ -50,12 +49,13 @@ test("Reset everything restores a changed setting on another tab and clears save
   expect(await savedDefaults(page)).toBeNull();
 });
 
-test("the Reset group holds exactly one button, named Reset everything", async ({ page }) => {
+test("All my settings ends with a Start over row that holds exactly one button, named Reset everything to defaults", async ({ page }) => {
   await openSettings(page, "One reset button");
   const settings = page.getByRole("dialog", { name: "Settings" });
-  const reset = settings.locator(".settings-section").filter({ has: page.getByRole("heading", { name: "Reset", exact: true }) });
+  const reset = settings.getByRole("region", { name: "All my settings" }).locator(".settings-field").last();
+  await expect(reset.locator(".settings-label")).toHaveText("Start over");
   await expect(reset.locator(".settings-actions button")).toHaveCount(1);
-  await expect(reset.getByRole("button", { name: "Reset everything", exact: true })).toBeVisible();
+  await expect(reset.getByRole("button", { name: "Reset everything to defaults", exact: true })).toBeVisible();
 });
 
 test("cancelling the confirm changes nothing", async ({ page }) => {
@@ -64,7 +64,7 @@ test("cancelling the confirm changes nothing", async ({ page }) => {
   await tab(page, "Appearance").click();
   await page.getByLabel("Reveal sidebar on hover").uncheck();
   await tab(page, "General").click();
-  await page.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await page.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Reset everything to defaults?" });
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -88,7 +88,7 @@ test("Reset everything keeps the ignored words and phrases", async ({ page }) =>
     page.evaluate(([key]) => JSON.parse(localStorage.getItem(key) ?? "{}")["prose.ignore"] ?? null, [SETTINGS_KEY]);
   await expect.poll(ignored).toEqual(["kept phrase"]);
   await tab(page, "General").click();
-  await page.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await page.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Reset everything to defaults?" });
   await expect(dialog).toContainText("ignored words and phrases are kept");
   await dialog.getByRole("button", { name: "Reset everything", exact: true }).click();
@@ -102,7 +102,7 @@ test("Reset everything reaches the hidden values too", async ({ page }) => {
   await tab(page, "Appearance").click();
   await page.getByLabel("Reveal sidebar on hover").uncheck();
   await tab(page, "General").click();
-  await page.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await page.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
   await page.getByRole("dialog", { name: "Reset everything to defaults?" }).getByRole("button", { name: "Reset everything", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Every setting is back to its default" })).toBeVisible();
   await tab(page, "Appearance").click();
@@ -121,7 +121,7 @@ test("Reset everything puts the sidebar width and pin back on screen at once, an
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   expect(Math.round(await sidebarWidth(page))).toBeGreaterThanOrEqual(340);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await page.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
   await page.getByRole("dialog", { name: "Reset everything to defaults?" }).getByRole("button", { name: "Reset everything", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Every setting is back to its default" })).toBeVisible();
   await expect.poll(async () => Math.round(await sidebarWidth(page))).toBeLessThanOrEqual(272);
@@ -143,7 +143,7 @@ test("Reset everything puts a changed shortcut back, and Undo restores it", asyn
   await page.keyboard.press("Meta+Shift+g");
   await expect(chord).toHaveText("⇧⌘G");
   await tab(page, "General").click();
-  await page.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await page.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
   await page.getByRole("dialog", { name: "Reset everything to defaults?" }).getByRole("button", { name: "Reset everything", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Every setting is back to its default" })).toBeVisible();
   await tab(page, "Shortcuts").click();
@@ -171,12 +171,6 @@ test("Goals rows show This project and a Reset that clears the value", async ({ 
   await expect(page.getByLabel("Total word goal")).toHaveValue("");
   for (const name of ["Daily word goal", "Goal scope", "Deadline"])
     await expect(page.locator(".settings-field").filter({ hasText: name }).locator(".settings-reach")).toHaveText("This project");
-});
-
-test("the template file and the one Templates list are on General", async ({ page }) => {
-  await openSettings(page, "One heading");
-  await expect(page.locator('[data-setting="template.file"]')).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "Templates", exact: true })).toHaveCount(1);
 });
 
 test("a row that holds only file buttons shows no mark and no Reset", async ({ page }) => {

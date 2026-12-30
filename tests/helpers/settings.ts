@@ -74,3 +74,10 @@ export async function openList(page: Page, setting: "toolbar.order" | "footer.it
   // It grows in from the button; a pointer aimed before it has finished lands on what is under it.
   await page.locator(`[data-setting="${setting}"] .popover`).evaluate((list) => Promise.all(list.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))));
 }
+
+/** Switches on the sidebar's Contents row, which a new project has off (it shows while the text has a heading). */
+export async function showContentsRow(page: Page) {
+  const dialog = await openSettings(page, "Appearance");
+  await dialog.getByRole("checkbox", { name: "Show Contents" }).check();
+  await closeSettings(page);
+}

@@ -55,23 +55,23 @@ export function useReset({ shortcuts, onShortcuts }: { shortcuts: ShortcutOverri
 
 export type ResetState = ReturnType<typeof useReset>;
 
-/** The rows of the Reset group of General: the Reset everything button and the Undo line after it. */
+/** The last row of All my settings: the button that resets everything, and the Undo line after it. */
 export function ResetBlock({ reset }: { reset: ResetState }) {
   return (
-    <>
-      <div className="settings-field row gap-3">
-        <span className="settings-label" aria-hidden="true" />
-        <div className="settings-actions cluster gap-2">
-          <button type="button" className="settings-button" onClick={() => reset.setAskReset(true)}>{RESET_LABELS.everything}</button>
+    <div className="settings-field row gap-3">
+      <span className="settings-label row">Start over</span>
+      <div className="stack gap-3 settings-block">
+        <div className="cluster row gap-3 settings-actions">
+          <button type="button" className="settings-text-action" onClick={() => reset.setAskReset(true)}>{RESET_LABELS.everything}</button>
         </div>
+        {reset.resetNote && (
+          <p className="settings-status cluster gap-2" role="status">
+            {reset.resetNote}
+            <button type="button" className="settings-text-action" onClick={() => reset.undo.current?.()}>Undo</button>
+          </p>
+        )}
       </div>
-      {reset.resetNote && (
-        <p className="settings-status cluster gap-2" role="status">
-          {reset.resetNote}
-          <button type="button" className="settings-text-action" onClick={() => reset.undo.current?.()}>Undo</button>
-        </p>
-      )}
-    </>
+    </div>
   );
 }
 

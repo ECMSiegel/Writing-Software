@@ -37,14 +37,14 @@ function wordsOf(normalised: string): Word[] {
   return tokenise(folded.text).map((t) => ({ key: t.word, start: folded.map[t.start], end: folded.map[t.end] }));
 }
 
-const pageWordCache = new WeakMap<PageText, Partial<Record<Variant, Word[]>>>();
+let pageWordCache = new WeakMap<PageText, Partial<Record<Variant, Word[]>>>();
 function pageWords(page: PageText, variant: Variant): Word[] {
   let cached = pageWordCache.get(page);
   if (!cached) pageWordCache.set(page, (cached = {}));
   return (cached[variant] ??= wordsOf(page.text(variant).text));
 }
 
-const wholeCache = new WeakMap<DocumentText, Partial<Record<Variant, StreamWord[]>>>();
+let wholeCache = new WeakMap<DocumentText, Partial<Record<Variant, StreamWord[]>>>();
 function stream(doc: DocumentText, variant: Variant, scope: Scope): StreamWord[] {
   const build = () => {
     const out: StreamWord[] = [];
@@ -57,8 +57,40 @@ function stream(doc: DocumentText, variant: Variant, scope: Scope): StreamWord[]
   return (cached[variant] ??= build());
 }
 
+/** Lets go of the words cut from every PDF so far (tens of megabytes for a long one): for the end of a whole check. */
+export function forgetWords(): void {
+  pageWordCache = new WeakMap();
+  wholeCache = new WeakMap();
+}
+
+/** Kept with the list of words it is about, and gone with it. */
+const placesCache = new WeakMap<StreamWord[], Map<string, number[]>>();
+/** Every place where `keys` occur in a row in the stream, in order: looked for only where the rarest of them stands. */
+function runsOf(words: StreamWord[], keys: string[]): number[] {
+  let places = placesCache.get(words);
+  if (!places) {
+    placesCache.set(words, (places = new Map()));
+    for (let i = 0; i < words.length; i++) {
+      const list = places.get(words[i].key);
+      if (list) list.push(i);
+      else places.set(words[i].key, [i]);
+    }
+  }
+  let rarest = 0;
+  let found = places.get(keys[0]) ?? [];
+  for (let k = 1; k < keys.length; k++) {
+    const list = places.get(keys[k]) ?? [];
+    if (list.length < found.length) {
+      rarest = k;
+      found = list;
+    }
+  }
+  return found.map((at) => at - rarest).filter((at) => at >= 0 && keys.every((key, k) => words[at + k]?.key === key));
+}
+
 /** Where `keys` first occur in a row in the stream, at or after `from`; -1 when they do not. */
 function findRun(words: StreamWord[], keys: string[], from = 0): number {
+  if (placesCache.has(words)) return runsOf(words, keys).find((at) => at >= from) ?? -1;
   const first = keys[0];
   for (let i = from; i + keys.length <= words.length; i++) {
     if (words[i].key !== first) continue;
@@ -312,6 +344,33 @@ export function matchQuotation(doc: DocumentText, quotation: { text: string; loc
 }
 
 /**
+ * The stretches of the stream (half-open, in order, apart) that can hold a close passage. None can be missed: in a close
+ * passage at most `changes` words are wrong, missing or extra, and each of those spoils at most one piece of the quotation,
+ * so of `changes` + 1 pieces one stands there word for word. The words before and after that piece can take up at most
+ * `changes` places more than they do in the quotation, which gives both ends. Laying the quotation over these stretches
+ * alone gives the very answer the whole stream would: the cheapest path to it lies inside one of them, and leaving words
+ * out never makes another path cheaper, so every choice between equals falls the same way too.
+ */
+function stretches(words: StreamWord[], quote: string[]): [from: number, to: number][] {
+  const changes = Math.floor(quote.length / 5); // a score of 0.80 or more
+  const size = Math.floor(quote.length / (changes + 1));
+  const starts: number[] = [];
+  for (let at = 0; at <= changes * size; at += size) {
+    for (const run of runsOf(words, quote.slice(at, at + size))) starts.push(run - at);
+    if (starts.length * 4 > words.length) return [[0, words.length]]; // they stand nearly everywhere, as in a table of noughts
+  }
+  const found: [from: number, to: number][] = [];
+  for (const start of starts.sort((a, b) => a - b)) {
+    const from = Math.max(0, start - changes);
+    const to = Math.min(words.length, start + quote.length + changes);
+    const last = found[found.length - 1];
+    if (last && from <= last[1]) last[1] = to;
+    else found.push([from, to]);
+  }
+  return found;
+}
+
+/**
  * The approximate pass: the nearest stretch of the PDF, if it is close enough. The quotation is tried without [sic] and
  * the words in brackets, as in the exact pass, and with them, for brackets the source itself prints; fewer differences win.
  */
@@ -333,8 +392,10 @@ function closestIn(doc: DocumentText, labels: string[] | null, scope: Scope, min
   let best: { variant: Variant; words: StreamWord[]; cost: number; start: number; end: number } | null = null;
   for (const variant of VARIANTS) {
     const words = stream(doc, variant, scope);
-    const fit = bestAlignment(keys, words.map((w) => w.key));
-    if (!best || fit.cost < best.cost) best = { variant, words, ...fit };
+    for (const [from, to] of stretches(words, keys)) {
+      const fit = bestAlignment(keys, words.slice(from, to).map((w) => w.key));
+      if (!best || fit.cost < best.cost) best = { variant, words, cost: fit.cost, start: from + fit.start, end: from + fit.end };
+    }
   }
   if (!best || best.end <= best.start) return null;
   const { variant, words, start, end } = best;

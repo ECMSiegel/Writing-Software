@@ -21,7 +21,7 @@ export type UnitContext = {
   view: EditorView;
   surface: HTMLElement;
   scale: number;
-  noteHeights?: Map<string, number>;
+  noteHeights?: Pick<Map<string, number>, "get">;
 };
 
 type At = [node: ProseMirrorNode, offset: number, dom: HTMLElement, depth: number];
@@ -94,12 +94,17 @@ function outerStart(view: EditorView, offset: number) {
  * read and becomes those units' `mt` / `mb` (plan D3). The line boxes in
  * `glyphs` are read lazily, so the spacers stay hidden until the caller has
  * finished planning and calls `restore` (in a `finally`).
+ *
+ * `only` names some top-level blocks, in document order: the others are not looked at
+ * (pageKept.ts), and a note counts at every one of its references. `asIs` hides nothing: good for lines only.
  */
 export function measureUnits(
   view: EditorView,
   surface: HTMLElement,
   scale: number,
-  noteHeights?: Map<string, number>,
+  noteHeights?: Pick<Map<string, number>, "get">,
+  only?: { node: ProseMirrorNode; offset: number; dom: HTMLElement }[],
+  asIs = false,
 ): {
   units: BlockBox[];
   doms: HTMLElement[];
@@ -111,6 +116,8 @@ export function measureUnits(
   type Found = { node: ProseMirrorNode; offset: number; dom: HTMLElement; depth: number; extra?: Partial<BlockBox> };
   const found: Found[] = [];
   const ctx: UnitContext = { view, surface, scale, noteHeights };
+  const within = (selector: string) =>
+    (only?.map((block) => block.dom) ?? [surface]).flatMap((el) => Array.from(el.querySelectorAll<HTMLElement>(selector)));
 
   // Step 1: list the units. This reads no layout.
   const hooks: LeafHook[] = [];
@@ -139,13 +146,19 @@ export function measureUnits(
     }
   };
   const api = { leaf, descend };
-  const visit = (node: ProseMirrorNode, offset: number, depth: number) => {
-    const dom = view.nodeDOM(offset);
+  const visit = (node: ProseMirrorNode, offset: number, depth: number, dom = view.nodeDOM(offset)) => {
     if (!(dom instanceof HTMLElement)) return;
     if (collectors[node.type.name]?.(node, offset, dom, depth, ctx, api)) return;
     leaf(node, offset, dom, depth);
   };
-  view.state.doc.forEach((node, offset) => visit(node, offset, 0));
+  /** The last unit of each block of `only`. */
+  const lastOf: number[] = [];
+  if (only)
+    for (const { node, offset, dom } of only) {
+      visit(node, offset, 0, dom);
+      lastOf.push(found.length - 1);
+    }
+  else view.state.doc.forEach((node, offset) => visit(node, offset, 0));
 
   // The unit's position, and the element that starts at it (the unit's own,
   // unless the unit sits first inside an outer node): a spacer directly above
@@ -155,10 +168,8 @@ export function measureUnits(
     const starter = pos === f.offset ? f.dom : view.nodeDOM(pos);
     return starter instanceof HTMLElement ? starter : f.dom;
   };
-  const spacerAbove = (starter: HTMLElement) => {
-    const prev = starter.previousElementSibling as HTMLElement | null;
-    return prev?.classList.contains("page-spacer") ? prev : null;
-  };
+  const spacerOrNull = (el: Element | null) => (el?.classList.contains("page-spacer") ? (el as HTMLElement) : null);
+  const spacerAbove = (starter: HTMLElement) => spacerOrNull(starter.previousElementSibling);
   const positions = found.map(posOf);
   const starters = found.map((f, i) => starterOf(f, positions[i]));
 
@@ -168,6 +179,12 @@ export function measureUnits(
   // px; top-level blocks keep their computed margins.
   const measuredMt: (number | undefined)[] = [];
   const measuredMb: (number | undefined)[] = [];
+  const readBelow = (i: number, spacerRect: DOMRect) => {
+    const before = found[i];
+    if (!before || before.depth === 0) return;
+    const mb = (spacerRect.top - before.dom.getBoundingClientRect().bottom) / scale;
+    if (mb >= 0) measuredMb[i] = mb;
+  };
   found.forEach((f, i) => {
     const spacer = spacerAbove(starters[i]);
     if (!spacer || spacer.dataset?.inline) return;
@@ -177,11 +194,12 @@ export function measureUnits(
       if (mt >= 0) measuredMt[i] = mt;
     }
     // The last item of a list above a top-level block carries the list's own bottom margin.
-    const before = found[i - 1];
-    if (before && before.depth > 0) {
-      const mb = (spacerRect.top - before.dom.getBoundingClientRect().bottom) / scale;
-      if (mb >= 0) measuredMb[i - 1] = mb;
-    }
+    if (!only || starters[i].parentElement !== surface) readBelow(i - 1, spacerRect);
+  });
+  // With `only`, the block below a spacer may be one that is not looked at, and the unit before it in `found` far away.
+  only?.forEach((block, k) => {
+    const spacer = spacerOrNull(block.dom.nextElementSibling);
+    if (spacer && lastOf[k] >= 0) readBelow(lastOf[k], spacer.getBoundingClientRect());
   });
 
   // Step 3: hide the nested spacers, so the layout measured is the natural one.
@@ -190,7 +208,7 @@ export function measureUnits(
     for (const el of hidden) el.style.display = "";
     hidden.length = 0;
   };
-  for (const el of surface.querySelectorAll<HTMLElement>("[data-measure-hide]")) {
+  for (const el of asIs ? [] : within("[data-measure-hide]")) {
     if (el.style.display === "none") continue;
     el.style.display = "none";
     hidden.push(el);
@@ -204,7 +222,7 @@ export function measureUnits(
     // `above` is the total of the spacers in earlier paragraphs.
     const inner = new Map<Element, { top: number; height: number }[]>();
     const unitDoms = new Set<Element>(found.map((f) => f.dom));
-    for (const spacer of surface.querySelectorAll<HTMLElement>(".page-spacer[data-inline]")) {
+    for (const spacer of within(".page-spacer[data-inline]")) {
       if (spacer.style.display === "none") continue;
       // The unit the spacer sits in: its nearest ancestor that is a unit (a paragraph, also one inside a list item).
       let block: Element | null = spacer.parentElement;
@@ -268,7 +286,7 @@ export function measureUnits(
         for (const ref of dom.querySelectorAll<HTMLElement>("[data-footnote-id]")) {
           const id = ref.dataset.footnoteId ?? "";
           const height = noteHeights.get(id);
-          if (height === undefined || noted.has(id)) continue;
+          if (height === undefined || (!only && noted.has(id))) continue;
           noted.add(id);
           const note: NoteRef = { id, height };
           // The line the reference is on: the last line that starts at or above its middle. Finding it reads the

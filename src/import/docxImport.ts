@@ -18,7 +18,8 @@ import {
 } from "./importLimits";
 import { previewManuscript } from "./manuscript";
 import { previewHtml } from "./htmlImport";
-import { COLOURS, type ColourName } from "../editor/colours";
+import type { ColourName } from "../editor/colours";
+import { textSwatch } from "./colours";
 import { buildNestedList, type ListItemAcc } from "./listBuild";
 import { attachWordComments, commentMarks, readWordComments } from "./docxComments";
 import { childNamed, paragraphTakenAway, paragraphsShown, readAs, shownChildren, takenAway, wordAttr, wordsOf, wrapperContent } from "./docxWords";
@@ -61,28 +62,6 @@ function isBooleanPropTrue(elem: Element | null): boolean {
   const val = getValAttr(elem);
   if (val === null) return true;
   return val !== "0" && val !== "false" && val !== "off";
-}
-
-/** Word text colours: the swatch is chosen by hue, then dropped if the colour is still far from it. Black, white and greys carry no colour. */
-const NEUTRAL_SPREAD = 40; // channels within 40 of each other: black, white, grey
-const MAX_SWATCH_DISTANCE = 180; // RGB distance to the chosen swatch (bright FFFF00 is about 210 from yellow: dropped)
-const BRIGHT_ORANGE_MIN = 224; // brightest channel of a hue-38-to-50 colour that counts as orange, not yellow
-const HUE_SECTORS: [number, ColourName][] = [
-  [15, "red"], [38, "orange"], [75, "yellow"], [160, "green"], [195, "teal"], [250, "blue"], [290, "purple"], [345, "pink"], [360, "red"],
-];
-
-export function textSwatch(hex: string | null): ColourName | null {
-  if (!hex || !/^[0-9a-f]{6}$/i.test(hex)) return null;
-  const [r, g, b] = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
-  const max = Math.max(r, g, b);
-  const spread = max - Math.min(r, g, b);
-  if (spread < NEUTRAL_SPREAD) return null;
-  const sector = max === r ? ((g - b) / spread + 6) % 6 : max === g ? (b - r) / spread + 2 : (r - g) / spread + 4;
-  const hue = sector * 60;
-  // Word's bright orange (FFC000, hue 45) sits in the yellow sector with the app's dark yellow (hue 45 too): only the bright ones are orange.
-  const name = hue >= 38 && hue < 50 && max >= BRIGHT_ORANGE_MIN ? "orange" : HUE_SECTORS.find(([end]) => hue < end)![1];
-  const swatch = [1, 3, 5].map((offset) => parseInt(COLOURS[name].text.light.slice(offset, offset + 2), 16));
-  return Math.hypot(r - swatch[0], g - swatch[1], b - swatch[2]) <= MAX_SWATCH_DISTANCE ? name : null;
 }
 
 /** Word's sixteen highlight names; black, white and the greys (and unknown names) import with no highlight. */

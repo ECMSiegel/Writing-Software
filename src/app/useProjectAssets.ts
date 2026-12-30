@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Project } from "../model";
 import { storage } from "../storage";
 import { setHeldPictures, setImageInserter, setImageSourceResolver } from "../editor/media";
 import { collectAssetIds, createPendingAsset } from "../assets/assets";
-import type { PendingAsset } from "../assets/types";
+import { pictureAddresses } from "../assets/pictures";
 import { noteFrom } from "../research/pastedNotes";
 import { working } from "./atWork";
 
-// The open project's pictures: the resolver that turns an asset id into a blob address, its three
-// caches (cleared and revoked whenever the open project changes), the insert-image path, and what a
-// paste needs: how to store a file, and which pictures the project's store is known to hold.
+// The open project's pictures: the resolver that turns an asset id into a blob address, those
+// addresses (revoked whenever the open project changes), the insert-image path, and what a paste
+// needs: how to store a file, and which pictures the project's store is known to hold.
 // The shared resolver is set and cleared only here, per project: editor panes never touch it,
 // so closing one pane cannot blank or kill the pictures another pane shows (CB-1).
 export function useProjectAssets(
@@ -20,9 +20,7 @@ export function useProjectAssets(
   resolveAsset: (assetId: string) => Promise<string | null>;
   onInsertImage: (file: File) => Promise<{ assetId: string; alt: string; width: number; height: number } | null>;
 } {
-  const imageCache = useRef<Map<string, string>>(new Map());
-  const createdBlobUrls = useRef<Set<string>>(new Set());
-  const assetBytesCache = useRef<Map<string, PendingAsset>>(new Map());
+  const [pictures] = useState(() => pictureAddresses((projectId, assetId) => storage.readAsset(projectId, assetId)));
   // By project, kept while the app runs: a picture cut out of the text is still in its store.
   const heldPictures = useRef<Map<string, Set<string>>>(new Map());
 
@@ -32,7 +30,7 @@ export function useProjectAssets(
       await storage.stageAssets(projectId, [made]);
       return made;
     });
-    assetBytesCache.current.set(pendingAsset.id, pendingAsset);
+    pictures.pasted(pendingAsset);
     heldPictures.current.get(projectId)?.add(pendingAsset.id);
     return {
       assetId: pendingAsset.id,
@@ -49,26 +47,7 @@ export function useProjectAssets(
     }
 
     const projectId = project.id;
-    const resolver = async (assetId: string): Promise<string | null> => {
-      const cached = imageCache.current.get(assetId);
-      if (cached) return cached;
-      try {
-        const asset =
-          assetBytesCache.current.get(assetId) ??
-          (await storage.readAsset(projectId, assetId));
-        assetBytesCache.current.set(assetId, asset);
-        const url = URL.createObjectURL(
-          new Blob([asset.bytes as unknown as BlobPart], { type: asset.meta.mime }),
-        );
-        createdBlobUrls.current.add(url);
-        imageCache.current.set(assetId, url);
-        return url;
-      } catch {
-        return null;
-      }
-    };
-
-    setImageSourceResolver(resolver);
+    setImageSourceResolver((assetId) => pictures.address(projectId, assetId));
 
     // The store cannot be asked what it holds. What the project names is in it (a save that names a missing picture is
     // refused), so that is noted here, and again before a copy or a cut can take a name out of the text.
@@ -100,40 +79,13 @@ export function useProjectAssets(
       setImageInserter(null);
       window.removeEventListener("copy", note, true);
       window.removeEventListener("cut", note, true);
-      for (const url of createdBlobUrls.current) {
-        try {
-          URL.revokeObjectURL(url);
-        } catch {
-          // ignore
-        }
-      }
-      createdBlobUrls.current.clear();
-      imageCache.current.clear();
-      assetBytesCache.current.clear();
+      pictures.clear();
     };
   }, [project?.id]);
 
   const resolveAsset = useCallback(
-    async (assetId: string): Promise<string | null> => {
-      if (!current.current?.id) return null;
-      const projectId = current.current.id;
-      const cached = imageCache.current.get(assetId);
-      if (cached) return cached;
-      try {
-        const asset =
-          assetBytesCache.current.get(assetId) ??
-          (await storage.readAsset(projectId, assetId));
-        assetBytesCache.current.set(assetId, asset);
-        const url = URL.createObjectURL(
-          new Blob([asset.bytes as unknown as BlobPart], { type: asset.meta.mime }),
-        );
-        createdBlobUrls.current.add(url);
-        imageCache.current.set(assetId, url);
-        return url;
-      } catch {
-        return null;
-      }
-    },
+    async (assetId: string): Promise<string | null> =>
+      current.current?.id ? pictures.address(current.current.id, assetId) : null,
     [],
   );
 

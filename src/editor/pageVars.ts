@@ -15,7 +15,6 @@ export type PageVarsInput = {
   shownTopGap: number;
   sheets: number;
   fitScale: number;
-  caretColourValue: string | null | undefined;
   selectionColourValue: string | null | undefined;
   documentSettings: Partial<DocumentSettings> | undefined;
 };
@@ -27,7 +26,7 @@ export type PageVarsInput = {
  */
 export function pageVars({
   layout, geometry, defaultFont, defaultSize, headings, shownTopGap, sheets, fitScale,
-  caretColourValue, selectionColourValue, documentSettings,
+  selectionColourValue, documentSettings,
 }: PageVarsInput): CSSProperties {
   return {
     "--paper-zoom": layout.zoom / 100,
@@ -46,7 +45,6 @@ export function pageVars({
     "--page-count": sheets,
     "--page-scale": fitScale,
     // MY56 surface settings: each is set only when it differs from today, so defaults add nothing.
-    ...(caretColourValue ? { "--caret-colour": caretColourValue } : {}),
     // Selected text is black or white, whichever reads better on the chosen colour.
     ...(selectionColourValue
       ? {

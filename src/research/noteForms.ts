@@ -7,6 +7,13 @@ import { collect } from "../derived/footnoteLocations";
 export type SectionReferences = { sectionId: string; ids: string[] }[];
 export type CitationContext = Record<string, { number: number; form: ResolvedNoteForm; locator: string; sectionId: string }>;
 
+/** A list by id, for looking up many: the first of two with one id, as `find` answers. */
+export function firstById<T extends { id: string }>(list: T[]): Map<string, T> {
+  const found = new Map<string, T>();
+  for (const item of list) if (!found.has(item.id)) found.set(item.id, item);
+  return found;
+}
+
 /** Footnote reference ids of each ordered manuscript section, in document order. */
 export function sectionReferences(
   project: Pick<Project, "order" | "entries">,
@@ -49,11 +56,11 @@ function ibidEligible(previous: Footnote | undefined, note: Footnote, data: Rese
 }
 
 /** APA: in-text citations get no entry; the remaining footnotes are numbered from 1, always in full form. */
-function apaCitationContext(ordered: { id: string; sectionId: string }[], data: ResearchData): CitationContext {
+function apaCitationContext(ordered: { id: string; sectionId: string }[], data: ResearchData, notes: Map<string, Footnote>): CitationContext {
   const result: CitationContext = {};
   let number = 0;
   for (const { id, sectionId } of ordered) {
-    const note = data.footnotes.find((candidate) => candidate.id === id);
+    const note = notes.get(id);
     if (!note || markKind(note, data) === "inline") continue;
     setOwn(result, id, { number: ++number, form: "full", locator: note.locator ?? "", sectionId });
   }
@@ -68,12 +75,13 @@ function apaCitationContext(ordered: { id: string; sectionId: string }[], data: 
 export function resolveCitationContext(
   project: Pick<Project, "order" | "entries" | "research">,
   sections: SectionReferences = sectionReferences(project),
+  notes = firstById(project.research?.footnotes ?? []),
 ): CitationContext {
   const data = project.research ?? { sources: [], notes: [], footnotes: [] };
   const ordered = firstOccurrences(sections);
-  if (citationStyleOf(data) === "apa") return apaCitationContext(ordered, data);
+  if (citationStyleOf(data) === "apa") return apaCitationContext(ordered, data, notes);
   const policy = data.citationPolicy;
-  const legacy = policy ? undefined : resolveNoteForms(ordered.map(({ id }) => id), data);
+  const legacy = policy ? undefined : resolveNoteForms(ordered.map(({ id }) => id), data, notes);
   const result: CitationContext = {};
   const seenSources = new Set<string>();
   let previous: Footnote | undefined;
@@ -84,7 +92,7 @@ export function resolveCitationContext(
       previous = undefined;
     }
     section = sectionId;
-    const note = data.footnotes.find((candidate) => candidate.id === id);
+    const note = notes.get(id);
     if (!note) {
       previous = undefined;
       return;
@@ -107,11 +115,12 @@ export function resolveCitationContext(
 export function resolveNoteForms(
   ids: string[],
   data: ResearchData,
+  notes = firstById(data.footnotes),
 ): Record<string, "full" | "short"> {
   const result: Record<string, "full" | "short"> = {};
   const seenSources = new Set<string>();
   for (const id of ids) {
-    const note = data.footnotes.find((candidate) => candidate.id === id);
+    const note = notes.get(id);
     if (!note) continue;
     let form: "full" | "short" = "full";
     if (!note.sourceId) form = "full";

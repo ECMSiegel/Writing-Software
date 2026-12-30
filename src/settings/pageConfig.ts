@@ -29,7 +29,6 @@ export const EVERYTHING_KEEPS = new Set(["look.custom", "prose.ignore"]);
 export const BLOCKS: { label: string; tab: TabId; reach: "app" | "project"; keywords: string[]; help?: string[]; needsProject?: true }[] = [
   { label: "Theme", reach: "app", tab: "appearance", keywords: ["appearance", "light", "dark", "system", "palette", "color", "colour"], help: [PALETTE_HELP] },
   { label: "Interface font", reach: "app", tab: "appearance", keywords: ["font", "typeface", "add font"] },
-  { label: "Templates", reach: "app", tab: "general", keywords: ["template", "new project"] },
   { label: "Sidebar rows", reach: "project", tab: "appearance", keywords: ["show", "contents", "fragments", "research", "history", "hide"], needsProject: true },
   { label: "Keyboard shortcuts", reach: "app", tab: "shortcuts", keywords: ["keys", "chord", "keyboard"] },
   { label: "Goals", reach: "project", tab: "goals", keywords: ["word goal", "daily", "deadline"] },

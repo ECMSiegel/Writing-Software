@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
+import { insertFootnote } from "./helpers/research";
 
 // Notes and citations that stand in several places, or in none: fragments put in twice, passages deleted with their
 // marks, the checks before an export, and the number a note shows in the margin.
@@ -195,7 +196,7 @@ for (const style of ["apa", undefined] as const) {
     await caretToEnd(page);
     await heading(page, "Research").click();
     await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-    await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+    await insertFootnote(page);
     const field = page.getByLabel(`Footnote ${style ? 2 : 3} text`);
     await expect(field).toBeFocused();
     await field.fill("New here.");

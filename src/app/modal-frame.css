@@ -27,11 +27,21 @@
 .dialog > h2 {
   max-width: calc(100% - var(--space-5));
 }
-/* The corner X. The two large sizes keep theirs in the header row, in the flow. */
+/* The two 16 px marks stand on one line. The Lucide X, including its round caps, has
+   5 empty units on each side of its 24-unit viewBox. Let the hit area hang outside the ink. */
 .dialog > .dialog-close {
   position: absolute;
-  top: var(--space-3);
-  right: var(--space-3);
+  --mark-inset: calc(var(--space-6) - (var(--slot) - var(--icon-size)) / 2);
+  top: var(--mark-inset);
+  right: calc(var(--mark-inset) - var(--icon-size) * 5 / 24);
+}
+/* Keep that edge fixed during the shared icon magnification. */
+.dialog-close > svg,
+.research-aside > header > button > svg,
+.panel-heading > button > svg,
+.citation-card-head > button > svg,
+.notice > button[aria-label] > svg {
+  transform-origin: calc(100% * 19 / 24) center;
 }
 /* An import record: its checkbox in a column of its own, the text lines under the title. */
 .row.import-record {

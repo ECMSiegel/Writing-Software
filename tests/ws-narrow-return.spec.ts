@@ -80,7 +80,7 @@ const panel = (page: Page) =>
     const open = aside.querySelector('button.source-toggle[aria-expanded="true"]');
     const body = aside.querySelector<HTMLElement>(".research-body")!;
     const close = aside.querySelector('[aria-label="Close research"]')!.getBoundingClientRect();
-    const head = aside.querySelector("header.bar")!.getBoundingClientRect();
+    const head = aside.querySelector("header.bar")!.getBoundingClientRect(), side = aside.getBoundingClientRect();
     const rail = aside.querySelector(".research-rail")?.getBoundingClientRect();
     return {
       open: open?.getAttribute("aria-controls")?.replace(/-panel$/, "") ?? null,
@@ -90,7 +90,7 @@ const panel = (page: Page) =>
       railTop: rail ? rail.top : null,
       closeInside:
         close.left >= 0 && close.right <= innerWidth && close.top >= 0 && close.bottom <= innerHeight &&
-        close.left >= head.left - 0.5 && close.right <= head.right + 0.5 && close.top >= head.top - 0.5 && close.bottom <= head.bottom + 0.5,
+        close.left >= side.left && close.right <= side.right && /* its ink ends on the header's edge, its button beyond it */ close.top >= head.top - 0.5 && close.bottom <= head.bottom + 0.5,
     };
   });
 

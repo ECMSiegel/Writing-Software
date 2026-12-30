@@ -12,6 +12,7 @@ mod backup;
 mod clipboard;
 mod dock;
 mod health;
+mod listing;
 mod menu;
 mod peek;
 mod print_pdf;
@@ -31,10 +32,10 @@ use std::sync::{
 };
 use store::{Change, Listing, Project, Store, Version};
 use tauri::{Emitter, Manager};
-/// How often saved projects get their project.json and text copies rewritten.
+/// How often the app looks for saved projects whose project.json and text copies are due (`COPY_WHEN_QUIET` in store.rs).
 const MIRROR_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3);
-/// The store, a lock that keeps portable-copy passes in order, and one that library searches share.
-struct State(Mutex<Store>, Mutex<()>, RwLock<()>);
+/// The store, a lock that keeps portable-copy passes in order, and one that library searches and the project list share.
+struct State(Mutex<Store>, Mutex<()>, RwLock<search::Searches>);
 struct ExitAllowed(AtomicBool);
 #[derive(Default)]
 struct PendingLinks(Mutex<Vec<String>>);
@@ -119,9 +120,18 @@ fn finish_and_exit(app: &tauri::AppHandle) -> Result<(), String> {
     app.exit(0);
     Ok(())
 }
+/// Not on the main thread, and it takes the store lock only for a project that needs an ordinary opening.
 #[tauri::command]
-fn list_projects(state: tauri::State<State>) -> Result<Listing, String> {
-    state.0.lock().map_err(|e| e.to_string())?.list()
+async fn list_projects(app: tauri::AppHandle) -> Result<Listing, String> {
+    let now = chrono::Utc::now().timestamp();
+    backup::on_worker(move || {
+        let state = app.state::<State>();
+        // Like a search: the library is not given back while this runs.
+        let _reading = state.2.read().unwrap_or_else(|error| error.into_inner());
+        let root = state.0.lock().map_err(|e| e.to_string())?.root.clone();
+        listing::list(&root, &app.state::<listing::Kept>(), now, |id| state.0.lock().unwrap_or_else(|e| e.into_inner()).row(id))
+    })
+    .await
 }
 #[tauri::command]
 fn read_library(state: tauri::State<State>) -> Result<Option<String>, String> {
@@ -233,13 +243,24 @@ fn load_version(
 fn export_file(path: String, data: String) -> Result<(), String> {
     store::atomic(std::path::Path::new(&path), data.as_bytes())
 }
+/// The bytes of a call. They come as they are: as a JSON list of numbers a large file would take gigabytes on the way.
+/// Tauri itself still sends such a list when the web view refuses its quick way, so that is read too.
+fn sent_bytes(body: &tauri::ipc::InvokeBody) -> Option<std::borrow::Cow<'_, [u8]>> {
+    match body {
+        tauri::ipc::InvokeBody::Raw(bytes) => Some(bytes.into()),
+        tauri::ipc::InvokeBody::Json(list) => <Vec<u8> as serde::Deserialize>::deserialize(list).ok().map(Into::into),
+    }
+}
+/// A text the page put in a header beside the bytes (src/native/sendBytes.ts).
+fn sent_text(headers: &tauri::http::HeaderMap, key: &str) -> Option<String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    String::from_utf8(STANDARD.decode(headers.get(key)?).ok()?).ok()
+}
 #[tauri::command]
 fn export_bytes(request: tauri::ipc::Request) -> Result<(), String> {
-    // The bytes come as they are: as a JSON list of numbers a large project file would take gigabytes on the way.
-    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("Nothing to write.".into()) };
-    use base64::{engine::general_purpose::STANDARD, Engine};
-    let path = request.headers().get("path").and_then(|p| String::from_utf8(STANDARD.decode(p).ok()?).ok()).ok_or("No place to write to.")?;
-    store::atomic(std::path::Path::new(&path), data)
+    let data = sent_bytes(request.body()).ok_or("Nothing to write.")?;
+    let path = sent_text(request.headers(), "path").ok_or("No place to write to.")?;
+    store::atomic(std::path::Path::new(&path), &data)
 }
 #[tauri::command]
 fn storage_path(state: tauri::State<State>) -> Result<String, String> {
@@ -344,15 +365,19 @@ pub fn run() {
             app.manage(State(
                 Mutex::new(Store::new(root).map_err(std::io::Error::other)?),
                 Mutex::new(()),
-                RwLock::new(()),
+                RwLock::default(),
             ));
             app.manage(ExitAllowed(AtomicBool::new(false)));
             app.manage(dropped::DroppedPaths::default());
+            app.manage(listing::Kept::default());
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(MIRROR_INTERVAL);
                 let state = handle.state::<State>();
-                for (id, result) in store::sync_mirrors(&state.0, &state.1, None) {
+                if let Ok(searches) = state.2.try_read() {
+                    searches.rest(search::REST);
+                }
+                for (id, result) in store::sync_due_mirrors(&state.0, &state.1) {
                     let _ = handle.emit(
                         "folio:mirror-status",
                         serde_json::json!({ "id": id, "error": result.err() }),

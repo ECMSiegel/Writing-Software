@@ -9,7 +9,8 @@ const command = isPreview
   ? `npm run preview -- --port ${port} --strictPort${outDir}`
   : `npm run dev -- --port ${port}`;
 
-// Old specs were written for the Blank of 0.7.0: it is saved as their new-project default. PW_NO_SEED=1 turns this off,
+// Old specs were written for the Blank of 0.7.0, its toolbar and its docked sidebar: they are saved as what the
+// writer chose. PW_NO_SEED=1 turns this off,
 // for the before/after pictures and for checking that a spec does not depend on it.
 const storageState = process.env.PW_NO_SEED === "1" ? undefined : {
   cookies: [],
@@ -18,6 +19,9 @@ const storageState = process.env.PW_NO_SEED === "1" ? undefined : {
     localStorage: [{
       name: "folio.workspace.settings",
       value: readFileSync(new URL("./tests/fixtures/old-blank.json", import.meta.url), "utf8"),
+    }, {
+      name: "folio.workspace.sidebar",
+      value: '{"width":270,"pinned":true,"hover":true}',
     }],
   }],
 };

@@ -169,11 +169,11 @@ test("a button that needs a project rests in Settings on the Projects page", asy
     return settings;
   };
   const from = await general();
-  await expect(from.getByRole("button", { name: "Use this project's settings", exact: true })).toBeDisabled();
+  await expect(from.getByRole("button", { name: "Start them like this project", exact: true })).toBeDisabled();
   await page.keyboard.press("Escape");
   await create(page, "Open one");
   const inside = await general();
-  await expect(inside.getByRole("button", { name: "Use this project's settings", exact: true })).toBeEnabled();
+  await expect(inside.getByRole("button", { name: "Start them like this project", exact: true })).toBeEnabled();
 });
 
 test("the answers to a question about the journal stand on one line", async ({ page }) => {

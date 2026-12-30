@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { withSource } from "./helpers/research";
 
 // AP-15: in an APA project the Research panel speaks APA (In-text / Narrative / Reference previews, "References",
-// no Citation rules box, an APA help line, no Note form); in a Chicago project everything is as before.
+// no repeat-citation rules, APA's own guides, no Note form); in a Chicago project everything is as before.
 
 test("APA: the previews, the list name, the rules box and the help line", async ({ page }) => {
   const panel = await withSource(page, "APA panel", true);
@@ -13,8 +13,8 @@ test("APA: the previews, the list name, the rules box and the help line", async 
   await expect(zone.locator(".citation-preview").nth(2)).toContainText("Okafor, A. (2019).");
   await expect(panel.locator(".research-body")).not.toContainText("References");
   await expect(panel.locator(".citation-rules")).toHaveCount(0);
-  await expect(panel.locator(".research-help")).toHaveText("Citations follow APA 7 (student paper). Instructor requirements take precedence.");
-  await expect(panel.locator(".research-help a")).toHaveCount(0);
+  await expect(panel.locator(".research-help")).toHaveText("APA 7 -- citation guide -- Student paper layout");
+  for (const link of await panel.locator(".research-help a").all()) await expect(link).toHaveAttribute("href", /^https:\/\/apastyle\.apa\.org\//);
   await expect(panel.getByText("Shortened note")).toHaveCount(0);
 
   // a cited source: no Note form, a Narrative box that writes the record
@@ -47,8 +47,9 @@ test("Chicago: the panel is as before", async ({ page }) => {
   const panel = await withSource(page, "Chicago panel", false);
   await expect(panel.locator(".citation-previews .research-collapse-toggle")).toHaveText(["Note", "Shortened note", "Bibliography"]);
   await expect(panel.locator("#sources-heading")).toHaveText("Sources");
-  await expect(panel.locator(".citation-rules .fold-title")).toHaveText("Citation rules");
+  await expect(panel.locator(".citation-rules")).toBeVisible();
   await expect(panel.locator(".research-help a")).toHaveText(["citation guide", "Student paper layout"]);
+  for (const link of await panel.locator(".research-help a").all()) await expect(link).toHaveAttribute("href", /chicagomanualofstyle\.org/);
   await panel.locator(".source-more summary").click();
   await expect(panel.getByLabel("Manual full note")).toBeVisible();
   await expect(panel.getByLabel("Manual short note")).toBeVisible();

@@ -24,7 +24,8 @@ export function SourceDetail({ source }: { source: Source }) {
     <Preview label={label} parts={parts} collapsed={collapsed[foldKey]} onToggle={() => toggleCollapsed(foldKey)} />;
   return (
     <div className="source-body stack gap-4" id={`${source.id}-panel`}>
-      <SourceForm source={source} patch={patch} idPrefix={source.id} onError={notify} onAttachPdf={attachPdfWithDetails} beforeAttach={() => { if (draft?.id === source.id) commitDraft(); }} onOpenPdf={onOpenPdf} citationStyle={citationStyleOf(data)}>
+      <SourceForm source={source} patch={patch} idPrefix={source.id} onError={notify} onAttachPdf={attachPdfWithDetails} beforeAttach={() => { if (draft?.id === source.id) commitDraft(); }} onOpenPdf={onOpenPdf} citationStyle={citationStyleOf(data)}
+        details={{ open: !collapsed.details, onOpenChange: () => toggleCollapsed("details") }}>
         <section className="citation-zone stack gap-3" aria-label="Citation">
           <h4 className="research-subhead">Citation</h4>
           <div className="citation-previews stack gap-3">
@@ -58,13 +59,15 @@ export function SourceDetail({ source }: { source: Source }) {
           <p className="research-hint">
             Saved copy -- {formatDate(new Date(source.snapshot.fetchedAt), true)}
           </p>
-          <button
-            type="button"
-            aria-expanded={savedCopySourceId === source.id}
-            onClick={() => setSavedCopySourceId((current) => current === source.id ? null : source.id)}
-          >
-            {savedCopySourceId === source.id ? "Close saved copy" : "Open saved copy"}
-          </button>
+          <div className="row">
+            <button
+              type="button"
+              aria-expanded={savedCopySourceId === source.id}
+              onClick={() => setSavedCopySourceId((current) => current === source.id ? null : source.id)}
+            >
+              {savedCopySourceId === source.id ? "Close saved copy" : "Open saved copy"}
+            </button>
+          </div>
           {savedCopySourceId === source.id && (
             <PageCopyView projectId={project.id} source={source} />
           )}

@@ -4,7 +4,7 @@
  * and an estimate of where any stretch of that text sits on the page.
  * Pure code: it takes the items PDF.js reads and never imports PDF.js.
  */
-import { normaliseText, type Mapped } from "./normalise";
+import { normaliseText } from "./normalise";
 
 /** [x, y, width, height] as fractions of the page, origin top left. */
 export type Rect = [x: number, y: number, w: number, h: number];
@@ -14,14 +14,20 @@ export type PdfTextItem = { str: string; hasEOL: boolean; transform: number[]; w
 
 export type Variant = "joined" | "kept";
 
+/** `Mapped`, but held small: it is kept as long as the PDF's text is, with an entry for every letter of the PDF. */
+export type PageReading = { text: string; map: Uint16Array | Uint32Array };
+
 export type PageText = {
   index: number;
   width: number;
   height: number;
-  joined: Mapped;
-  kept: Mapped;
+  joined: PageReading;
+  /** The same object as `joined` when no line of the page ends in a hyphen. */
+  kept: PageReading;
   empty: boolean;
-  text(variant: Variant): Mapped;
+  /** About what this page holds in memory. */
+  bytes: number;
+  text(variant: Variant): PageReading;
   /** Where a stretch of normalised text (offsets into `text(variant)`) sits on the page. One rect per line. */
   rectsFor(variant: Variant, start: number, end: number): Rect[];
   /** The same words as offsets into the other form: a range found in one variant, given as a range of the other. */
@@ -37,32 +43,24 @@ export type DocumentText = {
 };
 
 const REAL_HYPHEN = /[-‐‑]/;
+const LINE_END_HYPHEN = /[-‐‑]\n/;
 const SOFT_HYPHEN = "­";
 const LETTER = /\p{L}/u;
 const LOWER = /\p{Ll}/u;
 
-/** The page's raw text: every item's text, and a line end after an item that ends a line. */
-function rawOf(items: PdfTextItem[]): { raw: string; itemOf: number[]; offsetOf: number[] } {
-  const chars: string[] = [];
-  const itemOf: number[] = [];
-  const offsetOf: number[] = [];
+/** The page's raw text: every item's text, and a line end after an item that ends a line. `starts`: where each item begins in it. */
+function rawOf(items: PdfTextItem[]): { raw: string; starts: Uint32Array } {
+  const starts = new Uint32Array(items.length);
+  let raw = "";
   items.forEach((it, n) => {
-    for (let k = 0; k < it.str.length; k++) {
-      chars.push(it.str[k]);
-      itemOf.push(n);
-      offsetOf.push(k);
-    }
-    if (it.hasEOL) {
-      chars.push("\n");
-      itemOf.push(n);
-      offsetOf.push(it.str.length);
-    }
+    starts[n] = raw.length;
+    raw += it.hasEOL ? it.str + "\n" : it.str;
   });
-  return { raw: chars.join(""), itemOf, offsetOf };
+  return { raw, starts };
 }
 
 /** One reading of the page: line ends become spaces, except where a word was broken by a hyphen. */
-function variantOf(raw: string, joinHyphens: boolean): Mapped {
+function variantOf(raw: string, joinHyphens: boolean): PageReading {
   const chars: string[] = [];
   const source: number[] = [];
   for (let r = 0; r < raw.length; r++) {
@@ -88,7 +86,7 @@ function variantOf(raw: string, joinHyphens: boolean): Mapped {
   }
   const normalised = normaliseText(chars.join(""));
   const map = normalised.map.map((at, i) => (i === normalised.text.length ? raw.length : source[at]));
-  return { text: normalised.text, map };
+  return { text: normalised.text, map: raw.length < 65536 ? new Uint16Array(map) : new Uint32Array(map) };
 }
 
 export const round4 = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
@@ -113,9 +111,9 @@ function textOffset(it: PdfTextItem, offset: number): number {
 }
 
 export function buildPageText(index: number, items: PdfTextItem[], size: { width: number; height: number }): PageText {
-  const { raw, itemOf, offsetOf } = rawOf(items);
+  const { raw, starts } = rawOf(items);
   const joined = variantOf(raw, true);
-  const kept = variantOf(raw, false);
+  const kept = LINE_END_HYPHEN.test(raw) ? variantOf(raw, false) : joined; // nothing else tells the two apart
   const pick = (variant: Variant) => (variant === "joined" ? joined : kept);
 
   function rectsFor(variant: Variant, start: number, end: number): Rect[] {
@@ -124,12 +122,13 @@ export function buildPageText(index: number, items: PdfTextItem[], size: { width
     const first = mapped.map[start];
     const last = mapped.map[end - 1];
     const spans = new Map<number, [number, number]>();
-    for (let r = first; r <= last; r++) {
-      if (raw[r] === "\n") continue;
-      const n = itemOf[r];
+    for (let r = first, n = 0; r <= last; r++) {
+      while (starts[n + 1] <= r) n++;
+      const offset = r - starts[n];
+      if ((items[n].str[offset] ?? "\n") === "\n") continue;
       const span = spans.get(n);
-      if (span) span[1] = offsetOf[r];
-      else spans.set(n, [offsetOf[r], offsetOf[r]]);
+      if (span) span[1] = offset;
+      else spans.set(n, [offset, offset]);
     }
     const lines: { x0: number; x1: number; top: number; h: number }[] = [];
     for (const [n, [a, b]] of spans) {
@@ -171,6 +170,7 @@ export function buildPageText(index: number, items: PdfTextItem[], size: { width
     joined,
     kept,
     empty: joined.text.length === 0,
+    bytes: 1000 + 200 * items.length + 8 * raw.length, // as measured: a piece of text costs far more than its letters
     text: pick,
     rectsFor,
     convertRange,

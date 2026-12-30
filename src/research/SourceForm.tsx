@@ -1,3 +1,5 @@
+import { FoldSection } from "../components/FoldSection";
+import { ChevronRight } from "lucide-react";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import { asPerson, authorsTyped, carriedAuthor } from "./authorLines";
 import { MAX_ASSET_BYTES } from "../assets/assets";
@@ -119,7 +121,7 @@ function addButtons(source: Source): Add[] {
   buttons.push(["Add organisation author", { role: "author", literal: "", organization: true }]);
   return buttons;
 }
-export function SourceForm({ source, patch: write, idPrefix, onError, onAttachPdf, beforeAttach, onOpenPdf, variant = "full", citationStyle = "chicago", children }: { source: Source; patch: (value: Partial<Source>) => void; idPrefix: string; onError: (text: string, error?: boolean) => void; onAttachPdf?: (id: string, file: File) => Promise<void>; beforeAttach?: () => void; onOpenPdf?: (id: string) => void; variant?: "full" | "card"; citationStyle?: "chicago" | "apa"; children?: ReactNode }) {
+export function SourceForm({ source, patch: write, idPrefix, onError, onAttachPdf, beforeAttach, onOpenPdf, variant = "full", citationStyle = "chicago", details, children }: { source: Source; patch: (value: Partial<Source>) => void; idPrefix: string; onError: (text: string, error?: boolean) => void; onAttachPdf?: (id: string, file: File) => Promise<void>; beforeAttach?: () => void; onOpenPdf?: (id: string) => void; variant?: "full" | "card"; citationStyle?: "chicago" | "apa"; /** The fold of the full form's own fields. */ details?: { open: boolean; onOpenChange: (open: boolean) => void }; children?: ReactNode }) {
  const fieldId=(key:string)=>`${idPrefix}-${key}`;
  // An emptied date box also drops the date an import, or another box, kept unseen behind it, or that would still print.
  const patch: Patch = (value) => write(
@@ -149,13 +151,7 @@ export function SourceForm({ source, patch: write, idPrefix, onError, onAttachPd
   !source.authors.some((name) => name.trim()) && !source.creators?.some((creator) => creator.role === "author" && [creator.literal, creator.given, creator.family].some((value) => value?.trim())) && "creator or intentional no-author entry",
   !source.year && !source.publishedDate && "publication date or intentional no-date entry",
  ].filter(Boolean) as string[];
- const body = <>
-      {variant === "full" && <>
-        {source.lookupNote && (
-          <p className="research-hint">{source.lookupNote} -- review the details</p>
-        )}
-        <h4 className="research-subhead">Source</h4>
-      </>}
+ const fields = <>
         <Pick label="Source type" value={source.kind} options={kindOptions} onChange={(kind) => patch({ kind })} />
         <div className="research-fields">
           {variant === "full" && source.creators?.map((creator, index) => (
@@ -291,10 +287,12 @@ export function SourceForm({ source, patch: write, idPrefix, onError, onAttachPd
           </>}
           {variant === "full" && missing.length > 0 && <p className="research-hint">Review required details: {missing.join("; ")}.</p>}
         </div>
-        {variant === "full" && <>
-          {children}
+        {variant === "full" && (
           <details className="source-more">
-            <summary>More details</summary>
+            <summary className="research-collapse-toggle cluster gap-1">
+              <span>More details</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </summary>
             <div className="research-fields">
               <Field id={fieldId("shortTitle")} label="Short title" wide value={source.shortTitle ?? ""} placeholder="Used in shortened notes" onChange={(shortTitle) => patch({ shortTitle: shortTitle || undefined })} />
               <Field id={fieldId("edition")} label="Edition" wide value={source.edition ?? ""} onChange={(edition) => patch({ edition })} />
@@ -346,7 +344,16 @@ export function SourceForm({ source, patch: write, idPrefix, onError, onAttachPd
                 </div>
             </div>
           </details>
-        </>}
+        )}
+ </>;
+ const body = variant === "card" ? fields : <>
+          {source.lookupNote && (
+            <p className="research-hint">{source.lookupNote} -- review the details</p>
+          )}
+          <FoldSection id="details" title="Details" open={details?.open ?? true} onOpenChange={(open) => details?.onOpenChange(open)}>
+            <div className="stack gap-4">{fields}</div>
+          </FoldSection>
+          {children}
       </>;
  return variant === "card" ? <div className="research-fields-source stack gap-3">{body}</div> : body;
 }

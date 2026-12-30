@@ -103,3 +103,35 @@ test("a complete project file holds what the browser stores", async ({ page }) =
   expect(records[0]).toMatchObject({ revision: held.revision, outcome: "handed" });
   expect(records[1]).toEqual({ originId: id, revision: held.revision });
 });
+
+test("versions that share their texts put each text once, and every version reads back whole", async ({ page }) => {
+  await openDoor(page);
+  const answer = await page.evaluate(async () => {
+    const { storage, webHome, newProject, entry } = window.door;
+    const puts: string[] = [], real = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...a: [any, any?]) {
+      puts.push(this.name + " " + (a[0].key ?? a[0].id));
+      return real.apply(this, a);
+    };
+    const say = (e: any, text: string) => ({ ...e, text, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] } });
+    const project = newProject("Many versions");
+    project.entries = Array.from({ length: 6 }, (_, i) => say(entry("section", `Part ${i + 1}`), `Part ${i + 1} as it is`));
+    project.order = project.entries.map((e) => e.id);
+    // Each version changes one section of the one before; the last two are the same.
+    let old = project;
+    const versions = Array.from({ length: 5 }, (_, v) => {
+      if (v < 4) old = { ...old, entries: old.entries.map((e, i) => (i === v ? say(e, `Part ${i + 1} in version ${v}`) : e)) };
+      return { key: crypto.randomUUID(), name: `Version ${v}`, createdAt: project.createdAt, project: old };
+    });
+    await storage.importComplete({ mode: { kind: "create" }, project, versions, files: [], allowedMissing: [] });
+    const whole = (p: object) => JSON.stringify(Object.entries(p).sort(([a], [b]) => (a < b ? -1 : 1)));
+    const read = await Promise.all(versions.map((v) => webHome.version(project.id, v.key, false)));
+    return {
+      puts: puts.length, distinct: new Set(puts).size, blobs: puts.filter((p) => p.startsWith("blobs")).length,
+      same: read.map((p, i) => whole(p) === whole(versions[i].project)),
+      now: whole((await webHome.loadRaw(project.id))!) === whole(project),
+    };
+  });
+  // Six texts in the first version and one more in each of the next three; before, 30.
+  expect(answer).toEqual({ puts: 9 + 5 + 6 + 1, distinct: 9 + 5 + 6 + 1, blobs: 9, same: [true, true, true, true, true], now: true });
+});

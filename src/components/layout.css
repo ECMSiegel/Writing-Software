@@ -174,6 +174,15 @@
 .flush-start:has(> .slot-toolbar) {
   margin-inline-start: calc((var(--slot-toolbar-w) - var(--icon-size)) / -2);
 }
+/* The X that closes a panel or a notice: its ink stands on the content edge and the button hangs outside it, as a
+   dialog's does (modal-frame.css). The Lucide X has 5 empty units on each side of its 24. */
+.research-aside > header > button,
+.panel-heading > button,
+.citation-card-head > button,
+.notice > button[aria-label] {
+  padding-inline: var(--space-1);
+  margin-inline-end: calc(-1 * var(--space-1) - var(--icon-size) * 5 / 24);
+}
 
 /* The shared pieces of 0.8.0 (docs/design-system.md, "Layout primitives"). */
 
@@ -185,8 +194,8 @@
 .columns-host:has(> .pane-split) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .columns-2 > * { padding-block-end: var(--space-6); }
 @container (min-width: 992px) {
-  .columns-2 { display: flex; flex-flow: column wrap; column-gap: var(--space-6); block-size: var(--measured-height); }
-  .columns-2 > * { inline-size: calc(50% - var(--space-6) / 2); }
+  .columns-2 { display: flex; flex-flow: column wrap; column-gap: calc(var(--space-6) * 2); block-size: var(--measured-height); }
+  .columns-2 > * { inline-size: calc(50% - var(--space-6)); }
 }
 
 /* The scrolling body of a docked panel. A zero basis: with `auto` a tall body squeezes the panel's title bar. */
@@ -197,6 +206,8 @@
 
 /* The heading row of a FoldSection. Twice the class, so a panel's own button rule loses. */
 .fold-row.fold-row { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; min-height: var(--row-height); padding-block: 0; padding-inline: var(--edge); color: var(--text); font-size: var(--type-body); font-weight: 600; text-align: start; }
+.fold-head { display: flex; align-items: center; }
+.fold-head > :first-child { flex: 1 1 auto; min-width: 0; margin-block: 0; }
 .fold-row > .fold-title { flex: 0 1 auto; min-width: 0; }
 /* The focus ring goes round the name: a row at a panel's edge would cut it. The row's own stays, unpainted, for forced colours. */
 .fold-row:focus-visible { outline-color: transparent; }
@@ -212,7 +223,15 @@
 .field-row > .row-trail { margin-inline-start: 0; }
 /* A list of field rows that breaks all one way (Research's citation rows): under 22em, where the longest answer no longer fits beside its label, none does. */
 .field-list { container: field-list / inline-size; }
-@container field-list (max-width: 22em) { .field-list .field-row > :first-child { flex-basis: 100%; } }
+@container field-list (max-width: 22em) {
+  .field-list .field-row > :first-child { flex-basis: 100%; }
+  /* Broken in two, a row's label stands closer to its own box than to the row above. */
+  .field-list .field-row { row-gap: 0; }
+  .field-list .field-row + .field-row { margin-block-start: var(--space-2); }
+}
+
+/* Leave the end of a setting name free for the row's Reset, even at rest. */
+.settings-field:has(.settings-reset) > .settings-label { padding-inline-end: calc(var(--space-3) + 3.75em); }
 
 /* One tick row in every list. */
 .tick-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); min-width: 0; }
@@ -241,7 +260,7 @@
 /* The one quiet sentence. */
 .quiet-note { margin-block: 0; font-size: var(--type-small); color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 
-/* The header row of the two large dialogs (lead, title, aside, X on one centre line). */
+/* The header row of the two large dialogs (lead, title, aside on one centre line). */
 .dialog-head { display: flex; align-items: center; gap: var(--space-3); }
 .dialog-head > h2 { flex: 0 1 auto; min-width: 0; margin: 0; }
 .dialog-aside { display: flex; flex: 1 1 0; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); min-width: 0; }

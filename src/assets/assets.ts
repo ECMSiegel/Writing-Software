@@ -118,14 +118,13 @@ export async function verifyPendingAsset(asset: PendingAsset): Promise<void> {
 
 const CHUNK = 0x6000; // multiple of 3 so chunk boundaries never need padding
 
+/** Standard padded base64. Newer web views (Safari 18.2, Chrome 140) make it themselves, far faster than any loop. */
 export function toBase64(bytes: Uint8Array): string {
+  const own = bytes as { toBase64?(): string };
+  if (own.toBase64) return own.toBase64();
   const parts: string[] = [];
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    const slice = bytes.subarray(i, i + CHUNK);
-    let bin = "";
-    for (let j = 0; j < slice.length; j++) bin += String.fromCharCode(slice[j]);
-    parts.push(btoa(bin));
-  }
+  for (let i = 0; i < bytes.length; i += CHUNK)
+    parts.push(btoa(String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK) as unknown as number[])));
   return parts.join("");
 }
 

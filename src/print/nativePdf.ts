@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Project } from "../model";
 import type { PaperId } from "../editor/formatting";
 import { paperPt } from "../page/paper";
+import { toBase64 } from "../assets/assets";
 import type { AssetId, PendingAsset } from "../assets/types";
 import {
   documentBlocks,
@@ -80,16 +81,6 @@ export function escapeHtml(str: string): string {
     .replace(/'/g, "&#39;");
 }
 
-export function uint8ArrayToBase64(bytes: Uint8Array): string {
-  const chunkSize = 0x8000;
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode.apply(null, chunk as unknown as number[]);
-  }
-  return btoa(binary);
-}
-
 function base64ToBytes(value: string): Uint8Array {
   const binary = atob(value);
   const out = new Uint8Array(binary.length);
@@ -115,7 +106,7 @@ function renderInlines(inlines: Inline[]): string {
 }
 
 function renderImageBlock(img: ImageBlockData): string {
-  const src = `data:${img.mime};base64,${uint8ArrayToBase64(img.bytes)}`;
+  const src = `data:${img.mime};base64,${toBase64(img.bytes)}`;
   const alt = escapeHtml(img.alt || "");
   return `<figure class="doc-image"><img src="${src}" data-asset-id="${escapeHtml(img.assetId)}" alt="${alt}" width="${Math.round(img.width)}" height="${Math.round(img.height)}">${
     img.alt ? `<figcaption dir="auto">${alt}</figcaption>` : ""
@@ -233,7 +224,7 @@ export function buildPrintHtml(
   };
   const embedded = options.embeddedFont;
   const fontFace = embedded
-    ? `@font-face { font-family: "${embedded.family.replace(/[^A-Za-z0-9 _-]/g, "")}"; src: url(data:font/woff;base64,${uint8ArrayToBase64(embedded.woff)}) format("woff"); font-weight: 400; font-style: normal; }`
+    ? `@font-face { font-family: "${embedded.family.replace(/[^A-Za-z0-9 _-]/g, "")}"; src: url(data:font/woff;base64,${toBase64(embedded.woff)}) format("woff"); font-weight: 400; font-style: normal; }`
     : "";
   const bodyStack = `${embedded ? `"${embedded.family.replace(/[^A-Za-z0-9 _-]/g, "")}", ` : ""}${stacks[options.fontFamily ?? "serif"]}`;
 

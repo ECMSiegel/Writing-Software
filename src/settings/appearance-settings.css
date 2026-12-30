@@ -6,7 +6,9 @@
   flex: 1 0 100%;
 }
 
-.appearance-fonts__row {
+/* The list and Add font... together are as wide as the dropdowns above and below them. */
+.appearance-fonts > .appearance-fonts__row {
+  flex: 1 1 0;
   align-items: center;
   display: flex;
   gap: var(--space-3);
@@ -14,9 +16,8 @@
 }
 
 .appearance-fonts__menu {
-  flex: 0 1 260px;
+  flex: 1 1 0;
   min-width: 0;
-  max-width: 100%;
 }
 
 /* The look is the shared quiet text button's (settings-rows.css); only keep the label on one line. */

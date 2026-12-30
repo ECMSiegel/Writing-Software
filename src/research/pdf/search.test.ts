@@ -80,6 +80,15 @@ describe("searchDocument", () => {
     controller.abort();
     expect(searchDocument(doc, phrase, { signal: controller.signal })).toEqual([]);
   });
+
+  it("compares a page in one step, not letter by letter", () => {
+    const doc = docOf(Array.from({ length: 20 }, () => ["Nobody on the quiet river saw the lantern", "and nobody else did"]));
+    const work = vi.spyOn(String.prototype, "toLowerCase");
+    expect(searchDocument(doc, "Nobody")).toHaveLength(40);
+    const calls = work.mock.calls.length;
+    work.mockRestore();
+    expect(calls).toBeLessThan(60); // once for each page and once for the phrase; letter by letter it is over 2,000
+  });
 });
 
 // FX-13 (ledger FX-l): reproduced, not a search fault. The Typst sample's pointed line makes the unpointed word 4 times

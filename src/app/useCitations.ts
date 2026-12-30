@@ -15,7 +15,7 @@ import type { PeekNote } from "../research/NotePeek.tsx";
 import { insertFootnoteMarker } from "./citationInsert";
 import { editsHeld, noteRefusedEdit } from "./saveGate";
 import type { ProjectRider } from "../editor/projectRider";
-import { resolveCitationContext, type CitationContext, type SectionReferences } from "../research/noteForms";
+import { firstById, resolveCitationContext, type CitationContext, type SectionReferences } from "../research/noteForms";
 
 /** The footnote numbers a project shows: the first appearance order of its notes, counted from 1. */
 export function referenceNumbers(order: string[]): Record<string, number> {
@@ -151,26 +151,30 @@ export function useCitations({ project, projectSummary, destination, editorRef, 
     () => Object.assign({}, ...Object.values(fragments).map((f) => f.context), citationContext) as CitationContext,
     [fragments, citationContext],
   );
+  const research = project?.research;
+  const notes = useMemo(() => firstById(research?.footnotes ?? []), [research]);
+  const sources = useMemo(() => firstById(research?.sources ?? []), [research]);
   // The note a footnote number shows when the pointer rests on it: the same words the citation card and the exports print.
   const peekIn = (numbers: Record<string, number>, context: CitationContext, answer?: ApaFormatted): PeekNote => (id) => {
-    const note = project?.research?.footnotes.find((n) => n.id === id);
+    const note = notes.get(id);
     const number = numbers[id];
-    return note && number ? { number, parts: noteParts(note, project!.research!, context[id]?.form, context[id]?.locator, answer) } : null;
+    if (!note || !number) return null;
+    // Its own source only, so that `noteParts` does not look through all of them for every note.
+    const source = sources.get(note.sourceId!);
+    return { number, parts: noteParts(note, { ...research!, sources: source ? [source] : [] }, context[id]?.form, context[id]?.locator, answer) };
   };
-  const peekNote = peekIn(footnoteNumbers, citationContext, apa);
+  const listed = (peek: PeekNote) => (research?.footnotes ?? []).flatMap((n): FootnoteNote[] => {
+    const shown = peek(n.id);
+    return shown ? [{ id: n.id, number: shown.number, text: n.text, citation: shown.parts, sourced: !!n.sourceId }] : [];
+  });
+  // Every note of the manuscript, kept until something it is made of changes: a letter typed in the text is none of these.
+  const peekNote = useMemo(() => peekIn(footnoteNumbers, citationContext, apa), [research, footnoteNumbers, citationContext, apa]);
+  const footnotes = useMemo(() => listed(peekNote), [peekNote]);
   const citationsIn = (entry: Entry) => {
     const own = entry.kind === "fragment" ? fragments[entry.id] : undefined;
-    const numbers = own?.numbers ?? footnoteNumbers;
-    const peek = own ? peekIn(numbers, own.context, fragmentsApa) : peekNote;
-    return {
-      footnoteNumbers: numbers,
-      inlineCitations: own ? own.inline : inlineCitations,
-      peekNote: peek,
-      footnotes: (project?.research?.footnotes ?? []).flatMap((n): FootnoteNote[] => {
-        const shown = peek(n.id);
-        return shown ? [{ id: n.id, number: shown.number, text: n.text, citation: shown.parts, sourced: !!n.sourceId }] : [];
-      }),
-    };
+    if (!own) return { footnoteNumbers, inlineCitations, peekNote, footnotes };
+    const peek = peekIn(own.numbers, own.context, fragmentsApa);
+    return { footnoteNumbers: own.numbers, inlineCitations: own.inline, peekNote: peek, footnotes: listed(peek) };
   };
   return { bibliography, bibliographyEmpty: emptyListText(apaIn, apa), footnoteNumbers, inlineCitations, citationContext, cardContext, peekNote, insertFootnote, citationsIn };
 }

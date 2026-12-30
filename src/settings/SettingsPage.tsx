@@ -1,3 +1,4 @@
+import { askForCitationStyle } from "../research/citationStyleAsk";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -5,8 +6,7 @@ import { FoldSection, useFoldMap } from "../components/FoldSection";
 import { watchScrollFade } from "../components/scrollFade";
 import { Tabs } from "../components/Tabs";
 import type { Project } from "../model";
-import type { WritingTemplate } from "../templates";
-import { MyTemplates } from "./MyTemplates";
+import { TemplateActions } from "./SetupBlock";
 import type { ShortcutOverrides } from "../shortcuts/store";
 import { UpdateBlock } from "../updates/UpdateBlock";
 import { StorageSettings, ThemeSettings } from "./GeneralSettings";
@@ -63,10 +63,11 @@ const settingRows = (defs: SettingDef<unknown>[], showScope?: boolean, more?: Re
     return run[0].control.kind === "toggle" ? <div className="stack gap-0" role="list" key={run[0].id}>{drawn}{run === runs.at(-1) && more}</div> : drawn[0];
   });
 };
-const rows = (defs: SettingDef<unknown>[], before?: ReactNode, more?: ReactNode) => (
+const rows = (defs: SettingDef<unknown>[], before?: ReactNode, more?: ReactNode, after?: ReactNode) => (
   <div className="settings-form stack gap-1">
     {before}
     {settingRows(defs, undefined, more)}
+    {after}
   </div>
 );
 /** A block whose name in the search results is not the name of the group it stands in. */
@@ -129,7 +130,6 @@ export default function SettingsPage({
   baselineWords,
   onPatchGoal,
   onPatchGoalPreference,
-  customTemplates,
   onSaveTemplate,
   onDeleteTemplate,
 }: {
@@ -146,7 +146,6 @@ export default function SettingsPage({
   baselineWords: number;
   onPatchGoal: (key: "totalWords" | "dailyWords" | "deadline", value: string) => string | void;
   onPatchGoalPreference: (key: "scope", value: string) => void;
-  customTemplates: WritingTemplate[];
   onSaveTemplate: () => void;
   onDeleteTemplate: (id: string) => void;
 }) {
@@ -164,14 +163,9 @@ export default function SettingsPage({
     switch (id) {
       case "general":
         return (
-          <>
-            <SettingsGroup id="general:Updates" title="Updates">
-              <UpdateBlock />
-            </SettingsGroup>
-            <SettingsGroup id="general:Reset" title="Reset">
-              <ResetBlock reset={reset} />
-            </SettingsGroup>
-          </>
+          <SettingsGroup id="general:Updates" title="Updates">
+            <UpdateBlock />
+          </SettingsGroup>
         );
       case "shortcuts":
         return (
@@ -201,8 +195,6 @@ export default function SettingsPage({
     }
   };
 
-  const myTemplates = <MyTemplates templates={customTemplates} onSave={project ? onSaveTemplate : undefined} onDelete={onDeleteTemplate} />;
-
   const content = (id: TabId): ReactNode => {
     const groups = byGroup(rowsOf(id, project));
     const section = ([group, defs]: [string, SettingDef<unknown>[]]) => {
@@ -210,8 +202,7 @@ export default function SettingsPage({
       const ticks = groupKey(defs[0]) === "appearance:Sidebar" ? <SidebarRowsBlock project={project} mutate={mutate} onRowHidden={onRowHidden} /> : null;
       return (
         <SettingsGroup id={groupKey(defs[0])} title={group} key={group}>
-          {rows(defs, block, ticks)}
-          {groupKey(defs[0]) === "general:My setup" && myTemplates}
+          {rows(defs, block, ticks, groupKey(defs[0]) === "general:All my settings" && <ResetBlock reset={reset} />)}
         </SettingsGroup>
       );
     };
@@ -313,8 +304,7 @@ export default function SettingsPage({
   useEffect(() => {
     if (!landOn || needle) return;
     const wanted = landOn;
-    // A group's name, or the small heading of a list inside a group (the person's templates).
-    const heading = [...(panel.current?.querySelectorAll<HTMLElement>("h2, .settings-subheading") ?? [])].find((h) => h.textContent === wanted);
+    const heading = [...(panel.current?.querySelectorAll<HTMLElement>("h2") ?? [])].find((h) => h.textContent === wanted);
     if (!heading || opening(heading)) return;
     landOn = null;
     heading.scrollIntoView({ block: "start" });
@@ -360,12 +350,13 @@ export default function SettingsPage({
           >
             {b.label}
           </button>
-          <span className="settings-reach">{b.reach === "app" ? "All projects" : "This project"}</span>
+          <span className="settings-reach row-trail">{b.reach === "app" ? "All projects" : "This project"}</span>
         </div>
       ))}
     </div>
   );
   return (
+    <TemplateActions value={{ onAdd: project ? onSaveTemplate : undefined, onDelete: onDeleteTemplate }}>
     <Folds value={folds}>
     <div className="settings-page stack gap-4 project-settings">
       {reset.askReset && <ResetConfirm reset={reset} />}
@@ -398,7 +389,10 @@ export default function SettingsPage({
                         onClick={() => {
                           settingsWindow?.close();
                           // The next frame: the window has given the focus back.
-                          requestAnimationFrame(() => runAction(pointer.actionId, app!));
+                          requestAnimationFrame(() => {
+                            if (pointer.where === "Research") askForCitationStyle();
+                            runAction(pointer.actionId, app!);
+                          });
                         }}
                       >
                         {`${pointer.label} -- in ${pointer.where}`}
@@ -430,5 +424,6 @@ export default function SettingsPage({
       </Tabs>
     </div>
     </Folds>
+    </TemplateActions>
   );
 }

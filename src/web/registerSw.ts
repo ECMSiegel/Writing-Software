@@ -2,6 +2,7 @@
 import { atWork } from "../app/atWork";
 import { wordsOf } from "../save-queue";
 import { handOver, WORK_MS, type Given } from "./handoff";
+import { lateParts } from "./lateParts";
 
 const READY = "A new version is ready.";
 const NOT_STARTED = "The update did not start. Try again.";
@@ -64,6 +65,8 @@ export async function registerServiceWorker(say: (text: string) => void, told: (
     }
   };
   tell = say;
+  // Once a worker is in charge the code comes from its copy, and an update that waits is told of without delay.
+  if (!navigator.serviceWorker?.controller) await lateParts();
   // A part of this version that is no longer anywhere. With no network a reload would only lose the page, unless a
   // newer version has taken over and is kept here (the worker that switches itself off keeps none).
   addEventListener("vite:preloadError", async () => {

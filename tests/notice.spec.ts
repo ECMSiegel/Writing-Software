@@ -584,7 +584,7 @@ test("a notice never covers the caret at the end of a paragraph near the foot of
   const editor = page.getByRole("textbox", { name: "Writing editor", exact: true });
   await editor.click();
   await editorCaughtUp(editor);
-  await page.keyboard.insertText(Array.from({ length: 40 }, (_, i) => `Paragraph ${i + 1}, with as many words as bring its end under the notice.`).join("\n"));
+  await page.keyboard.insertText(Array.from({ length: 40 }, (_, i) => `Paragraph ${i + 1}, with as many words as bring its end right under the notice.`).join("\n"));
   await editorCaughtUp(editor);
   // The caret at the end of a paragraph, 26 px above the footer, where the notice comes.
   const caret = () => editor.evaluate((el: any) => {

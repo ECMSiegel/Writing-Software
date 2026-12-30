@@ -1,9 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, para, setPageView, storedFootnotes as stored } from "./pages-helpers";
+import { addSources } from "./helpers/research";
+import { openSettings } from "./helpers/settings";
 import { tabKey } from "./helpers/tab";
 import { textPdf } from "../src/research/pdf/testPdfs";
 
-// "Citations and notes" is the last block of the Research panel on every tab, with "Citation rules" after it, and
+// "Citation style" is the last section of the Sources tab, with the repeat rules and the style's guides in it, and
 // Insert footnote writes the mark and its record as one step of Undo.
 
 const INSERT = "Insert footnote at cursor";
@@ -13,8 +15,8 @@ const editorOf = (page: Page) => page.getByRole("textbox", { name: "Writing edit
 const tab = (page: Page, name: string) => panelOf(page).getByRole("navigation", { name: "Research sections" }).getByRole("button", { name, exact: true });
 const insert = (page: Page) => page.getByRole("button", { name: INSERT });
 const block = (page: Page) => panelOf(page).locator('[data-fold="citations"]');
-const blockHead = (page: Page) => panelOf(page).getByRole("button", { name: "Citations and notes", exact: true });
-const rulesHead = (page: Page) => panelOf(page).getByRole("button", { name: "Citation rules", exact: true });
+const blockHead = (page: Page) => panelOf(page).getByRole("button", { name: "Citation style", exact: true });
+const rules = (page: Page) => panelOf(page).locator(".citation-rules");
 
 async function openResearch(page: Page) {
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
@@ -26,91 +28,84 @@ async function start(page: Page, title: string) {
   await setPageView(page, false);
 }
 
-for (const where of ["Sources", "Notes"] as const) {
-  const whose = where === "Sources" ? "the block's button on Sources" : "the Notes tab's own button";
-  test(`Insert footnote from ${whose}: one mark and one record, one step of Undo`, async ({ page }) => {
-    await start(page, "L4 insert");
-    await editorOf(page).click();
-    await page.keyboard.type("word");
-    await expect.poll(async () => (await stored(page)).words).toBe("word");
-    await openResearch(page);
-    await tab(page, where).click();
-    const before = (await stored(page)).records;
-
-    await insert(page).click();
-    await expect.poll(async () => (await stored(page)).marks.length).toBe(1);
-    const after = await stored(page);
-    expect(after.records.length).toBe(before.length + 1);
-    expect(after.records.at(-1)!.id).toBe(after.marks[0]);
-
-    // Back to the writing: a note field that has the keyboard keeps its own undo.
-    await editorOf(page).focus();
-    await page.keyboard.press("ControlOrMeta+z");
-    await expect.poll(async () => (await stored(page)).marks).toEqual([]);
-    expect((await stored(page)).records).toEqual(before);
-    expect((await stored(page)).words).toBe("word");
-    await expect(editorOf(page)).toContainText("word");
-
-    await page.keyboard.press("ControlOrMeta+Shift+z");
-    await expect.poll(async () => (await stored(page)).marks).toEqual(after.marks);
-    expect((await stored(page)).records).toEqual(after.records);
-  });
-
-  test(`An editor that refuses the change: ${whose} writes nothing and moves no focus`, async ({ page }) => {
-    await start(page, "L4 refused");
-    await editorOf(page).click();
-    await page.keyboard.type("word");
-    await expect.poll(async () => (await stored(page)).words).toBe("word");
-    await openResearch(page);
-    await tab(page, where).click();
-    const before = await stored(page);
-    await page.locator(".ProseMirror").first().evaluate((el) => (el as any).editor.view.setProps({ dispatchTransaction: () => {} }));
-
-    await insert(page).focus();
-    await page.keyboard.press("Enter");
-    // Longer than the save waits, so a record written without its mark would be on disk.
-    await page.waitForTimeout(1200);
-    await expect(insert(page)).toBeFocused();
-    const now = await stored(page);
-    expect(now.records).toEqual(before.records);
-    expect(now.marks).toEqual([]);
-    await expect(editorOf(page)).toHaveText("word");
-  });
-}
-
-test("A footnote put in from the block leaves no note field waiting to take the keyboard", async ({ page }) => {
-  await start(page, "L4 pending");
+test("Insert footnote on the Notes tab: one mark and one record, one step of Undo", async ({ page }) => {
+  await start(page, "L4 insert");
   await editorOf(page).click();
   await page.keyboard.type("word");
+  await expect.poll(async () => (await stored(page)).words).toBe("word");
   await openResearch(page);
+  await tab(page, "Notes").click();
+  const before = (await stored(page)).records;
+
   await insert(page).click();
   await expect.poll(async () => (await stored(page)).marks.length).toBe(1);
+  const after = await stored(page);
+  expect(after.records.length).toBe(before.length + 1);
+  expect(after.records.at(-1)!.id).toBe(after.marks[0]);
+
+  // Back to the writing: a note field that has the keyboard keeps its own undo.
   await editorOf(page).focus();
-  await tab(page, "Notes").click();
-  const [id] = (await stored(page)).marks;
-  const field = panelOf(page).locator(`textarea[data-research-id="${id}"]`);
-  await expect(field).toBeVisible();
-  await page.waitForTimeout(300);
-  await expect(field).not.toBeFocused();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await stored(page)).marks).toEqual([]);
+  expect((await stored(page)).records).toEqual(before);
+  expect((await stored(page)).words).toBe("word");
+  await expect(editorOf(page)).toContainText("word");
+
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(async () => (await stored(page)).marks).toEqual(after.marks);
+  expect((await stored(page)).records).toEqual(after.records);
 });
 
-test("Every tab has the block, then the rules, then the foot line, and one Insert footnote button", async ({ page }) => {
+test("An editor that refuses the change: Insert footnote writes nothing and moves no focus", async ({ page }) => {
+  await start(page, "L4 refused");
+  await editorOf(page).click();
+  await page.keyboard.type("word");
+  await expect.poll(async () => (await stored(page)).words).toBe("word");
+  await openResearch(page);
+  await tab(page, "Notes").click();
+  const before = await stored(page);
+  await page.locator(".ProseMirror").first().evaluate((el) => (el as any).editor.view.setProps({ dispatchTransaction: () => {} }));
+
+  await insert(page).focus();
+  await page.keyboard.press("Enter");
+  // Longer than the save waits, so a record written without its mark would be on disk.
+  await page.waitForTimeout(1200);
+  await expect(insert(page)).toBeFocused();
+  const now = await stored(page);
+  expect(now.records).toEqual(before.records);
+  expect(now.marks).toEqual([]);
+  await expect(editorOf(page)).toHaveText("word");
+});
+
+test("Only Sources has Citation style, last; each other tab ends with its own content", async ({ page }) => {
   await start(page, "L4 tabs");
   await openResearch(page);
   // A source with a PDF brings the PDFs tab.
   await page.locator('input[accept=".pdf,application/pdf"]').first().setInputFiles({
     name: "one.pdf", mimeType: "application/pdf", buffer: Buffer.from(await textPdf([["L4"]])),
   });
-  for (const name of ["Sources", "Notes", "From this folder", "PDFs"]) {
+  for (const name of ["Notes", "From this folder", "PDFs", "Sources"]) {
     await tab(page, name).click();
     await expect(tab(page, name)).toHaveAttribute("aria-pressed", "true");
-    await expect(block(page), name).toBeVisible();
-    await expect(insert(page), name).toHaveCount(1);
-    const order = await panelOf(page).locator(".research-body").evaluate((body) =>
-      [...body.children].slice(-5).map((el) =>
-        el.getAttribute("data-fold") ?? (el.getAttribute("role") === "separator" ? "rule" : el.classList[0])));
-    expect(order, name).toEqual(["rule", "citations", "rule", "citation-rules", "research-help"]);
+    await expect(block(page), name).toHaveCount(name === "Sources" ? 1 : 0);
+    await expect(insert(page), name).toHaveCount(name === "Notes" ? 1 : 0);
   }
+  const order = await panelOf(page).locator(".research-body").evaluate((body) =>
+    [...body.children].slice(-2).map((el) => el.getAttribute("data-fold") ?? el.getAttribute("role")));
+  expect(order).toEqual(["separator", "citations"]);
+  await expect(block(page).locator(".research-help")).toBeVisible();
+});
+
+test("Settings search leads to Citation style from another tab, folded", async ({ page }) => {
+  await start(page, "L4 search");
+  await openResearch(page);
+  await blockHead(page).click();
+  await tab(page, "Notes").click();
+  const dialog = await openSettings(page);
+  await dialog.getByRole("searchbox", { name: "Search settings" }).fill("citation");
+  await dialog.getByRole("button", { name: "Citation style -- in Research", exact: true }).click();
+  await expect(tab(page, "Sources")).toHaveAttribute("aria-pressed", "true");
+  await expect(block(page).getByRole("button", { name: "Style", exact: true })).toBeInViewport();
 });
 
 /** One section reading "Tide pools matter.", a Chicago citation after its full stop. */
@@ -148,14 +143,16 @@ test("The three rows write the project's own settings, and switching the style i
   await expect.poll(async () => (await stored(page)).settings.notes).toBe("end");
   await choose(page, "Note numbering", "Restart each section");
   await expect.poll(async () => (await stored(page)).settings.noteNumbering).toBe("per-section");
-  await expect(rulesHead(page)).toHaveCount(1);
+  await expect(rules(page)).toHaveCount(1);
+  await expect(block(page).locator(".research-help")).toContainText("Chicago 18");
 
-  await choose(page, "Citation style", "APA 7");
+  await choose(page, "Style", "APA 7");
   await expect.poll(async () => (await stored(page)).style).toBe("apa");
   const moved = await stored(page);
   expect(moved.snapshots).toContain("Before switching citation style");
   expect(moved.content).not.toEqual(before.content);
-  await expect(rulesHead(page)).toHaveCount(0);
+  await expect(rules(page)).toHaveCount(0);
+  await expect(block(page).locator(".research-help")).toContainText("APA 7");
 
   // One undo takes back the style and the moved citation together.
   await editorOf(page).focus();
@@ -163,10 +160,10 @@ test("The three rows write the project's own settings, and switching the style i
   await expect.poll(async () => (await stored(page)).style).toBeUndefined();
   expect((await stored(page)).content).toEqual(before.content);
   expect((await stored(page)).settings.notes).toBe("end");
-  await expect(block(page).getByRole("button", { name: "Citation style", exact: true })).toHaveText("Chicago");
+  await expect(block(page).getByRole("button", { name: "Style", exact: true })).toHaveText("Chicago");
 });
 
-test("The two folds are remembered", async ({ page }) => {
+test("The fold is remembered", async ({ page }) => {
   await start(page, "L4 folds");
   await page.evaluate(() => {
     localStorage.setItem("personal-word.restoreTabs", "true");
@@ -175,16 +172,12 @@ test("The two folds are remembered", async ({ page }) => {
   });
   await openResearch(page);
   await expect(blockHead(page)).toHaveAttribute("aria-expanded", "true");
-  await expect(rulesHead(page)).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByLabel("Use repeat citation rules", { exact: true })).toBeHidden();
   await blockHead(page).click();
-  await rulesHead(page).click();
   await expect(insert(page)).toBeHidden();
   await page.reload();
   await expect(editorOf(page)).toBeVisible();
   if (!(await panelOf(page).isVisible())) await openResearch(page);
   await expect(blockHead(page)).toHaveAttribute("aria-expanded", "false");
-  await expect(rulesHead(page)).toHaveAttribute("aria-expanded", "true");
 });
 
 test("Research 260 px wide in a 600 px window: the rules scroll into reach and nothing is cut", async ({ page }) => {
@@ -202,12 +195,11 @@ test("Research 260 px wide in a 600 px window: the rules scroll into reach and n
   await expect(panelOf(page).locator("button.source-toggle.row")).toHaveCount(30);
   expect(Math.round((await page.locator(".research-aside").boundingBox())!.width)).toBe(260);
 
-  await rulesHead(page).click();
   await page.getByLabel("Use repeat citation rules", { exact: true }).check();
   const last = page.getByRole("button", { name: "Back-to-back repeat", exact: true });
   await expect(blockHead(page)).toHaveAttribute("aria-expanded", "true");
   await panelOf(page).locator(".research-body").evaluate((el) => { el.scrollTop = 0; });
-  await rulesHead(page).focus();
+  await blockHead(page).focus();
   for (let i = 0; i < 8 && !(await last.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press(tabKey(page));
   await expect(last).toBeFocused();
 
@@ -234,13 +226,11 @@ test("Research 260 px wide in a 600 px window: the rules scroll into reach and n
   }).toBe(true);
 });
 
-test("Both sections put their boxes at one end edge, clear of the rail's longest mark", async ({ page }) => {
+test("The rows put their boxes at one end edge, clear of the rail's longest mark", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page, "L4 edge");
   await openResearch(page);
-  await tab(page, "Notes").click();
-  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Add note", exact: true }).click();
-  await rulesHead(page).click();
+  await addSources(page, 12);
   await page.getByLabel("Use repeat citation rules", { exact: true }).check();
   await expect(page.locator(".research-rail .spy-line").first()).toBeVisible();
   const at = await panelOf(page).evaluate((panel) => {
@@ -248,8 +238,7 @@ test("Both sections put their boxes at one end edge, clear of the rail's longest
       const [name, box] = [row.firstElementChild!.getBoundingClientRect(), row.querySelector(".dropdown-button")!.getBoundingClientRect()];
       return { beside: box.top < name.bottom, end: Math.round(box.right) };
     });
-    // The mark of a headed group ("Text-only notes") at its full length, as when that group is on top.
-    const mark = panel.querySelector<HTMLElement>('.research-rail .spy-line[data-row-id^="group:"]')!;
+    const mark = [...panel.querySelectorAll<HTMLElement>(".research-rail .spy-line")].sort((a, b) => b.offsetWidth - a.offsetWidth)[0]!;
     return { boxes, mark: Math.round(mark.getBoundingClientRect().right - mark.offsetWidth) };
   });
   expect(at.boxes).toHaveLength(5);

@@ -150,6 +150,7 @@ export async function seedSections(page: Page, input: SeedSectionsInput): Promis
     if ("scroll" in cfg && cfg.scroll !== undefined) {
       p.settings = { ...(p.settings ?? {}), "writing.scrollThroughSections": cfg.scroll };
     }
+    delete p.sidebarHidden; // a new project starts with the Contents row off
     localStorage.setItem(key, JSON.stringify(p));
     localStorage.setItem("personal-word.restoreTabs", "true");
     localStorage.setItem("folio.lastProject", p.id);

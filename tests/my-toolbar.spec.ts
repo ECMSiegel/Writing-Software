@@ -89,7 +89,7 @@ test("Comment view is a button the writer switches on: off for an old list of hi
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "false");
   await openSettings(page, "General");
-  await settings.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await settings.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
   await page.getByRole("dialog", { name: "Reset everything to defaults?" }).getByRole("button", { name: "Reset everything", exact: true }).click();
   await expect(button).toHaveCount(0);
 });

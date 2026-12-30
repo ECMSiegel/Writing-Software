@@ -90,6 +90,9 @@ export type Summary = Pick<Project, "id" | "title" | "updatedAt"> & {
   createdAt?: string;
   wordCount?: number;
   sectionCount?: number;
+  /** The stored revision and `projectOrigin`, as the web home lists them; elsewhere they take a read of the project. */
+  revision?: number;
+  originId?: string;
 };
 export type Version = { id: string; name: string; createdAt: string };
 export const now = () => new Date().toISOString();
@@ -119,6 +122,8 @@ export function newProject(title: string): Project {
     order: [first.id],
     entries: [first],
     research: emptyResearch(),
+    // The Contents row starts off (owner, 2026-12-30): Settings > Appearance > Sidebar shows it.
+    sidebarHidden: ["contents"],
   };
 }
 export function isValidGoalDeadline(value: unknown): value is string {

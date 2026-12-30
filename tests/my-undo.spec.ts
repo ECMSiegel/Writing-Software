@@ -3,6 +3,7 @@ import { editorCaughtUp } from "./editor-sync";
 import { showTuckedSidebar } from "./helpers/settings";
 import { openDocumentSetup, setRulerBox } from "./helpers/documentSetup";
 import { create } from "./pages-helpers";
+import { insertFootnote } from "./helpers/research";
 
 const enableRuler = (page: Page) => setRulerBox(page, "rulerTop", true);
 
@@ -129,7 +130,7 @@ test("Undo of a text-only footnote delete leaves the editor holding the restored
   await editor.fill("Evidence here.");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);
   await page.getByRole("button", { name: "Delete footnote", exact: true }).click();
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(0);
@@ -244,7 +245,7 @@ async function splitWithFootnote(page: Page) {
   await page.keyboard.press("ControlOrMeta+End");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await expect(rightEd.locator("[data-footnote-id]")).toHaveCount(1);
   return { leftEd, rightEd };
 }
@@ -344,7 +345,7 @@ test("MY11d: a comment keeps its words after a footnote delete from Notes is und
   await page.keyboard.press("ControlOrMeta+End");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);
   await page.getByRole("button", { name: "Delete footnote", exact: true }).click();
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(0);

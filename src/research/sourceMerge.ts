@@ -71,48 +71,53 @@ export function reviewSourceImport(
   const possibleMatches: PossibleMatchRow[] = [];
   const warnings: string[] = [];
 
+  // Nothing to compare with: every record is new.
+  if (!existing.length)
+    return { newSources: candidates.map((candidate, candidateIndex) => ({ candidateIndex, candidate })), exactDuplicates, possibleMatches, warnings };
+
+  // The keys of a record are worked out once, and a record is compared only with those that share one of them:
+  // a pair with none in common adds no row and no warning.
+  const known = existing.map(matchKeys);
+  const holders = new Map<string, number[]>();
+  known.forEach((keys, at) => {
+    for (const key of sharedKeys(keys)) {
+      const list = holders.get(key);
+      if (list) list.push(at);
+      else holders.set(key, [at]);
+    }
+  });
+
   candidates.forEach((candidate, candidateIndex) => {
     const exactIds = new Set<string>();
     const methods = new Set<ExactMatchMethod>();
     const suggestions: PossibleMatchRow["matches"] = [];
+    const own = matchKeys(candidate);
+    const near = [...new Set(sharedKeys(own).flatMap((key) => holders.get(key) ?? []))].sort((a, b) => a - b);
 
-    for (const source of existing) {
-      const candidateDoi = candidate.doi ? doiKey(candidate.doi) : null;
-      const existingDoi = source.doi ? doiKey(source.doi) : null;
-      const conflictingDoi = Boolean(candidateDoi && existingDoi && candidateDoi !== existingDoi);
-      const sameDoi = Boolean(candidateDoi && existingDoi && candidateDoi === existingDoi);
-      const candidateIsbn = candidate.isbn ? isbnKey(candidate.isbn) : null;
-      const existingIsbn = source.isbn ? isbnKey(source.isbn) : null;
-      const sameIsbn = Boolean(candidateIsbn && existingIsbn && candidateIsbn === existingIsbn);
-      const sameVerifiedExternal = Boolean(
-        verifiedExternalId(candidate.cslId) &&
-        verifiedExternalId(candidate.cslId) === verifiedExternalId(source.cslId),
-      );
-      const sameUnverifiedId = Boolean(
-        candidate.cslId?.trim() &&
-        source.cslId?.trim() &&
-        normalizeText(candidate.cslId) === normalizeText(source.cslId) &&
-        !verifiedExternalId(candidate.cslId),
-      );
+    for (const at of near) {
+      const source = existing[at], theirs = known[at];
+      const conflictingDoi = Boolean(own.doi && theirs.doi && own.doi !== theirs.doi);
+      const sameDoi = Boolean(own.doi && own.doi === theirs.doi);
+      const sameIsbn = Boolean(own.isbn && own.isbn === theirs.isbn);
+      const sameVerifiedExternal = Boolean(own.external && own.external === theirs.external);
+      const sameUnverifiedId = Boolean(own.id && own.id === theirs.id && !own.external);
 
-      const sameTitle = Boolean(normalizeText(candidate.title) && normalizeText(candidate.title) === normalizeText(source.title));
+      const sameTitle = Boolean(own.title && own.title === theirs.title);
       // A part of a book shares the book's ISBN with the other parts, and from a BibTeX crossref its DOI too: such a
       // number counts only with the same title and authors. One DOI on two plainly different parts is the book's as well.
       const samePart = sameTitle && normalizeText(candidate.authors.join("|")) === normalizeText(source.authors.join("|"));
       const doiNamesIt = sameDoi && (samePart || !(borrowsDoi(candidate) || borrowsDoi(source) || (!sameTitle && otherPart(candidate, source))));
       if (doiNamesIt) methods.add("doi");
       if (!conflictingDoi && sameVerifiedExternal) methods.add("external-id");
-      const candidateEdition = normalizeText(candidate.edition ?? "");
-      const existingEdition = normalizeText(source.edition ?? "");
       const sameIsbnEditionType = Boolean(
         !conflictingDoi && sameIsbn && candidate.kind === source.kind && (candidate.kind === "book" || samePart) &&
-        candidateEdition && existingEdition && candidateEdition === existingEdition,
+        own.edition && own.edition === theirs.edition,
       );
       if (sameIsbnEditionType) methods.add("isbn-edition-type");
 
       const reasons: string[] = [];
-      const sameCreators = Boolean(creatorKey(candidate) && creatorKey(candidate) === creatorKey(source));
-      const sameYear = Boolean(yearKey(candidate) && yearKey(candidate) === yearKey(source));
+      const sameCreators = Boolean(own.creators && own.creators === theirs.creators);
+      const sameYear = Boolean(own.year && own.year === theirs.year);
       const sameKind = candidate.kind === source.kind;
 
       if (sameTitle) reasons.push("title");
@@ -185,6 +190,24 @@ function otherPart(a: SourceDraft | Source, b: SourceDraft | Source): boolean {
   const [one, other] = [firstPage(a), firstPage(b)];
   return Boolean(one && other && one !== other);
 }
+
+const matchKeys = (source: SourceDraft) => ({
+  doi: source.doi ? doiKey(source.doi) : null,
+  isbn: source.isbn ? isbnKey(source.isbn) : null,
+  external: verifiedExternalId(source.cslId),
+  id: normalizeText(source.cslId ?? ""),
+  edition: normalizeText(source.edition ?? ""),
+  title: normalizeText(source.title),
+  creators: creatorKey(source),
+  year: yearKey(source),
+  kind: source.kind,
+});
+
+/** Two records can only match, or clash, when they have one of these in common. */
+const sharedKeys = (keys: ReturnType<typeof matchKeys>): string[] => [
+  ...(["doi", "isbn", "external", "id", "title"] as const).flatMap((name) => (keys[name] ? [`${name} ${keys[name]}`] : [])),
+  ...(keys.creators && keys.year ? [`by ${keys.kind} ${keys.year} ${keys.creators}`] : []),
+];
 
 const normalizeText = (value: string): string => value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 

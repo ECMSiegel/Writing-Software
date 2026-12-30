@@ -197,7 +197,7 @@ test("behind Settings it is not drawn, and a dialog closed over Settings does no
   await deleteOpen(page, "Three");
   const settings = await openSettings(page, "General");
   await expect(notice(page)).toHaveCount(0);
-  await settings.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await settings.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
   const ask = page.getByRole("dialog", { name: "Reset everything to defaults?" });
   await ask.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(ask).toHaveCount(0);

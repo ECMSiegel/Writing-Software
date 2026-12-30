@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildPageText, type DocumentText, type PdfTextItem } from "./pageText";
 import { bestAlignment, diffAlignment, matchQuotation, NOTE_BRACKET, NOTE_BRACKET_LETTER, NOTE_NOTHING, NOTE_OMISSION, NOTE_OUT_OF_ORDER, NOTE_SIC } from "./quoteMatch";
 
@@ -233,6 +233,52 @@ describe("matchQuotation", () => {
     const doc = docOf([FILLER, ["The preface says something odd here"], FILLER], ["i", "ii", "iii"]);
     const r = matchQuotation(doc, { text: "The preface says something odd here", locator: "ii" });
     expect(r.pageNote).toBe("same");
+  });
+
+  it("lays a quotation only over the places that can hold it, not over the whole PDF", () => {
+    const pages = Array.from({ length: 60 }, (_, p) => Array.from({ length: 20 }, (_, l) => `alpha${p} beta${l} gamma${p + l} delta${p * l} epsilon${l - p}`));
+    const doc = docOf(pages);
+    let laid = 0;
+    vi.stubGlobal("Int32Array", class extends Int32Array {
+      constructor(length: number) {
+        super(length);
+        laid = Math.max(laid, length);
+      }
+    });
+    try {
+      const close = matchQuotation(doc, { text: "alpha40 beta7 gamma47 changed280 epsilon-33 alpha40 beta8 gamma48 delta320 epsilon-32" });
+      expect(close.kind).toBe("close");
+      expect(close.found?.page).toBe(40);
+      expect(matchQuotation(doc, { text: "none of these words is anywhere in the whole of this PDF" }).kind).toBe("not-found");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(laid).toBeGreaterThan(0);
+    expect(laid).toBeLessThan(50); // the PDF has 6,000 words
+  });
+
+  it("gives the answer that laying the quotation over every word of the PDF gives", () => {
+    let seed = 1;
+    const int = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const seen: Record<string, number> = {};
+    for (let round = 0; round < 1500; round++) {
+      const letters = [3, 6, 30][round % 3]; // few different words: many places equally near, and pieces that stand everywhere
+      const words = Array.from({ length: 20 + int(200) }, () => `w${int(letters)}`);
+      const quote = words.slice(int(words.length - 5)).slice(0, 1 + int(40));
+      const changes = Math.floor(quote.length / 5) - 1 + int(4); // from one fewer than allowed to two more
+      for (let c = 0; c < changes; c++) quote.splice(int(quote.length), int(2), ...Array.from({ length: int(2) }, () => `w${int(letters + 2)}`));
+      if (quote.length === 0) continue;
+      const fit = bestAlignment(quote, words);
+      const kind = fit.cost === 0 ? "exact" : fit.cost * 5 <= quote.length ? "close" : "not-found";
+      const start = words.slice(0, fit.start).join(" ").length + (fit.start > 0 ? 1 : 0);
+      const end = words.slice(0, fit.end).join(" ").length;
+      const r = matchQuotation(docOf([[words.join(" ")]]), { text: quote.join(" ") });
+      expect({ kind: r.kind, score: r.score, start: r.found?.start, end: r.found?.end }).toEqual(
+        kind === "not-found" ? { kind } : { kind, score: kind === "close" ? 1 - fit.cost / quote.length : undefined, start, end },
+      );
+      seen[kind] = (seen[kind] ?? 0) + 1;
+    }
+    expect(Math.min(seen.exact, seen.close, seen["not-found"])).toBeGreaterThan(100);
   });
 
   it("compares against 300 pages in a few seconds at most", () => {

@@ -5,6 +5,7 @@ import { storedProject } from "./helpers/pdf";
 import { ink } from "./layout-helpers";
 import { colourOf, create, para, seedBlocks } from "./pages-helpers";
 import { snapshot as makeSnapshot } from "./helpers/snapshot";
+import { insertFootnote } from "./helpers/research";
 
 const saved = (page: Page) => expect(page.locator(".save-status")).toHaveText("Saved", { timeout: 10_000 });
 
@@ -53,7 +54,7 @@ test("a version with a footnote shows its number and note", async ({ page }) => 
   await editor.fill("Claim text");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await saved(page);
   await makeSnapshot(page, "With note");
   await showTuckedSidebar(page);

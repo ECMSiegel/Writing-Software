@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Project } from "../model";
 import { parseLibrary } from "../library/folders";
 import { storage } from "../storage";
@@ -58,7 +58,8 @@ export function FolderSources({
     };
   }, [project.id]);
 
-  const choices = folderSourceCandidates(project, items);
+  // This panel is drawn again at every letter typed; the comparing is done again only when a source changes.
+  const choices = useMemo(() => folderSourceCandidates(project, items), [project.id, project.research?.sources, items]);
   const unreadable = skippedLine(skipped);
 
   return (

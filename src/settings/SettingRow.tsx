@@ -49,11 +49,10 @@ export function SettingRow({ def, showScope }: { def: SettingDef<any>; showScope
   }
   // A row that holds only buttons has neither reach mark nor Reset (a search result still says its reach).
   const buttonsOnly = def.buttonsOnly === true;
+  const showReach = showScope || (!buttonsOnly && def.reach === "project");
   const marks = (
     <>
-      {(!buttonsOnly || showScope) && def.reach === "project" && <span className="settings-reach">This project</span>}
-      {showScope && def.reach === "app" && <span className="settings-reach">All projects</span>}
-      {showScope && buttonsOnly && <span className="settings-text-action settings-scope-reserve" aria-hidden="true">Reset</span>}
+      {showReach && <span className="settings-reach">{def.reach === "project" ? "This project" : "All projects"}</span>}
       {!buttonsOnly && (
         <button
           type="button"
@@ -80,7 +79,7 @@ export function SettingRow({ def, showScope }: { def: SettingDef<any>; showScope
     <div className="settings-field row gap-3" data-setting={def.id}>
       {tipped(def.help, true, <span className="settings-label row">{def.label}</span>)}
       {field}
-      <span className="row-trail row gap-3">{marks}</span>
+      {showReach ? <span className="row-trail row gap-3">{marks}</span> : marks}
     </div>
   );
 }

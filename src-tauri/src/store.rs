@@ -1,5 +1,8 @@
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
-use serde::{Deserialize, Serialize};
+use serde::{
+    de::{DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor},
+    Deserialize, Serialize,
+};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
@@ -7,6 +10,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     sync::Mutex,
+    time::{Duration, Instant},
 };
 use uuid::Uuid;
 use crate::assets::{self, Asset, AssetUpload};
@@ -15,9 +19,13 @@ type Result<T> = std::result::Result<T, String>;
 pub(crate) fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
-const SCHEMA_VERSION: i64 = 3;
+pub(crate) const SCHEMA_VERSION: i64 = 3;
 /// Upper bound on automatic history rows, whatever the time buckets allow.
 const HISTORY_CAP: usize = 2000;
+/// While a project is being written in, its portable copies wait until no save has come for this long...
+const COPY_WHEN_QUIET: Duration = Duration::from_secs(10);
+/// ...or until its first save they do not hold is this old.
+const COPY_AT_LATEST: Duration = Duration::from_secs(60);
 const TABLES: &str = "
     CREATE TABLE project (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, saved_at INTEGER NOT NULL, data TEXT NOT NULL);
     CREATE TABLE entries (id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, blob INTEGER);
@@ -77,7 +85,7 @@ pub struct Change {
     pub entries: Vec<Entry>,
     pub base_revision: Option<i64>,
 }
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub created_at: String,
@@ -211,22 +219,23 @@ impl Project {
 
 pub struct Store {
     pub root: PathBuf,
-    /// Projects whose project.json and text copies are behind SQLite.
-    dirty: HashSet<String>,
+    /// Projects whose project.json and text copies are behind SQLite, with the first and the last save those do not
+    /// hold. Without times they are due at once: a new project, copies found behind on opening, a pass that failed.
+    dirty: HashMap<String, Option<(Instant, Instant)>>,
 }
 impl Store {
     pub fn new(root: PathBuf) -> Result<Self> {
         fs::create_dir_all(&root).map_err(err)?;
         Ok(Self {
             root,
-            dirty: HashSet::new(),
+            dirty: HashMap::new(),
         })
     }
     /// A second handle on the same files for reading outside the store lock.
     fn reader(&self) -> Store {
         Store {
             root: self.root.clone(),
-            dirty: HashSet::new(),
+            dirty: HashMap::new(),
         }
     }
     pub(crate) fn dir(&self, id: &str) -> Result<PathBuf> {
@@ -289,36 +298,14 @@ impl Store {
         }
         Ok(db)
     }
+    /// The project's line in the list, by an ordinary opening: here an older project is brought up to date, and writing
+    /// a crash left in the side file is put in place. None: the folder is gone.
+    pub(crate) fn row(&self, id: &str) -> Option<Result<Summary>> {
+        self.root.join(id).is_dir().then(|| self.connect(id, false).and_then(|db| summary(&db, id)))
+    }
+    #[cfg(test)]
     pub fn list(&self) -> Result<Listing> {
-        let mut projects = vec![];
-        let mut damaged = vec![];
-        for item in fs::read_dir(&self.root).map_err(err)? {
-            let item = item.map_err(err)?;
-            let id = item.file_name().to_string_lossy().to_string();
-            if Uuid::parse_str(&id).is_err() || !item.path().is_dir() {
-                continue;
-            }
-            match self.connect(&id, false).and_then(|db| {
-                // One read transaction, so the header and the counts come from the same revision.
-                let db = db.unchecked_transaction().map_err(err)?;
-                let h = read_header(&db, &id)?;
-                let counts = manuscript_counts(&db, &h);
-                Ok((h, counts))
-            }) {
-                Ok((h, counts)) => projects.push(Summary {
-                    word_count: counts.map(|c| c.0),
-                    section_count: counts.map(|c| c.1),
-                    created_at: h.created_at,
-                    id: h.id,
-                    title: h.title,
-                    updated_at: h.updated_at,
-                }),
-                Err(_) => damaged.push(id),
-            }
-        }
-        projects.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-        damaged.sort();
-        Ok(Listing { projects, damaged })
+        crate::listing::list(&self.root, &Default::default(), chrono::Utc::now().timestamp(), |id| self.row(id))
     }
     pub fn read_library(&self) -> Result<Option<String>> {
         let path = self.root.join("library.json");
@@ -440,19 +427,30 @@ impl Store {
         Ok(Some(self.read_checked(id)?.0))
     }
     pub fn load(&mut self, id: &str) -> Result<Project> {
+        self.load_with(id, &|_| Ok(()))
+    }
+    /// `step` lets a test fail, write or end the app at each step of the copy.
+    fn load_with(&mut self, id: &str, step: &dyn Fn(&str) -> Result<()>) -> Result<Project> {
         let (p, tolerated, db) = self.read_checked(id)?;
         // OW-2: a project with a table fault is not open yet (the front end keeps it in a snapshot, then repairs and
         // saves it, or refuses it): the last good session's backup stays, and the strict mirror pass is not queued.
         if tolerated {
             return Ok(p);
         }
-        let backup = self.dir(id)?.join("previous-session.sqlite3");
-        db.backup(rusqlite::DatabaseName::Main, &backup, None)
-            .map_err(err)?;
+        let dir = self.dir(id)?;
+        if clone_previous(&db, &dir, step).is_err() {
+            let sqlite_copies = |to: &str| db.backup(rusqlite::DatabaseName::Main, dir.join(to), None).map_err(err);
+            // Beside the old copy too. That one may share its blocks with the project, and written over it would take room
+            // for the project twice, in its WAL and in itself: a nearly full disk was then full, and the project did not open again.
+            if sqlite_copies("previous-session.new.sqlite3").and_then(|()| put_previous(&dir, &|_| Ok(()))).is_err() {
+                clear_spare(&dir);
+                sqlite_copies("previous-session.sqlite3")?;
+            }
+        }
         // A process can end after a committed save but before its mirror pass,
         // so a portable copy behind SQLite is queued for repair on open.
-        if mirror_revision(&self.dir(id)?) != Some(p.revision) {
-            self.dirty.insert(id.to_string());
+        if mirror_revision(&dir) != Some(p.revision) {
+            self.dirty.insert(id.to_string(), None);
         }
         Ok(p)
     }
@@ -480,7 +478,7 @@ impl Store {
         let named = read_header(&tx, project_id).map(|h| pdf_ids(&h.extra)).unwrap_or_default();
         tx.commit().map_err(err)?;
         if verified.iter().any(|a| named.contains(&a.id)) {
-            self.dirty.insert(project_id.to_string());
+            self.dirty.insert(project_id.to_string(), None);
         }
         // Staged bytes are durable here; no new edit references them yet.
         #[cfg(feature = "native-smoke")]
@@ -619,7 +617,7 @@ impl Store {
                 }
             }
         }
-        self.dirty.insert(h.id.clone());
+        self.dirty.insert(h.id.clone(), None);
         Ok(())
     }
     /// Writes each referenced image once as attachments/<id>.<ext>; files are immutable.
@@ -633,39 +631,25 @@ impl Store {
             return Ok(());
         }
         let db = self.connect(id, false)?;
-        // A source PDF may be missing from an old or imported project: skip it instead of failing the pass.
-        for asset_id in pdfs.difference(&referenced) {
-            let row: Option<(String, i64, Vec<u8>)> = db
-                .query_row(
-                    "SELECT mime,byte_length,data FROM assets WHERE id=?1",
-                    [asset_id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                )
-                .optional()
-                .map_err(err)?;
-            let Some((mime, length, bytes)) = row else { continue };
+        for asset_id in pdfs.difference(&referenced).chain(&referenced) {
+            let stored = db.query_row("SELECT mime,byte_length FROM assets WHERE id=?1", [asset_id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+            });
+            let (mime, length) = match stored {
+                // A source PDF may be missing from an old or imported project: skip it instead of failing the pass.
+                Err(rusqlite::Error::QueryReturnedNoRows) if !referenced.contains(asset_id) => continue,
+                stored => stored.map_err(err)?,
+            };
             let path = dir
                 .join("attachments")
                 .join(format!("{asset_id}.{}", assets::extension(&mime)));
             if fs::metadata(&path).is_ok_and(|m| m.len() == length as u64) {
                 continue;
             }
-            atomic(&path, &bytes)?;
-        }
-        for asset_id in referenced {
-            let (mime, length, bytes): (String, i64, Vec<u8>) = db
-                .query_row(
-                    "SELECT mime,byte_length,data FROM assets WHERE id=?1",
-                    [&asset_id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                )
+            // Only now the bytes: a pass runs every few seconds, and nearly always every file is there already.
+            let bytes: Vec<u8> = db
+                .query_row("SELECT data FROM assets WHERE id=?1", [asset_id], |r| r.get(0))
                 .map_err(err)?;
-            let path = dir
-                .join("attachments")
-                .join(format!("{asset_id}.{}", assets::extension(&mime)));
-            if fs::metadata(&path).is_ok_and(|m| m.len() == length as u64) {
-                continue;
-            }
             atomic(&path, &bytes)?;
         }
         Ok(())
@@ -781,7 +765,7 @@ impl Store {
                 if previous != &header {
                     return conflict();
                 }
-                self.dirty.insert(h.id.clone());
+                self.copies_behind(&h.id);
                 return Ok(());
             }
             (Some((revision, _)), _) => archive(&tx, *revision)?,
@@ -849,8 +833,19 @@ impl Store {
         tx.commit().map_err(err)?;
         #[cfg(feature = "native-smoke")]
         crate::smoke::checkpoint("post-commit-pre-mirror", h.revision)?;
-        self.dirty.insert(h.id.clone());
+        if old.is_none() {
+            self.dirty.insert(h.id.clone(), None);
+        } else {
+            self.copies_behind(&h.id);
+        }
         Ok(())
+    }
+    /// After a save: copies that are due already stay due.
+    fn copies_behind(&mut self, id: &str) {
+        let now = now();
+        if let Some((_, last)) = self.dirty.entry(id.to_string()).or_insert(Some((now, now))) {
+            *last = now;
+        }
     }
     pub fn snapshot(&self, id: &str, name: &str) -> Result<String> {
         if name.trim().is_empty() {
@@ -959,6 +954,21 @@ impl Store {
         Project::assemble(serde_json::from_str(&header).map_err(err)?, entries)
     }
 }
+/// One line of the project list.
+pub(crate) fn summary(db: &Connection, id: &str) -> Result<Summary> {
+    // One read transaction, so the header and the counts come from the same revision.
+    let db = db.unchecked_transaction().map_err(err)?;
+    let h = read_header(&db, id)?;
+    let counts = manuscript_counts(&db, &h);
+    Ok(Summary {
+        word_count: counts.map(|c| c.0),
+        section_count: counts.map(|c| c.1),
+        created_at: h.created_at,
+        id: h.id,
+        title: h.title,
+        updated_at: h.updated_at,
+    })
+}
 /// Words and sections in the manuscript (entries of kind "section" named by the header).
 /// None when the entries cannot be read: the project still lists, just without counts.
 fn manuscript_counts(db: &Connection, h: &Header) -> Option<(u64, u64)> {
@@ -966,20 +976,80 @@ fn manuscript_counts(db: &Connection, h: &Header) -> Option<(u64, u64)> {
     let mut q = db
         .prepare("SELECT id,data FROM entries WHERE kind='section'")
         .ok()?;
-    let rows = q
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-        .ok()?;
+    let mut rows = q.query([]).ok()?;
     let (mut words, mut sections) = (0, 0);
-    for row in rows {
-        let (id, data) = row.ok()?;
-        if !ids.contains(id.as_str()) {
+    while let Some(row) = rows.next().ok()? {
+        if !ids.contains(row.get_ref(0).ok()?.as_str().ok()?) {
             continue;
         }
-        let entry: Value = serde_json::from_str(&data).ok()?;
         sections += 1;
-        words += js_word_count(entry.get("text").and_then(Value::as_str).unwrap_or(""));
+        words += entry_words(row.get_ref(1).ok()?.as_str().ok()?)?;
     }
     Some((words, sections))
+}
+/// The words of a stored entry's `text`. The rest is walked but never built, so what `Value` refuses is refused here too.
+fn entry_words(data: &str) -> Option<u64> {
+    let mut json = serde_json::Deserializer::from_str(data);
+    let words = Walk::Entry.deserialize(&mut json).ok()?;
+    json.end().ok()?;
+    Some(words)
+}
+#[derive(Clone, Copy)]
+enum Walk {
+    Entry,
+    Key,
+    Text,
+    Rest,
+}
+impl<'de> DeserializeSeed<'de> for Walk {
+    type Value = u64;
+    fn deserialize<D: Deserializer<'de>>(self, json: D) -> std::result::Result<u64, D::Error> {
+        json.deserialize_any(self)
+    }
+}
+impl<'de> Visitor<'de> for Walk {
+    type Value = u64;
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a stored entry")
+    }
+    fn visit_unit<E>(self) -> std::result::Result<u64, E> {
+        Ok(0)
+    }
+    fn visit_bool<E>(self, _: bool) -> std::result::Result<u64, E> {
+        Ok(0)
+    }
+    fn visit_i64<E>(self, _: i64) -> std::result::Result<u64, E> {
+        Ok(0)
+    }
+    fn visit_u64<E>(self, _: u64) -> std::result::Result<u64, E> {
+        Ok(0)
+    }
+    fn visit_f64<E>(self, _: f64) -> std::result::Result<u64, E> {
+        Ok(0)
+    }
+    fn visit_str<E>(self, text: &str) -> std::result::Result<u64, E> {
+        Ok(match self {
+            Walk::Key => (text == "text") as u64,
+            Walk::Text => js_word_count(text),
+            _ => 0,
+        })
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut list: A) -> std::result::Result<u64, A::Error> {
+        while list.next_element_seed(Walk::Rest)?.is_some() {}
+        Ok(0)
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> std::result::Result<u64, A::Error> {
+        let mut words = 0;
+        while let Some(is_text) = map.next_key_seed(Walk::Key)? {
+            // As in a `Value`, the last of two equal names counts.
+            if matches!(self, Walk::Entry) && is_text == 1 {
+                words = map.next_value_seed(Walk::Text)?;
+            } else {
+                map.next_value_seed(Walk::Rest)?;
+            }
+        }
+        Ok(words)
+    }
 }
 /// The same rule as `words()` in src/model.ts: runs of JavaScript whitespace separate words.
 pub(crate) fn js_word_count(text: &str) -> u64 {
@@ -1210,6 +1280,13 @@ fn migrate_v2(db: &mut Connection, dir: &Path) -> Result<()> {
         .map_err(err)?;
     tx.commit().map_err(err)
 }
+fn now() -> Instant {
+    #[cfg(test)]
+    if let Some(set) = tests::CLOCK.get() {
+        return set;
+    }
+    Instant::now()
+}
 /// Writes project.json and the text copies for every project saved since the last pass
 /// (or only `only`). `writing` keeps passes in order so an older copy never lands last.
 /// Failed projects stay pending, so the next pass or an explicit flush retries them.
@@ -1218,7 +1295,12 @@ pub fn sync_mirrors(
     writing: &Mutex<()>,
     only: Option<&str>,
 ) -> Vec<(String, Result<()>)> {
-    sync_mirrors_mode(store, writing, only, false)
+    sync_mirrors_mode(store, writing, only, false, false)
+}
+
+/// The background look, every few seconds: the same pass, for the projects whose copies are due.
+pub fn sync_due_mirrors(store: &Mutex<Store>, writing: &Mutex<()>) -> Vec<(String, Result<()>)> {
+    sync_mirrors_mode(store, writing, None, true, false)
 }
 
 #[cfg(feature = "native-smoke")]
@@ -1226,17 +1308,18 @@ pub fn sync_mirrors_for_close(
     store: &Mutex<Store>,
     writing: &Mutex<()>,
 ) -> Vec<(String, Result<()>)> {
-    sync_mirrors_mode(store, writing, None, true)
+    sync_mirrors_mode(store, writing, None, false, true)
 }
 
 fn sync_mirrors_mode(
     store: &Mutex<Store>,
     writing: &Mutex<()>,
     only: Option<&str>,
+    due_only: bool,
     closing: bool,
 ) -> Vec<(String, Result<()>)> {
     let writing = writing.lock().unwrap_or_else(|e| e.into_inner());
-    sync_mirrors_locked(store, &writing, only, closing)
+    sync_mirrors_locked(store, &writing, only, due_only, closing)
 }
 
 /// A mirror pass for a caller that holds the mirror lock and keeps it, so that it can read the
@@ -1245,17 +1328,22 @@ pub(crate) fn sync_mirrors_locked(
     store: &Mutex<Store>,
     _writing: &std::sync::MutexGuard<'_, ()>,
     only: Option<&str>,
+    due_only: bool,
     closing: bool,
 ) -> Vec<(String, Result<()>)> {
     #[cfg(feature = "native-smoke")]
     let explicit_flush = only.is_some();
     let (reader, ids) = {
         let mut s = store.lock().unwrap_or_else(|e| e.into_inner());
+        let now = now();
+        let due = |saved: &Option<(Instant, Instant)>| {
+            saved.is_none_or(|(first, last)| now - last >= COPY_WHEN_QUIET || now - first >= COPY_AT_LATEST)
+        };
         let ids: Vec<String> = s
             .dirty
             .iter()
-            .filter(|id| only.is_none_or(|o| o == id.as_str()))
-            .cloned()
+            .filter(|(id, saved)| only.is_none_or(|o| o == id.as_str()) && (!due_only || due(saved)))
+            .map(|(id, _)| id.clone())
             .collect();
         for id in &ids {
             s.dirty.remove(id);
@@ -1300,7 +1388,7 @@ pub(crate) fn sync_mirrors_locked(
         .collect();
     if !failed.is_empty() {
         let mut s = store.lock().unwrap_or_else(|e| e.into_inner());
-        s.dirty.extend(failed.into_iter().cloned());
+        s.dirty.extend(failed.into_iter().map(|id| (id.clone(), None)));
     }
     results
 }
@@ -1374,10 +1462,6 @@ fn write_mirrors(dir: &Path, p: &Project, closing: bool) -> Result<()> {
     }
     #[cfg(not(feature = "native-smoke"))]
     let _ = closing;
-    atomic(
-        &dir.join("project.json"),
-        &serde_json::to_vec_pretty(p).map_err(err)?,
-    )?;
     let manuscript = p
         .order
         .iter()
@@ -1392,8 +1476,20 @@ fn write_mirrors(dir: &Path, p: &Project, closing: bool) -> Result<()> {
         .map(|e| format!("{}\n\n{}\n", e.title, e.text))
         .collect::<Vec<_>>()
         .join("\n\n");
-    atomic(&dir.join("manuscript.txt"), manuscript.as_bytes())?;
-    atomic(&dir.join("fragments.txt"), fragments.as_bytes())?;
+    // Every save has a new revision, so project.json always differs; often neither text does (a note, a comment).
+    for (name, text) in [("manuscript.txt", manuscript), ("fragments.txt", fragments)] {
+        let path = dir.join(name);
+        let there = fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && m.len() == text.len() as u64)
+            && fs::read(&path).is_ok_and(|old| old == text.as_bytes());
+        if !there {
+            atomic(&path, text.as_bytes())?;
+        }
+    }
+    // Last: its revision says that the texts are up to date too (`mirror_revision`), also after a restart.
+    atomic(
+        &dir.join("project.json"),
+        &serde_json::to_vec_pretty(p).map_err(err)?,
+    )?;
     #[cfg(feature = "native-smoke")]
     crate::smoke::checkpoint("post-mirror", p.revision)?;
     Ok(())
@@ -1598,6 +1694,94 @@ fn validate_node_in_context(node: &Value, depth: usize, inside_table: bool, tole
         validate_node_in_context(child, depth + 1, inside_table || kind == "table", tolerate_tables)?;
     }
     Ok(())
+}
+/// The previous-session copy as a clone: on APFS the new file shares the blocks of the database, so a project of any size
+/// is copied in a moment and takes no room. After an error (another disk format, a busy database, a full disk) the caller
+/// has SQLite make the copy.
+///
+/// The main file of a live database must never be copied alone. Here that one file is the whole database, because:
+/// - The checkpoint answers 0, 0, 0 only when it has moved every committed page from the WAL into the main file, rows left
+///   by a crash included, has synced that file, and has cut the WAL to nothing.
+/// - Others may have the database open (search, peek, the mirror pass, a second app, a tool) and one of them may write
+///   next. So the write lock is taken, and only then is the WAL looked at. Under that lock nobody can add to it, and
+///   while it is empty no checkpoint has a page to move, so nothing writes to the main file until it is cloned. If it is
+///   not empty, someone was quicker: an error. Readers change nothing, and one that keeps the WAL in use is an error too.
+/// - The clone is made beside the copy in place, synced, and renamed over it. A crash before the rename leaves the old
+///   copy, and a spare file that the next opening replaces; a crash after it leaves the new copy. Both are whole.
+/// - A copy by SQLite that was cut short leaves its WAL or journal beside the old copy, and SQLite would apply that to
+///   whatever file has the name next. So SQLite finishes or undoes it, and removes it, before the rename.
+fn clone_previous(db: &Connection, dir: &Path, step: &dyn Fn(&str) -> Result<()>) -> Result<()> {
+    let made = (|| {
+        // Someone who reads or writes for longer than this is not worth waiting for: SQLite copies beside them.
+        db.busy_timeout(std::time::Duration::from_millis(500)).map_err(err)?;
+        let left: (i64, i64, i64) = db
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .map_err(err)?;
+        step("emptied")?;
+        let writers_wait = Transaction::new_unchecked(db, TransactionBehavior::Immediate).map_err(err)?;
+        if left != (0, 0, 0) || fs::metadata(dir.join("project.sqlite3-wal")).map_err(err)?.len() != 0 {
+            return Err("The database is in use.".into());
+        }
+        clear_spare(dir);
+        step("locked")?;
+        clone_file(&dir.join("project.sqlite3"), &dir.join("previous-session.new.sqlite3")).map_err(err)?;
+        drop(writers_wait);
+        step("cloned")?;
+        put_previous(dir, step)
+    })();
+    if made.is_err() {
+        clear_spare(dir);
+    }
+    made
+}
+/// Puts the finished new copy in the place of the old one.
+fn put_previous(dir: &Path, step: &dyn Fn(&str) -> Result<()>) -> Result<()> {
+    let copy = dir.join("previous-session.sqlite3");
+    let next = dir.join("previous-session.new.sqlite3");
+    let cut_short = || ["wal", "journal"].iter().any(|end| dir.join(format!("previous-session.sqlite3-{end}")).exists());
+    File::open(&next).and_then(|f| f.sync_all()).map_err(err)?;
+    step("synced")?;
+    if cut_short() {
+        Connection::open(&copy)
+            .and_then(|old| old.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)))
+            .map_err(err)?;
+        if cut_short() {
+            return Err("The last copy is in use.".into());
+        }
+    }
+    step("settled")?;
+    fs::rename(&next, &copy).map_err(err)?;
+    step("renamed")?;
+    File::open(dir).and_then(|d| d.sync_all()).map_err(err)
+}
+/// What a copy that was not finished left under the new one's name, SQLite's journal included.
+fn clear_spare(dir: &Path) {
+    for end in ["", "-journal"] {
+        let _ = fs::remove_file(dir.join(format!("previous-session.new.sqlite3{end}")));
+    }
+}
+/// A copy that shares its blocks with the original; an error where the disk cannot make one. By name and never through an
+/// open file: closing any handle on a database lets go of every lock this app holds on it. A link is never followed.
+#[cfg(target_os = "macos")]
+pub(crate) fn clone_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let from = std::ffi::CString::new(from.as_os_str().as_bytes())?;
+    let name = std::ffi::CString::new(to.as_os_str().as_bytes())?;
+    const NO_FOLLOW: u32 = 1; // CLONE_NOFOLLOW in sys/clonefile.h
+    // SAFETY: both are C strings that outlive the call.
+    if unsafe { libc::clonefile(from.as_ptr(), name.as_ptr(), NO_FOLLOW) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // Of a link the link itself is cloned, and that is no copy.
+    if !fs::symlink_metadata(to)?.is_file() {
+        fs::remove_file(to)?;
+        return Err(std::io::ErrorKind::Unsupported.into());
+    }
+    Ok(())
+}
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn clone_file(_: &Path, _: &Path) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let temp = path.with_extension(format!("folio-{}.tmp", Uuid::new_v4()));
@@ -2057,6 +2241,27 @@ pub(crate) mod tests {
         assert!(dir.join("manuscript.txt").is_file());
     }
     #[test]
+    fn a_portable_copy_that_failed_is_tried_again_after_a_restart() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let p = project();
+        let blocked = s.dir(&p.id).unwrap().join("manuscript.txt");
+        fs::create_dir_all(&blocked).unwrap();
+        s.save(&p).unwrap();
+        let (s, failed) = mirror(s, &p.id);
+        failed.unwrap_err();
+        drop(s);
+        let mut restarted = Store::new(t.path().into()).unwrap();
+        restarted.load(&p.id).unwrap();
+        let (_, still) = mirror(restarted, &p.id);
+        assert!(still.is_err(), "the old text counts as up to date");
+        fs::remove_dir(&blocked).unwrap();
+        let mut again = Store::new(t.path().into()).unwrap();
+        again.load(&p.id).unwrap();
+        mirror(again, &p.id).1.unwrap();
+        assert!(blocked.is_file());
+    }
+    #[test]
     fn stale_portable_copy_is_repaired_after_a_restart() {
         // An acknowledged save, then the process ends before the background mirror pass.
         let t = tempfile::tempdir().unwrap();
@@ -2076,6 +2281,257 @@ pub(crate) mod tests {
         let mirrored: Project =
             serde_json::from_slice(&fs::read(t.path().join(&p.id).join("project.json")).unwrap()).unwrap();
         assert_eq!(mirrored, p);
+    }
+    thread_local! {
+        /// The time `now` tells on this thread, set by hand. None: the Mac's own clock.
+        pub(super) static CLOCK: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+    }
+    const COPIES: [&str; 3] = ["project.json", "manuscript.txt", "fragments.txt"];
+    /// A saved project whose copies are written, the app's two locks, and a clock moved by hand.
+    struct Desk {
+        t: tempfile::TempDir,
+        store: Mutex<Store>,
+        writing: Mutex<()>,
+        p: Project,
+        start: Instant,
+        /// Passes, copies written, and the looks that found something to report.
+        passes: usize,
+        written: Vec<&'static str>,
+        failures: Vec<String>,
+    }
+    impl Desk {
+        fn new() -> Self {
+            let t = tempfile::tempdir().unwrap();
+            let start = Instant::now();
+            CLOCK.set(Some(start));
+            let mut p = project();
+            p.entries.push(Entry { kind: "fragment".into(), ..section("Kept aside.") });
+            let store = Mutex::new(Store::new(t.path().into()).unwrap());
+            store.lock().unwrap().save(&p).unwrap();
+            let mut desk = Desk { t, store, writing: Mutex::new(()), p, start, passes: 0, written: vec![], failures: vec![] };
+            desk.look(3);
+            assert_eq!((desk.passes, desk.written.len()), (1, 3), "a new project gets its first copies at the first look");
+            (desk.passes, desk.written) = (0, vec![]);
+            desk
+        }
+        fn at(&self, second: u64) {
+            CLOCK.set(Some(self.start + Duration::from_secs(second)));
+        }
+        fn dir(&self) -> PathBuf {
+            self.t.path().join(&self.p.id)
+        }
+        /// An atomic write puts a new file in the old one's place, so its number says which were written.
+        fn files(&self) -> [Option<u64>; 3] {
+            use std::os::unix::fs::MetadataExt;
+            COPIES.map(|name| fs::symlink_metadata(self.dir().join(name)).ok().map(|m| m.ino()))
+        }
+        fn counted(&mut self, pass: impl FnOnce(&Self) -> Vec<(String, Result<()>)>) {
+            let before = self.files();
+            let results = pass(self);
+            let after = self.files();
+            self.written.extend((0..3).filter(|&i| before[i] != after[i]).map(|i| COPIES[i]));
+            self.passes += results.len();
+            self.failures.extend(results.into_iter().filter_map(|(_, r)| r.err()));
+        }
+        /// What the background thread does every 3 seconds.
+        fn look(&mut self, second: u64) {
+            self.at(second);
+            self.counted(|desk| sync_due_mirrors(&desk.store, &desk.writing));
+        }
+        /// An autosave of one more letter in the section.
+        fn save(&mut self, second: u64) {
+            self.p.entries[0].text.push('x');
+            self.save_header(second);
+        }
+        fn save_header(&mut self, second: u64) {
+            self.at(second);
+            self.p.revision += 1;
+            self.store.lock().unwrap().save(&self.p).unwrap();
+        }
+        fn copied(&self) -> bool {
+            mirror_revision(&self.dir()) == Some(self.p.revision)
+        }
+        /// Steady typing: a save every 2 seconds and a look every 3, in the seconds from `from` up to `to`.
+        fn type_on(&mut self, from: u64, to: u64) {
+            for second in from..to {
+                if second % 2 == 0 {
+                    self.save(second);
+                }
+                if second % 3 == 0 {
+                    self.look(second);
+                }
+            }
+        }
+    }
+    impl Drop for Desk {
+        fn drop(&mut self) {
+            CLOCK.set(None);
+        }
+    }
+    #[test]
+    fn steady_typing_is_copied_once_a_minute_and_once_more_when_it_stops() {
+        let mut desk = Desk::new();
+        desk.type_on(4, 304);
+        assert_eq!(desk.passes, 4, "five minutes of typing");
+        assert_eq!(desk.written.iter().filter(|name| **name == "project.json").count(), 4);
+        assert_eq!(desk.written.iter().filter(|name| **name == "manuscript.txt").count(), 4);
+        assert!(!desk.written.contains(&"fragments.txt"), "no fragment changed");
+        for second in (306..360).step_by(3) {
+            desk.look(second);
+        }
+        assert_eq!(desk.passes, 5);
+        assert!(desk.copied());
+    }
+    #[test]
+    fn copies_wait_for_ten_quiet_seconds_and_never_longer_than_a_minute() {
+        let mut desk = Desk::new();
+        desk.save(10);
+        desk.save(15);
+        desk.look(24);
+        assert_eq!(desk.passes, 0);
+        desk.look(25);
+        assert_eq!((desk.passes, desk.copied()), (1, true));
+        desk.look(100);
+        assert_eq!(desk.passes, 1, "nothing was saved since");
+        // Never ten seconds quiet: a minute after the first save that is not copied.
+        for second in (200..=256).step_by(8) {
+            desk.save(second);
+            desk.look(second + 3);
+        }
+        assert_eq!(desk.passes, 1);
+        desk.look(260);
+        assert_eq!((desk.passes, desk.copied()), (2, true));
+    }
+    #[test]
+    fn whoever_asks_for_the_copies_gets_them_at_once() {
+        let mut desk = Desk::new();
+        // Command-S, returning to Projects and the Saved popover name the project; Retry and quitting name none.
+        let id = desk.p.id.clone();
+        for (second, only) in [(10, Some(id.as_str())), (20, None)] {
+            desk.save(second);
+            desk.look(second);
+            assert!(!desk.copied(), "copies pending");
+            desk.counted(|desk| sync_mirrors(&desk.store, &desk.writing, only));
+            assert!(desk.copied());
+        }
+        assert_eq!(desk.passes, 2);
+        desk.look(200);
+        assert_eq!(desk.passes, 2, "what was asked for is not written again");
+        // Quitting with copies pending, as `finish_quit` does it.
+        desk.save(210);
+        let store = std::mem::replace(desk.store.get_mut().unwrap(), Store::new(desk.t.path().into()).unwrap());
+        crate::finish_writing(&crate::State(Mutex::new(store), Mutex::new(()), Default::default()), Duration::ZERO).unwrap();
+        assert!(desk.copied());
+    }
+    #[test]
+    fn copies_found_behind_on_opening_are_written_at_the_next_look_even_while_typing() {
+        let mut desk = Desk::new();
+        desk.save(10);
+        // The app ends here, and starts again.
+        *desk.store.get_mut().unwrap() = Store::new(desk.t.path().into()).unwrap();
+        desk.at(20);
+        assert_eq!(desk.store.lock().unwrap().load(&desk.p.id).unwrap(), desk.p);
+        desk.save(21);
+        desk.look(22);
+        assert_eq!((desk.passes, desk.copied()), (1, true));
+        // Opened again from another tab, before the ten seconds are over.
+        desk.save(30);
+        desk.store.lock().unwrap().load(&desk.p.id).unwrap();
+        desk.look(31);
+        assert_eq!((desk.passes, desk.copied()), (2, true));
+    }
+    #[test]
+    fn a_failed_pass_is_tried_and_reported_at_every_look_until_it_works() {
+        let mut desk = Desk::new();
+        let manuscript = desk.dir().join("manuscript.txt");
+        fs::remove_file(&manuscript).unwrap();
+        fs::create_dir(&manuscript).unwrap();
+        desk.save(10);
+        desk.look(12);
+        assert!(desk.failures.is_empty());
+        desk.look(21);
+        desk.save(22);
+        desk.look(24);
+        desk.look(27);
+        assert_eq!(desk.failures.len(), 3, "{:?}", desk.failures);
+        assert!(desk.failures.iter().all(|said| said.starts_with("Database saved, but portable copy failed for “Essay”: ")));
+        fs::remove_dir(&manuscript).unwrap();
+        desk.look(30);
+        assert_eq!((desk.failures.len(), desk.copied()), (3, true));
+        assert_eq!(fs::read_to_string(&manuscript).unwrap(), format!("Opening\n\n{}\n", desk.p.entries[0].text));
+        desk.look(33);
+        assert_eq!(desk.passes, 4, "nothing is left to do");
+    }
+    #[test]
+    fn a_text_copy_that_already_holds_these_words_is_not_written_again() {
+        let mut desk = Desk::new();
+        desk.p.extra.insert("research".into(), serde_json::json!({"sources":[],"notes":[{"id":"n","text":"A note"}],"footnotes":[]}));
+        desk.save_header(10);
+        desk.look(20);
+        assert_eq!(desk.written, ["project.json"]);
+        assert!(desk.copied());
+    }
+    /// The copies must be what they always were: compared with a plain rendering over many made-up projects and
+    /// edits, with text copies that somebody removed, cut short, changed or replaced in between.
+    #[test]
+    fn the_copies_hold_exactly_the_saved_project_whatever_was_there() {
+        let mut seed = 0x2026_1225_u64;
+        let mut roll = |sides: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % sides
+        };
+        for _ in 0..10 {
+            let mut desk = Desk::new();
+            for step in 1..12 {
+                let words = ["", "One word", "Zwei Wörter\n\n", "日本語", "x"][roll(5) as usize];
+                match roll(6) {
+                    0 => {
+                        let e = Entry { text: words.into(), ..section("Words") };
+                        desk.p.order.insert(roll(desk.p.order.len() as u64 + 1) as usize, e.id.clone());
+                        desk.p.entries.push(e);
+                    }
+                    1 => desk.p.entries.push(Entry { kind: "fragment".into(), text: words.into(), ..section("Words") }),
+                    2 => desk.p.order.rotate_left(1),
+                    3 => desk.p.title = format!("Title {step}"),
+                    4 => {
+                        let i = roll(desk.p.entries.len() as u64) as usize;
+                        desk.p.entries[i].text = words.into();
+                    }
+                    _ if desk.p.entries.len() > 1 => {
+                        let gone = desk.p.entries.pop().unwrap().id;
+                        desk.p.order.retain(|id| *id != gone);
+                    }
+                    _ => {}
+                }
+                desk.save_header(step * 100);
+                let path = desk.dir().join(COPIES[1 + roll(2) as usize]);
+                let was = fs::read(&path).unwrap();
+                match roll(6) {
+                    0 => fs::remove_file(&path).unwrap(),
+                    1 => fs::write(&path, &was[..was.len() / 2]).unwrap(),
+                    2 => fs::write(&path, vec![b'?'; was.len()]).unwrap(),
+                    3 => {
+                        // The same words, but not a file of this folder.
+                        let elsewhere = desk.t.path().join("elsewhere.txt");
+                        fs::rename(&path, &elsewhere).unwrap();
+                        std::os::unix::fs::symlink(&elsewhere, &path).unwrap();
+                    }
+                    _ => {}
+                }
+                desk.look(step * 100 + 10);
+                let p = &desk.p;
+                let shown = |e: &Entry| format!("{}\n\n{}\n", e.title, e.text);
+                let manuscript: Vec<_> = p.order.iter().map(|id| shown(p.entries.iter().find(|e| e.id == *id).unwrap())).collect();
+                let fragments: Vec<_> = p.entries.iter().filter(|e| e.kind == "fragment").map(shown).collect();
+                assert_eq!(fs::read(desk.dir().join("project.json")).unwrap(), serde_json::to_vec_pretty(p).unwrap());
+                assert_eq!(fs::read_to_string(desk.dir().join("manuscript.txt")).unwrap(), manuscript.join("\n\n"));
+                assert_eq!(fs::read_to_string(desk.dir().join("fragments.txt")).unwrap(), fragments.join("\n\n"));
+                assert!(COPIES.iter().all(|name| fs::symlink_metadata(desk.dir().join(name)).unwrap().is_file()));
+            }
+            assert_eq!((desk.passes, desk.failures.len()), (11, 0));
+        }
     }
     fn upload(bytes: &[u8]) -> AssetUpload {
         use base64::Engine;
@@ -2201,6 +2657,122 @@ pub(crate) mod tests {
         mirrored.unwrap();
         let mirrored = t.path().join(&p.id).join("attachments").join(format!("{}.html", file.id));
         assert_eq!(fs::read(mirrored).unwrap(), bytes);
+    }
+    thread_local!(static FILE_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+    /// From now on, counts the bytes of every picture, PDF and saved page a database hands to this thread.
+    fn count_file_bytes() {
+        use rusqlite::ffi;
+        use std::ffi::{c_char, c_int, c_uint, c_void};
+        unsafe extern "C" fn row(_: c_uint, _: *mut c_void, statement: *mut c_void, _: *mut c_void) -> c_int {
+            let statement = statement.cast();
+            for column in 0..ffi::sqlite3_column_count(statement) {
+                if ffi::sqlite3_column_type(statement, column) == ffi::SQLITE_BLOB {
+                    let read = ffi::sqlite3_column_bytes(statement, column) as usize;
+                    FILE_BYTES.with(|all| all.set(all.get() + read));
+                }
+            }
+            0
+        }
+        unsafe extern "C" fn opened(db: *mut ffi::sqlite3, _: *mut *mut c_char, _: *const ffi::sqlite3_api_routines) -> c_int {
+            ffi::sqlite3_trace_v2(db, ffi::SQLITE_TRACE_ROW as c_uint, Some(row), std::ptr::null_mut())
+        }
+        assert_eq!(unsafe { ffi::sqlite3_auto_extension(Some(opened)) }, ffi::SQLITE_OK);
+    }
+    /// One pass of portable copies after a save, and the bytes of files it read from the database.
+    fn pass(mut s: Store, id: &str) -> (Store, usize) {
+        s.dirty.insert(id.into(), None);
+        FILE_BYTES.set(0);
+        let (s, done) = mirror(s, id);
+        done.unwrap();
+        (s, FILE_BYTES.get())
+    }
+    /// A saved project with a picture, the PDF of a source and a loose PDF: the three files, by name, with their bytes.
+    fn project_with_files(s: &mut Store) -> (Project, [(String, Vec<u8>); 3]) {
+        let files = [crate::assets::tests::png(2, 3), crate::assets::tests::pdf("of a source"), crate::assets::tests::pdf("a loose one")];
+        let uploads = files.each_ref().map(|f| upload(f));
+        let mut p = with_image(project(), &uploads[0].id);
+        p.extra.insert(
+            "research".into(),
+            serde_json::json!({"sources":[{"id":"s1","title":"Harbor","authors":[],"kind":"book","pdf":{"assetId":uploads[1].id,"name":"harbor.pdf","byteLength":files[1].len()}}],
+                "notes":[],"footnotes":[],"pdfs":[{"id":"p1","name":"loose.pdf","assetId":uploads[2].id,"byteLength":files[2].len()}]}),
+        );
+        s.create_project_with_assets(&Change { header: p.header(), entries: p.entries.clone(), base_revision: None }, &uploads).unwrap();
+        let mut at = 0;
+        let named = files.map(|bytes| {
+            at += 1;
+            (format!("{}.{}", uploads[at - 1].id, if at == 1 { "png" } else { "pdf" }), bytes)
+        });
+        (p, named)
+    }
+    #[test]
+    fn a_pass_reads_only_the_files_that_are_not_on_disk_yet() {
+        count_file_bytes();
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let (mut p, files) = project_with_files(&mut s);
+        let (s, first) = pass(s, &p.id);
+        assert_eq!(first, files.iter().map(|(_, bytes)| bytes.len()).sum::<usize>(), "the first pass writes all three");
+        let (mut s, again) = pass(s, &p.id);
+        assert_eq!(again, 0, "all three are there");
+        // A new picture beside them: it alone is read.
+        let bytes = crate::assets::tests::png(4, 5);
+        let new = upload(&bytes);
+        s.stage_assets(&p.id, std::slice::from_ref(&new)).unwrap();
+        let picture = serde_json::json!({"type":"image","attrs":{"assetId":new.id,"alt":"","title":null,"width":null,"height":null}});
+        p.entries[0].content["content"].as_array_mut().unwrap().push(picture);
+        p.revision += 1;
+        s.save(&p).unwrap();
+        let (_, added) = pass(s, &p.id);
+        assert_eq!(added, bytes.len(), "only the new picture is read");
+        assert_eq!(fs::read(t.path().join(&p.id).join("attachments").join(format!("{}.png", new.id))).unwrap(), bytes);
+    }
+    #[test]
+    fn a_lost_or_cut_short_file_is_written_again_by_the_next_pass() {
+        count_file_bytes();
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let (p, files) = project_with_files(&mut s);
+        let (mut s, _) = pass(s, &p.id);
+        for (name, bytes) in &files {
+            let path = t.path().join(&p.id).join("attachments").join(name);
+            for damaged in [None, Some(&bytes[..bytes.len() - 1]), Some(&[]), Some(&[bytes.as_slice(), b"more"].concat())] {
+                match damaged {
+                    None => fs::remove_file(&path).unwrap(),
+                    Some(left) => fs::write(&path, left).unwrap(),
+                }
+                let read;
+                (s, read) = pass(s, &p.id);
+                assert_eq!(fs::read(&path).unwrap(), *bytes);
+                assert_eq!(read, bytes.len(), "only the damaged file is read");
+            }
+            // A pass goes by the length alone: other bytes of the right length have always been left as they are.
+            let other = vec![b'?'; bytes.len()];
+            fs::write(&path, &other).unwrap();
+            let read;
+            (s, read) = pass(s, &p.id);
+            assert_eq!((fs::read(&path).unwrap(), read), (other, 0));
+            fs::write(&path, bytes).unwrap();
+        }
+    }
+    #[test]
+    fn a_pass_leaves_the_picture_of_a_named_version_alone() {
+        count_file_bytes();
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::new(t.path().into()).unwrap();
+        let (mut p, files) = project_with_files(&mut s);
+        let (s, _) = pass(s, &p.id);
+        let version = s.snapshot(&p.id, "With the map").unwrap();
+        p.entries[0].content = project().entries[0].content.clone();
+        p.revision += 1;
+        let mut s = s;
+        s.save(&p).unwrap();
+        let (s, read) = pass(s, &p.id);
+        let (name, bytes) = &files[0];
+        assert_eq!(read, 0, "nothing is missing");
+        assert_eq!(fs::read(t.path().join(&p.id).join("attachments").join(name)).unwrap(), *bytes, "the version's picture stays on disk");
+        let id = name.trim_end_matches(".png");
+        assert!(used_assets(&s.version(&p.id, &version, false).unwrap()).contains(id));
+        assert_eq!(s.read_asset(&p.id, id).unwrap(), *bytes);
     }
     #[test]
     fn new_project_and_its_assets_commit_together() {
@@ -2499,7 +3071,7 @@ pub(crate) mod tests {
         store
             .save_changes(&Change { header: fixed.header(), entries: vec![fixed.entries[0].clone()], base_revision: Some(p.revision) })
             .unwrap();
-        assert!(store.dirty.contains(&p.id), "the repaired project's portable copy is queued");
+        assert!(store.dirty.contains_key(&p.id), "the repaired project's portable copy is queued");
         assert!(store.read(&p.id).is_ok());
         let kept = store.version(&p.id, &p.revision.to_string(), true).unwrap();
         assert_eq!(kept.entries[0].content, doc(vec![ragged]));
@@ -2530,6 +3102,439 @@ pub(crate) mod tests {
         assert!(store.read_project("not-an-id").is_err());
         fs::write(store.dir(&p.id).unwrap().join("project.sqlite3"), b"not a database").unwrap();
         assert!(store.read_project(&p.id).is_err());
+    }
+    // ---- The previous-session copy made at every opening.
+    const COPY: &str = "previous-session.sqlite3";
+    /// A project whose title and only section name the same number, so a copy that mixes two saves shows itself.
+    fn numbered(p: &mut Project, revision: i64) {
+        p.revision = revision;
+        p.title = format!("Save {revision}");
+        p.entries[0].text = p.title.clone();
+    }
+    /// One more save; refused, and nothing written, when another one came first.
+    fn save_next(s: &mut Store, id: &str) {
+        let mut p = s.read(id).unwrap();
+        let next = p.revision + 1;
+        numbered(&mut p, next);
+        let _ = s.save(&p);
+    }
+    /// A saved project with `pages` pages of made-up pictures.
+    fn padded(root: &Path, pages: usize) -> (Store, Project, PathBuf) {
+        let mut s = Store::new(root.into()).unwrap();
+        let mut p = project();
+        numbered(&mut p, 1);
+        s.save(&p).unwrap();
+        s.connect(&p.id, false)
+            .unwrap()
+            .execute("INSERT INTO assets VALUES (hex(randomblob(32)),'image/png',?1,1,1,randomblob(?1),0)", [pages as i64 * 4096])
+            .unwrap();
+        let dir = s.dir(&p.id).unwrap();
+        (s, p, dir)
+    }
+    /// The save a copy holds, read somewhere else together with whatever SQLite left beside it; an error if it is not whole.
+    fn save_in_copy(dir: &Path) -> Result<i64> {
+        let t = tempfile::tempdir().unwrap();
+        for end in ["", "-wal", "-journal"] {
+            let _ = fs::copy(dir.join(format!("{COPY}{end}")), t.path().join(format!("{COPY}{end}")));
+        }
+        let db = Connection::open(t.path().join(COPY)).map_err(err)?;
+        let check: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0)).map_err(err)?;
+        let (revision, title, text): (i64, String, String) = db
+            .query_row("SELECT revision, data->>'title', (SELECT data->>'text' FROM entries) FROM project", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .map_err(err)?;
+        if check != "ok" || title != format!("Save {revision}") || text != title {
+            return Err(format!("{check}: revision {revision}, title {title}, text {text}"));
+        }
+        Ok(revision)
+    }
+    /// Names in the project folder that belong to a copy, besides the copy itself.
+    fn left_beside(dir: &Path) -> Vec<String> {
+        let names = fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap());
+        names.filter(|n| n.starts_with("previous-session") && n != COPY).collect()
+    }
+    /// Everything a database holds, table by table.
+    fn contents(db: &Connection) -> Vec<String> {
+        let list = |sql: &str| -> Vec<String> {
+            let mut q = db.prepare(sql).unwrap();
+            let columns = q.column_count();
+            let rows = q.query_map([], |r| (0..columns).map(|i| r.get::<_, rusqlite::types::Value>(i)).collect::<std::result::Result<Vec<_>, _>>());
+            let rows: Vec<String> = rows.unwrap().map(|r| format!("{:?}", r.unwrap())).collect();
+            rows
+        };
+        let mut all = list("SELECT * FROM sqlite_schema ORDER BY name");
+        all.extend(list("PRAGMA user_version"));
+        let mut tables = db.prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name").unwrap();
+        for table in tables.query_map([], |r| r.get::<_, String>(0)).unwrap() {
+            all.extend(list(&format!("SELECT * FROM {} ORDER BY 1,2", table.unwrap())));
+        }
+        all
+    }
+    fn wal(dir: &Path) -> u64 {
+        fs::metadata(dir.join("project.sqlite3-wal")).map_or(0, |m| m.len())
+    }
+    /// Another process at work on the same project: see `another_process`.
+    fn other_process(role: &str, root: &Path, id: &str) -> std::process::Command {
+        let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+        c.args(["--exact", "store::tests::another_process", "--ignored", "--nocapture"]);
+        c.env("OTHER_ROLE", role).env("OTHER_ROOT", root).env("OTHER_ID", id).stdout(std::process::Stdio::null());
+        c
+    }
+    fn killed(role: &str, root: &Path, id: &str) {
+        use std::os::unix::process::ExitStatusExt;
+        let ended = other_process(role, root, id).status().unwrap();
+        assert_eq!(ended.signal(), Some(libc::SIGKILL), "{role} was meant to be killed halfway: {ended:?}");
+    }
+    #[test]
+    #[ignore = "started by the tests of the previous-session copy, as a process of its own"]
+    fn another_process() {
+        let Ok(role) = std::env::var("OTHER_ROLE") else { return };
+        let (root, id) = (PathBuf::from(std::env::var("OTHER_ROOT").unwrap()), std::env::var("OTHER_ID").unwrap());
+        // The kill may land on another thread first, so this one goes no further.
+        let die = || -> ! {
+            unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };
+            loop {
+                std::thread::park();
+            }
+        };
+        let mut s = Store::new(root).unwrap();
+        let copy = s.dir(&id).unwrap().join(COPY);
+        let (role, detail) = role.split_once(' ').unwrap_or((&role, ""));
+        match role {
+            // Opens the project and is killed at one step of the copy.
+            "open" => drop(s.load_with(&id, &|step| {
+                if step == detail {
+                    die();
+                }
+                Ok(())
+            })),
+            // Reads and goes: as the last one to close, SQLite would empty and remove the WAL.
+            "look" => drop(s.read(&id).unwrap()),
+            // Saves until it is killed.
+            "save" => loop {
+                save_next(&mut s, &id);
+            },
+            // Saves once and is killed before the row has left the WAL.
+            "save-once" => {
+                let _open = s.connect(&id, false).unwrap();
+                save_next(&mut s, &id);
+                die()
+            }
+            // The copy made SQLite's way, killed before its end.
+            "copy" => {
+                let db = s.connect(&id, false).unwrap();
+                let mut to = Connection::open(&copy).unwrap();
+                to.pragma_update(None, "cache_size", 10).unwrap();
+                let backup = rusqlite::backup::Backup::new(&db, &mut to).unwrap();
+                backup.step(detail.parse().unwrap()).unwrap();
+                die()
+            }
+            // The same, killed when the copy is complete but still in its WAL.
+            "copy-in-wal" => {
+                let (db, open) = (s.connect(&id, false).unwrap(), Connection::open(&copy).unwrap());
+                open.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap();
+                db.backup(rusqlite::DatabaseName::Main, &copy, None).unwrap();
+                die()
+            }
+            _ => panic!("{role}"),
+        }
+    }
+    /// The disk block a file starts on and one in its middle.
+    #[cfg(target_os = "macos")]
+    fn blocks(path: &Path) -> Vec<libc::off_t> {
+        let file = File::open(path).unwrap();
+        let length = file.metadata().unwrap().len() as libc::off_t;
+        [0, length / 2 / 4096 * 4096]
+            .map(|at| {
+                let mut place = libc::log2phys { l2p_flags: 0, l2p_contigbytes: 4096, l2p_devoffset: at };
+                assert_eq!(unsafe { libc::fcntl(std::os::fd::AsRawFd::as_raw_fd(&file), libc::F_LOG2PHYS_EXT, &mut place) }, 0);
+                place.l2p_devoffset
+            })
+            .to_vec()
+    }
+    /// Opening used to write a project twice over: all its pictures, PDFs and history.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_previous_session_copy_shares_the_blocks_of_the_project() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut s, mut p, dir) = padded(t.path(), 500);
+        for revision in 2..5 {
+            s.load(&p.id).unwrap();
+            assert_eq!(blocks(&dir.join(COPY)), blocks(&dir.join("project.sqlite3")), "opening {revision} wrote the project again");
+            assert_eq!(save_in_copy(&dir), Ok(revision - 1));
+            assert!(left_beside(&dir).is_empty(), "{:?}", left_beside(&dir));
+            // Writing on goes to blocks of its own, and the copy stays as it is.
+            numbered(&mut p, revision);
+            s.save(&p).unwrap();
+            assert_eq!(save_in_copy(&dir), Ok(revision - 1));
+        }
+    }
+    /// The same rows as SQLite's own copy, whatever the project went through before: many saves or none, long and empty
+    /// texts, pictures, snapshots, freed pages, rows still in the WAL.
+    #[test]
+    fn the_previous_session_copy_holds_what_sqlites_own_copy_holds() {
+        let mut seed = 7u64;
+        let mut any = |below: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) % below
+        };
+        let mut in_wal = 0;
+        for round in 0..40 {
+            let t = tempfile::tempdir().unwrap();
+            let mut s = Store::new(t.path().into()).unwrap();
+            let mut p = project();
+            let dir = s.dir(&p.id).unwrap();
+            if round == 0 {
+                (p.entries, p.order) = (vec![], vec![]);
+            }
+            s.save(&p).unwrap();
+            let open = (round % 2 == 1).then(|| s.connect(&p.id, false).unwrap());
+            for _ in 0..any(6) {
+                match any(5) {
+                    0 if round > 0 => {
+                        let e = section(&"word ".repeat(any(9000) as usize));
+                        p.order.push(e.id.clone());
+                        p.entries.push(e);
+                    }
+                    1 if p.entries.len() > 1 => {
+                        p.order.pop();
+                        p.entries.pop();
+                    }
+                    2 => drop(s.snapshot(&p.id, "Mine").unwrap()),
+                    3 => drop(s.connect(&p.id, false).unwrap().execute("INSERT INTO assets VALUES (hex(randomblob(32)),'image/png',9,1,1,randomblob(?1),0)", [any(300_000) as i64]).unwrap()),
+                    _ => drop(s.connect(&p.id, false).unwrap().execute("DELETE FROM assets", []).unwrap()),
+                }
+                p.revision += 1;
+                p.updated_at = format!("time {}", any(1000));
+                s.save(&p).unwrap();
+            }
+            in_wal += usize::from(wal(&dir) > 0);
+            let reference = t.path().join("reference.sqlite3");
+            s.connect(&p.id, false).unwrap().backup(rusqlite::DatabaseName::Main, &reference, None).unwrap();
+            let expected = contents(&Connection::open(&reference).unwrap());
+            for _ in 0..2 {
+                assert_eq!(s.load(&p.id).unwrap(), p);
+                assert!(left_beside(&dir).is_empty());
+                let alone = t.path().join("alone.sqlite3");
+                fs::copy(dir.join(COPY), &alone).unwrap();
+                assert_eq!(contents(&Connection::open(&alone).unwrap()), expected, "round {round}");
+            }
+            assert_eq!(contents(&s.connect(&p.id, false).unwrap()), expected, "the project itself is as it was");
+            drop(open);
+        }
+        assert!(in_wal > 8, "only {in_wal} rounds had rows in the WAL");
+    }
+    #[test]
+    fn rows_a_killed_app_left_in_the_wal_are_in_the_copy() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut s, p, dir) = padded(t.path(), 100);
+        s.load(&p.id).unwrap();
+        for revision in 2..5 {
+            killed("save-once", t.path(), &p.id);
+            assert!(wal(&dir) > 0);
+            assert_eq!(s.load(&p.id).unwrap().revision, revision);
+            assert_eq!(save_in_copy(&dir), Ok(revision));
+        }
+    }
+    /// Someone else has the database open at that moment. Whoever is quicker, the copy is one whole save.
+    #[test]
+    fn a_second_connection_never_spoils_the_copy() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut s, mut p, dir) = padded(t.path(), 100);
+        let other = s.connect(&p.id, false).unwrap();
+        let mut save = |s: &Store, revision| {
+            numbered(&mut p, revision);
+            s.reader().save(&p).unwrap();
+        };
+        let id = dir.file_name().unwrap().to_str().unwrap().to_string();
+        // One that reads an older save keeps the WAL in use.
+        save(&s, 2);
+        let reading = other.unchecked_transaction().unwrap();
+        let old: i64 = reading.query_row("SELECT revision FROM project", [], |r| r.get(0)).unwrap();
+        save(&s, 3);
+        assert_eq!(s.load(&id).unwrap().revision, 3);
+        assert_eq!((old, save_in_copy(&dir)), (2, Ok(3)));
+        drop(reading);
+        // One that has written and not committed: neither waited for, nor in the copy.
+        let writing = Transaction::new_unchecked(&other, TransactionBehavior::Immediate).unwrap();
+        writing.execute("UPDATE project SET revision=99", []).unwrap();
+        assert_eq!(s.load(&id).unwrap().revision, 3);
+        assert_eq!(save_in_copy(&dir), Ok(3));
+        drop(writing);
+        // One that saves right after the WAL was emptied: its rows are in the WAL alone.
+        let saved = std::cell::RefCell::new(save);
+        s.load_with(&id, &|step| {
+            if step == "emptied" {
+                (*saved.borrow_mut())(&Store::new(t.path().into()).unwrap(), 4);
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert!(wal(&dir) > 0);
+        assert_eq!(save_in_copy(&dir), Ok(4));
+        assert!(left_beside(&dir).is_empty());
+        // One that tries to write while the file is cloned has to wait.
+        let refused = std::cell::Cell::new(false);
+        s.load_with(&id, &|step| {
+            if step == "locked" {
+                refused.set(true);
+                other.busy_timeout(std::time::Duration::ZERO).unwrap();
+                assert!(other.execute("UPDATE project SET revision=99", []).unwrap_err().to_string().contains("locked"));
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert!(refused.get());
+        assert_eq!(save_in_copy(&dir), Ok(4));
+    }
+    /// A second handle on a database, closed, would let go of all locks this app holds on it. Then another program that looks
+    /// in would think itself the last, and remove the WAL under a connection that still writes to it.
+    #[test]
+    fn opening_keeps_the_locks_of_other_connections() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut s, p, dir) = padded(t.path(), 10);
+        let open = s.connect(&p.id, false).unwrap();
+        open.query_row("SELECT revision FROM project", [], |r| r.get::<_, i64>(0)).unwrap();
+        s.load(&p.id).unwrap();
+        assert!(other_process("look", t.path(), &p.id).status().unwrap().success());
+        assert!(dir.join("project.sqlite3-wal").exists(), "another program took the WAL away");
+    }
+    /// Two others save without a pause, one of them in a process of its own, while the project is opened again and again.
+    #[test]
+    fn saving_while_opening_gives_whole_copies() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut s, p, dir) = padded(t.path(), 300);
+        let mut process = other_process("save", t.path(), &p.id).spawn().unwrap();
+        let (mut here, stop) = (s.reader(), std::sync::atomic::AtomicBool::new(false));
+        let (mut last, mut wrong) = (0, None);
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    save_next(&mut here, &p.id);
+                }
+            });
+            for _ in 0..40 {
+                let shown = s.load(&p.id).map(|p| p.revision);
+                let copied = save_in_copy(&dir);
+                match (&shown, &copied) {
+                    (Ok(shown), Ok(copied)) if copied >= shown && *copied >= last && left_beside(&dir).is_empty() => last = *copied,
+                    _ => {
+                        wrong = Some(format!("shown {shown:?}, copied {copied:?} after {last}, beside it {:?}", left_beside(&dir)));
+                        break;
+                    }
+                }
+            }
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        process.kill().unwrap();
+        process.wait().unwrap();
+        assert_eq!(wrong, None);
+        assert!(last > 1, "nobody saved anything");
+        let kept = s.load(&p.id).unwrap().revision;
+        assert_eq!(save_in_copy(&dir), Ok(kept));
+    }
+    /// The app is killed at every step: the copy in place is whole, the old one or the new one, and the next opening is as any.
+    #[test]
+    fn a_kill_at_any_step_leaves_a_whole_copy() {
+        for (step, new) in [("emptied", false), ("locked", false), ("cloned", false), ("synced", false), ("settled", false), ("renamed", true)] {
+            let t = tempfile::tempdir().unwrap();
+            let (mut s, p, dir) = padded(t.path(), 100);
+            // The very first copy: there is none before it.
+            killed(&format!("open {step}"), t.path(), &p.id);
+            assert_eq!(dir.join(COPY).exists(), new, "{step}");
+            s.load(&p.id).unwrap();
+            assert_eq!(save_in_copy(&dir), Ok(1), "{step}");
+            // The next ones, with rows left in the WAL as well.
+            killed("save-once", t.path(), &p.id);
+            killed(&format!("open {step}"), t.path(), &p.id);
+            assert_eq!(save_in_copy(&dir), Ok(if new { 2 } else { 1 }), "{step}");
+            killed("save-once", t.path(), &p.id);
+            assert_eq!(s.load(&p.id).unwrap().revision, 3, "{step}");
+            assert_eq!(save_in_copy(&dir), Ok(3), "{step}");
+            assert!(left_beside(&dir).is_empty(), "{step}: {:?}", left_beside(&dir));
+        }
+    }
+    /// 0.8.0 and any disk that cannot clone make the copy SQLite's way. Cut short, that leaves a WAL or a journal, which must
+    /// not be applied to the file that comes next.
+    #[test]
+    fn what_a_copy_cut_short_left_is_not_applied_to_the_next() {
+        for (cut, first, leaves) in [("copy 150", true, "-journal"), ("copy 150", false, "-wal"), ("copy-in-wal", false, "-wal")] {
+            let t = tempfile::tempdir().unwrap();
+            let (mut s, mut p, dir) = padded(t.path(), 400);
+            if !first {
+                s.load(&p.id).unwrap();
+            }
+            numbered(&mut p, 2);
+            s.save(&p).unwrap();
+            killed(cut, t.path(), &p.id);
+            assert!(fs::metadata(dir.join(format!("{COPY}{leaves}"))).unwrap().len() > 0, "{cut} left no {leaves}");
+            numbered(&mut p, 3);
+            s.save(&p).unwrap();
+            s.load(&p.id).unwrap();
+            assert_eq!(save_in_copy(&dir), Ok(3), "{cut}");
+            assert!(left_beside(&dir).is_empty(), "{cut}: {:?}", left_beside(&dir));
+        }
+    }
+    /// A step that fails (a disk without clones, a full disk) leaves the copy to SQLite, as it always was.
+    #[test]
+    fn a_clone_that_fails_leaves_the_copy_to_sqlite() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut s, mut p, dir) = padded(t.path(), 100);
+        for (n, step) in ["emptied", "locked", "cloned", "synced", "settled", "renamed"].into_iter().enumerate() {
+            numbered(&mut p, n as i64 + 2);
+            s.save(&p).unwrap();
+            let failing = |at: &str| if at == step { Err("no".to_string()) } else { Ok(()) };
+            assert_eq!(s.load_with(&p.id, &failing).unwrap(), p);
+            assert_eq!(save_in_copy(&dir), Ok(p.revision), "{step}");
+            assert!(left_beside(&dir).is_empty(), "{step}: {:?}", left_beside(&dir));
+        }
+    }
+    /// Written over the old copy, which shares its blocks with the project, SQLite's copy took room for the project twice. A
+    /// nearly full disk was then full, and the project did not open again.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_copy_by_sqlite_does_not_write_over_the_shared_blocks_of_the_old_one() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut s, mut p, dir) = padded(t.path(), 500);
+        s.load(&p.id).unwrap();
+        let (old, shared) = (t.path().join("old"), blocks(&dir.join(COPY)));
+        fs::hard_link(dir.join(COPY), &old).unwrap();
+        // What an app killed halfway through such a copy leaves.
+        for end in ["", "-journal"] {
+            fs::write(dir.join(format!("previous-session.new.sqlite3{end}")), "half").unwrap();
+        }
+        numbered(&mut p, 2);
+        s.save(&p).unwrap();
+        // Someone who reads for long keeps the clone from being made.
+        s.load_with(&p.id, &|at| if at == "emptied" { Err("in use".into()) } else { Ok(()) }).unwrap();
+        assert_eq!(blocks(&old), shared, "the old copy was written over");
+        assert_eq!(save_in_copy(&dir), Ok(2));
+        assert!(left_beside(&dir).is_empty(), "{:?}", left_beside(&dir));
+    }
+    /// A database that is damaged where the writing itself is not read is refused, and the last good copy stays.
+    #[test]
+    fn a_damaged_database_never_replaces_the_last_good_copy() {
+        for damage in ["a page of the history", "the end cut off", "the first page"] {
+            let t = tempfile::tempdir().unwrap();
+            let (mut s, mut p, dir) = padded(t.path(), 100);
+            for revision in 2..60 {
+                numbered(&mut p, revision);
+                s.save(&p).unwrap();
+            }
+            s.load(&p.id).unwrap();
+            let good = fs::read(dir.join(COPY)).unwrap();
+            let page: i64 = s.connect(&p.id, false).unwrap().query_row("SELECT rootpage FROM sqlite_schema WHERE name='history_entries_blob'", [], |r| r.get(0)).unwrap();
+            let path = dir.join("project.sqlite3");
+            let mut bytes = fs::read(&path).unwrap();
+            match damage {
+                "a page of the history" => bytes[(page as usize - 1) * 4096..page as usize * 4096].fill(0xa5),
+                "the end cut off" => bytes.truncate(bytes.len() - 3 * 4096),
+                _ => bytes[..100].fill(0),
+            }
+            fs::write(&path, bytes).unwrap();
+            assert!(s.load(&p.id).is_err(), "{damage}");
+            assert!(fs::read(dir.join(COPY)).unwrap() == good, "{damage}");
+            assert!(left_beside(&dir).is_empty());
+        }
     }
     /// E3: a recovery compares what was sent with what comes back, so no number may shift on the way through SQLite.
     #[test]
@@ -2576,6 +3581,57 @@ pub(crate) mod tests {
         let json = serde_json::to_value(s).unwrap();
         assert_eq!((json["wordCount"].as_u64(), json["sectionCount"].as_u64()), (Some(7), Some(2)));
         assert!(listed.damaged.is_empty());
+    }
+    /// The list's word count of a stored entry, as it was: the whole tree is built to read one text.
+    fn words_by_tree(data: &str) -> Option<u64> {
+        let entry: Value = serde_json::from_str(data).ok()?;
+        Some(js_word_count(entry.get("text").and_then(Value::as_str).unwrap_or("")))
+    }
+    #[test]
+    fn words_counted_in_passing_are_the_words_of_the_whole_tree() {
+        let pieces = [
+            "", " ", "  ", "\t", "\n\n", "\r\n", "\u{b}", "\u{c}", "\u{a0}", "\u{1680}", "\u{2003}", "\u{2028}", "\u{2029}", "\u{202f}", "\u{205f}", "\u{3000}", "\u{feff}",
+            // Not JavaScript spaces, so they join what they stand between.
+            "\u{200b}", "\u{200d}", "\u{85}", "\u{1}", "\u{1f}", "\u{180e}",
+            "word", "it's", "--", "é", "漢字", "かな", "한국어", "עברית", "👩‍👩‍👧", "🇮🇹", "\u{10ffff}", "\"", "\\", "/", "\\u0020", "{\"text\":\"a b\"}", "</script>",
+        ];
+        let mut seed = 7u64;
+        let mut roll = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        for round in 0..4000 {
+            let text: String = (0..roll(40)).map(|_| pieces[roll(pieces.len())]).collect();
+            let entry = serde_json::json!({"id": "a", "title": text, "content": {"type": "doc", "text": text, "content": [{"text": text}, 1, -2, 0.5, null, true]}, "text": text, "z": [[], {}, text]});
+            let data = if round % 2 == 0 { entry.to_string() } else { serde_json::to_string_pretty(&entry).unwrap() };
+            // As another program might write it: every character as an escape.
+            let escaped: String = text.encode_utf16().map(|unit| format!("\\u{unit:04x}")).collect();
+            for data in [data, format!("{{\"te\\u0078t\":\"{escaped}\"}}")] {
+                assert_eq!(entry_words(&data), Some(js_word_count(&text)), "{data}");
+                assert_eq!(entry_words(&data), words_by_tree(&data), "{data}");
+                // Cut off anywhere, or with one byte changed.
+                let mut bytes = data.into_bytes();
+                let at = roll(bytes.len());
+                bytes[at] = roll(128) as u8;
+                for bytes in [&bytes[..], &bytes[..at]] {
+                    if let Ok(broken) = std::str::from_utf8(bytes) {
+                        assert_eq!(entry_words(broken), words_by_tree(broken), "{broken}");
+                    }
+                }
+            }
+        }
+        let deep = |n: usize| format!("{{\"text\":\"a b\",\"content\":{}{}}}", "[".repeat(n), "]".repeat(n));
+        for data in [
+            "", " ", "null", "7", "\"a b\"", "[]", "[\"a b\"]", "[{\"text\":\"a b\"}]", "{}", " {\"text\":\"a b\"} ", "{\"text\":\"a b\"} x", "{\"text\":\"a b\"",
+            "{\"text\":7}", "{\"text\":null}", "{\"text\":[\"a b\"]}", "{\"text\":{\"text\":\"a b\"}}", "{\"content\":{\"text\":\"a b\"}}",
+            "{\"text\":\"a b\",\"text\":\"c\"}", "{\"text\":\"a\",\"text\":7}", "{\"text\":\"a\",\"n\":1e999}", "{\"text\":\"a\",\"n\":18446744073709551616}", "{\"text\":\"a\",\"n\":-9223372036854775809}",
+            "{\"text\":\"a\",\"s\":\"\\ud800\"}", "{\"text\":\"\\ud83d\\ude00 b\"}", "{\"text\":\"a\",\"s\":\"\\q\"}", "{\"text\":\"a\",\"s\":\"\n\"}", "{\"text\":\"a\",}", "{\"text\":\"a\",\"n\":01}",
+        ].map(String::from).into_iter().chain([1, 125, 126, 127, 128, 200].map(deep)) {
+            assert_eq!(entry_words(&data), words_by_tree(&data), "{data}");
+        }
+        assert_eq!((entry_words(&deep(100)), entry_words(&deep(200))), (Some(2), None));
     }
     #[test]
     fn list_counts_zero_for_a_project_with_no_sections() {

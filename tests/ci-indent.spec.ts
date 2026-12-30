@@ -219,6 +219,33 @@ test("Backspace at the start of a Tab-indented paragraph removes the indent firs
   await expect(editor).toContainText("First line.Indented");
 });
 
+test("Shift+Tab after typing, and Decrease indent, take off the indent that Tab gave", async ({
+  page,
+}) => {
+  await createProject(page, "Unindent", "Blank");
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  const paragraph = editor.locator("p").first();
+  await paragraph.click();
+  await editor.press("Tab");
+  await editor.pressSequentially("Indented, then not.");
+  await expect(paragraph).toHaveAttribute("style", /text-indent: 0\.5in/);
+  await editor.press("Shift+Tab");
+  await expect(paragraph).not.toHaveAttribute("style", /text-indent: 0\.5in/);
+  await expect(paragraph).toHaveText("Indented, then not.");
+
+  await editor.press("Enter");
+  await editor.press("Tab");
+  await editor.pressSequentially("Again.");
+  const second = editor.locator("p").nth(1);
+  await expect(second).toHaveAttribute("style", /text-indent: 0\.5in/);
+  const decrease = page.getByRole("button", { name: "Decrease indent", exact: true });
+  if (!(await decrease.isVisible()))
+    await page.getByRole("button", { name: "More formatting", exact: true }).click();
+  await decrease.click();
+  await expect(second).not.toHaveAttribute("style", /text-indent: 0\.5in/);
+  await expect(second).toHaveText("Again.");
+});
+
 async function enterEditorByKeyboard(page: Page, editor: Locator) {
   // Start outside the editor; only actual Tab input enters its contenteditable.
   await page.getByRole("button", { name: "Bold (⌘B)", exact: true }).focus();

@@ -13,7 +13,7 @@ import { type Here, mapIds, pairIds } from "./idmap";
 import { classify, type Local, type Match } from "./matchOrigin";
 import { lackedWords } from "./saveCopy";
 import { readSync, writeSync } from "./sync";
-import { type Unpacked, unpackCarryFile } from "./unpack";
+import type { Unpacked } from "./unpack";
 
 export const SAFETY = "Before replacing with a carried copy";
 
@@ -53,8 +53,10 @@ async function look(file: Unpacked): Promise<{ match: Match; titles: Map<string,
   const { originId } = file.manifest;
   const locals: Local[] = [];
   const titles = new Map<string, string>();
-  for (const { id, title } of (await storage.list()).projects) {
+  for (const { id, title, originId: from } of (await storage.list()).projects) {
     const memory = readSync(id);
+    // Only a project that may be related is read whole. The Mac's list names no origin, so there it is every one.
+    if (from !== undefined && from !== originId && memory?.originId !== originId) continue;
     const stored: Project | null = await home().loadRaw(id).catch(() => null);
     if (memory?.originId !== originId && (!stored || projectOrigin(stored) !== originId)) continue;
     const fingerprint = await readStoredBundle(id).then((bundle) => comparedAs(bundle, file)).catch(() => null);
@@ -126,6 +128,7 @@ async function replace(file: Unpacked, id: string): Promise<void> {
 
 export async function bringBack(source: File, open: (id: string) => Promise<void>, ui: BringBackUi): Promise<void> {
   try {
+    const { unpackCarryFile } = await import("./unpack");
     const file = await unpackCarryFile(source);
     const { match, titles } = await look(file);
     // It is in place by now: a failure to open it must not look like one to try again.

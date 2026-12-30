@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { AlertCircle, Check, History, PanelLeftClose, PanelRight, Trash2 } from "lucide-react";
 import { listTitle } from "../research/citationStyle";
 import { focusByKey } from "../components/focusByKey";
@@ -10,6 +10,7 @@ import type { ExportProject } from "../export/document";
 import { getAction, hintFor, runAction } from "../actions/registry";
 import { useAppContext } from "../actions/context";
 import { HealthPopover } from "./HealthPopover";
+import { onSaveStatus, saveStatusNow } from "./saveStatus";
 import { isDocumentSetupOpen } from "./useDocumentSetup";
 import { OverflowTip } from "../components/OverflowTip";
 
@@ -40,7 +41,6 @@ export function Topbar({
   rename,
   remove,
   destination,
-  status,
   healthAt,
   setHealthAt,
   project,
@@ -59,7 +59,6 @@ export function Topbar({
   rename: (e: Entry) => void;
   remove: (e: Entry) => void;
   destination: string;
-  status: SaveStatus;
   healthAt: DOMRect | null;
   setHealthAt: (at: DOMRect | null) => void;
   project: Project | null;
@@ -73,6 +72,8 @@ export function Topbar({
   goToFootnote: (footnoteId: string, entryId?: string) => void;
   snapshot: () => void;
 }) {
+  const [status, setStatus] = useState(saveStatusNow);
+  useLayoutEffect(() => onSaveStatus(setStatus), []);
   const savedRef = useRef<HTMLButtonElement>(null);
   // WS-15: the sidebar button runs Toggle sidebar, as the key does (pin and unpin; a tucked sidebar comes back).
   const actionCtx = useAppContext();

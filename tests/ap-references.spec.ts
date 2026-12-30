@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { chooseCitationStyle, citeBook } from "./helpers/research";
+import { chooseCitationStyle, citeBook, insertFootnote } from "./helpers/research";
 import { create } from "./pages-helpers";
 import { openPreview, savedPdfText } from "./helpers/previewPdf";
 
@@ -23,7 +23,7 @@ async function writeApaPaper(page: Page) {
   await editor.focus();
   await page.keyboard.press("ControlOrMeta+End");
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await expect(editor.locator("[data-footnote-id]:not(.cite-inline)")).toHaveText("1");
   return editor;
 }
@@ -41,7 +41,7 @@ const side = (page: Page) => page.getByRole("complementary", { name: "Project si
 test("APA template: References everywhere, APA preview, Chicago gives Bibliography back", async ({ page }) => {
   await create(page, "APA references", "APA 7 student paper");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
-  await expect(page.locator('.research-panel [data-fold="citations"]').getByRole("button", { name: "Citation style", exact: true })).toHaveText("APA 7");
+  await expect(page.locator('.research-panel [data-fold="citations"]').getByRole("button", { name: "Style", exact: true })).toHaveText("APA 7");
   await page.getByRole("button", { name: "Close research" }).click();
   await writeApaPaper(page);
   await page.getByLabel("Footnote 1 text").fill("A free note for this paper.");

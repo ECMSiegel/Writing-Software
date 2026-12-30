@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DialogResult, ModalFrame } from "../ProjectDialogs";
 import { defineOverlay } from "../overlays";
 import type { AppContext } from "../../actions/context";
-import { REPLACE_IN_PROJECT_EVENT, replaceInProject } from "../../organization/replaceAll";
+import { REPLACE_IN_PROJECT_EVENT, countedWith, replaceInProject } from "../../organization/replaceAll";
 import { wordsWithoutPath } from "../../save-queue";
 
 function ReplaceInProject({ ctx }: { ctx: AppContext }) {
@@ -30,11 +30,14 @@ function ReplaceInProject({ ctx }: { ctx: AppContext }) {
     return () => window.removeEventListener(REPLACE_IN_PROJECT_EVENT, show);
   }, []);
 
-  if (!open || !ctx.project) return null;
   const opts = { caseSensitive, wholeWord, titles };
-  const counted = query ? replaceInProject(ctx.project, query, replacement, opts) : null;
-  const preview = counted?.replaced ?? 0;
-  const hidden = counted?.hidden ?? 0;
+  // Counting goes through the whole project, so the count stays while a letter in "Replace with" cannot change it.
+  const [preview, hidden] = useMemo(() => {
+    if (!open || !ctx.project) return [0, 0];
+    const counted = replaceInProject(ctx.project, query, replacement, opts);
+    return [counted.replaced, counted.hidden];
+  }, [open, ctx.project, query, countedWith(query, replacement, opts), caseSensitive, wholeWord, titles]);
+  if (!open || !ctx.project) return null;
 
   const replace = async () => {
     const found = latest.current;

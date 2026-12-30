@@ -53,6 +53,7 @@
   opacity: 0.4;
 }
 .dropdown-check {
+  flex: none; /* a long name with no spaces would squeeze it, and stand left of the others */
   width: 16px;
   display: inline-flex;
   color: var(--accent);

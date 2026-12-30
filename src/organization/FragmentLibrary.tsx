@@ -127,7 +127,7 @@ function FragmentItem({
         </h2>
         <button
           type="button"
-          className="slot row-trail fragment-icon"
+          className="slot row-trail flush-end fragment-icon"
           aria-expanded={open}
           aria-label={(open ? "Collapse " : "Expand ") + entry.title}
           onClick={onToggle}
@@ -207,7 +207,7 @@ function FragmentItem({
             </button>
             <button
               type="button"
-              className="slot row-trail fragment-icon fragment-danger"
+              className="slot row-trail flush-end fragment-icon fragment-danger"
               aria-label={`Delete ${entry.title}`}
               title="Delete fragment"
               onClick={() => onDelete(entry)}

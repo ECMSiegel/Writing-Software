@@ -4,10 +4,9 @@ import { emptyResearch } from "../research/types";
 import { parseMarkdownNotes } from "./markdownNotes";
 import { allowedMarks, pairedTags, readScriptTags, scriptMark } from "./scriptTags";
 import { cutAtPictures } from "./htmlImport";
-import { strictText, titleFromFilename } from "./importLimits";
+import { MAX_MANUSCRIPT_BYTES, strictText, titleFromFilename } from "./importLimits";
 import type { JSONContent } from "@tiptap/react";
 
-export const MAX_MANUSCRIPT_BYTES = 5 * 1024 * 1024;
 const markdown = readScriptTags(new MarkdownIt({ html: false, linkify: false, typographer: false }).disable("table"));
 export type ManuscriptPreview = { project: Project; warnings: string[]; format: "Markdown" | "Plain text"; filename: string };
 /** Last matching index; avoids a runtime dependency on Array.prototype.findLastIndex. */

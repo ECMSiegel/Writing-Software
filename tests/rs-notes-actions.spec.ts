@@ -189,9 +189,9 @@ test("L3: Add a source folds, persists, and leaves Tab order; Used in folds and 
   await expect(panel.locator("section.used-in").getByRole("button", { name: "Used in", exact: true })).toHaveAttribute("aria-expanded", "false");
 });
 
-test("L3: stored 0.7.0 collapse keys still fold Note and Used in, and Citation rules starts folded", async ({ page }) => {
+test("L3: stored 0.7.0 collapse keys still fold Note and Used in, and a stored Citations fold still folds Citation style", async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("personal-word.researchCollapsed", JSON.stringify({ note: true, usedIn: true }));
+    localStorage.setItem("personal-word.researchCollapsed", JSON.stringify({ note: true, usedIn: true, citations: true }));
   });
   await page.setViewportSize({ width: 1240, height: 840 });
   await setUp(page, "L3 legacy keys", 2);
@@ -201,7 +201,7 @@ test("L3: stored 0.7.0 collapse keys still fold Note and Used in, and Citation r
   const usedInToggle = panel.locator("section.used-in").getByRole("button", { name: "Used in", exact: true });
   await expect(noteToggle).toHaveAttribute("aria-expanded", "false");
   await expect(usedInToggle).toHaveAttribute("aria-expanded", "false");
-  await expect(panel.locator(".citation-rules").getByRole("button", { name: "Citation rules", exact: true })).toHaveAttribute("aria-expanded", "false");
+  await expect(panel.getByRole("button", { name: "Citation style", exact: true })).toHaveAttribute("aria-expanded", "false");
 });
 
 test("L3: lookup row uses field-row, links use settings-text-action, all fit at 260 px, and fade updates on fold", async ({ page }) => {

@@ -304,9 +304,9 @@ test("the search box is one control height on the page and in the dialog", async
 test("the dialog's search offers only what the dialog can show", async ({ page }) => {
   const dialog = await openDialog(page);
   const box = dialog.getByRole("searchbox", { name: "Search settings" });
-  // The list of one's own templates needs no project; the Sidebar rows do.
+  // The Templates row needs no project; the Sidebar rows do.
   await box.fill("template");
-  await expect(dialog.getByRole("button", { name: "Templates", exact: true })).toHaveCount(1);
+  await expect(dialog.getByRole("region", { name: "Search results" }).locator('[data-setting="template.file"]')).toHaveCount(1);
   await box.fill("history");
   await expect(dialog.getByRole("button", { name: "Sidebar rows", exact: true })).toHaveCount(0);
   // Nor a row that leads into a project.
@@ -317,7 +317,7 @@ test("the dialog's search offers only what the dialog can show", async ({ page }
 
 test("Reset everything says what was kept without naming a project when none is open", async ({ page }) => {
   const dialog = await openDialog(page);
-  await dialog.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await dialog.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
   await page.getByRole("dialog", { name: "Reset everything to defaults?" }).getByRole("button", { name: "Reset everything", exact: true }).click();
   const note = dialog.getByRole("status").filter({ hasText: "Every setting is back to its default" });
   await expect(note).toContainText("Every setting is back to its default");
@@ -434,7 +434,9 @@ test("Appearance and Writing list their groups and rows in the agreed order", as
   const writing = await groupsDrawn(panel);
   expect(writing).toEqual(WRITING);
   await page.getByRole("tab", { name: "General", exact: true }).click();
-  expect((await groupsDrawn(panel)).find(([name]) => name === "My setup")![1]).toEqual(["setup.file", "newProject.defaults", "template.file"]);
+  const general = new Map(await groupsDrawn(panel));
+  expect(general.get("New projects")).toEqual(["newProject.defaults", "template.file"]);
+  expect(general.get("All my settings")).toEqual(["setup.file", "Start over"]);
   await expect(page.getByRole("tab", { name: "Page", exact: true })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Sidebar", exact: true })).toHaveCount(0);
 });
@@ -444,13 +446,13 @@ test("search finds each regrouped row by its name, once, and leads back to it in
   const dialog = page.getByRole("dialog", { name: "Settings" });
   const panel = page.getByRole("tabpanel");
   const search = dialog.getByRole("searchbox", { name: "Search settings" });
-  const rows: [string, string, [string, string[]][]][] = [["Appearance", "appearance", [["Caret and selection", ["caret.colour"]]]], ["Writing", "writing", [["Toolbar and strip", ["toolbar.order"]], ["PDF", ["export.pdfEngine"]], ["Prose check", ["prose.rules"]]]], ["General", "general", [["My setup", ["template.file"]]]]];
+  const rows: [string, string, [string, string[]][]][] = [["Appearance", "appearance", [["Caret and selection", ["caret.colour"]]]], ["Writing", "writing", [["Toolbar and strip", ["toolbar.order"]], ["PDF", ["export.pdfEngine"]], ["Prose check", ["prose.rules"]]]], ["General", "general", [["New projects", ["newProject.defaults", "template.file"]], ["All my settings", ["setup.file"]]]]];
   for (const [tab, key, groups] of rows) {
     for (const [group, ids] of groups) {
       // The blocks' rows (Appearance, Palette, Interface font) are reached by their links, below.
       for (const id of ids.filter((each) => /^[a-z]/.test(each))) {
         await page.getByRole("tab", { name: tab, exact: true }).click();
-        const name = id === "template.file" ? "Template file" : (await panel.locator(`[data-setting="${id}"]`).locator(".settings-label, .checkbox-list-row label").first().textContent())!;
+        const name = (await panel.locator(`[data-setting="${id}"]`).locator(".settings-label, .checkbox-list-row label").first().textContent())!;
         await page.getByRole("tab", { name: "Storage", exact: true }).click();
         await search.fill(name.trim());
         const row = dialog.getByRole("region", { name: "Search results" }).locator(`[data-setting="${id}"]`);

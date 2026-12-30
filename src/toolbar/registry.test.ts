@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { configuredAlwaysVisible, configuredOverflowOrder, configuredToolbarOrder, defaultToolbarOrder } from "./registry";
 
-const WAS_TOOLBAR_ORDER = [
-  "history", "zoom", "paragraph", "font", "size", "marks", "colour", "align", "insert",
-  "lists", "indent", "spacing", "outline", "aids", "commentView", "more", "comment",
+const THE_ORDER = [
+  "history", "zoom", "paragraph", "font", "size", "marks", "colour", "align", "spacing", "insert",
+  "lists", "indent", "outline", "aids", "commentView", "more", "comment",
   "fragments",
 ];
 // Owner default D9: the marks group folds into More last.
@@ -16,8 +16,8 @@ const WAS_OVERFLOW_ORDER = [
 const ALL = () => [defaultToolbarOrder(), ["commentView"]] as const;
 
 describe("toolbar groups", () => {
-  it("sit in the order the bar had, with More before the end groups", () => {
-    expect(configuredToolbarOrder(...ALL())).toEqual(WAS_TOOLBAR_ORDER);
+  it("sit in the order the owner chose (30 Dec 2026), Spacing after Alignment, with More before the end groups", () => {
+    expect(configuredToolbarOrder(...ALL())).toEqual(THE_ORDER);
   });
   it("move into More least important first: the Headings group, then colour and align (T423), the older groups as before, and Bold, Italic, Underline and Strikethrough last (owner default D9)", () => {
     expect(configuredOverflowOrder(...ALL())).toEqual(WAS_OVERFLOW_ORDER);
