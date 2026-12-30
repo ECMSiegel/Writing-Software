@@ -115,13 +115,13 @@ test("the columns follow a change of text size and of window width while Setting
   }
   // About the narrowest window with two columns: the rows are taller there, and no group comes or goes.
   await dialog.getByRole("tab", { name: "Appearance", exact: true }).click();
-  for (const [width, height, columns] of [[2330, 1440, 2], [850, 600, 1], [2330, 1440, 2], [2560, 1440, 2]] as const) {
+  for (const [width, height, columns] of [[1500, 1000, 2], [1499, 1000, 1], [850, 600, 1], [1500, 1000, 2], [2560, 1440, 2]] as const) {
     await page.setViewportSize({ width, height });
     await check(columns, `resized to ${width}`);
   }
 });
 
-for (const [width, height] of [[2560, 1440], [1440, 900], [850, 600]] as const) {
+for (const [width, height, two] of [[2560, 1440, true], [1800, 1182, true], [1500, 900, true], [1440, 900, false], [850, 600, false]] as const) {
   test(`at ${width} x ${height} there are two columns exactly when the page has the room`, async ({ page }) => {
     const dialog = await open(page, "Sizes", "Appearance", { width, height });
     let top: number | null = null;
@@ -135,7 +135,7 @@ for (const [width, height] of [[2560, 1440], [1440, 900], [850, 600]] as const) 
         continue;
       }
       const m = await layout(dialog);
-      expect(m.width >= 992, `${tab}: room at ${width}`).toBe(width === 2560);
+      expect(m.width >= 992, `${tab}: room at ${width}`).toBe(two);
       // A tab with one group has nothing for a second column.
       expectColumns(m, m.width >= 992 && m.groups.length > 1 ? 2 : 1, `${tab} at ${width}`);
       // Nothing in a row runs out of it, and every dropdown, mark and Reset is whole.
@@ -213,7 +213,7 @@ const inView = (el: Locator) => el.evaluate((node) => {
 
 test("a name in view stays where it is when it is pressed, also just under the panel's top", async ({ page }) => {
   // One column: no group moves before the one that is folded.
-  const dialog = await open(page, "Press", "Writing", { width: 1440, height: 900 });
+  const dialog = await open(page, "Press", "Writing", { width: 1280, height: 900 });
   const fold = panelOf(dialog).locator(".fold-row").nth(1);
   await fold.evaluate((el) => {
     const scroller = el.closest<HTMLElement>(".tabs-panel")!;
@@ -301,14 +301,18 @@ test("in two columns every dropdown row is one line, whole, with its mark and Re
   const dialog = await open(page, "Marks", "Appearance");
   await dialog.getByRole("button", { name: "Accent colour", exact: true }).click();
   await page.getByRole("option", { name: "Custom", exact: true }).click();
-  // 2560: the owner's size. 2400: a column has less than the 536 px a 300 px dropdown and Reset need.
-  for (const width of [2560, 2400]) {
+  // The owner's two sizes and the narrowest window with two columns.
+  for (const width of [2560, 1800, 1500]) {
     await page.setViewportSize({ width, height: 1440 });
     for (const tab of ["General", "Appearance", "Writing", "Goals", "Storage"]) {
       await dialog.getByRole("tab", { name: tab, exact: true }).click();
       await settle(page);
       const rows = await panelOf(dialog).locator(".columns-2 .settings-field:has(.dropdown):has(.settings-reset)").evaluateAll((all) => all.map((row) => {
-        const parts = [...row.querySelectorAll(".dropdown-button, .context-menu-swatch, .settings-reach, .settings-reset")].map((el) => el.getBoundingClientRect());
+        // Tab still reaches Reset after the control, but it is drawn between the name and the control.
+        const name = document.createRange();
+        name.selectNodeContents(row.querySelector(".settings-label")!);
+        const parts = [name.getBoundingClientRect(), row.querySelector(".settings-reset")!.getBoundingClientRect(),
+          ...Array.from(row.querySelectorAll(".dropdown-button, .context-menu-swatch, .settings-reach"), (el) => el.getBoundingClientRect())];
         return {
           name: row.textContent, height: Math.round(row.getBoundingClientRect().height),
           apart: parts.every((r, i) => !i || r.left >= parts[i - 1]!.right), whole: parts.at(-1)!.right <= row.getBoundingClientRect().right + 0.5,
@@ -347,7 +351,7 @@ async function expectPinned(page: Page, dialog: Locator, columns: number, where:
 }
 
 // 700 px high: the panel scrolls far enough to pin a group of each column in mid-scroll.
-for (const [columns, size] of [[1, { width: 1440, height: 700 }], [2, { width: WIDE.width, height: 700 }]] as const) {
+for (const [columns, size] of [[1, { width: 1280, height: 700 }], [2, { width: WIDE.width, height: 700 }]] as const) {
   test(`the names stay pinned, ${columns === 1 ? "one column" : "two columns"}`, async ({ page }) => {
     const dialog = await open(page, "Pinned", "Writing", size);
     const panel = panelOf(dialog);

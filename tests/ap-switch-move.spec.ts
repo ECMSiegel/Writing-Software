@@ -5,7 +5,7 @@ import { chooseCitationStyle } from "./helpers/research";
 import { stored as savedProject, wordZip } from "./helpers/saved";
 import { pressAppUndo } from "./helpers/tab";
 
-// AP-24: switching a Chicago project to APA 7 in Research's Citations and notes block moves each in-text citation
+// AP-24: switching a Chicago project to APA 7 in Research's Citation style section moves each in-text citation
 // before its punctuation in the text itself ("matter (cite)."), after a safety snapshot; one Undo takes the whole switch
 // back; switching back to Chicago restores the original text. The paper has a bold full stop, a full stop inside a
 // closing quote mark, a question mark, an ellipsis, a cluster of two citations and one numbered note.

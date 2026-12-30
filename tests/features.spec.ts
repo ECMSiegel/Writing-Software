@@ -2,6 +2,7 @@ import JSZip from "jszip";
 import { test, expect } from "@playwright/test";
 import { create, setPageView } from "./pages-helpers";
 import { closeSettings } from "./helpers/settings";
+import { insertFootnote } from "./helpers/research";
 test("daily goal shows progress in the status line", async ({ page }) => {
   await create(page, "Daily writing");
   await page.locator(".group-title").filter({ hasText: /^Settings$/ }).click();
@@ -20,7 +21,7 @@ test("exports the project as Markdown", async ({ page }) => {
   await page.getByRole("textbox", { name: "Writing editor" }).fill("Evidence to preserve.");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await page.getByLabel("Footnote text", { exact: true }).fill("A supporting note.");
   await page.getByRole("button", { name: "Close research", exact: true }).click();
   await page.locator(".export-menu-button").click();

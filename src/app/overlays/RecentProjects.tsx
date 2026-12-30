@@ -34,9 +34,6 @@ function RecentProjects({ ctx }: { ctx: AppContext }) {
     }
   }, [id, title]);
 
-  // Each visit to the Projects page (and the launch) drops anything that has gone to the Trash.
-  useEffect(() => void pruneToSaved(), [ctx.onProjects]);
-
   // The Dock icon's menu shows the same list as File > Open Recent, sent again whenever it changes.
   useEffect(() => {
     const send = () => void setDockRecent(recentProjects()).catch(() => {});

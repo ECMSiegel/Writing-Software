@@ -25,7 +25,8 @@ export const toolbarOrder = defineSetting<string[]>({
 export const toolbarHidden = defineSetting<string[]>({
   id: "toolbar.hidden",
   reach: "app",
-  default: [],
+  // Indent and Headings start off (owner, 2026-12-30).
+  default: ["indent", "outline"],
   parse: (raw) => stringList(raw)?.filter((id) => id !== "history"),
   label: "Hidden toolbar groups",
   tab: "writing",

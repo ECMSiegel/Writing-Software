@@ -57,7 +57,7 @@ export function Tabs({
         ref={strip}
         role="tablist"
         aria-label={label}
-        className={`tabs bar bar-compact gap-2 flush-start${className ? ` ${className}` : ""}`}
+        className={`tabs bar bar-compact gap-2${className ? ` ${className}` : ""}`}
         onKeyDown={onKeyDown}
       >
         {tabs.map((tab, index) => (

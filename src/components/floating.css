@@ -45,7 +45,7 @@
 .app:has(.sidebar-shell.is-floating) .pane-footer:is([data-side="single"], [data-side="left"]) {
   padding-inline-start: max(
     calc(var(--float-width) + var(--edge)),
-    calc((100% - var(--work-column-width, 100%)) / 2)
+    calc((100% - var(--work-column-width, 100%)) / 2 + var(--work-shift-start))
   );
 }
 /* Unpinned: hidden until revealed (edge strip, Show sidebar, shortcut or

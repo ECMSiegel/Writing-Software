@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { addSection, row } from "./helpers/sidebar";
-import { openResearch } from "./helpers/research";
+import { openResearch, insertFootnote } from "./helpers/research";
 
 // Section "Two" holds a footnote marker; section "One" is the one shown first.
 async function fixture(page: Page) {
@@ -12,7 +12,7 @@ async function fixture(page: Page) {
   await page.getByRole("textbox", { name: "Writing editor", exact: true }).fill("Second section text.");
   await openResearch(page);
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await page.getByLabel("Footnote 1 text").fill("A cited note");
   await row(page, "One").click();
 }

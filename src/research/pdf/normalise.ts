@@ -27,13 +27,35 @@ function simple(ch: string): string {
   return ch;
 }
 
+// What a letter asks for when no mark follows it, worked out from the rules here when it is first met: a book has a million letters and few different ones.
+const PLAIN = 1, SPACE = 2, RULES = 3, JOINS = 4; // stays as it is; a space; all of the rules; a mark, or half a pair
+const needs = new Uint8Array(65536);
+function needOf(ch: string): number {
+  if (/[\p{M}\ud800-\udfff]/u.test(ch)) return JOINS;
+  const composed = ch.normalize("NFKC");
+  const one = composed.length === 1 ? simple(composed) : "";
+  return one === " " ? SPACE : one === ch ? PLAIN : RULES;
+}
+const needAt = (text: string, at: number): number => needs[text.charCodeAt(at)] || (needs[text.charCodeAt(at)] = needOf(text.charAt(at)));
+
 /** Layer 1: the text shown to the writer. NFKC (ligatures become letters), straight quotes, one hyphen form, one kind of space. */
 export function normaliseText(raw: string): Mapped {
   const out: string[] = [];
   const map: number[] = [];
-  for (const match of raw.matchAll(CLUSTER)) {
-    const cluster = match[0];
-    const start = match.index ?? 0;
+  for (let at = 0; at < raw.length; ) {
+    const need = needAt(raw, at);
+    if (need <= SPACE && (at + 1 === raw.length || needAt(raw, at + 1) !== JOINS)) {
+      if (need === PLAIN || (out.length > 0 && out[out.length - 1] !== " ")) {
+        out.push(need === PLAIN ? raw[at] : " ");
+        map.push(at);
+      }
+      at++;
+      continue;
+    }
+    CLUSTER.lastIndex = at;
+    const cluster = CLUSTER.exec(raw)![0];
+    const start = at;
+    at += cluster.length;
     const composed = cluster.replace(/[\u2033\u2036]/g, "\"").normalize("NFKC"); // NFKC would split a double prime into two single ones
     const oneToOne = composed.length === cluster.length;
     for (let k = 0; k < composed.length; k++) {
@@ -80,6 +102,21 @@ export function foldForMatch(text: string): Mapped {
   }
   map.push(text.length);
   return { text: out.join(""), map };
+}
+
+const ALL_POINTS_AND_MARKS = new RegExp(POINTS_AND_MARKS, "g");
+/** The only letters that give those after them another place: a mark that is dropped, the one capital that becomes two letters, a pair of halves. */
+const MOVES = new RegExp(`${POINTS_AND_MARKS.source}|[\\u0130\\ud800-\\udfff]`);
+
+/** The text of `foldForMatch` alone, many times faster: every page of a PDF is compared at every search. */
+export function foldedText(text: string): string {
+  // A whole text in lower case is its letters in lower case one by one, but for a capital sigma that ends a word.
+  return text.replaceAll("Σ", "σ").toLowerCase().replace(ALL_POINTS_AND_MARKS, "").replaceAll(LAM + ALEF, ALEF + LAM);
+}
+
+/** The map of `foldForMatch`, or null when every letter stays where it is, as on nearly every page. */
+export function foldedPlaces(text: string): number[] | null {
+  return MOVES.test(text) ? foldForMatch(text).map : null;
 }
 
 const WORD = /[\p{L}\p{N}\p{M}]+(?:['’-][\p{L}\p{N}\p{M}]+)*/gu;

@@ -27,12 +27,9 @@ async function readRows(): Promise<Row[]> {
   // So that "changed since" counts what was typed a moment ago.
   const all = await saveEverything();
   const rows: Row[] = [];
-  for (const { id, title } of (await storage.list()).projects) {
-    // A damaged project has no revision to give; it still has its row.
-    // Words that could not be saved are not in the stored revision: -1 is no copy's.
-    const revision = !all.saved && all.unsaved.includes(id) ? -1 : await home().loadRaw(id).then((p) => p?.revision ?? null, () => null);
-    rows.push({ id, title, revision, aside: false });
-  }
+  // Words that could not be saved are not in the stored revision: -1 is no copy's.
+  for (const { id, title, revision } of (await storage.list()).projects)
+    rows.push({ id, title, revision: !all.saved && all.unsaved.includes(id) ? -1 : revision ?? null, aside: false });
   for (const { id, title, revision } of (await home().listAside()).items)
     rows.push({ id, title, revision: revision ?? null, aside: true });
   return rows;

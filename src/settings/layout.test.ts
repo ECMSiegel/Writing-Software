@@ -15,7 +15,7 @@ describe("Settings group order", () => {
 
   it("the order is the one written down, and byGroup keeps it", () => {
     expect(GROUPS).toEqual({
-      general: ["Google Drive", "Launch", "My setup"],
+      general: ["Google Drive", "Launch", "New projects", "All my settings"],
       appearance: ["Theme", "Sidebar", "Dock", "Font and size", "Page and accent colours", "Caret and selection"],
       writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check"],
       shortcuts: [],

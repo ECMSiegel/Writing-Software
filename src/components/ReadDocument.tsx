@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/react";
 import { useEffect, useState, type ReactNode } from "react";
+import { drawnSizes } from "../assets/pictures";
 import { COLOURS, isColourName } from "../editor/colours";
 import type { CitationPart } from "../research/citations";
 
@@ -16,7 +17,9 @@ function ReadImage({
   const width = node.attrs?.width as number | null | undefined;
   const height = node.attrs?.height as number | null | undefined;
   const caption = typeof node.attrs?.caption === "string" ? node.attrs.caption : "";
-  const [src, setSrc] = useState<string | null>(null);
+  // Undefined while the picture is on its way, null when it is missing or none is read here.
+  const [src, setSrc] = useState<string | null | undefined>(resolveAsset ? undefined : null);
+  const size = src === undefined && assetId ? drawnSizes.get(assetId) : undefined;
 
   useEffect(() => {
     let alive = true;
@@ -46,7 +49,11 @@ function ReadImage({
           title={title ?? undefined}
           width={width ?? undefined}
           height={height ?? undefined}
+          onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => assetId && drawnSizes.set(assetId, { width: naturalWidth, height: naturalHeight })}
+          onError={() => assetId && resolveAsset?.(assetId).then((url) => url && setSrc(url), () => undefined)}
         />
+      ) : size ? (
+        <span style={{ display: "inline-block", maxWidth: "100%", width: width || size.width, aspectRatio: `${size.width} / ${size.height}` }} />
       ) : (
         <span className="doc-image-alt">{alt || "Image"}</span>
       )}

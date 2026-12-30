@@ -108,6 +108,10 @@
   max-width: 100%;
   flex-wrap: wrap;
 }
+/* It is always in the page, so that what is written into it is read out; empty, it takes no gap. */
+.pdf-notice:empty {
+  position: absolute;
+}
 .pdf-toolbar .pdf-find {
   flex: 1 1 auto;
 }

@@ -128,7 +128,7 @@ fn copy_now(
     // No other pass may replace them until all three are read. The lock goes before the backup
     // folder is touched, so a slow disk there never holds up a pass, a save or quit's own copies.
     let mirrors = state.1.lock().unwrap_or_else(|e| e.into_inner());
-    crate::store::sync_mirrors_locked(&state.0, &mirrors, Some(id), false)
+    crate::store::sync_mirrors_locked(&state.0, &mirrors, Some(id), false, false)
         .into_iter()
         .map(|(_, result)| result)
         .collect::<Result<()>>()?;
@@ -678,8 +678,31 @@ fn copy_attachments(source: &Path, destination: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Pictures and PDFs never change, so a backup shares their blocks with the project, and nothing is written again. Where the
+/// disk cannot do that (the backups are on another one), and for a file locked in the Finder, whose copy would be locked too
+/// and could never be pruned, the bytes are copied.
 fn copy_regular_file(source: &Path, destination: &Path) -> Result<()> {
+    if !locked(source) && crate::store::clone_file(source, destination).is_ok() {
+        #[cfg(test)]
+        tests::after_read(source);
+        // A clone reads nothing, so it is read here: a picture on a bad spot of the disk is no backup, and must not be the
+        // reason that an older, whole one is pruned.
+        let mut copy = File::open(destination).map_err(err)?;
+        std::io::copy(&mut copy, &mut std::io::sink()).map_err(err)?;
+        return copy.sync_all().map_err(err);
+    }
     write_new_file(destination, &read_regular_file(source)?)
+}
+
+#[cfg(target_os = "macos")]
+fn locked(path: &Path) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    fs::symlink_metadata(path).map_or(true, |meta| meta.st_flags() & (libc::UF_IMMUTABLE | libc::UF_APPEND) != 0)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn locked(_: &Path) -> bool {
+    false
 }
 
 fn write_new_file(destination: &Path, bytes: &[u8]) -> Result<()> {
@@ -1060,6 +1083,99 @@ mod tests {
             .collect();
         names.sort();
         names
+    }
+
+    /// Every backup used to write all pictures and PDFs again: the disk had to hold them ten times over.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn backups_share_the_blocks_of_pictures_and_pdfs() {
+        use std::os::fd::AsRawFd;
+        let (storage, destination) = (tempdir().unwrap(), tempdir().unwrap());
+        let id = Uuid::new_v4().to_string();
+        let dir = project(storage.path(), &id, "Shared");
+        let name = format!("{}.pdf", "4".repeat(64));
+        let original = dir.join("attachments").join(&name);
+        fs::write(&original, vec![7u8; 1 << 20]).unwrap();
+        let block = |path: &Path| {
+            let file = File::open(path).unwrap();
+            let mut place = libc::log2phys { l2p_flags: 0, l2p_contigbytes: 4096, l2p_devoffset: 1 << 19 };
+            assert_eq!(unsafe { libc::fcntl(file.as_raw_fd(), libc::F_LOG2PHYS_EXT, &mut place) }, 0);
+            place.l2p_devoffset
+        };
+        let copies = [1, 2].map(|day| backup_at(storage.path(), &id, destination.path(), 10, at(day)).unwrap().join("attachments").join(&name));
+        for copy in &copies {
+            assert_eq!(block(copy), block(&original), "the PDF was written again");
+        }
+        // The copies are files of their own: what happens to the project's file does not reach them.
+        fs::write(&original, b"changed").unwrap();
+        fs::remove_file(&original).unwrap();
+        for copy in &copies {
+            assert!(fs::read(copy).unwrap() == vec![7u8; 1 << 20]);
+        }
+    }
+
+    /// Of a link, the link itself would be cloned: a backup must hold the picture, never a pointer to somewhere else.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_link_is_never_cloned() {
+        let t = tempdir().unwrap();
+        let (secret, link, copy) = (t.path().join("secret"), t.path().join("link"), t.path().join("copy"));
+        fs::write(&secret, "outside").unwrap();
+        std::os::unix::fs::symlink(&secret, &link).unwrap();
+        assert!(crate::store::clone_file(&link, &copy).is_err());
+        assert!(fs::symlink_metadata(&copy).is_err(), "something was left behind");
+    }
+
+    /// A file locked in the Finder: a locked copy could never be pruned.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_locked_picture_is_copied_unlocked() {
+        use std::os::{macos::fs::MetadataExt, unix::ffi::OsStrExt};
+        let (storage, destination) = (tempdir().unwrap(), tempdir().unwrap());
+        let id = Uuid::new_v4().to_string();
+        let dir = project(storage.path(), &id, "Locked");
+        let original = dir.join("attachments").join(format!("{}.pdf", "5".repeat(64)));
+        fs::write(&original, b"%PDF-1.7 locked").unwrap();
+        let path = std::ffi::CString::new(original.as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::chflags(path.as_ptr(), libc::UF_IMMUTABLE) }, 0);
+        let made = backup_at(storage.path(), &id, destination.path(), 10, at(1));
+        assert_eq!(unsafe { libc::chflags(path.as_ptr(), 0) }, 0);
+        let copy = made.unwrap().join("attachments").join(original.file_name().unwrap());
+        assert_eq!(fs::read(&copy).unwrap(), b"%PDF-1.7 locked");
+        assert_eq!(fs::metadata(&copy).unwrap().st_flags() & libc::UF_IMMUTABLE, 0);
+    }
+
+    /// A clone is made without reading a byte, so a PDF on a bad spot of the disk would pass for a good copy, and the older
+    /// backups, which still hold it whole, would be pruned. A folder in its place stands in for the bad spot: it opens and
+    /// syncs, but cannot be read.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_shared_copy_that_cannot_be_read_is_no_backup() {
+        let (storage, destination) = (tempdir().unwrap(), tempdir().unwrap());
+        let id = Uuid::new_v4().to_string();
+        let dir = project(storage.path(), &id, "Unreadable");
+        let name = format!("{}.pdf", "6".repeat(64));
+        fs::write(dir.join("attachments").join(&name), b"%PDF-1.7 whole").unwrap();
+        let good = backup_at(storage.path(), &id, destination.path(), 5, at(1)).unwrap();
+        let (kept, pdf) = (good.clone(), name.clone());
+        AFTER_READ.with(|hook| {
+            *hook.borrow_mut() = Some(Box::new(move |path| {
+                if path.file_name() != Some(OsStr::new(&pdf)) {
+                    return;
+                }
+                for backup in fs::read_dir(kept.parent().unwrap()).unwrap().map(|entry| entry.unwrap().path()) {
+                    let copy = backup.join("attachments").join(&pdf);
+                    if backup != kept && copy.is_file() {
+                        fs::remove_file(&copy).unwrap();
+                        fs::create_dir(&copy).unwrap();
+                    }
+                }
+            }))
+        });
+        let made = backup_at(storage.path(), &id, destination.path(), 5, at(2));
+        AFTER_READ.with(|hook| *hook.borrow_mut() = None);
+        assert!(made.is_err(), "a PDF nobody can read passed for a backup");
+        assert_eq!(fs::read(good.join("attachments").join(&name)).unwrap(), b"%PDF-1.7 whole");
     }
 
     #[test]

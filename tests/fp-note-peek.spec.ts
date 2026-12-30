@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { runFromPalette } from "./helpers/documentSetup";
 import { editorCaughtUp } from "./editor-sync";
+import { insertFootnote } from "./helpers/research";
 
 // FP3D: resting on a footnote number shows its note as bare text in the right page margin; never over text.
 
@@ -12,7 +13,7 @@ async function setUp(page: Page, noteText: string, size = { width: 1800, height:
   await editor.fill("Evidence here.");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   if (noteText) await page.getByLabel("Footnote 1 text").fill(noteText);
   await page.getByRole("button", { name: "Close research" }).click();
   await expect(page.locator(".research-aside")).toHaveCount(0);

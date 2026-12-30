@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { create, setPageView } from "./pages-helpers";
+import { insertFootnote } from "./helpers/research";
 
 async function ensureToolbarControl(page: any, name: string) {
   const control = page.getByRole("button", { name, exact: true });
@@ -115,7 +116,7 @@ test("an overlong page footnote offers a keyboard-operated continuous view", asy
     .filter({ hasText: /^Research$/ })
     .click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await page.getByLabel("Footnote text", { exact: true }).fill(
     "A long note that cannot fit in the page footnote area. ".repeat(450),
   );

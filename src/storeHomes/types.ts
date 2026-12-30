@@ -1,4 +1,4 @@
-import type { Project, Version } from "../model";
+import type { Entry, Project, Version } from "../model";
 import type { Change } from "../save-queue";
 import type { Listing } from "../storage";
 import type { LibraryState } from "../library/folders";
@@ -45,6 +45,10 @@ export type StoredMeta = AssetMeta | PdfMeta;
  */
 export type StoredFile = { bytes: Uint8Array; meta: StoredMeta; recorded?: boolean };
 
+/** What the Projects search keeps between two letters: the words of each project's sections, in small letters, and the save they are from. */
+export type KeptWords = Map<string, { writeId: string; sections: { id: string; low: string }[] }>;
+export type FoundSection = { projectId: string; projectTitle: string; section: Entry };
+
 export interface StoreHome {
   readonly kind: HomeKind;
   readLibrary(): Promise<unknown>;
@@ -88,6 +92,12 @@ export interface StoreHome {
   restoreAside(id: string): Promise<void>;
   purgeAside(id: string): Promise<void>;
   sweepAside(days: number): Promise<number>;
+  /**
+   * Web home only: the first `limit` sections that hold `needle` (in small letters), in the list's order. It reads into
+   * `kept` what is not there or was saved since, and ends early once `stop` answers true. A project that cannot be read
+   * is left out, as the Mac's search does.
+   */
+  findSections?(needle: string, limit: number, kept: KeptWords, stop: () => boolean): Promise<FoundSection[]>;
   /** Web home only. */
   listKeptCopies?(): Promise<RecoveryCopy[]>;
   /** Web home only: one project with its versions and files, read at one moment (K3.6). */

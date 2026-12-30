@@ -8,7 +8,7 @@
 
 import type { Project } from "../model";
 import { bibliography, type CitationPart } from "./citations";
-import { footnoteIdsInOrder } from "./noteForms";
+import { firstById, footnoteIdsInOrder } from "./noteForms";
 import {
   sourceKinds,
   type DocumentSettings,
@@ -60,13 +60,13 @@ export function groupByKind<T>(
 export function citedSourceOrder(
   project: Pick<Project, "order" | "entries" | "research">,
 ): string[] {
-  const footnotes = project.research?.footnotes ?? [];
+  const footnotes = firstById(project.research?.footnotes ?? []);
   const validSourceIds = new Set((project.research?.sources ?? []).map((s) => s.id));
   const seen = new Set<string>();
   const result: string[] = [];
 
   for (const fnId of footnoteIdsInOrder(project)) {
-    const fn = footnotes.find((n) => n.id === fnId);
+    const fn = footnotes.get(fnId);
     if (fn?.sourceId && validSourceIds.has(fn.sourceId) && !seen.has(fn.sourceId)) {
       seen.add(fn.sourceId);
       result.push(fn.sourceId);

@@ -5,7 +5,7 @@ import { defineToolbarGroup } from "../core";
 
 defineToolbarGroup({
   id: "spacing",
-  order: 110,
+  order: 70,
   overflowRank: 4,
   render: (t) => {
     const { panel: panelButton, line, paragraphAttrs, setParagraphFormat } = t;

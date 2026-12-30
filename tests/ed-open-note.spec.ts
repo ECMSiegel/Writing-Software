@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create } from "./pages-helpers";
+import { insertFootnote } from "./helpers/research";
 
 // ED-16: "Open note at caret" opens the note of the footnote number next to the caret.
 
@@ -10,7 +11,7 @@ async function setUp(page: Page) {
   await editor.fill("Evidence here.");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await page.getByLabel("Footnote 1 text").fill("Open note words");
   await page.getByRole("button", { name: "Close research" }).click();
   await expect(page.locator(".research-aside")).toHaveCount(0);

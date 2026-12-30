@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { snapshot } from "./helpers/snapshot";
 import { create } from "./pages-helpers";
+import { insertFootnote } from "./helpers/research";
 
 async function openSnapshot(page: Page, name: string) {
   await page.getByRole("button", { name: "Snapshots & history", exact: true }).click();
@@ -75,6 +76,6 @@ test("a footnote inserted with the caret at the end of a block quotation stays i
   await expect(editor.locator("blockquote")).toContainText("A quoted line");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await expect(editor.locator("blockquote [data-footnote-id]")).toHaveCount(1);
 });

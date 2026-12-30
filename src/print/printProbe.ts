@@ -1,7 +1,8 @@
 import type { JSONContent } from "@tiptap/react";
 import type { Entry, Project } from "../model";
 import type { PendingAsset } from "../assets/types";
-import { buildPrintHtml, uint8ArrayToBase64, type PrintRequest } from "./nativePdf";
+import { toBase64 } from "../assets/assets";
+import { buildPrintHtml, type PrintRequest } from "./nativePdf";
 
 /**
  * Layout L1 probe fixtures. Positive fixtures are schema-valid projects rendered by
@@ -428,7 +429,7 @@ export async function buildProbeFixtures(options: ProbeFixtureOptions): Promise<
   reject("reject-snapshot", request({ ...plain, id: "not-a-uuid" }, plainHtml, "letter", 1), "invalid");
   reject(
     "reject-unapproved-image",
-    request(plain, `${plainHtml}<img src="data:image/png;base64,${uint8ArrayToBase64(swatch.bytes)}">`, "letter", 1),
+    request(plain, `${plainHtml}<img src="data:image/png;base64,${toBase64(swatch.bytes)}">`, "letter", 1),
     "approved asset",
   );
   reject("reject-remote-image", request(plain, `${plainHtml}<img src="${remote("img-src.png")}">`, "letter", 1), "approved asset");

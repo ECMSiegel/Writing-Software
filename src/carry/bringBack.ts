@@ -59,9 +59,11 @@ export async function look(file: Unpacked, only?: InStep): Promise<{ match: Matc
   const { originId } = file.manifest;
   const locals: Local[] = [];
   const titles = new Map<string, string>();
-  for (const { id, title } of (await storage.list()).projects) {
+  for (const { id, title, originId: from } of (await storage.list()).projects) {
     if (only && id !== only.id) continue;
     const memory = readSync(id);
+    // Only a project that may be related is read whole. The Mac's list names no origin, so there it is every one.
+    if (from !== undefined && from !== originId && memory?.originId !== originId) continue;
     const stored: Project | null = await home().loadRaw(id).catch(() => null);
     if (memory?.originId !== originId && (!stored || projectOrigin(stored) !== originId)) continue;
     const fingerprint = only ? only.fingerprint

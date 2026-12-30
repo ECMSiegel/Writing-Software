@@ -68,10 +68,17 @@ export function bibliography(data: ResearchData) {
       };
     });
 }
+/** Each style's own guides, by its publisher. */
 export const citationGuidance = {
-  citation:
-    "https://www.chicagomanualofstyle.org/tools_citationguide/citation-guide-1.html",
-  layout:
-    "https://www.chicagomanualofstyle.org/turabian/Student-Tip-Sheets.html",
+  chicago: {
+    name: "Chicago 18",
+    citation: "https://www.chicagomanualofstyle.org/tools_citationguide/citation-guide-1.html",
+    layout: "https://www.chicagomanualofstyle.org/turabian/Student-Tip-Sheets.html",
+  },
+  apa: {
+    name: "APA 7",
+    citation: "https://apastyle.apa.org/style-grammar-guidelines/references/examples",
+    layout: "https://apastyle.apa.org/style-grammar-guidelines/paper-format",
+  },
 };
 

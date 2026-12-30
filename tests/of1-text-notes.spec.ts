@@ -14,14 +14,13 @@ test("Text-only notes live on the Notes tab, not the Sources tab", async ({ page
 
   // Sources tab: nothing about text-only notes.
   await expect(tab(page, "Sources")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("heading", { name: "Text-only notes" })).toHaveCount(0);
-  // L4: the one button here is the Citations and notes block's own.
+  await expect(page.getByRole("heading", { name: "Footnotes without a source" })).toHaveCount(0);
   await expect(page.locator('[data-fold="textOnlyNotes"]')).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Insert footnote at cursor" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Insert footnote at cursor" })).toHaveCount(0);
 
   // Notes tab: the whole block.
   await tab(page, "Notes").click();
-  await expect(page.getByRole("heading", { name: "Text-only notes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Footnotes without a source" })).toBeVisible();
   await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
   await page.getByLabel("Footnote text", { exact: true }).fill("A text-only note");
   const item = page.locator('[data-fold="textOnlyNotes"] .footnote-item');
@@ -33,7 +32,7 @@ test("Text-only notes live on the Notes tab, not the Sources tab", async ({ page
   // Back on Sources it is still absent; the footnote did not vanish.
   await tab(page, "Sources").click();
   await expect(page.locator(".footnote-item")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Text-only notes" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Footnotes without a source" })).toHaveCount(0);
   await tab(page, "Notes").click();
   await expect(page.locator('[data-fold="textOnlyNotes"] .footnote-item')).toHaveCount(1);
 });
@@ -152,14 +151,14 @@ test("a cited footnote's action row says exactly Unlink source (no stray index)"
   await expect(actions).toHaveText("Unlink source");
 });
 
-test("Notes and Text-only notes fold under their headings, and what is asked for unfolds them", async ({ page }) => {
+test("Notes and Text-only notes fold under their headings, "+" stays on the Notes row, and what is asked for unfolds them", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await create(page, "Folding notes");
   await editorBox(page).fill("Words.");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await tab(page, "Notes").click();
   const notes = page.locator("#looseNotes-heading"), textOnly = page.locator("#textOnlyNotes-heading");
-  await expect(notes).toHaveCount(0); // no heading over nothing
+  await expect(page.getByText("No notes yet.")).toBeVisible();
   await page.getByRole("button", { name: "Add note", exact: true }).click();
   await page.locator(".note-item textarea").fill("A loose note");
   await expect(notes).toHaveText("Notes");

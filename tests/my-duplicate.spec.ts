@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { create } from "./pages-helpers";
 import { insertAction } from "./helpers/toolbarMenus";
+import { insertFootnote } from "./helpers/research";
 
 const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
 
@@ -11,7 +12,7 @@ test("duplicates an entry from its row menu and preserves its writing", async ({
   await page.keyboard.type("A paragraph that belongs in both sections.");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await page.getByLabel("Footnote text", { exact: true }).fill("A note copied with the section.");
   await page.getByRole("button", { name: "Close research", exact: true }).click();
   const chooser = page.waitForEvent("filechooser");

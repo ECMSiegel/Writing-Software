@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create, setPageView } from "./pages-helpers";
-import { inCitations, pickInCitations } from "./helpers/research";
+import { inCitations, pickInCitations, insertFootnote } from "./helpers/research";
 
 test("note placement and numbering are project settings with today's defaults", async ({ page }) => {
   await create(page, "Notes settings");
@@ -69,7 +69,7 @@ async function insertNoteAtEnd(page: Page) {
   await page.getByRole("textbox", { name: "Writing editor", exact: true }).click();
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
 }
 
 test("defaults: Footnotes label and numbers run on across sections", async ({ page }) => {

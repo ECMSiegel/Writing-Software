@@ -2,7 +2,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
 import { create } from "./pages-helpers";
-import { showTuckedSidebar } from "./helpers/settings";
+import { showContentsRow, showTuckedSidebar } from "./helpers/settings";
 import { backTabKey, tabKey } from "./helpers/tab";
 import { insertAction } from "./helpers/toolbarMenus";
 
@@ -27,6 +27,7 @@ async function edit(page: Page, change: (project: any, arg: any) => void, arg?: 
   await page.evaluate(([source, value]) => {
     const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
     const project = JSON.parse(localStorage.getItem(key)!);
+    delete project.sidebarHidden; // a new project starts with the row off
     new Function("project", "arg", `(${source})(project, arg)`)(project, value);
     localStorage.setItem(key, JSON.stringify(project));
     localStorage.setItem("personal-word.restoreTabs", "true");
@@ -67,6 +68,7 @@ test.beforeEach(async ({ page }) => {
 
 test("no row and no command without a heading; a typed heading adds the row", async ({ page }) => {
   await create(page, "Typed");
+  await showContentsRow(page);
   await editor(page).click();
   await page.keyboard.type("Body words.");
   await expect(row(page)).toHaveCount(0);
@@ -560,4 +562,93 @@ test("Research waits while the page is open, and nothing is counted while it is 
   await expect(research).toBeVisible();
   await expect.poll(width).toBeCloseTo(before, 0);
   await expect(measured(page)).toHaveCount(0);
+});
+
+// ---------------------------------------------------------------- the last answer is kept
+
+/** From now on `counts` says how often the hidden sheets were drawn, and `passes` how often the writing on them was measured. */
+const watchCounting = (page: Page) => page.evaluate(() => {
+  const seen = ((window as any).__counting = { counts: 0, passes: 0 });
+  new MutationObserver((all) => all.forEach((m) => m.addedNodes.forEach((n) => {
+    if (n instanceof Element && n.matches(".offscreen:has(> .paged-sheet)")) seen.counts++;
+  }))).observe(document.body, { childList: true });
+  const real = window.getComputedStyle;
+  window.getComputedStyle = (el, pseudo) => {
+    if (el.matches(".offscreen .writing-surface > :first-child:not(.footnote-list)")) seen.passes++;
+    return real.call(window, el, pseudo);
+  };
+});
+const counting = (page: Page) => page.evaluate(() => ({ ...(window as any).__counting }) as { counts: number; passes: number });
+async function leaveContents(page: Page, section: RegExp) {
+  await showTuckedSidebar(page);
+  await sidebar(page).locator(".entry-main").filter({ hasText: section }).click();
+  await expect(contents(page)).toHaveCount(0);
+}
+/** The headings with their numbers, once those are all there. */
+async function numbersOf(page: Page) {
+  await expect.poll(async () => (await labels(page)).every((label) => /^\d+$/.test(label))).toBe(true);
+  return lines(page);
+}
+
+test("back on the page the numbers are there at once and nothing is counted; whatever they hang on has them counted again", async ({ page }) => {
+  await seedSections(page, { count: 4, blocks: (i) => [heading(1, `Part ${i}`), ...Array.from({ length: 25 }, () => para(LONG))] });
+  await edit(page, (project) => { project.documentSettings = { ...project.documentSettings, font: "Not Here Yet" }; });
+  await watchCounting(page);
+  await openContents(page);
+  let shown = await numbersOf(page);
+  let counts = 1;
+  const visitAgain = async () => {
+    await leaveContents(page, /^Section 2/);
+    await openContents(page);
+    expect(await lines(page), "there at once").toEqual(shown);
+    await page.waitForTimeout(600);
+    expect((await counting(page)).counts, "not counted again").toBe(counts);
+  };
+  await visitAgain();
+
+  const change = async (what: string, make: () => Promise<unknown>, moves = true) => {
+    await leaveContents(page, /^Section 1/);
+    await make();
+    await openContents(page);
+    const after = await numbersOf(page);
+    expect((await counting(page)).counts, `counted again: ${what}`).toBe(++counts);
+    if (moves) expect(after, what).not.toEqual(shown);
+    shown = after;
+    await visitAgain();
+  };
+  await change("words", async () => { await editor(page).click(); await page.keyboard.insertText(LONG.repeat(40)); });
+  const before = shown;
+  await change("the order of the sections", async () => {
+    await sidebar(page).getByRole("button", { name: "Section 3", exact: true }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Move up", exact: true }).click();
+  });
+  await change("Undo", () => page.keyboard.press("ControlOrMeta+z"));
+  expect(shown).toEqual(before);
+  await change("a font that has come", () => page.evaluate(async () => {
+    const face = new FontFace("Not Here Yet", 'local("Courier New"), local("CourierNewPSMT")');
+    await face.load();
+    document.fonts.add(face);
+  }));
+  await change("the window", () => page.setViewportSize({ width: 1300, height: 900 }), false);
+  await change("the interface font", () => page.evaluate(() => document.documentElement.style.setProperty("--ui-font", "Verdana")), false);
+});
+
+test("a first count lays the writing out once, notes and all", async ({ page }) => {
+  await create(page, "Once");
+  const id = "00000000-0000-4000-9000-000000000001";
+  await edit(page, (project, arg) => {
+    project.entries.find((e: any) => e.kind === "section").content = { type: "doc", content: arg.blocks };
+    project.research = { ...project.research, footnotes: [{ id: arg.id, text: "A note" }] };
+  }, { id, blocks: [heading(1, "One"), ...filler(60), { type: "paragraph", content: [{ type: "text", text: "Noted." }, { type: "footnoteReference", attrs: { id } }] }, heading(2, "Two")] });
+  await page.evaluate(() => document.fonts.ready);
+  await watchCounting(page);
+  await openContents(page);
+  const [[, first], [, last]] = await numbersOf(page);
+  expect(first).toBe("1");
+  expect(Number(last)).toBeGreaterThan(1);
+  await page.waitForTimeout(400);
+  const { counts, passes } = await counting(page);
+  expect(counts).toBe(1);
+  // The development server draws in React's strict mode, which runs a new sheet's first pass twice.
+  expect(passes).toBeLessThanOrEqual(2);
 });

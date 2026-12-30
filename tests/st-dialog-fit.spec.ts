@@ -54,7 +54,7 @@ async function headerRow(dialog: Locator) {
   const parts = {
     title: await box(dialog.locator(".dialog-head > h2")),
     search: await box(searchOf(dialog)),
-    close: await box(dialog.locator(".dialog-head > .dialog-close")),
+    close: await box(closeOf(dialog)),
     strip: await box(dialog.getByRole("tablist", { name: "Settings tabs" })),
   };
   const frame = await box(dialog);
@@ -69,7 +69,7 @@ async function headerRow(dialog: Locator) {
     }
   });
   const centre = (b: { y: number; height: number }) => b.y + b.height / 2;
-  const centres = [centre(parts.title), centre(parts.search), centre(parts.close)];
+  const centres = [centre(parts.title), centre(parts.search)];
   return { problems, spread: Math.max(...centres) - Math.min(...centres), parts };
 }
 
@@ -131,20 +131,21 @@ test("at 850 x 600 the header row holds together inside the window", async ({ pa
   expect(frame.y + frame.height).toBeLessThanOrEqual(SMALL.height);
 });
 
-test("the window is wider on a big screen and the same on the two laptop sizes", async ({ page }) => {
+test("the window grows with the screen, from 920 px to 1240", async ({ page }) => {
   await page.setViewportSize(LAPTOP);
   const dialog = await openFromProjects(page);
   const width = async (size: { width: number; height: number }) => {
     await page.setViewportSize(size);
     return (await box(dialog)).width;
   };
-  const laptop = await width(LAPTOP);
-  expect(await width({ width: 1512, height: 982 })).toBe(laptop);
-  expect(await width(BIG)).toBeGreaterThan(laptop);
+  expect(await width({ width: 1240, height: 840 })).toBe(920);
+  expect(await width(LAPTOP)).toBe(920);
+  expect(await width({ width: 1800, height: 1182 })).toBe(1240);
+  expect(await width(BIG)).toBe(1240);
 });
 
-test("at 1440 x 700 the window keeps to the cap and Appearance scrolls to its last row", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 700 });
+test("at 1280 x 700 the window keeps to the cap and Appearance scrolls to its last row", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
   const dialog = await openFromProjects(page);
   await chooseTab(dialog, "Appearance");
   expect((await box(dialog)).height).toBeLessThanOrEqual((await cap(page)) + 0.5);

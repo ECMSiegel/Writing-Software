@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { desktop } from "../storage";
 import { home } from "../storeHomes/home";
 import { saveFile } from "./saveFile";
+import { sendBytes } from "./sendBytes";
 
 /** What the browser preview "opened", newest last, so specs can look. */
 export type PreviewOpened =
@@ -35,7 +36,7 @@ export async function revealPath(path: string): Promise<void> {
 /** Writes the bytes to a temporary file and opens it in the default app; the web version downloads them. */
 export async function openInPreview(bytes: Uint8Array, name: string): Promise<void> {
   if (desktop) {
-    await invoke("open_in_preview", { bytes: Array.from(bytes), name });
+    await sendBytes("open_in_preview", bytes, { name });
     return;
   }
   if (home().kind === "web") {
@@ -55,7 +56,7 @@ export async function printPdf(
   name: string,
 ): Promise<"printed" | "cancelled" | "preview"> {
   if (desktop) {
-    return invoke("print_pdf", { bytes: Array.from(bytes), name });
+    return sendBytes("print_pdf", bytes, { name });
   }
   if (home().kind === "web") {
     window.dispatchEvent(new CustomEvent(WEB_PRINT_EVENT, { detail: { bytes, name } }));

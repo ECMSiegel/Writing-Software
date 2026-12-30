@@ -31,6 +31,7 @@ async function giveHeading(page: Page) {
     const project = JSON.parse(localStorage.getItem(key)!);
     const section = project.entries.find((e: any) => e.kind === "section");
     section.content = { type: "doc", content: [{ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "One" }] }] };
+    delete project.sidebarHidden; // a new project starts with the row off
     localStorage.setItem(key, JSON.stringify(project));
     localStorage.setItem("folio.lastProject", project.id);
   });

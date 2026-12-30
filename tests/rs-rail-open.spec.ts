@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createUnpaged as create } from "./pages-helpers";
-import { addSources, openResearch } from "./helpers/research";
+import { addSources, openResearch, insertFootnote } from "./helpers/research";
 
 // RS-2: a click or Enter on a Research rail line opens that source (set, never toggled) and scrolls it into view
 // inside `.research-body`; group, note and footnote lines only scroll. Nothing in the editor moves, nothing is saved.
@@ -105,7 +105,7 @@ test("Notes: the Text-only notes line shows the group heading and its first cont
   for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Add note", exact: true }).click();
   await editor.click();
   await page.keyboard.press("End");
-  await page.getByRole("button", { name: "Insert footnote at cursor", exact: true }).click();
+  await insertFootnote(page);
   await expect(page.locator('[data-fold="textOnlyNotes"] .footnote-item')).toHaveCount(1);
   await expect(rail(page).locator(".spy-line")).toHaveCount(7);
   const group = rail(page).locator('.spy-line[data-row-id="group:text-only-notes"]');

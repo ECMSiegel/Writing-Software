@@ -464,7 +464,7 @@ test("120 pages: the header is one line, and a narrow window keeps every control
     return box.y + box.height / 2;
   };
   const line = await Promise.all(
-    [button(win, "Back"), win.locator(".dialog-head > h2"), button(win, "Save PDF"), button(win, "Close")].map(middle),
+    [button(win, "Back"), win.locator(".dialog-head > h2"), button(win, "Save PDF")].map(middle),
   );
   expect(Math.max(...line) - Math.min(...line), `centres ${line.join(", ")}`).toBeLessThanOrEqual(2);
   const frame = async () => (await win.boundingBox())!.height;

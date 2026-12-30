@@ -22,6 +22,7 @@ import {
 } from "../types";
 import { useFoldMap } from "../../components/FoldSection";
 import { useOptionalAppContext } from "../../actions/context";
+import { onCitationStyleAsked } from "../citationStyleAsk";
 import { insertTextFootnote } from "../footnoteInsert";
 import type { ProjectRider } from "../../editor/projectRider";
 import { watchScrollFade } from "../../components/scrollFade";
@@ -123,13 +124,23 @@ export function useResearchState({
   }, [tab, hasPdfs]);
   const { folded: collapsed, toggle: toggleCollapsed, unfold } = useFoldMap(
     "personal-word.researchCollapsed",
-    { citationRules: true },
   );
+  // Settings search leads to the Citation style section, whatever tab the panel was left on.
+  useEffect(() => onCitationStyleAsked(() => {
+    setTab("sources");
+    unfold("citations");
+    requestAnimationFrame(() => body.current?.querySelector('[data-fold="citations"]')?.scrollIntoView({ block: "nearest" }));
+  }), []);
   const [openId, showSource] = useState<string | null>(null);
   // Whatever opens a source (its row, a rail line, a footnote, a lookup) unfolds the list it stands in.
   const setOpenId = (id: string | null) => {
     if (id) unfold("sources");
     showSource(id);
+  };
+  // A source just added opens with its details, to be filled in or looked over.
+  const openNew = (id: string) => {
+    unfold("details");
+    setOpenId(id);
   };
   // Folding the list closes the open source with it.
   const toggleSources = () => {
@@ -335,7 +346,7 @@ export function useResearchState({
 
   const lookupSource = async () => {
     const id = await runLookup();
-    if (id) setOpenId(id);
+    if (id) openNew(id);
   };
 
   const attachPdfWithDetails = async (sourceId: string, file: File) => {
@@ -410,7 +421,7 @@ export function useResearchState({
   const startDraft = () => {
     const held = draftRef.current ?? blankSource();
     holdDraft(held);
-    setOpenId(held.id);
+    openNew(held.id);
     notify("");
   };
   // A draft lives only while its row is open on the Sources tab: leaving any of these drops it
@@ -441,8 +452,7 @@ export function useResearchState({
   const insertTextOnly = () => {
     const editor = appContext?.editor; // read at the press: the pane that has the caret now
     const id = editor && insertTextFootnote(editor);
-    // The field to focus is on the Notes tab. Asked for from another tab, it would take the keyboard at a later visit.
-    if (id && tab === "notes") setPendingFocus(id);
+    if (id) setPendingFocus(id);
   };
 
   const addNote = () => {

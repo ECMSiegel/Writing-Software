@@ -7,11 +7,11 @@ import { Plugin } from "@tiptap/pm/state";
 import { DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { onFacesChange } from "../fonts/registry";
 import { arrowAcrossGap, clickHeaderCopy, clickSpacer, deleteAcrossBreak, noteSelection } from "./pageKeys";
-import { firstCharBelow, resetMarginCache } from "./pageMeasure";
+import { forgetKept, measureKept } from "./pageKept";
+import { resetMarginCache } from "./pageMeasure";
 import { planPages } from "./pagePlanner";
 import { paginationKey, type Boundary, type NotePlan, type PaginationState } from "./pageState";
 import { buildSpacers } from "./pageSpacers";
-import { measureUnits } from "./pageUnits";
 
 // The planner, the measuring helpers and the spacer builder live in their own
 // files (card RP-1); every name this file exported before is still exported here.
@@ -81,23 +81,30 @@ export function computeBoundaries(view: EditorView): {
   const surface = view.dom as HTMLElement;
   const paper = surface.closest<HTMLElement>(".editor-paper");
   const scroller = surface.closest<HTMLElement>(".is-paged");
-  if (!paper || !scroller) return none;
+  if (!paper || !scroller) {
+    forgetKept(view);
+    return none;
+  }
   // A spacer inside a paragraph forces a line break. Where the paragraph was
   // edited, or after the text width changed, that break may no longer fall
   // where the line would wrap, so those spacers are hidden while measuring.
   const state = paginationKey.getState(view.state);
   const dirty = clean.get(view) === state?.dirty ? null : state?.dirty;
   const all = rewrap.has(view);
+  if (all) forgetKept(view);
+  // The top-level blocks the edit touched, from the start of the first to the end of the last.
+  let low = Infinity;
+  let high = -Infinity;
+  if (dirty)
+    view.state.doc.forEach((node, offset) => {
+      if (offset > dirty.to || offset + node.nodeSize < dirty.from) return;
+      low = Math.min(low, offset);
+      high = offset + node.nodeSize;
+    });
   const hidden: HTMLElement[] = [];
   for (const spacer of surface.querySelectorAll<HTMLElement>(".page-spacer[data-inline]")) {
     const b = state?.boundaries[Number(spacer.dataset.index)];
-    let stale = all || !b;
-    if (!stale && dirty && b!.pos <= view.state.doc.content.size) {
-      const $pos = view.state.doc.resolve(b!.pos);
-      if ($pos.depth >= 1)
-        stale = $pos.before(1) <= dirty.to && $pos.after(1) >= dirty.from;
-    }
-    if (stale) {
+    if (all || !b || (b.pos > low && b.pos < high)) {
       spacer.style.display = "none";
       hidden.push(spacer);
     }
@@ -130,7 +137,7 @@ function measure(
   const ratio = surface.offsetWidth ? surfaceRect.width / surface.offsetWidth : 1;
   const scale = Math.abs(ratio - zoom) <= Math.abs(ratio - 1) ? zoom : 1;
   const heights = noteHeights.get(view);
-  const { units: blocks, doms, glyphs: glyphOf, natural: naturalOf, restore } = measureUnits(
+  const { units: blocks, nested, lineStart, restore } = measureKept(
     view,
     surface,
     scale,
@@ -138,7 +145,10 @@ function measure(
   );
   // Nested spacers stay hidden until the lines are read below (they are read lazily).
   try {
-    if (blocks.some((b) => Number.isNaN(b.top))) return none;
+    if (blocks.some((b) => Number.isNaN(b.top))) {
+      forgetKept(view);
+      return none;
+    }
     const plan = planPages(blocks, {
       pageHeight: px(vars, "--page-height"),
       gap: px(vars, "--page-gap"),
@@ -151,18 +161,10 @@ function measure(
     for (const { line, ...b } of plan.boundaries) {
       if (line === undefined) {
         // A break in front of a unit that is not the first thing in its block (an item inside a list) is nested.
-        const nested = view.state.doc.resolve(b.pos).depth > 0;
-        boundaries.push(nested ? { ...b, nested: true } : b);
+        boundaries.push(nested(b.pos) ? { ...b, nested: true } : b);
         continue;
       }
-      const index = blocks.findIndex((x) => x.pos === b.pos);
-      const { bottoms, lineHeight } = glyphOf[index]();
-      const pos = firstCharBelow(
-        view,
-        doms[index],
-        bottoms[line - 1] + lineHeight / 4,
-        naturalOf[index],
-      );
+      const pos = lineStart(b.pos, line);
       // A line start that cannot be found leaves the paragraph running across the gap.
       if (pos !== null) boundaries.push({ ...b, pos, inline: true });
     }
@@ -267,6 +269,7 @@ export const Pagination = Extension.create({
               boundaries: value.boundaries.map((b) => ({
                 ...b,
                 pos: tr.mapping.map(b.pos, -1),
+                ...(b.repeat && { repeat: { ...b.repeat, pos: tr.mapping.map(b.repeat.pos, -1) } }),
               })),
               decorations: value.decorations.map(tr.mapping, tr.doc),
             };

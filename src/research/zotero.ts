@@ -326,41 +326,39 @@ export function previewZoteroChanges(
 
   // Promote matched zoteroOrigin items into exactDuplicates if not already identified
   const exactIndices = new Set(result.review.exactDuplicates.map((row) => row.candidateIndex));
+  const idsByKey = new Map<string, string[]>();
+  for (const source of currentSources) {
+    const origin = source.cslData?.zoteroOrigin as ZoteroOrigin | undefined;
+    for (const key of new Set([origin?.itemKey, source.cslId])) {
+      if (!key) continue;
+      const ids = idsByKey.get(key);
+      if (ids) ids.push(source.id);
+      else idsByKey.set(key, [source.id]);
+    }
+  }
   result.sources.forEach((candidate, candidateIndex) => {
     if (exactIndices.has(candidateIndex)) return;
     const candidateKey = (candidate.cslData?.zoteroOrigin as ZoteroOrigin | undefined)?.itemKey || candidate.cslId;
-    if (!candidateKey) return;
+    const matchedSourceIds = candidateKey ? idsByKey.get(candidateKey) : undefined;
+    if (!matchedSourceIds) return;
 
-    const matchedSourceIds: string[] = [];
-    for (const source of currentSources) {
-      const origin = source.cslData?.zoteroOrigin as ZoteroOrigin | undefined;
-      if (
-        (origin?.itemKey && origin.itemKey === candidateKey) ||
-        (source.cslId && source.cslId === candidateKey)
-      ) {
-        matchedSourceIds.push(source.id);
-      }
-    }
-
-    if (matchedSourceIds.length > 0) {
-      exactIndices.add(candidateIndex);
-      result.review.newSources = result.review.newSources.filter((row) => row.candidateIndex !== candidateIndex);
-      result.review.possibleMatches = result.review.possibleMatches.filter((row) => row.candidateIndex !== candidateIndex);
-      result.review.exactDuplicates.push({
-        candidateIndex,
-        candidate,
-        existingSourceIds: matchedSourceIds,
-        matchedBy: ["external-id"],
-      });
-    }
+    exactIndices.add(candidateIndex);
+    result.review.exactDuplicates.push({
+      candidateIndex,
+      candidate,
+      existingSourceIds: [...matchedSourceIds],
+      matchedBy: ["external-id"],
+    });
   });
+  result.review.newSources = result.review.newSources.filter((row) => !exactIndices.has(row.candidateIndex));
+  result.review.possibleMatches = result.review.possibleMatches.filter((row) => !exactIndices.has(row.candidateIndex));
 
+  // Where each id stands first in the list: two sources can carry the same id.
+  const places = new Map(currentSources.map((source, at) => [source.id, at] as const).reverse());
   // Finding 1 fix: Compute genuine 3-way merge diff against lastImportedFields for all exact duplicates
   for (const row of result.review.exactDuplicates as ZoteroExactDuplicateRow[]) {
-    const matchedSource = currentSources.find((s) => row.existingSourceIds.includes(s.id));
-    if (matchedSource) {
-      row.diff3 = computeZotero3WayDiff(matchedSource, row.candidate);
-    }
+    const matchedSource = currentSources[Math.min(...row.existingSourceIds.map((id) => places.get(id)!))];
+    row.diff3 = computeZotero3WayDiff(matchedSource, row.candidate);
   }
 
   // Guarantee retention: existing sources are NEVER pruned or modified automatically.

@@ -48,8 +48,8 @@ describe("floating margin fit", () => {
     // Page view 100 %: 816 sheet, 32 px viewport padding, pinned sidebar 270, research panel 390 + 3 px resizer.
     const page = (row: number, colMax = 816) => ({ row, colMax, pad: 32, skew: 0 });
     const research = { sidebar: 270, aside: 393, asideStays: false };
-    // 1600: both float (margins 392 each): sidebar 360, card 360 -- the reviewer's steady state C.
-    expect(jointFit(page(1600), research, 520)).toEqual({ left: { fits: true, width: 360 }, right: { fits: true, width: 360 } });
+    // 1600: both float (784 of margin). Midway between 270 and the card's 376 the page has 339 and 445 beside it.
+    expect(jointFit(page(1600), research, 520)).toEqual({ left: { fits: true, width: 307 }, right: { fits: true, width: 360 } });
     // 1400: both floating leaves 292 (card needs 312); sidebar only, with the panel docked, 95;
     // card only, with the sidebar docked, 157. Nothing floats: no state can cover the sheet.
     expect(jointFit(page(1400), research, 520)).toEqual({ left: { fits: false, width: 0 }, right: { fits: false, width: 0 } });
@@ -57,9 +57,9 @@ describe("floating margin fit", () => {
     expect(jointFit(page(1240, 612), research, 520)).toEqual({ left: { fits: true, width: 282 }, right: { fits: true, width: 282 } });
     // 1100 page view: 142 margins; neither side floats.
     expect(jointFit(page(1100), research, 520).left.fits).toBe(false);
-    // The fragment library stays whatever the card does, and the sheet stands in the middle of the room
-    // beside it: at 1700 245.5 from the left, at 1600 195.5, too little for the sidebar.
-    expect(jointFit(page(1700), { sidebar: 270, aside: 393, asideStays: true }, 520).left).toEqual({ fits: true, width: 213.5 });
+    // The fragment library stays whatever the card does. Beside it alone the sheet has 245.5 each side at 1700, enough
+    // for the sidebar, and then stands midway between the two (380.5); at 1600 it has 195.5, too little.
+    expect(jointFit(page(1700), { sidebar: 270, aside: 393, asideStays: true }, 520).left).toEqual({ fits: true, width: 348.5 });
     expect(jointFit(page(1600), { sidebar: 270, aside: 393, asideStays: true }, 520).left.fits).toBe(false);
     // No aside, sidebar unpinned (never docks): only the margins of the full row count.
     expect(jointFit(page(1600), { sidebar: 0, aside: 0, asideStays: true }, 270).left).toEqual({ fits: true, width: 270 });

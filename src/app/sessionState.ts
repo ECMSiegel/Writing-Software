@@ -40,6 +40,8 @@ export const writeTabs = (tabs: unknown): void => remember("personal-word.tabs",
 
 export const readTemplates = <T>(): T[] => readJson<T[]>("personal-word.templates", []);
 export const writeTemplates = (templates: unknown): void => remember("personal-word.templates", JSON.stringify(templates));
+/** Sent after the saved templates were changed outside App.tsx, which holds the list and then reads it again. */
+export const TEMPLATES_CHANGED_EVENT = "personal-word:templates-changed";
 
 export type GoalBaseline = { date: string; words: number; timeZone?: string };
 export const readGoalBaseline = (key: string): GoalBaseline | null => readJson<GoalBaseline | null>(key, null);

@@ -149,9 +149,11 @@ export function bindProject(
   snapshot: OpenProject["snapshot"] = null,
   say: OpenProject["notify"] = null,
 ): void {
-  const changed = binding.project !== project;
+  const was = binding.project;
   binding = { project, mutate, snapshot, notify: say };
-  if (changed) notify();
+  // Every key press makes a new project object: that is news here only when a setting kept in the project reads differently.
+  const settings = (p: Project | null) => JSON.stringify([...registry.values()].filter((d) => d.reach === "project").map((d) => compute(d, p)));
+  if (was !== project && (was?.id !== project?.id || settings(was) !== settings(project))) notify();
 }
 
 function readMap(): Record<string, unknown> {

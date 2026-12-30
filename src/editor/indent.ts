@@ -53,12 +53,12 @@ function editBlocks(edit: (attrs: Attrs) => Partial<Attrs> | null): IndentComman
   };
 }
 
-function indentLeftPatch(delta: number) {
+function indentPatch(delta: number) {
   return (attrs: Attrs) => {
     const next = stepIndent(attrs.indentLeft, delta);
-    return parseInches(next) === parseInches(attrs.indentLeft)
-      ? null
-      : { indentLeft: next };
+    if (parseInches(next) !== parseInches(attrs.indentLeft)) return { indentLeft: next };
+    // No left indent to take off: take off the paragraph's own first-line indent, which Tab at its start gives.
+    return delta < 0 && parseInches(attrs.firstLineIndent) > 0 ? { firstLineIndent: "0" } : null;
   };
 }
 
@@ -108,7 +108,7 @@ export function indentTextSelection(
       selection.$from.parentOffset === 0 &&
       BLOCKS.includes(selection.$from.parent.type.name)
         ? indentParagraphStart(delta, documentIndent)
-        : editBlocks(indentLeftPatch(delta));
+        : editBlocks(indentPatch(delta));
     return command({ state, tr, dispatch });
   };
 }
@@ -137,7 +137,7 @@ export function changeIndent(editor: Editor, delta: 1 | -1) {
   editor
     .chain()
     .focus()
-    .command(editBlocks(indentLeftPatch(delta)))
+    .command(editBlocks(indentPatch(delta)))
     .run();
 }
 

@@ -13,11 +13,10 @@ const surfaces: LookSurface[] = [
     },
     checks: [
       { kind: "edge", side: "left", of: "box", items: [`${DIALOG} .dialog-head > h2`, `${DIALOG} > iframe`, `${DIALOG} > .dialog-result`] },
-      // The X's click box reaches past the edge (.flush-end), so that its glyph lines up with what is below it.
-      { kind: "edge", side: "right", of: "box", items: [`${DIALOG} .dialog-head > .dialog-close > svg`, `${DIALOG} > iframe`] },
-      { kind: "centre", items: [`${DIALOG} .dialog-head > h2`, `${DIALOG} .dialog-aside > button`, `${DIALOG} .dialog-head > .dialog-close`] },
+      // The X stands in the corner, on the lines the line-up check names (tests-web/line-up.spec.ts).
+      { kind: "centre", items: [`${DIALOG} .dialog-head > h2`, `${DIALOG} .dialog-aside > button`] },
       { kind: "apart", items: [`${DIALOG} .dialog-head`, `${DIALOG} > iframe`, `${DIALOG} > .dialog-result`] },
-      { kind: "inside", items: [`${DIALOG} .dialog-head > h2`, `${DIALOG} .dialog-aside > button`, `${DIALOG} .dialog-head > .dialog-close`, `${DIALOG} > iframe`, `${DIALOG} > .dialog-result`] },
+      { kind: "inside", items: [`${DIALOG} .dialog-head > h2`, `${DIALOG} .dialog-aside > button`, `${DIALOG} > .dialog-close`, `${DIALOG} > iframe`, `${DIALOG} > .dialog-result`] },
     ],
   },
 ];

@@ -24,7 +24,7 @@ export function onFramesChange(listener: () => void): () => void {
 const framesChanged = () => frameListeners.forEach((listener) => listener());
 
 /** Owns dialog focus only; project mutations and asynchronous state remain in App. The two large sizes,
- *  "grand" and "preview", have one header row: `lead`, the title, `aside`, then the X. `pinned` holds the window's
+ *  "grand" and "preview", have one header row: `lead`, the title, `aside`. The X is in the top right corner of every size. `pinned` holds the window's
  *  top where the tallest one would start, so a short one does not sit lower. */
 export function ModalFrame({ title, busy = false, size = "normal", focusClose = false, pinned = false, lead, aside, onCancel, children }: { title: string; busy?: boolean; size?: "normal" | "medium" | "grand" | "preview"; focusClose?: boolean; pinned?: boolean; lead?: ReactNode; aside?: ReactNode; onCancel: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -79,7 +79,7 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
   }, []);
   const large = size === "grand" || size === "preview";
   const heading = <h2 id={label}>{title}</h2>;
-  const close = <button type="button" className={large ? "dialog-close icon-grow slot flush-end" : "dialog-close icon-grow"} aria-label="Close" disabled={busy} onClick={onCancel}><X size={16} aria-hidden="true" /></button>;
+  const close = <button type="button" className="dialog-close icon-grow slot" aria-label="Close" disabled={busy} onClick={onCancel}><X size={16} aria-hidden="true" /></button>;
   return <div className={`modal-backdrop${over ? " modal-over" : ""}${pinned ? " is-pinned" : ""}`}><div className={`dialog dialog-${size} stack gap-5`} ref={box} role="dialog" aria-modal="true" aria-labelledby={label} tabIndex={-1}
     onKeyDown={(event) => {
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (!busy) onCancel(); }
@@ -92,9 +92,9 @@ export function ModalFrame({ title, busy = false, size = "normal", focusClose = 
     }}>
     {/* The logo, small and in the muted grey, where the words "WRITING SOFTWARE" were (owner, 2026-12-07). */}
     <div className="eyebrow dialog-brand" role="img" aria-label="Writing Software"><LogoMark height={16} /></div>
-    {large ? <div className="dialog-head">{lead}{heading}<div className="dialog-aside">{aside}</div>{close}</div> : heading}{children}
+    {large ? <div className="dialog-head">{lead}{heading}<div className="dialog-aside">{aside}</div></div> : heading}{large && close}{children}
     {/* Last in the tab order, so Tab still starts on the dialog's own first control; drawn at the top right.
-        The large sizes have it in their header row instead, so Tab goes through the header first, then the body. */}
+        In the large sizes it comes after the header row, so Tab goes through the header first, then the body. */}
     {!large && close}
   </div></div>;
 }

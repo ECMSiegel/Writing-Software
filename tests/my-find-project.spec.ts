@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { create, setPageView } from "./pages-helpers";
 import { savedComments } from "./helpers/commentView";
 import { pressAppUndo } from "./helpers/tab";
+import { insertFootnote } from "./helpers/research";
 
 // MY57: find across the project from the sidebar search box, then "Replace in project..."
 // (one safety snapshot, one Undo, titles only when "Titles too" is ticked).
@@ -81,6 +82,36 @@ test("Replace in project replaces every match, the saved copy follows a reload, 
   await expect(page.locator(".versions").getByRole("button", { name: /Before replacing “cat” in project/ })).toBeVisible();
 });
 
+test("typing in Replace with does not go through the project again for each letter, and the count stays right", async ({ page }) => {
+  await seed(page);
+  await search(page, "cat");
+  const dialog = await openReplace(page);
+  await expect(dialog).toContainText("3 matches in the project");
+  // Every search for the word in the text of the first section.
+  await page.evaluate(() => {
+    const exec = RegExp.prototype.exec;
+    const seen = window as unknown as { searched: number };
+    seen.searched = 0;
+    RegExp.prototype.exec = function (this: RegExp, text: string) {
+      if (this.source === "cat" && String(text).includes("The cat sat")) seen.searched++;
+      return exec.call(this, text);
+    };
+  });
+  const searched = () => page.evaluate(() => (window as unknown as { searched: number }).searched);
+  await dialog.getByLabel("Replace with").pressSequentially("d");
+  const first = await searched();
+  expect(first).toBeGreaterThan(0);
+  await dialog.getByLabel("Replace with").pressSequentially("og and more");
+  await expect(dialog.getByLabel("Replace with")).toHaveValue("dog and more");
+  expect(await searched()).toBe(first);
+  await expect(dialog).toContainText("3 matches in the project");
+  // Another word to find, or another choice, counts again.
+  await dialog.getByLabel("Titles too").check();
+  await expect(dialog).toContainText("4 matches in the project");
+  await dialog.getByLabel("Find", { exact: true }).fill("again");
+  await expect(dialog).toContainText("1 match in the project");
+});
+
 test("titles change only when Titles too is ticked", async ({ page }) => {
   await seed(page);
   await search(page, "cat");
@@ -137,7 +168,7 @@ async function seedWithFootnote(page: Page): Promise<Locator> {
   await page.keyboard.press("ControlOrMeta+End");
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await page.getByLabel("Footnote text", { exact: true }).fill("The cat sat");
   await page.getByRole("button", { name: "Close research", exact: true }).click();
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);

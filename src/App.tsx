@@ -5,8 +5,8 @@ import { closeHistory } from "@tiptap/pm/history";
 import { invoke } from "@tauri-apps/api/core";
 import {
   entry,
+  entryWords,
   validateProject,
-  words,
   type Project,
   type Entry,
   type Summary,
@@ -25,7 +25,6 @@ import {
   sameStored,
   SaveQueue,
   scanJournals,
-  type SaveStatus,
   wordsOf,
 } from "./save-queue";
 import { keepStrayEntries, recoveryChoice, setAsideFromLibrary, stoppedChoice, trashedJournal, trashedNotice, type Stopped } from "./app/recoveryChoices";
@@ -52,7 +51,9 @@ import { useGoals } from "./app/useGoals";
 import { useProjectAssets } from "./app/useProjectAssets";
 import { useProjectMutation } from "./app/useProjectMutation";
 import { editsHeld, noteRefusedEdit, registerSaveSource } from "./app/saveGate";
+import { errorAlone, onSaveStatus, saveStatusNow, setSaveStatus } from "./app/saveStatus";
 import { makeQuit } from "./app/quit";
+import { announceRecentChanged, pruneRecent } from "./app/recent";
 import { useGlobalKeys } from "./app/useGlobalKeys";
 import { usePointerInput } from "./app/usePointerInput";
 import { useTabSync } from "./app/useTabSync";
@@ -127,7 +128,6 @@ import { bindProject, readSetting, settingsStorage, useSetting } from "./setting
 import { appearance as appearanceSetting } from "./settings/defs/appearance";
 import { launch as launchSetting } from "./settings/defs/launch";
 import { footerItems } from "./settings/defs/footer";
-import { ADD_TEMPLATE_EVENT } from "./settings/SetupBlock";
 import { Topbar } from "./app/Topbar";
 import { markSetAside } from "./app/setAside";
 import { sidebarFloating as floatingSetting, sidebarHover as hoverSetting } from "./settings/defs/sidebar";
@@ -137,7 +137,7 @@ import { backupFolder as backupFolderSetting, backupKeep as backupKeepSetting } 
 import { backupOpenProjectsOnQuit } from "./native/backup";
 import {
   appStorage, forgetLastProject, hasJournal, lastProject, loadSplit, readTabs,
-  readTemplates, recoveryEntries, rememberLastProject, saveSplit, writeTabs, writeTemplates,
+  readTemplates, recoveryEntries, rememberLastProject, saveSplit, writeTabs, writeTemplates, TEMPLATES_CHANGED_EVENT,
 } from "./app/sessionState";
 import { panesOf, useWorkspaceFit } from "./app/useWorkspaceFit";
 import { useOpenBeside } from "./app/useOpenBeside";
@@ -148,6 +148,7 @@ import type { PaneName } from "./app/panes";
 import { useCitations } from "./app/useCitations";
 import { showBibliography } from "./research/showBibliography";
 import { sidebarCollections } from "./organization/sidebarCollections";
+import { forgetProjectText } from "./research/pdf/documentText";
 import { standalonePdfSource } from "./research/pdfHolders";
 import { selectFootnoteMarker } from "./editor/selectFootnoteMarker";
 import { useProjectSwapMotion } from "./research/pageMotion";
@@ -205,11 +206,11 @@ export default function App() {
   const [footerChoice] = useSetting(footerItems);
   const [healthAt, setHealthAt] = useState<DOMRect | null>(null);
   const startSession = (p: Project) => {
-    if (!sessionBases.current.has(p.id)) sessionBases.current.set(p.id, p.entries.reduce((n, e) => n + words(e.text), 0));
+    if (!sessionBases.current.has(p.id)) sessionBases.current.set(p.id, p.entries.reduce((n, e) => n + entryWords(e), 0));
   };
   const sessionWordsOf = (p: Project | null | undefined): number | undefined => {
     const base = p ? sessionBases.current.get(p.id) : undefined;
-    return p && base !== undefined ? Math.max(0, p.entries.reduce((n, e) => n + words(e.text), 0) - base) : undefined;
+    return p && base !== undefined ? Math.max(0, p.entries.reduce((n, e) => n + entryWords(e), 0) - base) : undefined;
   };
   const editorReady = useCallback((editor: Editor | null, entryId: string) => {
     editorRef.current = editor;
@@ -273,7 +274,7 @@ export default function App() {
   const [customTemplates, setTemplates] = useState<WritingTemplate[]>(
     () => readTemplates<WritingTemplate>(),
   );
-  // Stored before the next draw: the template file row in Settings reads the stored list as it draws.
+  // Stored before the next draw: the Templates row in Settings reads the stored list as it draws.
   const setCustomTemplates = (change: (items: WritingTemplate[]) => WritingTemplate[]) => setTemplates((items) => {
     const next = change(items);
     writeTemplates(next);
@@ -289,12 +290,9 @@ export default function App() {
     writeTabs(tabs);
   }, [tabs]);
   useEffect(() => {
-    const add = (e: Event) => {
-      setCustomTemplates((items) => [...items, (e as CustomEvent<WritingTemplate>).detail]);
-      e.preventDefault();
-    };
-    window.addEventListener(ADD_TEMPLATE_EVENT, add);
-    return () => window.removeEventListener(ADD_TEMPLATE_EVENT, add);
+    const readAgain = () => setTemplates(readTemplates<WritingTemplate>());
+    window.addEventListener(TEMPLATES_CHANGED_EVENT, readAgain);
+    return () => window.removeEventListener(TEMPLATES_CHANGED_EVENT, readAgain);
   }, []);
   const [appearance, setAppearance] = useSetting(appearanceSetting);
   const [project, setProject] = useState<Project | null>(null);
@@ -336,7 +334,8 @@ export default function App() {
   const [active, setActive] = useState("");
   const activeRef = useRef("");
   activeRef.current = active;
-  const [status, setStatus] = useState<SaveStatus>({ state: "saved" });
+  const [saveError, setSaveError] = useState(() => errorAlone(saveStatusNow()));
+  useLayoutEffect(() => onSaveStatus(setSaveError, errorAlone), []);
   // Page status of each open pane, by the entry it shows.
   const [pageStatus, setPageStatus] = useState<Record<string, { current: number; total: number }>>({});
   const [storedAsideWidth, setAsideWidth] = useSetting(asideWidthSetting);
@@ -361,7 +360,7 @@ export default function App() {
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
   const [queue] = useState(
-    () => new SaveQueue((p) => storage.save(p), appStorage(), setStatus),
+    () => new SaveQueue((p) => storage.save(p), appStorage(), setSaveStatus),
   );
   const { apply, mutate, performUndo, performRedo, notifyUndo } = useProjectMutation({
     current, queue, setProject, setActive, setSplit, setNotice,
@@ -397,6 +396,9 @@ export default function App() {
   }), [queue]);
   const refreshLibrary = useCallback(async () => {
     const { projects, damaged } = await storage.list();
+    // Anything that has gone to the Trash leaves File > Open Recent; a project made while the list was read stays.
+    pruneRecent(new Set([...projects.map((p) => p.id), current.current?.id ?? ""]));
+    announceRecentChanged();
     const scan = scanJournals(recoveryEntries());
     for (const p of scan.recovered)
       if (!projects.some((s) => s.id === p.id))
@@ -545,7 +547,7 @@ export default function App() {
     };
     window.addEventListener("blur", before);
     const unload = (e: BeforeUnloadEvent) => {
-      if (status.state !== "saved" || (import.meta.env.VITE_FOLIO_HOME === "web" && asksToStay())) {
+      if (saveStatusNow().state !== "saved" || (import.meta.env.VITE_FOLIO_HOME === "web" && asksToStay())) {
         e.preventDefault();
       }
     };
@@ -554,7 +556,7 @@ export default function App() {
       window.removeEventListener("blur", before);
       window.removeEventListener("beforeunload", unload);
     };
-  }, [queue, status.state]);
+  }, [queue]);
   const [quit] = useState(() => makeQuit({
     save: () => queue.flush(),
     backup: () => backupOpenProjectsOnQuit(tabsRef.current, readSetting(backupFolderSetting), readSetting(backupKeepSetting)),
@@ -754,7 +756,13 @@ export default function App() {
   const setAsideOne = (id: string, copies: string[]) => {
     const leftover = trashedJournal(); // E4: a journal left behind is kept before anything is set aside
     return trashInOrder(id, {
-      flush: () => (current.current?.id === id ? saveAll() : queue.flush()),
+      flush: async () => {
+        if (current.current?.id === id) return saveAll();
+        await queue.flush();
+        // Its readable copies may still be waiting to be written, and nothing writes them once it is set aside. The
+        // project itself is saved, and putting it back writes them anew: a copy that fails does not stop this.
+        await storage.flushMirrors(id).catch(() => {});
+      },
       snapshot: async (pid, name) => {
         await storage.snapshot(pid, name);
         await leftover.keep(pid);
@@ -767,6 +775,7 @@ export default function App() {
         if (tabsRef.current.some((t) => t.id === id)) markSetAside(id);
         setTabs((tabs) => tabs.filter((t) => t.id !== id));
         dropTimeline(id);
+        forgetProjectText(id);
         if (current.current?.id === id) {
           setUndoProject(null);
           current.current = null;
@@ -950,7 +959,7 @@ export default function App() {
     <PaneFooter
       side={side}
       status={project?.pageLayout?.mode === "pages" ? viewing ? sectionScroll.viewPage : pageStatus[entry.id] ?? ONE_PAGE : undefined}
-      words={words(entry.text)}
+      words={entryWords(entry)}
       characters={entry.text.length}
       goals={first && hasGoals ? goalsNode : undefined}
       items={footerChoice} paused={first && sectionScroll.state === "paused"}
@@ -999,7 +1008,7 @@ export default function App() {
   });
   const pageLayout = project?.pageLayout ?? defaultPageLayout;
   const workspace = useWorkspaceFit({
-    rowRef: appRef, workspaceRef, dock, floatFits: floating && floatFit.fits, panes: panesOf(split),
+    rowRef: appRef, workspaceRef, dock, floatFits: floating && floatFit.fits, card: showCard, panes: panesOf(split),
     pageWidth: paperGeometry(pageLayout).width, zoom: pageLayout.zoom, panelWidth: slotOccupant(shown, docSetup.open, showCard) && (docSetup.open || !stoodAside) ? asideWidth : null, stoodAside,
     onPage: writing && !preview, cards: comments ? CARD_NEED : null, held,
   });
@@ -1230,7 +1239,6 @@ export default function App() {
       baselineWords={goalBaseline?.words ?? scopedWords}
       onPatchGoal={patchGoal}
       onPatchGoalPreference={patchGoalPreference}
-      customTemplates={customTemplates}
       onSaveTemplate={saveTemplate}
       onDeleteTemplate={(id) => setCustomTemplates((items) => items.filter((t) => t.id !== id))}
     />
@@ -1251,6 +1259,7 @@ export default function App() {
             const leave = () => {
               setTabs((t) => t.filter((x) => x.id !== id));
               dropTimeline(id);
+              forgetProjectText(id);
               if (current.current?.id === id) {
                 setUndoProject(null);
                 current.current = null;
@@ -1363,7 +1372,6 @@ export default function App() {
                 rename={rename}
                 remove={remove}
                 destination={destination}
-                status={status}
                 healthAt={healthAt}
                 setHealthAt={setHealthAt}
                 project={project}
@@ -1413,7 +1421,7 @@ export default function App() {
                 <PaneFooter
                   side="single"
                   status={writing && project.pageLayout?.mode === "pages" ? viewing ? sectionScroll.viewPage : (item && pageStatus[item.id]) || ONE_PAGE : undefined}
-                  words={writing && !preview ? words(viewedItem?.text ?? "") : undefined}
+                  words={writing && !preview ? (viewedItem ? entryWords(viewedItem) : 0) : undefined}
                   characters={writing && !preview ? viewedItem?.text.length ?? 0 : undefined}
                   goals={hasGoals ? goalsNode : undefined}
                   items={footerChoice}
@@ -1490,8 +1498,8 @@ export default function App() {
             />
           </>
         )}
-        {(error || status.state === "error" || mirrorError) && (
-          <ErrorBanner error={error} status={status} mirrorError={mirrorError} run={run} saveAll={saveAll} refreshLibrary={refreshLibrary} dismiss={() => { setError(""); written(); }} />
+        {(error || saveError.state === "error" || mirrorError) && (
+          <ErrorBanner error={error} status={saveError} mirrorError={mirrorError} run={run} saveAll={saveAll} refreshLibrary={refreshLibrary} dismiss={() => { setError(""); written(); }} />
         )}
         <NoticeSlot style={noticeClear(panelWidth) ? { right: `calc(${noticeClear(panelWidth)}px + var(--space-4))` } : undefined} />
         <CommandPalette

@@ -186,7 +186,7 @@ export function CitationCard({
     >
       <header className="citation-card-head">
         <h2 className="citation-card-title">{heading}</h2>
-        <button type="button" className="icon-button slot flush-end" aria-label="Close citation card" title="Close" onClick={onClose}><X size={16} aria-hidden="true" /></button>
+        <button type="button" className="icon-button slot" aria-label="Close citation card" title="Close" onClick={onClose}><X size={16} aria-hidden="true" /></button>
       </header>
       <div className="citation-card-body" ref={body}>
         {stage === "new" && (

@@ -2,6 +2,7 @@ import { Node } from "@tiptap/core";
 import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, TextSelection } from "@tiptap/pm/state";
 import { isAssetId } from "../assets/assets";
+import { drawnSizes } from "../assets/pictures";
 import { reportsUnzoomedRects, totalZoom } from "../components/floating";
 import { emptyReport, reportPaste } from "./pasteReport";
 import "./image-handles.css";
@@ -272,20 +273,46 @@ export const Image = Node.create({
         if (caption.value !== text && document.activeElement !== caption) caption.value = text;
         dom.classList.toggle("has-caption", text !== "");
       };
+      /** The frame takes the size the picture had when it was last drawn; without one it fits what is in it. */
+      const keepBox = (size?: { width: number; height: number }) => {
+        frame.style.width = size ? `${current.attrs.width || size.width}px` : "";
+        frame.style.aspectRatio = size ? `${size.width} / ${size.height}` : "";
+        // Stands on its own bottom edge, not on that of a picture that has no height yet.
+        frame.style.overflow = size ? "hidden" : "";
+      };
       const load = () => {
         const mine = ++token;
         img.removeAttribute("src");
+        const size = drawnSizes.get(current.attrs.assetId);
+        keepBox(size);
         show(false);
+        placeholder.hidden = !!size;
+        const missing = () => {
+          if (!alive || mine !== token) return;
+          keepBox();
+          show(false);
+        };
         if (!resolver) return;
-        resolver(current.attrs.assetId).then(
-          (url) => {
-            if (!alive || mine !== token || !url) return;
-            img.src = url;
-            show(true);
-          },
-          () => undefined,
-        );
+        resolver(current.attrs.assetId).then((url) => {
+          if (!url) return missing();
+          if (!alive || mine !== token) return;
+          img.src = url;
+          show(true);
+        }, missing);
       };
+      img.addEventListener("load", () => {
+        drawnSizes.set(current.attrs.assetId, { width: img.naturalWidth, height: img.naturalHeight });
+        keepBox();
+      });
+      // An address let go before its picture was drawn is asked for again; a damaged file has the same one still, and stays as it is.
+      img.addEventListener("error", () => {
+        keepBox();
+        const mine = token;
+        const dead = img.src;
+        resolver?.(current.attrs.assetId).then((url) => {
+          if (alive && mine === token && url && url !== dead) img.src = url;
+        }, () => undefined);
+      });
       const setAttrs = (patch: Record<string, unknown>) => {
         const pos = typeof getPos === "function" ? getPos() : undefined;
         if (pos === undefined) return;

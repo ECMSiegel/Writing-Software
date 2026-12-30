@@ -1,5 +1,9 @@
 //! Engine tests (card TY-1). They need `Times New Roman.ttf` from the Mac's own font folder.
-use super::{compile_pdf, TEMPLATE};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use super::tests_support::{document, text_paragraph};
+use super::{compile_on_big_stack, compile_pdf, TEMPLATE};
 
 const TINY: &str = include_str!("fixtures/tiny.json");
 const TIMES: &str = "/System/Library/Fonts/Supplemental/Times New Roman.ttf";
@@ -38,4 +42,30 @@ fn bad_json_is_a_data_error() {
     let err = compile_pdf(TEMPLATE, "{ not json", vec![], vec![times()]).expect_err("bad JSON");
     assert_eq!(err.code, "data", "{err:?}");
     assert!(err.to_wire().starts_with("data|"));
+}
+
+/// Every order to forget that reached Typst's store: 1 drops what the last PDF did not use, 0 drops everything.
+static FORGOTTEN: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+#[test]
+fn old_layouts_are_forgotten_after_each_pdf_and_all_of_them_after_a_quiet_time() {
+    let make = |text: &str| {
+        let json = document(vec![text_paragraph(text)]).to_string();
+        compile_on_big_stack(json, vec![], vec![]).unwrap_or_else(|e| panic!("{}", e.to_wire()))
+    };
+    let wait_for = |what: &str, done: &dyn Fn(&[usize]) -> bool| {
+        let began = Instant::now();
+        while !done(&FORGOTTEN.lock().unwrap()) {
+            assert!(began.elapsed() < Duration::from_secs(60), "{what}: {:?}", FORGOTTEN.lock().unwrap());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    typst::comemo::internal::register_evictor(|age| FORGOTTEN.lock().unwrap().push(age));
+
+    let first = make("One text.");
+    make("Another text.");
+    make("A third text.");
+    wait_for("once after each PDF", &|ages| ages.iter().filter(|age| **age == 1).count() == 3);
+    wait_for("everything in the end", &|ages| ages.last() == Some(&0));
+    assert!(make("One text.") == first, "a PDF made after forgetting differs");
 }

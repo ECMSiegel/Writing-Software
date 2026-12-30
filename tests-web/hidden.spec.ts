@@ -80,6 +80,8 @@ test("the Saved popover, the Export menu, Research and the Projects page offer n
   expect(await words(page, ".export-menu")).not.toMatch(WORDS);
   await page.keyboard.press("Escape");
 
+  // In a wider window Research opens the citation card.
+  await page.setViewportSize({ width: 1240, height: 800 });
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   const research = page.locator(".research-panel");
   await expect(research.getByRole("button", { name: "Import file", exact: true })).toBeVisible();

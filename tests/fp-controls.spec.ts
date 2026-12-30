@@ -32,14 +32,14 @@ test("the Load and Add buttons in the Projects-page Settings open the file choos
   await openDialogSettings(page);
   const dialog = page.getByRole("dialog", { name: "Settings" });
   const cases: [string, string][] = [
-    ["General", "Load..."],
+    ["General", "Bring settings in..."],
     ["Appearance", "Add font..."],
     ["Appearance", "Load a look..."],
     ["Shortcuts", "Load key set..."],
   ];
   for (const [tab, button] of cases) {
     await dialog.getByRole("tab", { name: tab, exact: true }).click();
-    const target = dialog.getByRole("button", { name: button });
+    const target = dialog.getByRole("button", { name: button, exact: true });
     await target.scrollIntoViewIfNeeded();
     const chooser = page.waitForEvent("filechooser");
     await target.click();

@@ -4,6 +4,7 @@ import { closeSettings, openSettings, showTuckedSidebar } from "./helpers/settin
 import { frames } from "./pages-helpers";
 import { addSection } from "./helpers/sidebar";
 import { addPdfSource, openPdfFromPanel } from "./helpers/workspace";
+import { insertFootnote } from "./helpers/research";
 
 // WS-19 (0.7.0, review S2, W20): a writing pane narrower than the page at its 25% floor scrolls sideways, so both
 // edges of the text, the last table column, the footnotes and the caret stay reachable; when the page fits again the
@@ -54,7 +55,7 @@ async function fill(page: Page, name: string) {
   });
   await openResearch(page);
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await page.getByLabel("Footnote text", { exact: true }).last().fill(`A footnote for ${name} whose final word is endword`);
   await page.locator(".research-tabs").getByRole("button", { name: "Sources", exact: true }).click(); // Research reopens on the tab it was closed on
   await page.getByRole("button", { name: "Close research", exact: true }).click();

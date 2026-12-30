@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { pageLeft } from "../app/pageLeft";
+import { pageLeft, type PageRoom } from "../app/pageLeft";
 
 export const FLOAT_GAP = 16;
 /** The sidebar's resize clamp (ProjectSidebar.tsx): C3 renders min(prefs.width, floatFit.width). */
@@ -171,6 +171,12 @@ export type Room = {
  * and skew = (left - right margin) / 2 where nothing moves the page off its centre. */
 export type Row = { row: number; colMax: number; pad?: number; inset?: number; skew: number };
 
+/** The room of the floating sidebar and of the floating citation card, 0 for one that is docked, for `pageLeft`. */
+export const betweenFloats = (sidebar: number, card: boolean, inset: number, cards: number) => ({
+  left: { room: sidebar, least: sidebar ? sidebar + 2 * FLOAT_GAP : inset },
+  right: { room: card ? CARD_MAX + FLOAT_GAP : 0, least: card ? cards + CARD_MAX + 2 * FLOAT_GAP : cards || inset },
+});
+
 const none: Fit = { fits: false, width: 0 };
 
 /** Both sides decided together. Each candidate end state (both floating, sidebar only, card only,
@@ -184,11 +190,19 @@ export function jointFit(row: Row, room: Room, sidebarWanted: number) {
     const { inset = 0 } = row;
     const cards = room.cards?.(floatLeft, card) ?? 0;
     // No pad (a column that keeps its width): the middle of its pane.
-    const centre = row.pad === undefined ? pane / 2
-      : pageLeft({ pane, page: column + row.pad - 2 * inset, inset, column: cards || inset }).centre;
-    const left = floatLeft ? marginFit("left", centre - column / 2 + row.skew, sidebarWanted) : none;
-    const right = card ? marginFit("right", pane - centre - column / 2 - row.skew - cards, CARD_MAX) : none;
-    if ((!floatLeft || left.fits) && (!card || right.fits)) return { left, right };
+    const sides = (between?: PageRoom["between"]) => {
+      const centre = row.pad === undefined ? pane / 2
+        : pageLeft({ pane, page: column + row.pad - 2 * inset, inset, column: cards || inset, between }).centre;
+      return {
+        left: floatLeft ? marginFit("left", centre - column / 2 + row.skew, sidebarWanted) : none,
+        right: card ? marginFit("right", pane - centre - column / 2 - row.skew - cards, CARD_MAX) : none,
+      };
+    };
+    const { left, right } = sides();
+    if ((floatLeft && !left.fits) || (card && !right.fits)) continue;
+    // Which state shows is settled; with the sidebar and a side panel both there, the page then stands midway (fitPage).
+    const both = room.sidebar > 0 && room.aside > 0 && (floatLeft || !cards);
+    return both ? sides(betweenFloats(floatLeft ? room.sidebar : 0, card && !room.asideStays, inset, cards)) : { left, right };
   }
   return { left: none, right: none };
 }

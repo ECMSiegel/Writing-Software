@@ -54,7 +54,7 @@ import { type Entry } from "../model";
 import { useDocumentFontOptions } from "../fonts/registry";
 import { documentFontStack } from "./documentFont";
 import { useSetting } from "../settings/store";
-import { caretBlink, caretColour, currentLineSetting, selectionColour } from "../settings/defs/surface";
+import { caretBlink, currentLineSetting, selectionColour } from "../settings/defs/surface";
 import { rulerDragHandlers, type RulerDrag } from "./rulerDrag";
 import { layoutKeyOf, pageVars as buildPageVars } from "./pageVars";
 import { WriterOverlays } from "./WriterOverlays";
@@ -160,7 +160,6 @@ export function WriterShell({
   const [savedToolbarOrder] = useSetting(toolbarOrderSetting);
   const [hiddenToolbarGroups] = useSetting(toolbarHidden);
   const [focusHidesToolbar] = useSetting(focusHideToolbar);
-  const [caretColourValue] = useSetting(caretColour);
   const [caretBlinks] = useSetting(caretBlink);
   const [selectionColourValue] = useSetting(selectionColour);
   const [currentLineOn] = useSetting(currentLineSetting);
@@ -303,7 +302,7 @@ export function WriterShell({
     handUpScroller?.(api);
   }, [handUpScroller]);
   const headings = headingStyleOf(templateId, layoutTraits?.headingLook);
-  const pageVars = buildPageVars({ layout, geometry, defaultFont, defaultSize, headings, shownTopGap, sheets, fitScale, caretColourValue, selectionColourValue, documentSettings });
+  const pageVars = buildPageVars({ layout, geometry, defaultFont, defaultSize, headings, shownTopGap, sheets, fitScale, selectionColourValue, documentSettings });
   const layoutKey = layoutKeyOf(layout, documentSettings, pageVars, [rulerShown && !focusMode, hidesBar && toolbarTarget === undefined]);
   usePaneScale({
     editor, viewport, rulerRef, layout, geometry, fitScale, setFitScale, setCurrentPage, rulerShown, focusMode, currentPage, sheets,

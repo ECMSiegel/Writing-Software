@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { create } from "./pages-helpers";
 
-test("an open source reads Source, Citation, More details, Used in", async ({ page }) => {
+test("an open source reads Details with More details at its end, Citation, Used in", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await create(page, "W9 research zones");
   const editor = page.getByRole("textbox", { name: "Writing editor" });
@@ -29,21 +29,21 @@ test("an open source reads Source, Citation, More details, Used in", async ({ pa
 
   const panel = page.locator(".research-panel");
   // (a) three headings, in order.
-  const heads = await panel.locator("h4.research-subhead, section.used-in h3").allTextContents();
-  const picked = heads.filter((t) => ["Source", "Citation", "Used in"].includes(t));
-  expect(picked).toEqual(["Source", "Citation", "Used in"]);
-  for (const name of ["Source", "Citation", "Used in"]) {
+  const heads = await panel.locator(".source-body h4.research-subhead, .source-body h3").allTextContents();
+  const picked = heads.filter((t) => ["Details", "Citation", "Used in"].includes(t));
+  expect(picked).toEqual(["Details", "Citation", "Used in"]);
+  for (const name of ["Details", "Citation", "Used in"]) {
     await expect(panel.getByRole("heading", { name, exact: true })).toHaveCount(1);
   }
 
-  // (b) Cite here stays near the top of the open source; 780 px at a 420 px panel fits today's rows and fails on
+  // (b) Cite here stays near the top of the open source; 820 px at a 420 px panel (More details' own line is above it since 2026-12-29) fits today's rows and fails on
   // further growth.
   const titleTop = (await page.locator(".source-title").first().boundingBox())!.y;
   const citeTop = (await page.getByRole("button", { name: "Cite here", exact: true }).boundingBox())!.y;
-  expect(citeTop - titleTop).toBeLessThan(780);
+  expect(citeTop - titleTop).toBeLessThan(820);
 
   // (c) More details is collapsed and holds the rest.
-  const more = panel.locator("details.source-more");
+  const more = panel.locator('[data-fold="details"] details.source-more');
   await expect(more.locator("summary")).toHaveText("More details");
   await expect(more).not.toHaveAttribute("open", "");
   for (const label of ["Short title", "Edition", "DOI", "URL", "Manual full note", "Manual short note", "Manual bibliography entry"]) {
@@ -67,14 +67,9 @@ test("an open source reads Source, Citation, More details, Used in", async ({ pa
   });
   expect(geo.labelBottom).toBeLessThanOrEqual(geo.inputTop);
 
-  // (f) the repeat-citation boxes live in a folded Citation rules section below the list.
-  const rules = panel.locator(".citation-rules");
-  const rulesHead = rules.getByRole("button", { name: "Citation rules", exact: true });
-  await expect(rulesHead).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByLabel("Use repeat citation rules", { exact: true })).toBeHidden();
-  const listBottom = (await panel.locator(".source-list").boundingBox())!.y + (await panel.locator(".source-list").boundingBox())!.height;
-  expect((await rules.boundingBox())!.y).toBeGreaterThanOrEqual(listBottom - 1);
-  await rulesHead.click();
+  // (f) the repeat-citation boxes stand in Citation style, below the list.
+  const listBox = (await panel.locator(".source-list").boundingBox())!;
+  expect((await panel.locator(".citation-rules").boundingBox())!.y).toBeGreaterThanOrEqual(listBox.y + listBox.height - 1);
   await expect(page.getByLabel("Use repeat citation rules", { exact: true })).toBeVisible();
 
   // Used in: count line.
@@ -84,4 +79,23 @@ test("an open source reads Source, Citation, More details, Used in", async ({ pa
   await expect(panel.getByText("Review required details")).toHaveCount(0);
   await page.getByLabel("Title", { exact: true }).fill("");
   await expect(panel.getByText("Review required details: title.")).toBeVisible();
+});
+
+test("Details folds, is remembered, and a source just added shows it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await create(page, "Folding details");
+  await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await page.getByRole("button", { name: "Enter manually" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("First source");
+  const details = page.locator("#details-heading");
+  await details.click();
+  await expect(page.getByLabel("Title", { exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Cite here", exact: true })).toBeVisible();
+  const row = page.locator(".source-toggle.row").filter({ hasText: "First source" });
+  await row.click();
+  await row.click();
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Enter manually" }).click();
+  await expect(details).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByLabel("Title", { exact: true })).toBeVisible();
 });

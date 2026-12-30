@@ -49,7 +49,7 @@ export function useFoldMap(key: string, defaults: Record<string, boolean> = {}) 
   return { folded, toggle, unfold };
 }
 
-export function FoldSection({ id, title, open, onOpenChange, headingLevel = 3, railId, children }: {
+export function FoldSection({ id, title, open, onOpenChange, headingLevel = 3, railId, action, children }: {
   id: string;
   title: string;
   open: boolean;
@@ -57,17 +57,22 @@ export function FoldSection({ id, title, open, onOpenChange, headingLevel = 3, r
   headingLevel?: 2 | 3;
   /** Gives the heading a line of its own on Research's rail. */
   railId?: string;
+  /** A button at the end of the heading's row; it stays when the section is folded. */
+  action?: ReactNode;
   children: ReactNode;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
+  const heading = (
+    <Heading data-research-row={railId} data-research-title={railId && title}>
+      <button type="button" className="fold-row" id={`${id}-heading`} aria-expanded={open} aria-controls={`${id}-body`} onClick={() => onOpenChange(!open)}>
+        <span className="fold-title">{title}</span>
+        <ChevronDown size={14} className="group-chevron" data-collapsed={open ? undefined : "true"} />
+      </button>
+    </Heading>
+  );
   return (
     <div className="fold-section stack" data-fold={id}>
-      <Heading data-research-row={railId} data-research-title={railId && title}>
-        <button type="button" className="fold-row" id={`${id}-heading`} aria-expanded={open} aria-controls={`${id}-body`} onClick={() => onOpenChange(!open)}>
-          <span className="fold-title">{title}</span>
-          <ChevronDown size={14} className="group-chevron" data-collapsed={open ? undefined : "true"} />
-        </button>
-      </Heading>
+      {action ? <div className="fold-head">{heading}{action}</div> : heading}
       {/* No class here: an author `display` would beat `hidden` and leave folded controls in the Tab order. */}
       <div id={`${id}-body`} role="region" aria-labelledby={`${id}-heading`} hidden={!open}>
         {children}

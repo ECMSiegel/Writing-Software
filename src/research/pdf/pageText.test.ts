@@ -26,6 +26,19 @@ describe("buildPageText text", () => {
     expect(page.text("joined")).toBe(page.joined);
     expect(page.text("kept")).toBe(page.kept);
   });
+  it("holds two bytes for a letter's place, and one reading where both are the same", () => {
+    const plain = buildPageText(0, [item("one-two ", 50, 700, false), item("three", 90, 700, true), item("four", 50, 686, true)], SIZE);
+    expect(plain.kept).toBe(plain.joined);
+    const broken = buildPageText(0, HYPHEN_ITEMS, SIZE);
+    expect(broken.kept).not.toBe(broken.joined);
+    for (const reading of [plain.joined, broken.joined, broken.kept]) expect(reading.map.BYTES_PER_ELEMENT).toBe(2);
+  });
+  it("places letters beyond the first 65,536 of a page", () => {
+    const page = buildPageText(0, [item("word ".repeat(14000), 50, 700, true), item("the end", 50, 686, true)], SIZE);
+    const at = page.joined.text.indexOf("the end");
+    expect(page.joined.map[at]).toBe(70001);
+    expect(page.rectsFor("joined", at, at + 7)).toEqual([[0.0833, 0.1275, 0.07, 0.015]]);
+  });
   it("turns a line end that is not after a hyphen into one space in both", () => {
     const page = buildPageText(0, [item("one two", 50, 700, true), item("three", 50, 686, true)], SIZE);
     expect(page.joined.text).toBe("one two three");

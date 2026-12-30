@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { insertAction } from "./helpers/toolbarMenus";
 import { create } from "./pages-helpers";
+import { insertFootnote } from "./helpers/research";
 
 // T251: with a footnote marker node-selected (a click on the marker), End does
 // not move the selection, and an image inserted afterwards lands where the
@@ -41,7 +42,7 @@ test("End leaves a node-selected footnote marker for a text caret and an image i
     .filter({ hasText: /^Research$/ })
     .click();
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
   await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);
   // Type the note text so the note is not empty, then close research.
   await page.getByLabel("Footnote text", { exact: true }).fill("A supporting note.");

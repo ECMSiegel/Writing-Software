@@ -43,13 +43,12 @@
    outside the page, so the rule names no parent; the class twice outweighs the dialog's own field rule. */
 input[type="search"].settings-search.settings-search {
   width: 100%;
-  max-width: 260px;
   padding-block: 0;
   font-size: var(--type-body);
 }
-/* Every row ends at one right edge: the form is held to 700 px (label 180 + control 300 + mark and Reset). */
-.settings-form {
-  max-width: 700px;
+/* Match the width of the fields in the right column. */
+.dialog-head input.settings-search {
+  max-width: var(--dialog-search);
 }
 /* A run of buttons with its status line (Updates) keeps the control column and wraps inside it; the row's name
    stays on the buttons' line. */
@@ -60,20 +59,43 @@ input[type="search"].settings-search.settings-search {
   flex: 0 1 auto;
   flex-wrap: wrap;
 }
-/* Colour rows (ColourField): the dropdown keeps the 300 px column width and the Custom swatch sits beside it. */
+/* The colour dropdown and its optional swatch share the field width. */
 .project-settings .settings-field > span.row:has(> .dropdown) {
   flex: 1 1 0;
   min-width: 0;
 }
 .project-settings .settings-field > span.row > .dropdown {
-  flex: 0 1 300px;
+  flex: 1 1 0;
+  min-width: 0;
 }
 .settings-reach {
   color: var(--muted);
   font-size: var(--type-small);
 }
-.project-settings .settings-scope-reserve {
-  visibility: hidden;
+/* Search mixes "This project" and "All projects". Give both the same column. */
+.tabs-panel.settings-panel .settings-reach {
+  min-width: 6em;
+  text-align: right;
+  justify-content: flex-end;
+}
+/* Keep the tab order control then Reset. On field rows Reset stands just before the
+   control, on tick rows just before the scope mark, leaving the outer edge uninterrupted. */
+.settings-field .settings-reset {
+  position: absolute;
+  inset-inline-end: calc(100% - var(--name-width));
+  top: 50%;
+  translate: 0 -50%;
+}
+.settings-field:has(> .stack) .settings-reset {
+  top: calc(var(--row-height) / 2);
+}
+@media (max-width: 600px) {
+  .settings-field .settings-reset {
+    top: calc(var(--row-height) / 2);
+  }
+}
+.settings-row .settings-reset {
+  order: -1;
 }
 .settings-unit {
   color: var(--muted);
@@ -141,28 +163,23 @@ input[type="search"].settings-search.settings-search {
   /* A row moved to the list's edge keeps its whole focus ring. */
   scroll-padding-block: var(--space-1);
 }
-/* Buttons in a settings block keep one line each and stack at the start; they never squeeze to a column. */
-.settings-buttons {
-  align-items: flex-start;
+/* A dropdown with its buttons beside it (Template file) gives them their room and keeps the 300 px control column. */
+.settings-field > .stack > .row > .dropdown {
+  flex: 0 1 300px;
+  min-width: 0;
 }
-/* A dropdown in a block of buttons (Template to save) keeps the 300 px control column like every other dropdown. */
-.settings-buttons > .dropdown {
-  max-width: 300px;
+.settings-field > .stack > .row:has(> .dropdown) {
+  flex-wrap: nowrap;
 }
-/* A button of a wrapped group keeps its words on one line; a stacked one that is wider than its column wraps
-   its words inside the column instead of running off it. */
+/* A button of a wrapped group keeps its words on one line. */
 .settings-actions :is(.settings-button, .settings-text-action) {
   white-space: nowrap;
-}
-.settings-buttons :is(.settings-button, .settings-text-action) {
-  max-width: 100%;
-  min-width: 0;
 }
 .settings-field--dimmed[inert] {
   opacity: 0.5;
 }
 
-/* The small headings inside a group (My templates) and in the search results. */
+/* The small headings in the search results. */
 .settings-subheading {
   font-size: var(--type-small);
   font-weight: 600;

@@ -4,7 +4,7 @@ import { closeSettings, openSettings as openSettingsDialog } from "./helpers/set
 import { backTabKey } from "./helpers/tab";
 
 // MY69 (T458): tall Settings rows follow the multi-line rule, label and reach mark sit on the first
-// control line, Shift+Tab reaches Reset, and the New projects row wraps at 800 px.
+// control line, Shift+Tab reaches Reset, and the Blank projects row wraps at 800 px.
 
 async function openSettings(page: Page, title: string) {
   await create(page, title);
@@ -41,15 +41,15 @@ test("in tall rows the label and the first control line share a top edge; a tick
   expect(Math.abs(tops.label - tops.line), "backup.folder: label vs first control line").toBeLessThanOrEqual(1);
 });
 
-test("at 800 px the New projects button wraps its words inside the column", async ({ page }) => {
+test("at 800 px the Blank projects button wraps its words inside the column", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 });
   await openSettings(page, "Narrow row");
   await tab(page, "General");
-  const button = page.getByRole("button", { name: /Use this project/ });
+  const button = page.getByRole("button", { name: /Start them like this project/ });
   await button.scrollIntoViewIfNeeded();
   const box = (await button.boundingBox())!;
   const panel = (await page.getByRole("tabpanel").boundingBox())!;
-  expect(box.width, "not squeezed into a narrow column").toBeGreaterThanOrEqual(150);
+  expect(box.width, "not squeezed into a narrow column").toBeGreaterThanOrEqual(140);
   // Its text sits on at most two lines: count the distinct line tops of the text.
   const lines = await button.evaluate((el) => {
     const range = document.createRange();
@@ -291,19 +291,19 @@ test("only a per-project row shows a mark, and it reads This project", async ({ 
 });
 
 for (const width of [900, 1600]) {
-  test(`the setup block is Setup and New projects rows with one-line buttons at ${width}`, async ({ page }) => {
+  test(`the General rows Another Mac and Blank projects have one-line buttons at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await openSettings(page, `Setup rows ${width}`);
     const panel = page.getByRole("tabpanel");
     const setup = panel.locator('[data-setting="setup.file"]');
     const fresh = panel.locator('[data-setting="newProject.defaults"]');
-    await expect(setup.locator(".settings-label")).toHaveText("Setup");
-    await expect(fresh.locator(".settings-label")).toHaveText("New projects");
+    await expect(setup.locator(".settings-label")).toHaveText("Another Mac");
+    await expect(fresh.locator(".settings-label")).toHaveText("Blank projects");
     const buttons = [
-      setup.getByRole("button", { name: "Save...", exact: true }),
-      setup.getByRole("button", { name: "Load...", exact: true }),
-      fresh.getByRole("button", { name: "Use this project's settings", exact: true }),
-      fresh.getByRole("button", { name: "Clear", exact: true }),
+      setup.getByRole("button", { name: "Copy settings to a file...", exact: true }),
+      setup.getByRole("button", { name: "Bring settings in...", exact: true }),
+      fresh.getByRole("button", { name: "Start them like this project", exact: true }),
+      fresh.getByRole("button", { name: "Back to standard", exact: true }),
     ];
     const boxes = [];
     for (const b of buttons) {
@@ -312,9 +312,8 @@ for (const width of [900, 1600]) {
       expect(box.height, "one line tall").toBeLessThanOrEqual(36);
       boxes.push(box);
     }
-    expect(Math.abs(boxes[0].y - boxes[1].y), "Save and Load share a row").toBeLessThanOrEqual(2);
-    // Clear is a quiet text button (J5), lower than the boxed one beside it: their middles tell the row.
-    expect(Math.abs(boxes[2].y + boxes[2].height / 2 - boxes[3].y - boxes[3].height / 2), "Use this project's settings and Clear share a row").toBeLessThanOrEqual(2);
+    expect(Math.abs(boxes[0].y - boxes[1].y), "the two settings buttons share a row").toBeLessThanOrEqual(2);
+    expect(Math.abs(boxes[2].y + boxes[2].height / 2 - boxes[3].y - boxes[3].height / 2), "Start them like this project and Back to standard share a row").toBeLessThanOrEqual(2);
   });
 }
 

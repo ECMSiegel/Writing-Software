@@ -27,21 +27,20 @@ const box = (size: string, inside: string, backdrop = "modal-backdrop") =>
 
 describe("ModalFrame", () => {
   it("draws a small window as before: title, body, then the X", () => {
-    const inside = `<h2 id="ID">T</h2><p>B</p>${close("dialog-close icon-grow")}`;
+    const inside = `<h2 id="ID">T</h2><p>B</p>${close("dialog-close icon-grow slot")}`;
     expect(frame({})).toBe(box("normal", inside));
   });
 
-  it("gives a large window one header row (lead, title, aside, X) and then the body", () => {
+  it("gives a large window one header row (lead, title, aside), then the X and the body", () => {
     const head =
-      '<div class="dialog-head"><button>Back</button><h2 id="ID">T</h2><div class="dialog-aside"><input type="search"/></div>' +
-      close("dialog-close icon-grow slot flush-end") +
-      "</div>";
+      '<div class="dialog-head"><button>Back</button><h2 id="ID">T</h2><div class="dialog-aside"><input type="search"/></div></div>' +
+      close("dialog-close icon-grow slot");
     expect(frame({ size: "grand", lead: h("button", null, "Back"), aside: h("input", { type: "search" }) })).toBe(box("grand", `${head}<p>B</p>`));
   });
 
   it("keeps the header row, with an empty aside, when a large window gives neither", () => {
     expect(frame({ size: "grand" })).toContain(
-      `<div class="dialog-head"><h2 id="ID">T</h2><div class="dialog-aside"></div>${close("dialog-close icon-grow slot flush-end")}</div><p>B</p>`,
+      `<div class="dialog-head"><h2 id="ID">T</h2><div class="dialog-aside"></div></div>${close("dialog-close icon-grow slot")}<p>B</p>`,
     );
   });
 

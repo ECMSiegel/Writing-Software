@@ -26,6 +26,13 @@ async function expectSharedRow(page: Page, where: string) {
   const m = await box(menu);
   expect(Math.abs(b.y + b.height / 2 - (m.y + m.height / 2)), `${where}: vertical centres`).toBeLessThanOrEqual(4);
   expect(b.x, `${where}: Add font is to the right of the dropdown`).toBeGreaterThanOrEqual(m.x + m.width);
+  // Owner, 2026-12-30: the row starts and ends where the dropdowns under it do, in one column and in two.
+  for (const width of [1200, 1500, 1800, 2560]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [font, add, size] = [await box(menu), await box(addButton), await box(page.getByRole("button", { name: "Interface text size", exact: true }))];
+    expect(Math.abs(font.x - size.x), `${where} at ${width}: left edge`).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(add.x + add.width - size.x - size.width), `${where} at ${width}: right edge`).toBeLessThanOrEqual(0.5);
+  }
 }
 
 test("Add font sits on the Interface font row, to its right, in the project Settings", async ({ page }) => {

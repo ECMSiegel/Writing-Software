@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { create, setPageView } from "./pages-helpers";
+import { insertFootnote } from "./helpers/research";
 
 // These specs were written for continuous view; new projects now open paged, so state the view.
 
@@ -13,7 +14,7 @@ async function openResearch(page: Page) {
 async function insertTextOnlyFootnote(page: Page) {
   await openResearch(page);
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
 }
 
 // The saved project, read from the browser store (src/storage.ts keeps
@@ -188,7 +189,7 @@ test("a slow frame after inserting a footnote does not pull typing back to the d
     window.requestAnimationFrame = (callback) => window.setTimeout(() => frame(callback), 300) as unknown as number;
   });
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
 
   const textarea = page.getByLabel("Footnote 1 text");
   await expect(textarea).toBeFocused();

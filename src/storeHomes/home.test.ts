@@ -49,14 +49,33 @@ describe("which home", () => {
     expect(invoke).toHaveBeenCalledWith("list_projects");
   });
 
-  it("has the two kept-copy readers on the web only", () => {
+  it("asks the Mac for one list at a time, so an older one never arrives last, and goes on after a refusal", async () => {
+    const answers: { yes: (v: unknown) => void; no: (e: unknown) => void }[] = [];
+    vi.mocked(invoke).mockImplementation(() => new Promise((yes, no) => answers.push({ yes, no })));
+    const arrived: string[] = [];
+    const first = macHome.list().catch(() => arrived.push("first refused"));
+    const second = macHome.list().then(() => arrived.push("second"));
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    await new Promise((later) => setTimeout(later));
+    expect(answers).toHaveLength(1);
+    answers[0].no("No such file");
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1].yes({ projects: [], damaged: [] });
+    await Promise.all([first, second]);
+    expect(arrived).toEqual(["first refused", "second"]);
+    vi.mocked(invoke).mockImplementation(async () => undefined);
+  });
+
+  it("has the web's own readers on the web only", () => {
     web();
     expect(home().kind).toBe("web");
     expect(typeof home().listKeptCopies).toBe("function");
     expect(typeof home().readWhole).toBe("function");
+    expect(typeof home().findSections).toBe("function");
     for (const other of [macHome, previewHome]) {
       expect(other.listKeptCopies).toBeUndefined();
       expect(other.readWhole).toBeUndefined();
+      expect(other.findSections).toBeUndefined();
     }
   });
 

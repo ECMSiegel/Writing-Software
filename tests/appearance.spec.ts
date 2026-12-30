@@ -292,7 +292,7 @@ test("Color palette fills primary buttons blue; danger stays red", async ({ page
   await choosePalette(page, "Color");
   // Danger stays red: the Settings reset confirm's destructive button. Cancel resets nothing.
   await page.getByRole("tab", { name: "General", exact: true }).click();
-  await page.getByRole("button", { name: "Reset everything", exact: true }).click();
+  await page.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
   const resetDialog = page.getByRole("dialog", { name: "Reset everything to defaults?" });
   const resetConfirm = resetDialog.getByRole("button", { name: "Reset everything", exact: true });
   await expect(resetConfirm).toHaveCSS("background-color", "rgb(237, 13, 0)");
@@ -528,7 +528,7 @@ test("Remove and Delete this look are one red text button; Save, Load and Add fo
   // The smallest window, and the narrowest two columns with the largest text: the buttons stay in their row.
   await dialog.getByRole("button", { name: "Interface text size", exact: true }).click();
   await page.getByRole("option", { name: "Largest", exact: true }).click();
-  for (const [width, height] of [[850, 600], [2316, 900]] as const) {
+  for (const [width, height] of [[850, 600], [1500, 900]] as const) {
     await page.setViewportSize({ width, height });
     const past = await dialog.locator('[data-setting="look.file"]').evaluate((row) => {
       const right = row.getBoundingClientRect().right;
@@ -542,10 +542,10 @@ test("Remove and Delete this look are one red text button; Save, Load and Add fo
   await dialog.getByRole("button", { name: "Delete this look", exact: true }).click();
   expect((await looks("Undo")).colour).toBe("accent");
   await dialog.getByRole("tab", { name: "General", exact: true }).click();
-  for (const name of ["Save...", "Load...", "Clear", "Save template...", "Load a template..."]) {
+  for (const name of ["Copy settings to a file...", "Bring settings in...", "Back to standard", "Make one from this project", "Start them like this project", "Reset everything to defaults"]) {
     const found = await looks(name);
-    expect({ ...found, colour: name === "Clear" ? "accent" : found.colour }, name).toEqual(quiet);
+    expect({ ...found, colour: name === "Back to standard" ? "accent" : found.colour }, name).toEqual(quiet);
   }
-  expect((await looks("Use this project's settings")).border, "a job done at once keeps its box").toBe(true);
-  expect(await offLine("setup.file", "Save..."), "Setup").toBeLessThanOrEqual(2);
+  expect((await looks("Check for updates")).border, "a job done at once keeps its box").toBe(true);
+  expect(await offLine("setup.file", "Copy settings to a file..."), "Setup").toBeLessThanOrEqual(2);
 });

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { select } from "./pages-helpers";
+import { insertFootnote } from "./helpers/research";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -90,7 +91,7 @@ test("a footnote marker does not shift the selected sentence, and selecting neve
     await select(editor, 18);
     await p.locator(".group-title").filter({ hasText: /^Research$/ }).click();
     await p.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-    await p.getByRole("button", { name: "Insert footnote at cursor" }).click();
+    await insertFootnote(p);
     await expect(editor.locator("[data-footnote-id]")).toHaveCount(1);
     // Fail here, with a clear message, if the marker landed anywhere else.
     const textBeforeMarker = await editor.evaluate((el) => {

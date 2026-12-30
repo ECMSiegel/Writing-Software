@@ -3,7 +3,7 @@ import type { Project } from "../../model";
 import type { DocumentText } from "./pageText";
 import { unreadableReason, type UnreadableReason } from "./pdfjs";
 import { findQuotations, type FoundQuotation } from "./quoteFind";
-import { matchQuotation, type QuoteResult } from "./quoteMatch";
+import { forgetWords, matchQuotation, type QuoteResult } from "./quoteMatch";
 
 export type QuoteRow = { quotation: FoundQuotation; result: QuoteResult | { kind: "unreadable"; reason: UnreadableReason } };
 export type QuoteCheckReport = { rows: QuoteRow[]; skipped: number };
@@ -36,5 +36,6 @@ export async function runQuoteCheck(
     const result = results.get(quotation.assetId)?.(quotation);
     if (result) rows.push({ quotation, result });
   }
+  forgetWords();
   return { rows, skipped };
 }

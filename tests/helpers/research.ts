@@ -3,7 +3,7 @@ import { create } from "../pages-helpers";
 import { showTuckedSidebar } from "./settings";
 
 /**
- * Runs `use` on Research's "Citations and notes" block, and leaves Research open or shut as it was (shut again, so
+ * Runs `use` on Research's "Citation style" block, and leaves Research open or shut as it was (shut again, so
  * the page a test measures next has the room it had). The Bibliography page has no Research panel: go to the writing
  * first.
  */
@@ -15,7 +15,10 @@ export async function inCitations(page: Page, use: (block: Locator) => Promise<v
     await showTuckedSidebar(page);
     await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   }
+  const tabs = panel.locator(".research-tabs"), before = await tabs.locator('[aria-pressed="true"]').getAttribute("data-tab");
+  await tabs.locator('[data-tab="sources"]').click();
   await use(panel.locator('[data-fold="citations"]'));
+  if (open && before !== "sources") await tabs.locator(`[data-tab="${before}"]`).click();
   if (!open) {
     await page.getByRole("button", { name: "Close research" }).click();
     await expect(page.locator(".research-aside")).toHaveCount(0);
@@ -28,13 +31,13 @@ export async function openResearch(page: Page) {
   await expect(page.locator(".research-panel")).toBeVisible();
 }
 
-// L4: the repeat-citation checkboxes sit in the folded "Citation rules" section.
+/** The Citation style section, at the foot of the Sources tab, holds the repeat-citation rules. */
 export async function openRules(page: Page) {
-  const head = page.getByRole("button", { name: "Citation rules", exact: true });
+  const head = page.locator("#citations-heading");
   if ((await head.getAttribute("aria-expanded")) === "false") await head.click();
 }
 
-type CitationRow = "Citation style" | "Note placement" | "Note numbering";
+type CitationRow = "Style" | "Note placement" | "Note numbering";
 
 /** Picks `option` in one of the block's rows, inside `inCitations`. */
 export async function pickInCitations(page: Page, block: Locator, row: CitationRow, option: string) {
@@ -46,8 +49,8 @@ export async function pickInCitations(page: Page, block: Locator, row: CitationR
 /** Waits for the row to read `shown`: the style picked, unless the test expects the switch to be refused. */
 export const chooseCitationStyle = (page: Page, style: "APA 7" | "Chicago", shown = style) =>
   inCitations(page, async (block) => {
-    await pickInCitations(page, block, "Citation style", style);
-    await expect(block.getByRole("button", { name: "Citation style", exact: true })).toHaveText(shown);
+    await pickInCitations(page, block, "Style", style);
+    await expect(block.getByRole("button", { name: "Style", exact: true })).toHaveText(shown);
   });
 
 /** A project with "Evidence here." and one hand-entered source (Okafor 2019), the Research panel open. */
@@ -131,4 +134,13 @@ export async function addSources(page: Page, count: number, rowsAfter = count) {
   });
   await page.getByRole("button", { name: "Add sources" }).click();
   await expect(page.locator("[data-research-row]")).toHaveCount(rowsAfter);
+}
+
+/** Puts a footnote without a source in at the caret (Research open): its button is on the Notes tab. Goes back to the tab that was open. */
+export async function insertFootnote(page: Page) {
+  const tabs = page.locator(".research-aside:not(.out-of-flow) .research-tabs");
+  const before = await tabs.locator('[aria-pressed="true"]').getAttribute("data-tab");
+  await tabs.locator('[data-tab="notes"]').click();
+  await page.getByRole("button", { name: "Insert footnote at cursor", exact: true }).click();
+  if (before !== "notes") await tabs.locator(`[data-tab="${before}"]`).click();
 }

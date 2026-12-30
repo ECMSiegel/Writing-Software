@@ -24,7 +24,7 @@ test("a file that cannot be written says why", async ({ page }) => {
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "General", exact: true }).click();
-  await page.getByRole("button", { name: "Save..." }).click();
+  await page.getByRole("button", { name: "Copy settings to a file...", exact: true }).click();
   await expect.soft(page.getByText(`That did not work: ${REFUSAL}.`, { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Shortcuts", exact: true }).click();
   await page.getByRole("button", { name: "Save key set..." }).click();

@@ -484,7 +484,7 @@ test.describe("dialogs, forms, Settings, versions (T6)", () => {
     const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
     expect.soft(spread(rows.map((r) => r.labelX)), "label column").toBeLessThanOrEqual(1);
     expect.soft(spread(rows.filter((r) => !r.tickList).map((r) => r.controlX)), "control column").toBeLessThanOrEqual(1);
-    expect.soft(Math.abs(rows[0].controlX - rows[0].labelX - 192), "180 px label column + 12 px gap").toBeLessThanOrEqual(1);
+    expect.soft(Math.abs(rows[0].controlX - rows[0].labelX - 255), "243 px for the name and Reset + 12 px gap").toBeLessThanOrEqual(1);
   });
 
   // Buttons of a dialog's action row: a flex cluster, 16 px apart, the last one on the content's right edge.
@@ -680,8 +680,9 @@ test.describe("research panel and citation card (T7)", () => {
     const box = (await card.boundingBox())!;
     const close = await ink(card.getByRole("button", { name: "Close citation card" }));
     const left = (await ink(card.locator(".citation-card-title"))).left;
-    // Equal insets: title ink from the card's left edge, close icon ink from its right edge.
-    expect(Math.abs((box.x + box.width - close.right) - (left - box.x)), "close icon inset").toBeLessThanOrEqual(1);
+    // Equal insets: title ink from the card's left edge, the X from its right edge (5 of the icon's 24 units are empty).
+    const drawn = close.right - ((close.right - close.left) * 5) / 24;
+    expect(Math.abs((box.x + box.width - drawn) - (left - box.x)), "close icon inset").toBeLessThanOrEqual(1);
   });
 });
 

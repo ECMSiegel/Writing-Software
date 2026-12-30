@@ -21,7 +21,8 @@
   --dialog-edge: 80px;
   --dialog-cap: min(800px, calc(100vh - var(--dialog-edge)));
   --dialog-least: min(480px, var(--dialog-cap));
-  --dialog-grand: clamp(920px, calc(50vw - 100px), 1180px);
+  --dialog-grand: 920px;
+  --dialog-search: 260px;
   --dialog-preview: min(1500px, calc(100vw - 120px));
   /* Comment highlights, under the words. */
   --comment-hl: #ffd60a38;
@@ -86,6 +87,13 @@
   --header-gap: var(--space-2);
   --icon-size: 16px;
   --icon-chevron: 14px;
+}
+/* From here Settings has room for its two columns, also with the largest text (.columns-2). */
+@media (min-width: 1500px) {
+  :root {
+    --dialog-grand: 1240px;
+    --dialog-search: 300px;
+  }
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {

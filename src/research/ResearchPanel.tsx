@@ -1,6 +1,5 @@
 import type { CSSProperties } from "react";
 import { SpyRail } from "../components/SpyRail";
-import { citationGuidance } from "./citations";
 import { CaptureQuote } from "./CaptureQuote";
 import { FolderSources } from "./FolderSources.tsx";
 import { PdfSearchPanel } from "./pdf/PdfSearchPanel";
@@ -11,7 +10,7 @@ import { ResearchPanelContext, useResearchState, type ResearchPanelProps } from 
 import { AddSource } from "./panel/AddSource";
 import { PdfList } from "./panel/PdfList";
 import { SourceList } from "./panel/SourceList";
-import { CitationsAndNotes } from "./panel/CitationsAndNotes";
+import { CitationStyle } from "./panel/CitationStyle";
 import { NotesTab } from "./panel/NotesTab";
 import "../components/tabs.css";
 import "./research.css";
@@ -21,7 +20,7 @@ import "../components/scroll-fade.css";
 /** The Research panel's shell: its tabs, the rail, and the body for the chosen tab. The parts read one shared state. */
 export function ResearchPanel(props: ResearchPanelProps) {
   const r = useResearchState(props);
-  const { project, data, tab, setTab, hasPdfs, panel, body, rail, latest, onChange, setOpenId, isApa } = r;
+  const { project, data, tab, setTab, hasPdfs, panel, body, rail, latest, onChange, setOpenId } = r;
   const showInPdf = (holderId: string, jump: PdfJump) => {
     requestPdfJump(jump);
     r.onOpenPdf?.(holderId);
@@ -81,26 +80,10 @@ export function ResearchPanel(props: ResearchPanelProps) {
           <AddSource />
           <PdfList />
           <SourceList />
+          <CitationStyle />
         </>
       ) : (
         <NotesTab />
-      )}
-      <CitationsAndNotes />
-      {isApa ? (
-        <p className="research-help">
-          Citations follow APA 7 (student paper). Instructor requirements take precedence.
-        </p>
-      ) : (
-        <p className="research-help">
-          Chicago 18 --{" "}
-          <a href={citationGuidance.citation} target="_blank" rel="noreferrer">
-            citation guide
-          </a>
-          {" "}--{" "}
-          <a href={citationGuidance.layout} target="_blank" rel="noreferrer">
-            Student paper layout
-          </a>
-        </p>
       )}
       </div>
       </div>

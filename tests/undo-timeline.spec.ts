@@ -5,6 +5,7 @@ import { create, togglePageView } from "./pages-helpers";
 import { seedSections } from "./helpers/sectionScroll";
 import { chooseSetup, closeDocumentSetup, openDocumentSetup, runFromPalette } from "./helpers/documentSetup";
 import { addSection } from "./helpers/sidebar";
+import { insertFootnote } from "./helpers/research";
 
 // Card B2: the Undo button and the stored history outlive typing, the Projects page and other projects.
 
@@ -211,7 +212,7 @@ for (const letter of ["", "x"])
     await typeAtEnd(page, "Words");
     await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
     await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-    await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+    await insertFootnote(page);
     await expect.poll(() => stored(page, "First")).toMatchObject({ markers: 1, noteCount: 1 });
     await page.getByLabel("Footnote 1 text").first().focus();
     await page.keyboard.press("Backspace");

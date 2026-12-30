@@ -4,7 +4,7 @@ import { openSettings } from "./helpers/settings";
 import { chooseSetup, closeDocumentSetup, openDocumentSetup, setupRow } from "./helpers/documentSetup";
 import { create } from "./pages-helpers";
 
-// J7: Settings > General > My setup lists only the person's own templates.
+// J7: Settings > General > New projects holds the templates of one's own in one row.
 
 const LONG = "A very long template name for a doctoral thesis with many chapters, several appendices and a list of figures";
 const template = (id: string, name: string) => ({
@@ -21,82 +21,77 @@ const seed = (page: Page, templates: unknown[]) =>
 
 const saved = (page: Page) =>
   page.evaluate(() => (JSON.parse(localStorage.getItem("personal-word.templates") ?? "[]") as { name: string }[]).map((t) => t.name));
-/** The names the list offers, read off its Delete buttons. */
-const listed = (dialog: Locator) =>
-  dialog.getByRole("button", { name: /^Delete template / }).evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")!.replace("Delete template ", "")));
-const saveButton = (dialog: Locator) => dialog.getByRole("button", { name: "Save current project as template", exact: true });
+const list = (dialog: Locator) => dialog.getByRole("button", { name: "My templates", exact: true });
+const removeButton = (dialog: Locator) => dialog.getByRole("button", { name: "Delete template", exact: true });
+const addButton = (dialog: Locator) => dialog.getByRole("button", { name: "Make one from this project", exact: true });
+async function choose(page: Page, dialog: Locator, name: string) {
+  await list(dialog).click();
+  await page.getByRole("option", { name, exact: true }).click();
+}
 
 async function projectsPageSettings(page: Page) {
   await page.goto("/");
   return openSettings(page, "General");
 }
 
-test("General lists only the person's own templates", async ({ page }) => {
+test("one row holds the templates: the list of one's own, and Delete beside it", async ({ page }) => {
   await seed(page, FOUR);
-  await create(page, "Only mine");
+  await create(page, "One row");
   const dialog = await openSettings(page, "General");
-  await expect.poll(() => listed(dialog)).toEqual(["Alpha", "Bravo", LONG, "Delta"]);
-  await expect(dialog.locator('[data-group="general:My setup"]').getByRole("heading", { name: "Templates", exact: true })).toBeVisible();
-  // A name reads as a setting's name does.
-  const look = (el: Element) => [getComputedStyle(el).fontSize, getComputedStyle(el).color];
-  expect(await dialog.getByText("Alpha", { exact: true }).evaluate(look)).toEqual(await dialog.locator('[data-setting="template.file"] .settings-label').evaluate(look));
+  const labels = (group: string) => dialog.locator(`[data-group="general:${group}"] .settings-label`);
+  await expect(labels("New projects")).toHaveText(["Blank projects", "My templates"]);
+  await expect(labels("All my settings")).toHaveText(["Another Mac", "Start over"]);
+  await list(dialog).click();
+  const options = await page.getByRole("option").allTextContents();
+  expect(options).toEqual(["Alpha", "Bravo", LONG, "Delta"]);
+  await page.keyboard.press("Escape");
+  await choose(page, dialog, LONG);
+  await expect(removeButton(dialog)).toBeEnabled();
 });
 
-test("Delete removes one template and the others stay", async ({ page }) => {
+test("Delete removes the chosen template and Undo puts it back", async ({ page }) => {
   await seed(page, FOUR);
   await create(page, "Delete one");
   const dialog = await openSettings(page, "General");
-  await dialog.getByRole("button", { name: "Delete template Bravo", exact: true }).click();
-  await expect.poll(() => listed(dialog)).toEqual(["Alpha", LONG, "Delta"]);
+  await choose(page, dialog, "Bravo");
+  await removeButton(dialog).click();
   await expect.poll(() => saved(page)).toEqual(["Alpha", LONG, "Delta"]);
-  // The row just above offers what is left, at once.
-  await dialog.locator('[data-setting="template.file"]').getByRole("button", { name: /Template to save/ }).click();
-  await expect(page.getByRole("option", { name: "Alpha", exact: true })).toBeVisible();
-  await expect(page.getByRole("option", { name: "Bravo", exact: true })).toHaveCount(0);
+  await expect(list(dialog)).toHaveText("Alpha");
+  await expect(dialog.getByRole("status").filter({ hasText: "Deleted the Bravo template." })).toBeVisible();
+  await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => saved(page)).toEqual(["Alpha", LONG, "Delta", "Bravo"]);
+  await expect(list(dialog)).toHaveText("Bravo");
+  await removeButton(dialog).click();
   await page.reload();
   await expect.poll(() => saved(page)).toEqual(["Alpha", LONG, "Delta"]);
 });
 
-test("with no project open the list shows and Save is off", async ({ page }) => {
+test("with no project open the list works and adding is off", async ({ page }) => {
   await seed(page, FOUR.slice(0, 2));
   const dialog = await projectsPageSettings(page);
-  await expect.poll(() => listed(dialog)).toEqual(["Alpha", "Bravo"]);
-  await expect(saveButton(dialog)).toBeDisabled();
+  await choose(page, dialog, "Alpha");
+  await removeButton(dialog).click();
+  await expect.poll(() => saved(page)).toEqual(["Bravo"]);
+  // With the last one the list and its Delete go; Undo stays.
+  await removeButton(dialog).click();
+  await expect(list(dialog)).toHaveCount(0);
+  await expect(removeButton(dialog)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(list(dialog)).toHaveText("Bravo");
+  await expect(addButton(dialog)).toBeDisabled();
 });
 
-test("with no template of one's own, only the heading and Save; Save adds the open project", async ({ page }) => {
+test("the open project becomes a template, and is the one the list then shows", async ({ page }) => {
   await create(page, "First template");
   const dialog = await openSettings(page, "General");
-  const group = dialog.locator('[data-group="general:My setup"]');
-  await expect(group.getByRole("heading", { name: "Templates", exact: true })).toBeVisible();
-  await expect.poll(() => listed(dialog)).toEqual([]);
-  await expect(saveButton(dialog)).toBeEnabled();
-  await saveButton(dialog).click();
+  // No template of one's own, no list.
+  await expect(list(dialog)).toHaveCount(0);
+  await addButton(dialog).click();
   const ask = page.getByRole("dialog", { name: "Save reusable template" });
   await ask.getByLabel("Template name").fill("From this one");
   await ask.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect.poll(() => listed(dialog)).toEqual(["From this one"]);
-});
-
-test('the search link "Templates" lands on the list, from a project', async ({ page }) => {
-  await page.setViewportSize({ width: 850, height: 600 });
-  // Folded by the person: the link opens it.
-  await page.addInitScript(() => localStorage.setItem("personal-word.settingsFolded", JSON.stringify({ "general:My setup": true })));
-  await seed(page, FOUR.slice(0, 1));
-  await create(page, "Search lands");
-  const dialog = await openSettings(page, "Storage");
-  await dialog.getByRole("searchbox", { name: "Search settings" }).fill("template");
-  const link = dialog.getByRole("region", { name: "Search results" }).getByRole("button", { name: "Templates", exact: true });
-  await link.press("Enter");
-  await expect(dialog.getByRole("tab", { name: "General", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(dialog.getByRole("button", { name: "Delete template Alpha", exact: true })).toBeInViewport({ ratio: 1 });
-  await expect(saveButton(dialog)).toBeInViewport({ ratio: 1 });
-  // The list's name stands below the group's stuck name, not under it.
-  const heading = dialog.getByRole("heading", { name: "Templates", exact: true });
-  const stuck = dialog.getByRole("heading", { level: 2, name: "My setup", exact: true });
-  await expect.poll(async () => (await heading.boundingBox())!.y - (await stuck.boundingBox())!.y - (await stuck.boundingBox())!.height).toBeGreaterThanOrEqual(0);
-  // By key, the group's fold button has the keyboard.
-  await expect(stuck.getByRole("button")).toBeFocused();
+  await expect.poll(() => saved(page)).toEqual(["From this one"]);
+  await expect(list(dialog)).toHaveText("From this one");
 });
 
 test("a new project still starts from a template of one's own", async ({ page }) => {
@@ -132,11 +127,11 @@ test("a template saved from an A4 project gives A4 and its separate margins", as
   await left.press("Enter");
   await closeDocumentSetup(page);
   const dialog = await openSettings(page, "General");
-  await saveButton(dialog).click();
+  await addButton(dialog).click();
   const ask = page.getByRole("dialog", { name: "Save reusable template" });
   await ask.getByLabel("Template name").fill("On A4");
   await ask.getByRole("button", { name: /^(Save|Create)$/ }).click();
-  await expect.poll(() => listed(dialog)).toEqual(["On A4"]);
+  await expect.poll(() => saved(page)).toEqual(["On A4"]);
 
   await create(page, "Made from it", "On A4");
   await openDocumentSetup(page, "paper");

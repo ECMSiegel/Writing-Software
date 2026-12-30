@@ -48,7 +48,7 @@ export function ContentsPage({ items, tail, type, layout, pageSettings, template
     if (!due) return null;
     const pages = pageRuns(project, !!traits?.titlePage);
     const sheet = (key: string, onPaginated: (surface: HTMLElement, pages: number) => void, children: ReactNode) => (
-      <PagedSheet key={`${due}|${key}`} layout={layout} settings={pageSettings} templateId={templateId} traits={traits} contentKey={due} onPaginated={onPaginated}>
+      <PagedSheet key={`${due}|${key}`} layout={layout} settings={pageSettings} templateId={templateId} traits={traits} contentKey={due} onPaginated={onPaginated} measuring={notes.length > 0}>
         {children}
       </PagedSheet>
     );
@@ -56,7 +56,7 @@ export function ContentsPage({ items, tail, type, layout, pageSettings, template
       // First, so the notes are measured before the writing is.
       notes.length > 0 && sheet("notes", (surface) => noted(due, surface),
         <FootnoteRows notes={notes} measuring editingId={null} onEdit={() => {}} onEditEnd={() => {}} />),
-      ...pages.runs.map((run, index) => sheet(String(index), (surface, count) => counted(due, index, pages, surface, count),
+      ...pages.runs.map((run, index) => sheet(String(index), (surface, count) => counted(due, project, index, pages, surface, count),
         <ReadDocument content={{ type: "doc", content: run }} numbers={numbers} inline={inline} resolveAsset={resolveAsset} headingLevels="exact" />)),
     ];
   }, [due]);

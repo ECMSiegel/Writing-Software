@@ -102,17 +102,19 @@ for (const how of ["keyboard", "mouse"] as const) {
     if (how === "keyboard") await expect(dialog.getByRole("spinbutton", { name: "Total word goal" })).toBeFocused();
   });
 
-  test(`Clear, a template's Delete and "Delete this look" keep the keyboard (${how})`, async ({ page }) => {
+  test(`Back to standard, a template's Delete and "Delete this look" keep the keyboard (${how})`, async ({ page }) => {
     await seedOwn(page);
     await create(page, "Keeps keyboard");
     const dialog = await openSettings(page, "General");
-    await dialog.getByRole("button", { name: "Use this project's settings", exact: true }).click();
-    const clear = dialog.getByRole("button", { name: "Clear", exact: true });
+    await dialog.getByRole("button", { name: "Start them like this project", exact: true }).click();
+    const clear = dialog.getByRole("button", { name: "Back to standard", exact: true });
     await press(page, clear, how);
     await expect(clear).toBeDisabled();
     await kept(page, how);
 
-    const remove = dialog.getByRole("button", { name: "Delete template Alpha", exact: true });
+    await dialog.getByRole("button", { name: "My templates", exact: true }).click();
+    await page.getByRole("option", { name: "Alpha", exact: true }).click();
+    const remove = dialog.getByRole("button", { name: "Delete template", exact: true });
     await press(page, remove, how);
     await expect(remove).toHaveCount(0);
     await kept(page, how);
@@ -133,7 +135,7 @@ for (const how of ["keyboard", "mouse"] as const) {
   test(`Undo after "Reset everything" keeps the keyboard (${how})`, async ({ page }) => {
     await create(page, "Keeps keyboard");
     const dialog = await openSettings(page, "General");
-    await dialog.getByRole("button", { name: "Reset everything", exact: true }).click();
+    await dialog.getByRole("button", { name: "Reset everything to defaults", exact: true }).click();
     await page.getByRole("dialog").last().locator(".destructive").click();
     const undo = dialog.getByRole("button", { name: "Undo", exact: true });
     await press(page, undo, how);

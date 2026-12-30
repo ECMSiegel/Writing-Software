@@ -165,6 +165,6 @@ test("HTML import says that a note has no marker, and the writer finds that note
   await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
   const panel = page.locator(".research-panel");
   await panel.getByRole("navigation", { name: "Research sections" }).getByRole("button", { name: "Notes", exact: true }).click();
-  await expect(panel.getByRole("heading", { name: "Text-only notes" })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Footnotes without a source" })).toBeVisible();
   await expect.poll(() => panel.locator("textarea").evaluateAll((all) => all.map((one) => (one as HTMLTextAreaElement).value))).toContain("Witness corrected the date.");
 });

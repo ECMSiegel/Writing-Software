@@ -6,6 +6,7 @@
 //! did before 0.6.0. It is self-contained: it does not use `printing.rs`, which is probe code.
 
 use crate::shell::preview_name;
+use tauri::{http::HeaderMap, ipc::InvokeBody};
 
 /// The most bytes one print call may carry (default X11).
 const MAX_PDF_BYTES: usize = 256 * 1024 * 1024;
@@ -28,6 +29,13 @@ pub(crate) fn check_pdf_bytes(bytes: &[u8]) -> Result<(), String> {
 pub(crate) fn check_request(bytes: &[u8], name: &str) -> Result<String, String> {
     check_pdf_bytes(bytes)?;
     preview_name(name)
+}
+
+/// The PDF and the safe file name out of a call, checked.
+fn read_call(body: &InvokeBody, headers: &HeaderMap) -> Result<(Vec<u8>, String), String> {
+    let bytes = crate::sent_bytes(body).unwrap_or_default();
+    let name = check_request(&bytes, &crate::sent_text(headers, "name").unwrap_or_default())?;
+    Ok((bytes.into_owned(), name))
 }
 
 /// What the fallback tries, in order: Preview first, then whatever the Mac opens a PDF with.
@@ -151,10 +159,9 @@ fn open_in_viewer(bytes: &[u8], name: &str) -> Result<(), String> {
 #[tauri::command]
 pub async fn print_pdf(
     app: tauri::AppHandle,
-    bytes: Vec<u8>,
-    name: String,
+    request: tauri::ipc::Request<'_>,
 ) -> Result<String, String> {
-    let name = check_request(&bytes, &name)?;
+    let (bytes, name) = read_call(request.body(), request.headers())?;
 
     #[cfg(target_os = "macos")]
     {
@@ -218,6 +225,51 @@ mod tests {
         let pdf = b"%PDF-1.7\n";
         for bad in ["../x.pdf"] {
             assert!(check_request(pdf, bad).is_err(), "{bad:?} should be refused");
+        }
+    }
+
+    /// A call as the page makes it (src/native/sendBytes.ts): the bytes as the body, the name in a header.
+    fn call(bytes: Vec<u8>, name: &str) -> Result<(Vec<u8>, String), String> {
+        read_call(&bytes.into(), &crate::shell::tests::named(name))
+    }
+
+    #[test]
+    fn a_call_brings_the_very_bytes_and_the_name() {
+        for name in ["My Essay.pdf", "\"Quoted\" 'title'.pdf", " Ünï 書道 العربية.pdf", "🌊👩‍👩‍👧.pdf"] {
+            assert_eq!(call(b"%PDF-1.7\n".to_vec(), name).unwrap(), (b"%PDF-1.7\n".to_vec(), name.to_string()));
+        }
+        for mb in [5, 25] {
+            let mut pdf: Vec<u8> = (0..mb * 1024 * 1024u32).map(|i| (i.wrapping_mul(2654435761) >> 24) as u8).collect();
+            pdf[..5].copy_from_slice(b"%PDF-");
+            assert!(call(pdf.clone(), "a.pdf").unwrap().0 == pdf, "{mb} MB");
+        }
+    }
+
+    #[test]
+    fn a_call_is_refused_with_the_same_sentences() {
+        let refused = |bytes: &[u8], name: &str| call(bytes.to_vec(), name).unwrap_err();
+        assert_eq!(refused(b"", "a.pdf"), "There is nothing to print.");
+        assert_eq!(refused(b"%", "a.pdf"), "Only PDF files can be printed.");
+        let mut huge = b"%PDF-".to_vec();
+        huge.resize(MAX_PDF_BYTES, 0);
+        assert!(check_pdf_bytes(&huge).is_ok());
+        huge.push(0);
+        assert_eq!(refused(&huge, "a.pdf"), "That document is too large to print.");
+        let long = format!("{}.pdf", "x".repeat(117));
+        for name in ["", "../a.pdf", "a/b.pdf", "a\\b.pdf", ".a.pdf", "a\r\nb.pdf", "a", &long] {
+            assert_eq!(refused(b"%PDF-", name), "That file name cannot be opened.", "{name:?}");
+        }
+        // No name, or one that is not what the page writes.
+        assert!(read_call(&b"%PDF-".to_vec().into(), &HeaderMap::new()).is_err());
+        assert!(read_call(&b"%PDF-".to_vec().into(), &[("name".parse().unwrap(), "a.pdf".parse().unwrap())].into_iter().collect()).is_err());
+    }
+
+    #[test]
+    fn the_list_tauri_sends_when_its_quick_way_is_blocked_still_prints() {
+        let named = crate::shell::tests::named("a.pdf");
+        assert_eq!(read_call(&serde_json::json!([37, 80, 68, 70, 45, 255]).into(), &named).unwrap().0, b"%PDF-\xff");
+        for not_bytes in [serde_json::json!({}), serde_json::json!([256]), serde_json::json!("%PDF-")] {
+            assert_eq!(read_call(&not_bytes.into(), &named).unwrap_err(), "There is nothing to print.");
         }
     }
 

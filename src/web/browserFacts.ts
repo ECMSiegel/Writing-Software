@@ -41,36 +41,36 @@ function cameAt(id: string): number | null {
   return brought?.receivedFp && !brought.drive ? brought.revision : readCameIn(id);
 }
 
-/** True while the project is at one of these revisions, at which a copy of it is elsewhere. */
-async function still(id: string, ...revisions: (number | null | undefined)[]): Promise<boolean> {
+/** True while the project stands at one of these revisions, at which a copy of it is elsewhere. */
+const at = (id: string, now: number | undefined, ...copies: (number | null | undefined)[]): boolean =>
   // What waits in the recovery journal was changed since, though the stored revision does not say so.
-  if (revisions.every((r) => r == null) || hasJournal(id)) return false;
-  const now = (await home().loadRaw(id).catch(() => null))?.revision;
-  return now !== undefined && revisions.includes(now);
-}
+  now !== undefined && copies.includes(now) && !hasJournal(id);
 
 /** Nothing was changed since the project was brought in. */
-export const broughtIn = (id: string): Promise<boolean> => still(id, cameAt(id));
+export async function broughtIn(id: string): Promise<boolean> {
+  const came = cameAt(id);
+  return came !== null && at(id, (await home().loadRaw(id).catch(() => null))?.revision, came);
+}
+
+const isWelcome = (id: string) => globalThis.localStorage?.getItem("folio.web.welcomed") === id;
 
 /** The Welcome project (web/welcome.ts) as it was brought in: nothing of the writer's own. */
-export const untouchedWelcome = async (id: string): Promise<boolean> =>
-  globalThis.localStorage?.getItem("folio.web.welcomed") === id && broughtIn(id);
+export const untouchedWelcome = async (id: string): Promise<boolean> => isWelcome(id) && broughtIn(id);
 
 export async function readBrowserFacts(): Promise<BrowserFacts> {
   const [estimate, kept, { projects }] = await Promise.all([storageEstimate(), persisted(), storage.list()]);
-  const welcome = await Promise.all(projects.map(({ id }) => untouchedWelcome(id)));
   return {
     safari: isSafari() && !matchMedia("(display-mode: standalone)").matches,
     online: navigator.onLine,
     estimate,
     persisted: kept,
-    projects: await Promise.all(projects.filter((_, i) => !welcome[i]).map(async ({ id, title, updatedAt }) => {
+    projects: projects.filter((p) => !isWelcome(p.id) || !at(p.id, p.revision, cameAt(p.id))).map(({ id, title, updatedAt, revision }) => {
       // What Drive has confirmed counts as a copy, as one saved by the writer does.
       const kept = driveCopy(id);
       const saved = readLastCopy(id);
       const lastCopy = kept && !(saved && saved.at > kept.at) ? { ...kept, outcome: "saved" as const } : saved;
-      return { title, updatedAt, lastCopy, asBrought: await still(id, cameAt(id), kept?.revision) };
-    })),
+      return { title, updatedAt, lastCopy, asBrought: at(id, revision, cameAt(id), kept?.revision) };
+    }),
   };
 }
 

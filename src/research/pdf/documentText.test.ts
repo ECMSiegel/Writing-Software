@@ -1,6 +1,6 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString, StandardFonts } from "pdf-lib";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { documentTextFromPages, forgetDocumentText, loadDocumentText, MAX_CACHED_DOCUMENTS } from "./documentText";
+import { documentTextFromPages, forgetDocumentText, forgetProjectText, loadDocumentText } from "./documentText";
 import { buildPageText } from "./pageText";
 import { hyphenPdf, labelledPdf, textPdf } from "./testPdfs";
 
@@ -103,29 +103,56 @@ describe("the text cache", () => {
     expect(calls).toEqual(["same"]);
   });
 
-  it("drops the oldest document after eight", async () => {
+  it("reads nine and more PDFs once, however often they are searched", async () => {
     const { readBytes, calls } = reader(await textPdf([[SENTENCE]]));
-    const ids = Array.from({ length: MAX_CACHED_DOCUMENTS + 1 }, (_, i) => `doc-${i}`);
-    for (const id of ids) await loadDocumentText("p", id, { readBytes });
-    expect(calls).toHaveLength(9);
-    await loadDocumentText("p", ids[8], { readBytes });
-    expect(calls).toHaveLength(9); // newest is still kept
-    await loadDocumentText("p", ids[1], { readBytes });
-    expect(calls).toHaveLength(9); // second oldest is still kept
-    await loadDocumentText("p", ids[0], { readBytes });
-    expect(calls).toHaveLength(10); // the oldest was dropped and is read again
+    for (let round = 0; round < 3; round++) for (let i = 0; i < 12; i++) await loadDocumentText("p", `doc-${i}`, { readBytes });
+    expect(calls).toHaveLength(12);
+  });
+
+  /** Room for ten PDFs of one such page. */
+  const limited = { keepBytes: 10 * buildPageText(0, [{ str: SENTENCE, hasEOL: false, transform: [12, 0, 0, 12, 72, 700], width: 100, height: 12 }], { width: 612, height: 792 }).bytes };
+
+  it("drops the oldest document when more is kept than allowed", async () => {
+    const { readBytes, calls } = reader(await textPdf([[SENTENCE]]));
+    for (let i = 0; i < 11; i++) await loadDocumentText("p", `doc-${i}`, { readBytes, ...limited });
+    expect(calls).toHaveLength(11);
+    await loadDocumentText("p", "doc-10", { readBytes, ...limited });
+    await loadDocumentText("p", "doc-1", { readBytes, ...limited });
+    expect(calls).toHaveLength(11); // the newest and the second oldest are still kept
+    await loadDocumentText("p", "doc-0", { readBytes, ...limited });
+    expect(calls).toHaveLength(12); // the oldest was dropped and is read again
   });
 
   it("keeps the document read most recently when it drops one", async () => {
     const { readBytes, calls } = reader(await textPdf([[SENTENCE]]));
-    for (let i = 0; i < MAX_CACHED_DOCUMENTS; i++) await loadDocumentText("p", `doc-${i}`, { readBytes });
-    await loadDocumentText("p", "doc-0", { readBytes }); // read again: now the newest
-    await loadDocumentText("p", "doc-new", { readBytes }); // drops doc-1, not doc-0
+    for (let i = 0; i < 10; i++) await loadDocumentText("p", `doc-${i}`, { readBytes, ...limited });
+    await loadDocumentText("p", "doc-0", { readBytes, ...limited }); // read again: now the newest
+    await loadDocumentText("p", "doc-new", { readBytes, ...limited }); // drops doc-1, not doc-0
     const before = calls.length;
-    await loadDocumentText("p", "doc-0", { readBytes });
+    await loadDocumentText("p", "doc-0", { readBytes, ...limited });
     expect(calls).toHaveLength(before);
-    await loadDocumentText("p", "doc-1", { readBytes });
+    await loadDocumentText("p", "doc-1", { readBytes, ...limited });
     expect(calls).toHaveLength(before + 1);
+  });
+
+  it("keeps the last eight documents however long they are", async () => {
+    const { readBytes, calls } = reader(await textPdf([[SENTENCE]]));
+    for (let i = 0; i < 9; i++) await loadDocumentText("p", `doc-${i}`, { readBytes, keepBytes: 1 });
+    for (let i = 1; i < 9; i++) await loadDocumentText("p", `doc-${i}`, { readBytes, keepBytes: 1 });
+    expect(calls).toHaveLength(9);
+    await loadDocumentText("p", "doc-0", { readBytes, keepBytes: 1 });
+    expect(calls).toHaveLength(10);
+  });
+
+  it("lets go of what a closed project read, and of nothing else", async () => {
+    const { readBytes, calls } = reader(await textPdf([[SENTENCE]]));
+    await loadDocumentText("closed", "a", { readBytes });
+    await loadDocumentText("open", "b", { readBytes });
+    forgetProjectText("closed");
+    await loadDocumentText("open", "b", { readBytes });
+    expect(calls).toEqual(["a", "b"]);
+    await loadDocumentText("closed", "a", { readBytes });
+    expect(calls).toEqual(["a", "b", "a"]);
   });
 
   it("forgets one document, or all of them", async () => {

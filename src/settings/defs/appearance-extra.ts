@@ -1,7 +1,8 @@
+import { caretColour } from "./surface";
 import { createElement } from "react";
 import { Dropdown } from "../../components/Dropdown";
 import { ColourField } from "../../components/controls/ColourField";
-import { applyAppearanceControls, HEX, isDark, type AppearanceControls } from "../../looks/controls";
+import { applyAppearanceControls, caretOn, HEX, isDark, paperFor, type AppearanceControls } from "../../looks/controls";
 import { applyLook, resolveLook } from "../../looks/looks";
 import { lookId } from "./look";
 import { defineSetting, onSettingsChange, parseBool, readSetting } from "../store";
@@ -76,13 +77,17 @@ export const density = defineSetting<AppearanceControls["density"]>({
 });
 
 export function applyAppearanceExtras(root: HTMLElement, theme = root.dataset.theme): void {
-  for (const token of ["--page-text", "--page-muted", "--page-scheme", "--comment-hl-selected"]) root.style.removeProperty(token);
+  for (const token of ["--page-text", "--page-muted", "--page-scheme", "--comment-hl-selected", "--caret-colour"]) root.style.removeProperty(token);
   applyLook(root, resolveLook(readSetting(lookId)), theme === "dark" || theme === "light" ? theme : "system");
   const values: AppearanceControls = {
     accent: readSetting(accent), page: readSetting(pageColour), desk: readSetting(deskColour),
     whiteInDark: readSetting(pageWhiteInDark), scale: readSetting(textScale), density: readSetting(density),
   };
-  applyAppearanceControls(root, values, isDark(theme), root.style.getPropertyValue("--paper"));
+  const paper = root.style.getPropertyValue("--paper");
+  applyAppearanceControls(root, values, isDark(theme), paper);
+  const page = root.style.getPropertyValue("--page").trim();
+  const caret = caretOn(readSetting(caretColour), HEX.test(page) ? page : paperFor(isDark(theme), paper));
+  if (caret) root.style.setProperty("--caret-colour", caret);
 }
 
 const apply = () => { if (typeof document !== "undefined") applyAppearanceExtras(document.documentElement); };

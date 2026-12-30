@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   browserAssetStore as _unused,
   collectAssetIds,
@@ -82,7 +82,52 @@ describe("saved page-copy assets", () => {
   });
 });
 
+/** Runs `test` in a web view without its own base64 (macOS 15.0 and 15.1), or with this stand-in for it. */
+function withOwnBase64(own: ((this: Uint8Array) => string) | undefined, test: () => void) {
+  const had = Object.getOwnPropertyDescriptor(Uint8Array.prototype, "toBase64");
+  delete (Uint8Array.prototype as { toBase64?: unknown }).toBase64;
+  if (own) Object.defineProperty(Uint8Array.prototype, "toBase64", { value: own, configurable: true });
+  try {
+    test();
+  } finally {
+    delete (Uint8Array.prototype as { toBase64?: unknown }).toBase64;
+    if (had) Object.defineProperty(Uint8Array.prototype, "toBase64", had);
+  }
+}
+const noise = (length: number) => {
+  const b = new Uint8Array(length);
+  for (let i = 0, seed = 7; i < length; i++) b[i] = (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 24;
+  return b;
+};
+
 describe("base64", () => {
+  it("lets the web view make the text when it can", () => {
+    const encoded = vi.spyOn(globalThis, "btoa");
+    const own = vi.fn(function (this: Uint8Array) {
+      return Buffer.from(this).toString("base64");
+    });
+    withOwnBase64(own, () => expect(toBase64(noise(100_000))).toBe(Buffer.from(noise(100_000)).toString("base64")));
+    expect(own).toHaveBeenCalledTimes(1);
+    expect(encoded).not.toHaveBeenCalled();
+    encoded.mockRestore();
+  });
+  it("otherwise makes the same text for every length, a piece at a time and not letter by letter", () => {
+    const pieces = vi.spyOn(String, "fromCharCode");
+    withOwnBase64(undefined, () => {
+      const piece = 0x6000;
+      const lengths = [0, 1, 2, 3, 4, 5, 255, 256, 25 * 1024 * 1024];
+      for (const n of [piece, 2 * piece, 7 * piece]) lengths.push(n - 2, n - 1, n, n + 1, n + 2);
+      const all = noise(Math.max(...lengths));
+      for (const n of lengths) {
+        pieces.mockClear();
+        // A part of a longer run of bytes, as a picture inside a file is.
+        const part = all.subarray(all.length - n);
+        expect(toBase64(part) === Buffer.from(part).toString("base64"), `${n} bytes`).toBe(true);
+        expect(pieces.mock.calls.length).toBeLessThanOrEqual(Math.ceil(n / piece));
+      }
+    });
+    pieces.mockRestore();
+  });
   it("round trips ~3 MB without stack overflow", () => {
     const big = new Uint8Array(3 * 1024 * 1024 + 1);
     for (let i = 0; i < big.length; i++) big[i] = (i * 31 + 7) & 255;

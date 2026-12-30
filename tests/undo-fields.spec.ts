@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { seedSections } from "./helpers/sectionScroll";
 import { openDocumentSetup } from "./helpers/documentSetup";
 import { create } from "./pages-helpers";
+import { insertFootnote } from "./helpers/research";
 
 // Card B3: a text field over the writing keeps its own undo and redo. Neither the words on the page nor the saved
 // project move, by the key and from the Edit menu, also when the field has nothing left to undo.
@@ -52,7 +53,7 @@ const pageSetup = async (page: Page) => {
 };
 const insertNote = async (page: Page) => {
   await research(page, "Notes");
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
 };
 const FIELDS: Record<string, (page: Page) => Promise<Locator>> = {
   "Page header": async (page) => {

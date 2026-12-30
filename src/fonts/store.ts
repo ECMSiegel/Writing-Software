@@ -1,5 +1,6 @@
 // Added fonts: native SQLite in Writing Software and IndexedDB in browser preview.
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { sendBytes } from "../native/sendBytes";
 import { readFontInfo } from "./fontInfo";
 import type { UserFont } from "./types";
 
@@ -42,7 +43,7 @@ export async function addUserFont(file: File): Promise<UserFont> {
   if (existing.some((font) => font.family.toLowerCase() === info.family.toLowerCase() && font.style === info.style)) {
     throw new Error("That font is already added");
   }
-  if (isTauri()) return invoke<UserFont>("font_add", { fileName: file.name, family: info.family, style: info.style, data: Array.from(bytes) });
+  if (isTauri()) return sendBytes<UserFont>("font_add", bytes, { fileName: file.name, family: info.family, style: info.style });
   const meta: UserFont = {
     id: `${info.family.trim().toLowerCase().replaceAll(" ", "-")}-${info.style}`,
     family: info.family,
@@ -73,7 +74,7 @@ export async function removeUserFont(id: string): Promise<void> {
 }
 
 export async function userFontBytes(id: string): Promise<Uint8Array> {
-  if (isTauri()) return new Uint8Array(await invoke<number[]>("font_read", { id }));
+  if (isTauri()) return new Uint8Array(await invoke<ArrayBuffer>("font_read", { id }));
   const font = (await allStored()).find((item) => item.meta.id === id);
   if (!font) throw new Error("That font is not in the font list");
   return font.bytes;

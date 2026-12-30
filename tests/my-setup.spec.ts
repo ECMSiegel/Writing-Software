@@ -16,7 +16,7 @@ async function resetRow(page: Page, id: string) {
 }
 async function chooseFile(page: Page, button: string, name: string, text: string) {
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: button }).click();
+  await page.getByRole("button", { name: button, exact: true }).click();
   await (await chooser).setFiles({ name, mimeType: "application/json", buffer: Buffer.from(text) });
 }
 
@@ -30,7 +30,7 @@ test("save a setup, reset the settings, load it, and the values return", async (
   await page.getByRole("tab", { name: "General", exact: true }).click();
 
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Save..." }).click();
+  await page.getByRole("button", { name: "Copy settings to a file...", exact: true }).click();
   const saved = await download;
   expect(saved.suggestedFilename()).toMatch(/\.pwsetup$/);
   const text = readFileSync((await saved.path())!, "utf8");
@@ -45,9 +45,9 @@ test("save a setup, reset the settings, load it, and the values return", async (
   await page.getByRole("tab", { name: "General", exact: true }).click();
   await expect(page.getByLabel("When Writing Software opens")).toContainText("Show the Projects page");
 
-  await chooseFile(page, "Load...", "mine.pwsetup", text);
+  await chooseFile(page, "Bring settings in...", "mine.pwsetup", text);
   // Settings is always a dialog, so the block keeps its own note and Undo.
-  await expect(page.locator('[data-setting="setup.file"]').locator(".settings-status")).toHaveText("Setup loaded.");
+  await expect(page.locator('[data-setting="setup.file"]').locator(".settings-status")).toHaveText("Settings brought in.");
   await expect(page.locator('[data-setting="setup.file"]').getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect(page.getByLabel("When Writing Software opens")).toContainText("Reopen the last project and its tabs");
   expect(await restoreTabs(page)).toBe("true");
@@ -58,10 +58,10 @@ test("a bad setup file changes nothing and says why", async ({ page }) => {
   await create(page, "Setup refuse");
   await openSettings(page, "General");
   const setup = page.locator(".settings-section").filter({
-    has: page.getByRole("button", { name: "Save..." }),
+    has: page.getByRole("button", { name: "Copy settings to a file...", exact: true }),
   });
   const before = await page.evaluate(() => JSON.stringify({ ...localStorage }));
-  await chooseFile(page, "Load...", "bad.pwsetup",
+  await chooseFile(page, "Bring settings in...", "bad.pwsetup",
     JSON.stringify({ format: "personal-word-setup", version: 2, settings: {}, shortcuts: {}, looks: [] }));
   await expect(setup.locator(".settings-status")).toContainText("Nothing was changed. This setup was saved by a newer version");
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).toBe(before);
@@ -83,13 +83,13 @@ test("this project's page and export settings become the start of new projects",
   // A Screenplay source (single spacing, monospace): values Blank (1.5, sans) and Chicago (double) do not have.
   expect((await makeProject(page, "Screenplay", "Defaults source"))?.lineSpacing).toBe(1);
   await openSettings(page, "General");
-  await page.getByRole("button", { name: "Use this project's settings" }).click();
+  await page.getByRole("button", { name: "Start them like this project" }).click();
   const saved = (await settingsMap(page))["newProject.defaults"];
   expect(saved.documentSettings.lineSpacing).toBe(1);
   expect(saved.pageLayout.mode).toBe("pages");
-  await page.getByRole("button", { name: "Clear" }).click();
+  await page.getByRole("button", { name: "Back to standard" }).click();
   expect((await settingsMap(page))["newProject.defaults"]).toEqual({});
-  await page.getByRole("button", { name: "Use this project's settings" }).click();
+  await page.getByRole("button", { name: "Start them like this project" }).click();
   await page.keyboard.press("Escape");
   // Blank takes the saved single spacing and font.
   expect(await makeProject(page, "Blank", "Defaults target")).toMatchObject({ lineSpacing: 1, font: "mono" });
@@ -119,14 +119,28 @@ const state = (page: Page) => page.evaluate(() => ({
   looks: localStorage.getItem("folio.workspace.looks"),
 }));
 
-test("a setup file over 1 MB says it is too large", async ({ page }) => {
+test("a setup file that holds only shortcuts leaves the chosen accent colour on", async ({ page }) => {
+  await create(page, "Setup keys only");
+  const accent = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--accent-plain"));
+  await openSettings(page, "Appearance");
+  await page.getByRole("button", { name: "Accent colour", exact: true }).click();
+  await page.getByRole("option", { name: "Custom", exact: true }).click();
+  await page.locator('[data-setting="accent"] input[type="color"]').fill("#123456");
+  await expect.poll(accent).toBe("#123456");
+  await page.getByRole("tab", { name: "General", exact: true }).click();
+  await chooseFile(page, "Bring settings in...", "keys.pwsetup", JSON.stringify({ format: "personal-word-setup", version: 1, settings: {}, shortcuts: {}, looks: [] }));
+  await expect(page.getByText("Settings brought in.")).toBeVisible();
+  expect(await accent()).toBe("#123456");
+});
+
+test("a setup file over 10 MB says it is too large", async ({ page }) => {
   await create(page, "Setup large");
   await openSettings(page, "General");
   const setup = page.locator(".settings-section").filter({
-    has: page.getByRole("button", { name: "Save..." }),
+    has: page.getByRole("button", { name: "Copy settings to a file...", exact: true }),
   });
-  await chooseFile(page, "Load...", "big.pwsetup", " ".repeat(1_100_000));
-  await expect(setup.locator(".settings-status")).toHaveText("Nothing was changed. The file is over 1 MB.");
+  await chooseFile(page, "Bring settings in...", "big.pwsetup", " ".repeat(10_100_000));
+  await expect(setup.locator(".settings-status")).toHaveText("Nothing was changed. The file is over 10 MB.");
 });
 
 test("save and load a look", async ({ page }) => {
@@ -142,44 +156,42 @@ test("save and load a look", async ({ page }) => {
   expect(stored[0].darkTokens).toEqual({ "--paper": "#111122" });
 });
 
-test("save and load a template", async ({ page }) => {
-  await create(page, "Template file");
-  await openSettings(page, "General");
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Save template..." }).click();
-  expect((await download).suggestedFilename()).toMatch(/\.pwtemplate$/);
-  const template = { name: "Thesis", description: "Chapters.", sections: [{ title: "Chapter 1", content: { type: "doc", content: [{ type: "paragraph" }] } }] };
-  await chooseFile(page, "Load a template...", "t.pwtemplate", JSON.stringify({ format: "personal-word-template", version: 1, template }));
-  const said = page.locator('[data-setting="template.file"] .settings-status');
-  await expect(said).toContainText("Loaded the Thesis template");
-  // App.tsx's own listener stores it: it lands in saved templates and in the list under My setup.
-  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem("personal-word.templates") ?? "[]") as { name: string }[]).map((t) => t.name))).toContain("Thesis");
-  await expect(page.getByRole("button", { name: "Delete template Thesis", exact: true })).toBeVisible();
-});
-
-// CR2: an APA template keeps its citation style through save, load and a new project.
-test("an APA project saved as a template, to a file and back, starts an APA project", async ({ page }) => {
+// The settings file is the one way to another Mac, so it carries the templates of one's own.
+// CR2: an APA template keeps its citation style on the way.
+test("own templates travel in the settings file, once, and Undo takes back only what it brought", async ({ page }) => {
+  const names = () => page.evaluate(() => (JSON.parse(localStorage.getItem("personal-word.templates") ?? "[]") as { name: string }[]).map((t) => t.name));
   await create(page, "APA source", "APA 7 student paper");
   await openSettings(page, "General");
-  await page.getByRole("button", { name: "Save current project as template", exact: true }).click();
+  await page.getByRole("button", { name: "Make one from this project", exact: true }).click();
   const ask = page.getByRole("dialog", { name: "Save reusable template" });
   await ask.getByLabel("Template name").fill("My APA");
   await ask.getByRole("button", { name: /^(Save|Create)$/ }).click();
   await expect(ask).toHaveCount(0);
-
-  await page.reload();
-  await openSettings(page, "General");
-  await page.getByRole("button", { name: /Template to save/ }).click();
-  await page.getByRole("option", { name: "My APA", exact: true }).click();
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Save template..." }).click();
-  const file = JSON.parse(readFileSync((await (await download).path())!, "utf8"));
-  expect(file.template.citationStyle).toBe("apa");
+  await page.getByRole("button", { name: "Copy settings to a file...", exact: true }).click();
+  const text = readFileSync((await (await download).path())!, "utf8");
+  expect(JSON.parse(text).templates.map((t: { name: string; citationStyle: string }) => [t.name, t.citationStyle])).toEqual([["My APA", "apa"]]);
 
-  file.template.name = "Loaded APA";
-  await chooseFile(page, "Load a template...", "apa.pwtemplate", JSON.stringify(file));
-  await expect(page.locator('[data-setting="template.file"] .settings-status')).toContainText("Loaded the Loaded APA template");
-  await create(page, "From the file", "Loaded APA");
+  // Where the template already is, it is not added again.
+  await chooseFile(page, "Bring settings in...", "mine.pwsetup", text);
+  const block = page.locator('[data-setting="setup.file"]');
+  await expect(block.locator(".settings-status")).toHaveText("Settings brought in.");
+  expect(await names()).toEqual(["My APA"]);
+
+  // The other Mac: no template yet.
+  await page.getByRole("button", { name: "Delete template", exact: true }).click();
+  await expect.poll(names).toEqual([]);
+  await expect(page.getByRole("button", { name: "My templates", exact: true })).toHaveCount(0);
+  await chooseFile(page, "Bring settings in...", "mine.pwsetup", text);
+  await expect.poll(names).toEqual(["My APA"]);
+  await expect(page.getByRole("button", { name: "My templates", exact: true })).toHaveText("My APA");
+  await block.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(names).toEqual([]);
+  await expect(page.getByRole("button", { name: "My templates", exact: true })).toHaveCount(0);
+
+  await chooseFile(page, "Bring settings in...", "mine.pwsetup", text);
+  await expect.poll(names).toEqual(["My APA"]);
+  await create(page, "From the file", "My APA");
   const styleOf = () => page.evaluate(() => Object.keys(localStorage)
     .filter((key) => key.startsWith("folio.preview.project."))
     .map((key) => JSON.parse(localStorage.getItem(key)!))
@@ -240,17 +252,17 @@ test("in the Projects-page Settings dialog, Setup loaded shows its Undo in the d
   const block = dialog.locator('[data-setting="setup.file"]');
   await expect(block).toBeVisible();
   const before = await state(page);
-  await chooseFile(page, "Load...", "friend.pwsetup", INCOMING);
+  await chooseFile(page, "Bring settings in...", "friend.pwsetup", INCOMING);
   await expect.poll(async () => (await state(page)).settings["focus.hideToolbar"]).toBe(true);
   await expect(block.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
-  await expect(block.locator(".settings-status")).toHaveText("Setup loaded.");
-  await expect(page.locator(".notice").filter({ hasText: "Setup loaded." })).toHaveCount(0);
+  await expect(block.locator(".settings-status")).toHaveText("Settings brought in.");
+  await expect(page.locator(".notice").filter({ hasText: "Settings brought in." })).toHaveCount(0);
   await block.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(block.locator(".settings-status")).toHaveText("Setup put back as it was.");
+  await expect(block.locator(".settings-status")).toHaveText("Settings put back as they were.");
   const after = await state(page);
   expect(after.settings["focus.hideToolbar"]).toBe(false);
   expect(after.settings["look.id"]).toBe("mine");
   expect(JSON.parse(after.shortcuts!)).toEqual(SWAP);
   expect(after.looks).toBe(before.looks);
-  await expect(page.locator(".notice").filter({ hasText: "Setup put back" })).toHaveCount(0);
+  await expect(page.locator(".notice").filter({ hasText: "Settings put back" })).toHaveCount(0);
 });

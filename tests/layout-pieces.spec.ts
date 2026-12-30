@@ -18,10 +18,10 @@ const grip = (hidden: boolean) => svg('<path d="M9 5v14M15 5v14"/>', 16, hidden 
 
 // The markup ModalFrame draws.
 const brand = `<div class="eyebrow dialog-brand" role="img" aria-label="Writing Software">${circle}</div>`;
-const closeX = `<button type="button" class="dialog-close icon-grow slot flush-end" aria-label="Close">${x16}</button>`;
+const closeX = `<button type="button" class="dialog-close icon-grow slot" aria-label="Close">${x16}</button>`;
 const large = (size: string, title: string, lead: string, aside: string, body: string, pinned = false) =>
   `<div class="modal-backdrop${pinned ? " is-pinned" : ""}"><div class="dialog dialog-${size} stack gap-5" role="dialog">${brand}` +
-  `<div class="dialog-head">${lead}<h2 id="t">${title}</h2><div class="dialog-aside">${aside}</div>${closeX}</div>${body}</div></div>`;
+  `<div class="dialog-head">${lead}<h2 id="t">${title}</h2><div class="dialog-aside">${aside}</div></div>${closeX}${body}</div></div>`;
 const rows = (count: number, text: string) =>
   Array.from({ length: count }, (_, i) => `<div class="row"><span class="row-label">${text} ${i + 1}</span></div>`).join("");
 
@@ -46,7 +46,7 @@ const printing = large("preview", "Print", "", '<button class="primary" id="save
 const LONG_NAME = "A project with a very long name that goes on and on, Chapter drafts and the appendix " + "Unbrokenwordthatcannotbreakanywhereatall_".repeat(2);
 const choice = (size: "normal" | "medium") => {
   const row = (name: string, note: string) => `<div class="choice-row" role="listitem"><div class="choice-text"><span>${name}</span><span class="quiet-note">${note}</span></div><div class="choice-actions"><button class="settings-text-action">Save a copy</button><button class="text-danger">Remove</button></div></div>`;
-  return `<div class="modal-backdrop"><div class="dialog dialog-${size} stack gap-5" role="dialog">${brand}<h2 id="t">Remove everything</h2><p class="dialog-body">These projects are only in this browser.</p><div class="choice-list stack gap-2" role="list">${row("Short", "Last copy 3 December")}${row(LONG_NAME, "Never saved")}${row("Third project", "Last copy today")}</div><p role="status" class="dialog-result visually-hidden"></p><div class="dialog-actions cluster gap-4"><button>Cancel</button><button class="primary destructive">Remove everything</button></div><button type="button" class="dialog-close icon-grow" aria-label="Close">${x16}</button></div></div>`;
+  return `<div class="modal-backdrop"><div class="dialog dialog-${size} stack gap-5" role="dialog">${brand}<h2 id="t">Remove everything</h2><p class="dialog-body">These projects are only in this browser.</p><div class="choice-list stack gap-2" role="list">${row("Short", "Last copy 3 December")}${row(LONG_NAME, "Never saved")}${row("Third project", "Last copy today")}</div><p role="status" class="dialog-result visually-hidden"></p><div class="dialog-actions cluster gap-4"><button>Cancel</button><button class="primary destructive">Remove everything</button></div><button type="button" class="dialog-close icon-grow slot" aria-label="Close">${x16}</button></div></div>`;
 };
 
 const panelRows = Array.from({ length: 30 }, (_, i) => `<div class="field-row plain"><span class="row-label">Row ${i + 1}</span><input type="number" class="number-field" value="${i}"></div>`).join("");
@@ -150,19 +150,19 @@ async function centres(page: Page, selectors: string[]) {
   return f.list;
 }
 
-/** The window's header: groups inside it, nothing on top of anything, title, controls and X on one centre line. */
+/** The window's header: groups inside it, nothing on top of anything, title and controls on one centre line, the X in the corner over it. */
 async function headFaults(page: Page) {
   const f = faults();
   const head = await box(page, ".dialog-head");
   const parts = await boxes(page, ".dialog-head > h2, .dialog-head > button, .dialog-aside button, .dialog-aside input, .dialog-aside span");
-  const close = await box(page, ".dialog-head > .dialog-close");
+  const close = await box(page, ".dialog > .dialog-close");
+  f.same(close.cy, (await box(page, ".dialog-brand svg")).cy, "the X stands level with the logo");
+  f.check(close.bottom <= Math.min(...parts.map((p) => p.top)) + 0.5, "the X stands on the header row");
   parts.forEach((a, i) => {
-    // The X hangs into the padding by half its slot (.flush-end).
-    const over = a.left === close.left && a.top === close.top ? 4 : 0;
-    f.check(a.left >= head.left - 0.5 && a.right <= head.right + over + 0.5, `part ${i} leaves the header sideways`);
+    f.check(a.left >= head.left - 0.5 && a.right <= head.right + 0.5, `part ${i} leaves the header sideways`);
     parts.slice(i + 1).forEach((b, j) => f.check(!overlapping(a, b), `parts ${i} and ${i + j + 1} overlap`));
   });
-  return [...f.list, ...(await centres(page, [".dialog-head > h2", ".dialog-aside", ".dialog-head > .dialog-close"]))];
+  return [...f.list, ...(await centres(page, [".dialog-head > h2", ".dialog-aside"]))];
 }
 
 async function grandHeight(page: Page, want: number) {
@@ -353,7 +353,7 @@ test("the grand window: one centre line, a capped height, a fixed top", async ({
   for (const [width, height, want] of [[1440, 900, 800], [1240, 840, 760], [1440, 700, 620]]) {
     await page.setViewportSize({ width, height });
     await show(page, grand);
-    expect(await centres(page, ["#t", "#search", ".dialog-close"])).toEqual([]);
+    expect(await centres(page, ["#t", "#search"])).toEqual([]);
     expect((await box(page, "#search")).height).toBe(32);
     expect(await grandHeight(page, want)).toEqual([]);
     const top = (await box(page, ".dialog-grand")).top;
@@ -366,7 +366,7 @@ test("the grand window: one centre line, a capped height, a fixed top", async ({
 test("the preview window: header on one line, height at the cap, the page box keeps its width", async ({ page }) => {
   await start(page);
   await show(page, preview);
-  expect(await centres(page, ["#back", "#t", "#pageBox", "#save", ".dialog-close"])).toEqual([]);
+  expect(await centres(page, ["#back", "#t", "#pageBox", "#save"])).toEqual([]);
   expect((await box(page, ".dialog-preview")).height).toBeCloseTo(800, 0);
   const inDialog = (await box(page, "#pageBox")).width;
   expect(inDialog).toBeCloseTo(57, 0);
@@ -697,11 +697,11 @@ test("number box, text button and dropdown look as in Settings wherever they sta
 
 // ---- controls: each fault is put into the live page and must be reported -------------------------------------
 
-test("control: a header at flex-start loses its centre line", async ({ page }) => {
+test("control: a search box pushed down leaves the centre line", async ({ page }) => {
   await start(page);
   await show(page, grand);
-  await page.addStyleTag({ content: ".dialog-head { align-items: flex-start !important; }" });
-  expect(await centres(page, ["#t", "#search", ".dialog-close"])).not.toEqual([]);
+  await page.addStyleTag({ content: ".dialog-aside { margin-top: 6px !important; }" });
+  expect(await centres(page, ["#t", "#search"])).not.toEqual([]);
 });
 
 test("control: a grand window with no cap is not 620 px high in a short window", async ({ page }) => {

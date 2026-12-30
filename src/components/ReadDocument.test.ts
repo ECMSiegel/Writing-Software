@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { JSONContent } from "@tiptap/react";
+import { drawnSizes } from "../assets/pictures";
 import { ReadDocument } from "./ReadDocument";
 
 const ID = "a".repeat(64);
@@ -176,4 +177,11 @@ describe("ReadDocument node rendering", () => {
     expect(tags("exact")).toEqual(["<h1", "<h2", "<h3", "<h4", "<h5", "<h6"]);
     expect(tags()).toEqual(["<h2", "<h3", "<h3", "<h3", "<h3", "<h3"]);
   });
+});
+
+it("keeps the room of a picture seen before only when the picture can come: a saved version reads none", () => {
+  drawnSizes.set("seen", { width: 600, height: 400 });
+  const content = { type: "doc", content: [{ type: "image", attrs: { assetId: "seen", alt: "A map" } }] };
+  expect(render(content)).toContain("A map");
+  expect(render(content, async () => null)).toContain("aspect-ratio:600 / 400");
 });

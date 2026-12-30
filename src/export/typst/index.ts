@@ -4,11 +4,11 @@
 // A failure reaches the writer as one of two fixed sentences followed by the engine's reason in brackets
 // ("(compile: ...)", at most 160 characters); the full text also goes to `error.cause` and the console.
 import { invoke } from "@tauri-apps/api/core";
+import { toBase64 } from "../../assets/assets";
 import type { AssetId, PendingAsset } from "../../assets/types";
 import { withApaFormatting } from "../apaExport";
 import { documentBlocks, type ExportProject } from "../document";
 import { defaultFontSource, type ExportFontSource } from "../fontSource";
-import { bytesToBase64 } from "./bytes";
 import { typstData } from "./data";
 import { planFonts } from "./fonts";
 
@@ -47,8 +47,8 @@ export async function exportTypstPdf(
     const { data, images } = typstData(project, assets, plan, { model });
     const answer = await invoke<ArrayBuffer>("typst_pdf", {
       data: JSON.stringify(data),
-      images: images.map(bytesToBase64),
-      fonts: faces.map(bytesToBase64),
+      images: images.map(toBase64),
+      fonts: faces.map(toBase64),
     });
     // Four bytes, then the PDF: the pages before the body, big-endian, or all ones when the engine cannot tell.
     // (Tauri hands over a plain list of numbers instead when its own address cannot be fetched.)

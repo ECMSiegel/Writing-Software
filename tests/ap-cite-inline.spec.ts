@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { create as newProject, setPageView } from "./pages-helpers";
-import { chooseCitationStyle, openResearch } from "./helpers/research";
+import { chooseCitationStyle, openResearch, insertFootnote } from "./helpers/research";
 
 // AP-10: under APA a citation is drawn in the sentence ("(Okafor, 2019)") before the full stop, only free
 // footnotes are numbered, and switching style never re-creates the editor (its undo history stays).
@@ -42,7 +42,7 @@ async function citeBeforeFullStop(page: Page, title: string) {
 
 async function addFreeNote(page: Page) {
   await page.locator(".research-tabs").getByRole("button", { name: "Notes", exact: true }).click();
-  await page.getByRole("button", { name: "Insert footnote at cursor" }).click();
+  await insertFootnote(page);
 }
 
 test("APA: the citation reads in the sentence before the full stop, free notes are numbered, Chicago gives it back, undo survives", async ({ page }) => {

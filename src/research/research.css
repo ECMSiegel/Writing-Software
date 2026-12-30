@@ -50,7 +50,7 @@
 .research-panel *::after {
   box-sizing: border-box;
 }
-.research-panel button:where(:not(.fold-row)) {
+.research-panel button:where(:not(.fold-row, .slot)) {
   font: inherit;
   font-size: var(--type-body);
   color: var(--accent);
@@ -241,7 +241,7 @@
 .source-item {
   border-bottom: 1px solid var(--line);
 }
-/* The rule over Citations and notes closes the list, so there is no second line just above it. */
+/* The rule over Citation style closes the list, so there is no second line just above it. */
 .source-item:last-child {
   border-bottom: 0;
 }
@@ -305,7 +305,6 @@
   display: flex;
   align-items: center;
   min-height: 44px;
-  padding: 0 var(--space-3);
 }
 .source-pdf-field .drop-target-label {
   left: auto;
@@ -408,11 +407,27 @@
   overflow-wrap: anywhere;
 }
 
-/* Wave 9 C1: an open source reads Source / Citation / More details / Used in. */
+/* An open source reads Details (More details at its end) / Citation / Used in. */
 .source-more > summary {
-  color: var(--accent);
+  color: var(--muted);
+  font-size: var(--type-small);
   padding: var(--space-1) 0;
   cursor: default;
+  list-style: none;
+}
+.source-more > summary::-webkit-details-marker {
+  display: none;
+}
+.source-more[open] > summary svg {
+  transform: rotate(90deg);
+}
+/* The manual entries are mostly empty: one line each, growing with their words. */
+@supports (field-sizing: content) {
+  .research-panel .source-more textarea {
+    field-sizing: content;
+    min-height: 0;
+    resize: none;
+  }
 }
 .source-more > .research-fields {
   margin-top: var(--space-2);

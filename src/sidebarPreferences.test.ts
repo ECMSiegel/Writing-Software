@@ -25,12 +25,12 @@ describe("sidebar preferences", () => {
   it("uses the historical key", () => {
     expect(SIDEBAR_KEY).toBe("folio.workspace.sidebar");
   });
-  it("defaults to 270 / pinned / hover on / floating off", () => {
+  it("defaults to 270 / pinned / hover on / floating on", () => {
     expect(readSidebarPreferences(store(null))).toEqual({
       width: 270,
       pinned: true,
       hover: true,
-      floating: false,
+      floating: true,
     });
   });
   it("falls back per field on partial JSON", () => {
@@ -71,14 +71,19 @@ describe("sidebar preferences", () => {
   });
   it("ignores garbage and wrong types", () => {
     const fallback = { width: 270, pinned: true, hover: true, floating: false };
-    expect(readSidebarPreferences(store("not json"))).toEqual(fallback);
+    expect(readSidebarPreferences(store("not json"))).toEqual({ ...fallback, floating: true });
     expect(readSidebarPreferences(store("null"))).toEqual(fallback);
     expect(readSidebarPreferences(store('{"width":"wide","pinned":1,"hover":"no"}'))).toEqual(
       fallback,
     );
     expect(readSidebarPreferences({ getItem: () => { throw new Error("blocked"); } })).toEqual(
-      fallback,
+      { ...fallback, floating: true },
     );
+  });
+  it("keeps a new user's floating when the first write does not name it", () => {
+    const s = memoryStore();
+    writeSidebarPreferences(s, { width: 300, pinned: true });
+    expect(readSidebarPreferences(s)).toEqual({ width: 300, pinned: true, hover: true, floating: true });
   });
   it("writes the fields under the key and survives a blocked store", () => {
     const s = memoryStore();

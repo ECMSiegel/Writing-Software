@@ -1,7 +1,7 @@
 // The room rule (PLAN "The room rule", CONTRACTS K10): what gives way, and in what order, when the
 // sidebar, a side panel, History, the page and its comment cards do not all fit. Worked out from real
 // widths only, never from the window's size alone or from which thing was opened first.
-import { CARD_MIN, FLOAT_GAP } from "../components/floating";
+import { betweenFloats, CARD_MIN, FLOAT_GAP } from "../components/floating";
 import { MIN_PANE_WIDTH } from "../split";
 import { pageLeft } from "./pageLeft";
 
@@ -54,6 +54,8 @@ export type FitInput = {
   held?: FitHeld | null;
   /** The page's own room on each side, drawn, when it is not 16 px at the zoom. One writing pane only. */
   pageInset?: number;
+  /** What floats over the row: the sidebar's width (0: it does not) and whether the citation card shows. */
+  floats?: { sidebar: number; card: boolean };
 };
 
 export type FitResult = {
@@ -131,7 +133,7 @@ function oneWriter(
 /** One writing pane and nothing beside it: the page has a centre to move and room for comment cards. */
 function fitPage(input: FitInput): FitResult {
   const { sidebarDocked, sidebarWidth, panelWidth, panelMin, pageWidth, zoom } = input;
-  const { cards = null, held = null, historyRoom = 0, gutter = 0 } = input;
+  const { cards = null, held = null, historyRoom = 0, gutter = 0, floats = { sidebar: 0, card: false } } = input;
   const room = input.rowWidth - historyRoom - gutter;
   const inset = input.pageInset ?? zoomInset(zoom);
   const from = Math.max(inset, held?.from ?? 0);
@@ -144,7 +146,11 @@ function fitPage(input: FitInput): FitResult {
 
   const answer = (tuckSidebar: boolean, panel: number | null, scale: number, mode: FitCardsMode): FitResult => {
     const pane = room - (tuckSidebar ? 0 : sidebar) - panelRoom(panel);
-    const at = pageLeft({ pane, page: scale * fullPage, inset, column: columnFor(mode), from });
+    const column = columnFor(mode);
+    const comments = column === inset ? 0 : column;
+    const both = (floats.sidebar || (sidebarDocked && !tuckSidebar && !comments)) && (floats.card || panel !== null);
+    const between = both ? betweenFloats(floats.sidebar, floats.card, inset, comments) : undefined;
+    const at = pageLeft({ pane, page: scale * fullPage, inset, column, from, between });
     return {
       tuckSidebar,
       panelWidth: panel,

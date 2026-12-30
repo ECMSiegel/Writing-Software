@@ -31,7 +31,7 @@ test("30 sources: a rail with 30 marks that follows the scroll and jumps on clic
 });
 
 test("3 sources that fit: no rail", async ({ page }) => {
-  // L4: the Citations and notes block and the rules follow the list, so "fits" takes a taller window.
+  // L4: the Citation style section follows the list, so "fits" takes a taller window.
   await page.setViewportSize({ width: 1280, height: 1200 });
   await create(page, "Rail few");
   await openResearch(page);

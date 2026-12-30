@@ -219,7 +219,7 @@ test("From this folder lists the readable siblings, names the damaged one once, 
   await expect(rows.filter({ hasText: "Beta book" })).toContainText(" -- Project Beta");
   await expect(panel.getByText(`Could not read: ${damagedId}`, { exact: true })).toHaveCount(1);
   await expect(panel.getByText(/Could not read/)).toHaveCount(1);
-  // One line between the two, none after the last (the rule over Citations and notes stands there).
+  // One line between the two, none after the last (the tab ends there).
   expect(await rows.evaluateAll((all) => all.map((el) => getComputedStyle(el).borderBottomWidth))).toEqual(["1px", "0px"]);
   const overflow = await panel.evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -236,6 +236,39 @@ test("From this folder shows no Could not read line when nothing is skipped", as
   await page.getByRole("button", { name: "From this folder", exact: true }).click();
   await expect(page.getByRole("button", { name: "Add to this project" })).toHaveCount(2);
   await expect(page.getByText(/Could not read/)).toHaveCount(0);
+});
+
+test("typing with From this folder open does not compare the sources again at every letter", async ({ page }) => {
+  await openResearch(page, "Folder host typing");
+  await page.evaluate((source) => {
+    const prefix = "folio.preview.project.";
+    const key = Object.keys(localStorage).find((k) => k.startsWith(prefix))!;
+    const host = JSON.parse(localStorage.getItem(key)!);
+    const sources = (name: string) => Array.from({ length: 40 }, (_, i) => ({ ...source, id: `${name}-${i}`, title: `${name} ${i}`, authors: [`${name} Writer ${i}`] }));
+    localStorage.setItem("folio.lastProject", host.id);
+    localStorage.setItem("personal-word.restoreTabs", "true");
+    localStorage.setItem(key, JSON.stringify({ ...host, research: { ...(host.research ?? { notes: [], footnotes: [] }), sources: sources("Mine") } }));
+    localStorage.setItem(prefix + "sib-one", JSON.stringify({ ...host, id: "sib-one", title: "Sibling", research: { notes: [], footnotes: [], sources: [...sources("Theirs"), ...sources("Mine")] } }));
+  }, FOLDER_SOURCE("x", "x"));
+  await page.reload();
+  const editor = page.getByRole("textbox", { name: "Writing editor" });
+  await expect(editor).toBeVisible();
+  if (!(await page.locator(".research-panel").isVisible())) await page.locator(".group-title").filter({ hasText: /^Research$/ }).click();
+  await page.getByRole("button", { name: "From this folder", exact: true }).click();
+  const offered = page.getByRole("button", { name: "Add to this project" });
+  await expect(offered).toHaveCount(40);
+  await editor.click();
+  await page.keyboard.type("a");
+  // Every comparison cleans the text of both records first, so the cleaned texts are counted.
+  await page.evaluate(() => {
+    const real = String.prototype.normalize, counted = window as unknown as { cleaned: number };
+    counted.cleaned = 0;
+    String.prototype.normalize = function (form?: string) { counted.cleaned++; return real.call(this, form); };
+  });
+  await page.keyboard.type("river");
+  await expect(editor).toContainText("ariver");
+  expect(await page.evaluate(() => (window as unknown as { cleaned: number }).cleaned)).toBeLessThan(100);
+  await expect(offered).toHaveCount(40);
 });
 
 test("a lookup that answers after a switch never writes into the project now open", async ({ page }) => {

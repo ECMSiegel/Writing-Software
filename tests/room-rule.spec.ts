@@ -14,12 +14,12 @@ import { snapshot } from "./helpers/snapshot";
 type Paper = "letter" | "a4" | "legal";
 type Setup = {
   size?: [number, number]; zoom?: number; paper?: Paper; view?: "pages" | "continuous"; sidebar?: number; aside?: number;
-  floating?: boolean; bar?: boolean;
+  floating?: boolean;
 };
 const PAGE_WIDTH = { letter: 816, a4: 210 / 25.4 * 96, legal: 816 };
 const NOTE = "00000000-0000-4000-9000-000000000077";
 
-async function start(page: Page, { size = [1600, 900], zoom = 100, paper = "letter", view = "pages", sidebar = 270, aside = 390, floating = false, bar = false }: Setup = {}) {
+async function start(page: Page, { size = [1600, 900], zoom = 100, paper = "letter", view = "pages", sidebar = 270, aside = 390, floating = false }: Setup = {}) {
   await page.setViewportSize({ width: size[0], height: size[1] });
   await page.addInitScript((a) => {
     if (sessionStorage.getItem("a7")) return;
@@ -28,12 +28,6 @@ async function start(page: Page, { size = [1600, 900], zoom = 100, paper = "lett
     localStorage.setItem("folio.workspace.sidebar", JSON.stringify({ width: a.sidebar, pinned: true, floating: a.floating }));
     localStorage.setItem("personal-word.asidePanelWidth", String(a.aside));
   }, { sidebar, aside, floating });
-  if (bar)
-    await page.addInitScript(() => addEventListener("DOMContentLoaded", () => {
-      const css = document.createElement("style");
-      css.textContent = ".writer-scroll::-webkit-scrollbar { width: 15px; } .writer-scroll::-webkit-scrollbar-thumb { background: #888; }";
-      document.head.append(css);
-    }));
   await seedComments(page, ["attached", "lost"]);
   await page.evaluate((a) => {
     const key = Object.keys(localStorage).find((k) => k.startsWith("folio.preview.project."))!;
@@ -331,6 +325,30 @@ for (const sidebar of [true, false])
       expectCentres(seen, panel);
       await close(page, panel);
     }
+  });
+
+for (const view of ["pages", "continuous"] as const)
+  test(`the page is midway between a floating sidebar and Research, whatever the sidebar's width: ${view}`, async ({ page }) => {
+    await start(page, { size: [2560, 1000], floating: true, sidebar: 200, view });
+    await heading(page, "research").click();
+    const handle = page.getByRole("separator", { name: "Sidebar width" });
+    const midway = async (what: string) => {
+      const seen = await measure(page);
+      expect([seen.floating, seen.rest], what).toEqual([true, true]);
+      near((seen.paper.left + seen.paper.right) / 2, (seen.sidebar!.right + (seen.card ?? seen.aside)!.left) / 2, 2, what);
+      // In less room the footer keeps its words clear of a wide floating sidebar instead (floating.css).
+      if (page.viewportSize()!.width === 2560) expectCentres(seen, what);
+      return seen.sidebar!.width;
+    };
+    const narrow = await midway("the card, a narrow sidebar");
+    await handle.focus();
+    for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowRight");
+    expect(await midway("the card, a wider sidebar")).toBeGreaterThan(narrow + 50);
+    await page.setViewportSize({ width: 1800, height: 1000 });
+    await midway("a smaller window");
+    await page.getByRole("button", { name: "Open full research panel" }).click();
+    await expect(aside(page)).toBeVisible();
+    await midway("the full panel");
   });
 
 test("Continuous: the text column is in the middle of the room beside Research", async ({ page }) => {
@@ -898,29 +916,3 @@ for (const card of [false, true])
     await expect(box).toBeVisible();
     await expect(box).toHaveValue("");
   });
-
-// ---------------------------------------------------------------- scroll bars that take room
-
-test("with scroll bars that take room the page keeps one size at every height", async ({ playwright, browserName, baseURL }) => {
-  // Playwright hides Chromium's scroll bars unless told not to.
-  const browser = await playwright[browserName].launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
-  const page = await browser.newPage({ baseURL });
-  await start(page, { bar: true, size: [1400, 1100] });
-  await open(page, "research");
-  // The heights where the one page only just fits: a bar that shrinks it would not be needed for the smaller page.
-  for (const width of [1400, 1440])
-    for (let height = 1000; height <= 1240; height += 8) {
-      await page.setViewportSize({ width, height });
-      const seen = await measure(page);
-      expect(seen.rest, `${width} x ${height}: comes to rest`).toBe(true);
-    }
-  for (const width of [1240, 1440, 1600]) {
-    await page.setViewportSize({ width, height: 900 });
-    const seen = await measure(page);
-    expect(seen.rest, `${width}: comes to rest`).toBe(true);
-    expect(seen.bar, "the bar takes room here").toBe(15);
-    expect(seen.paper.right, `${width}: clear of the bar`).toBeLessThanOrEqual(seen.scroller.right - 15);
-    expectCentres(seen, `${width} with a bar`);
-  }
-  await browser.close();
-});

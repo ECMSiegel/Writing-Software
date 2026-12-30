@@ -46,9 +46,9 @@
    (the fade comes from useScrollFade or scrollFadeRef in the component that owns the scroller).
    Framed surfaces get no fade, because the mask would fade their own border, background and
    shadow: .dialog, .popover, .dropdown-menu, the context menu, .is-more, .versions,
-   .import-preview-text, .time-slider-preview. The writing page
-   (.writer-scroll), a saved version (.manuscript-read), Bibliography (.bibliography-page) and the Projects
-   list (.library) keep their bar. */
+   .import-preview-text, .time-slider-preview. The pages (the writing, a saved version, Bibliography, a PDF)
+   and the Projects list have neither bar nor fade: a Mac with a mouse draws bars that stay and take room
+   (owner, 2026-12-30). */
 :is(
   .dialog,
   .import-preview-text,
@@ -70,7 +70,14 @@
   .preview-thumbs,
   .preview-pages,
   .settings-page .tabs-set > .tabs-panel,
-  div.project-settings
+  div.project-settings,
+  .writer-scroll,
+  .manuscript-read,
+  .bibliography-page,
+  .library,
+  .pdf-scroll,
+  .revision-selection-previews pre,
+  .comment-card.is-held
 ) {
   scrollbar-width: none;
 }
@@ -95,7 +102,14 @@
   .preview-thumbs,
   .preview-pages,
   .settings-page .tabs-set > .tabs-panel,
-  div.project-settings
+  div.project-settings,
+  .writer-scroll,
+  .manuscript-read,
+  .bibliography-page,
+  .library,
+  .pdf-scroll,
+  .revision-selection-previews pre,
+  .comment-card.is-held
 )::-webkit-scrollbar {
   display: none;
 }

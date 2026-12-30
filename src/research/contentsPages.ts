@@ -8,11 +8,14 @@ import { pageNumberLabel } from "../export/pageLabel";
 import { projectLayout } from "../layoutTraits";
 import type { Project } from "../model";
 import type { ContentsItem } from "../organization/contents";
+import { projectType } from "../page/headingLook";
+import { onTimelineDropped } from "../undo/timeline";
 import { exportSettings } from "./documentSettingsDefaults";
 
 type Paper = Pick<ReturnType<typeof paperGeometry>, "height" | "gap">;
 /** `topOf`: where a heading stands when that is not where it is drawn (`withNotes`). */
-type Sheet = { surface: HTMLElement; pages: number; topOf?: (head: HTMLElement) => number };
+type Sheet = { surface: HTMLElement; pages: number; topOf?: (head: HTMLElement) => number; complete?: boolean };
+type Found = { key: string; labels: Record<string, string> };
 type Runs = { runs: JSONContent[][]; body: number };
 
 /** The page of something `top` px under the first line of the first page; 0 is that page. */
@@ -108,18 +111,49 @@ export function headingPages(sheets: Sheet[], items: ContentsItem[], geometry: P
 }
 
 /**
+ * What a page number hangs on beside the project: the look and the interface font, the fonts there are, and the window
+ * (a narrow one scales the sheet).
+ */
+function surroundings(project: Project): string {
+  const pen = document.createElement("canvas").getContext("2d")!;
+  pen.font = `100px ${projectType(project)["--document-font"]}`;
+  return JSON.stringify([
+    document.documentElement.getAttribute("style"),
+    pen.measureText("A font put on this Mac a moment ago").width,
+    // Not whether each one is loaded: WebKit also loads faces that this writing never asked for.
+    Array.from(document.fonts, (face) => [face.family, face.weight, face.style]),
+    window.innerWidth,
+    window.devicePixelRatio,
+  ]);
+}
+
+/** Every font and picture of a sheet is there: one that comes later moves what stands below it. */
+const complete = (surface: HTMLElement) =>
+  document.fonts.status !== "loading" &&
+  Array.from(surface.querySelectorAll(".doc-image"), (picture) => picture.querySelector("img")).every((img) => img?.complete && img.naturalWidth);
+
+/** The last answer, so that coming back to the page counts nothing. Every change makes a new project, which has none. */
+let kept = new WeakMap<Project, Found & { around: string }>();
+// The project's tab has closed.
+onTimelineDropped(() => (kept = new WeakMap()));
+
+/**
  * The page label of each listed heading (key `entryId:ordinal`). `drawn` is what changes the sheet without
  * changing the revision. While `due` is set the page draws a hidden sheet of the footnotes, which reports to `noted`,
  * then one per run, and each of those reports to `counted`.
  */
 export function useContentsPages(project: Project, items: ContentsItem[], drawn: string) {
   const key = `${project.id}|${project.revision}|${drawn}`;
+  const [found, setFound] = useState<Found>(() => {
+    const last = kept.get(project);
+    return last?.key === key && last.around === surroundings(project) ? last : { key: "", labels: {} };
+  });
   const [waited, setWaited] = useState("");
   useEffect(() => {
+    if (found.key === key) return;
     const timer = setTimeout(() => setWaited(key), 250);
     return () => clearTimeout(timer);
   }, [key]);
-  const [found, setFound] = useState({ key: "", labels: {} as Record<string, string> });
   const sheets = useRef({ key: "", list: [] as Sheet[] });
   const noteRows = useRef({ key: "", heights: new Map<string, number>() });
   const noted = useCallback((of: string, surface: HTMLElement) => {
@@ -130,17 +164,19 @@ export function useContentsPages(project: Project, items: ContentsItem[], drawn:
         (row) => [row.dataset.noteId!, row.getBoundingClientRect().height / scale])),
     };
   }, []);
-  const latest = useRef({ project, items });
-  latest.current = { project, items };
-  const counted = useCallback((of: string, run: number, { runs, body }: Runs, surface: HTMLElement, pages: number) => {
+  const latest = useRef(items);
+  latest.current = items;
+  const counted = useCallback((of: string, project: Project, run: number, { runs, body }: Runs, surface: HTMLElement, pages: number) => {
     if (sheets.current.key !== of) sheets.current = { key: of, list: [] };
     const { list } = sheets.current;
-    const { project, items } = latest.current;
     const geometry = paperGeometry(project.pageLayout ?? { ...defaultPageLayout, mode: "pages" });
     const { height: pageHeight, gap, margin, margins } = geometry;
-    list[run] = noteRows.current.key === of
-      ? withNotes(surface, noteRows.current.heights, { pageHeight, gap, margin, marginTop: margins.top, marginBottom: margins.bottom, reserve: 0 })
-      : { surface, pages };
+    list[run] = {
+      ...(noteRows.current.key === of
+        ? withNotes(surface, noteRows.current.heights, { pageHeight, gap, margin, marginTop: margins.top, marginBottom: margins.bottom, reserve: 0 })
+        : { surface, pages }),
+      complete: complete(surface),
+    };
     if (Object.keys(list).length < runs.length) return;
     // The bare number, as a file's contents page shows it: whether pages print their numbers, and any words
     // beside them, do not come into it; only a title page has none.
@@ -149,9 +185,10 @@ export function useContentsPages(project: Project, items: ContentsItem[], drawn:
     // The body starts again at 1, as in a file; the roman numerals of the pages before it are not shown on screen.
     const frontPages = list.slice(0, body).reduce((sum, sheet) => sum + sheet.pages, 0);
     const labels = Object.fromEntries(
-      [...(headingPages(list, items, geometry) ?? [])].map(([at, page]) =>
+      [...(headingPages(list, latest.current, geometry) ?? [])].map(([at, page]) =>
         [at, (page >= frontPages && pageNumberLabel(settings, traits, page, { style: "n", frontPages })) || ""]),
     );
+    kept = new WeakMap(list.every((sheet) => sheet.complete) ? [[project, { key: of, labels, around: surroundings(project) }]] : []);
     setFound((previous) =>
       previous.key === of && JSON.stringify(previous.labels) === JSON.stringify(labels) ? previous : { key: of, labels });
   }, []);
