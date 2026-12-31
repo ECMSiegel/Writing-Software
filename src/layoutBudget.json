@@ -44,6 +44,7 @@
   "src/library/peek.css": 0,
   "src/library/search-results.css": 0,
   "src/library/trash.css": 0,
+  "src/looks/style.css": 0,
   "src/organization/fragments.css": 3,
   "src/organization/organization.css": 9,
   "src/research/citation-card.css": 7,

@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
+import "./looks/style.css";
 import "./components/sidebar.css";
 import "./app/topbar.css";
 import "./settings/settings-rows.css";

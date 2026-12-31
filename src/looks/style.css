@@ -1,0 +1,8 @@
+/* The corners of everything the interface draws as a box. Each new box names one of these and never a number, so a
+   style can change them all at once. Page sheets, document content, pictures and PDF pages take none of them. */
+:root {
+  --radius-control: 0; /* buttons, choices, rows drawn as a box */
+  --radius-field: 0; /* typing boxes and drop-downs */
+  --radius-surface: 0; /* menus, pop-ups, dialogs, cards, panels that lie over the page */
+  --radius-check: 0; /* tick boxes */
+}
