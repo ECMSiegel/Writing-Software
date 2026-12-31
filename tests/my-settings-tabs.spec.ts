@@ -409,7 +409,7 @@ const groupsDrawn = (panel: Locator) =>
   }));
 
 const APPEARANCE: [string, string[]][] = [
-  ["Theme", ["Appearance", "Palette", "look.id", "look.file"]],
+  ["Theme", ["Appearance", "Palette", "look.id", "look.file", "appearance.style"]],
   ["Sidebar", ["sidebar.hover", "sidebar.floating"]],
   ["Dock", ["appIcon"]],
   ["Font and size", ["Interface font", "text.scale", "appearance.density"]],
