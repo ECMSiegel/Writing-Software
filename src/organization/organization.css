@@ -45,6 +45,7 @@
 .revision-selected-passage {
   padding: var(--space-3);
   border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
 }
 .revision-selection-locations,
 .revision-selection-previews {
@@ -68,6 +69,7 @@
   white-space: pre-wrap;
   user-select: text;
   border: 1px solid var(--line);
+  border-radius: var(--radius-field);
   padding: var(--space-2);
 }
 .revision-selected-passage textarea {

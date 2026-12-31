@@ -6,6 +6,7 @@
 .overflow-tip.comment-rail-tip {
   background: var(--elevation-raised);
   box-shadow: var(--shadow-raised);
+  border-radius: var(--radius-surface);
 }
 .comment-rail-quote {
   color: var(--text);

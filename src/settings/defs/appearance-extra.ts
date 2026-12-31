@@ -5,6 +5,7 @@ import { ColourField } from "../../components/controls/ColourField";
 import { applyAppearanceControls, caretOn, HEX, isDark, paperFor, type AppearanceControls } from "../../looks/controls";
 import { applyLook, resolveLook } from "../../looks/looks";
 import { lookId } from "./look";
+import { style } from "./style";
 import { defineSetting, onSettingsChange, parseBool, readSetting } from "../store";
 
 const colour = (raw: unknown): string | undefined =>
@@ -83,6 +84,8 @@ export function applyAppearanceExtras(root: HTMLElement, theme = root.dataset.th
     accent: readSetting(accent), page: readSetting(pageColour), desk: readSetting(deskColour),
     whiteInDark: readSetting(pageWhiteInDark), scale: readSetting(textScale), density: readSetting(density),
   };
+  if (readSetting(style) === "rounded") root.dataset.style = "rounded";
+  else delete root.dataset.style;
   const paper = root.style.getPropertyValue("--paper");
   applyAppearanceControls(root, values, isDark(theme), paper);
   const page = root.style.getPropertyValue("--page").trim();

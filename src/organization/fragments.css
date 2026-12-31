@@ -10,6 +10,7 @@
 .fragment-library input:not([type]) {
   border: 0;
   border-bottom: 1px solid var(--line);
+  border-radius: 0;
   background: transparent;
   color: var(--text);
   font: inherit;

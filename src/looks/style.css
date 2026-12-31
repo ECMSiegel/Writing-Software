@@ -6,3 +6,10 @@
   --radius-surface: 0; /* menus, pop-ups, dialogs, cards, panels that lie over the page */
   --radius-check: 0; /* tick boxes */
 }
+/* Settings > Appearance > Style: Rounded (src/settings/defs/style.ts). Without the attribute the style is Square. */
+:root[data-style="rounded"] {
+  --radius-control: 6px;
+  --radius-field: 6px;
+  --radius-surface: 10px;
+  --radius-check: 3px;
+}

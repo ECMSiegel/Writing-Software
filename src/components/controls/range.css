@@ -21,7 +21,7 @@ input[type="range"].range-field::-webkit-slider-thumb {
   inline-size: var(--space-3);
   aspect-ratio: 1;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-control);
   box-shadow: none;
   background: var(--accent);
   transform: translateY(-50%);
@@ -38,7 +38,7 @@ input[type="range"].range-field::-moz-range-thumb {
   inline-size: var(--space-3);
   aspect-ratio: 1;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-control);
   box-shadow: none;
   background: var(--accent);
 }

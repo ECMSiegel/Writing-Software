@@ -11,7 +11,7 @@ import {
   type RefObject,
   type SyntheticEvent,
 } from "react";
-import { insetFromBox, staggerIn, usePresence } from "../motion";
+import { clipCorners, insetFromBox, staggerIn, usePresence } from "../motion";
 import { onPressOutside } from "./pressOutside";
 import "./popover.css";
 
@@ -277,7 +277,7 @@ export function Popover({
     (): Keyframe =>
       morph === "anchor"
         ? { clipPath: insetFromBox(anchorSize.current) }
-        : { opacity: 0, clipPath: up.current ? "inset(100% 0 0 0)" : "inset(0 0 100% 0)" },
+        : { opacity: 0, clipPath: `inset(${up.current ? "100% 0 0 0" : "0 0 100% 0"}${clipCorners()})` },
     [morph],
   );
   const { mounted, closing } = usePresence(

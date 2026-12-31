@@ -238,7 +238,7 @@ describe("design tokens", () => {
     expect(surface("background")).toBe("var(--elevation-raised)");
     expect(surface("box-shadow")).toBe("var(--shadow-raised)");
     expect(surface("border")).toBe("1px solid var(--line)");
-    expect(surface("border-radius")).toBe("0");
+    expect(surface("border-radius")).toBe("var(--radius-surface)");
     // No rule in popover.css may transition or animate opacity.
     for (const r of rules) {
       for (const d of declarations(r.body)) {
