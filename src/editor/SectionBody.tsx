@@ -41,7 +41,8 @@ import { focusMode as focusModeSetting } from "../settings/defs/writing";
 import type { rulerDragHandlers } from "./rulerDrag";
 import { useSectionNotes } from "./useSectionNotes";
 import { SectionNotes } from "./SectionNotes";
-import { useKeptSectionEditor, useSectionEditor, type SectionPorts } from "./useSectionEditor";
+import { useKeptSectionEditor, useSectionEditor } from "./useSectionEditor";
+import { useBodyPorts } from "./useBodyPorts";
 import type { SectionHistoryPort } from "./sectionHistory";
 
 export type SectionBodyProps = {
@@ -127,66 +128,6 @@ function KeptSectionBody(props: SectionBodyProps & { history: SectionHistoryPort
   const host = useRef<HTMLDivElement>(null);
   const editor = useKeptSectionEditor(props.history, props.item, props.editorLabel, ports, host);
   return useBodyPaper(props, editor, <div ref={host} />);
-}
-
-/** The refs and setters a section's editor reads from its body. */
-function useBodyPorts({
-  item,
-  documentSettings,
-  focusMode,
-  proseCheck,
-  shortcuts,
-  onEdit,
-  actionCtxRef,
-  writerRootRef,
-  setTableMenuAt,
-  setTick,
-  prose,
-}: SectionBodyProps): SectionPorts {
-  const settingsRef = useRef(documentSettings);
-  settingsRef.current = documentSettings;
-  const shortcutsRef = useRef(shortcuts);
-  shortcutsRef.current = shortcuts;
-  const focusModeRef = useRef(focusMode);
-  focusModeRef.current = focusMode;
-  const proseCheckRef = useRef(proseCheck);
-  proseCheckRef.current = proseCheck;
-  const itemRef = useRef(item);
-  itemRef.current = item;
-  const analysisRevisionRef = useRef({
-    entryId: item.id,
-    revision: item.contentRevision ?? 0,
-  });
-  if (analysisRevisionRef.current.entryId !== item.id) {
-    analysisRevisionRef.current = {
-      entryId: item.id,
-      revision: item.contentRevision ?? 0,
-    };
-  } else if (
-    (item.contentRevision ?? 0) > analysisRevisionRef.current.revision
-  ) {
-    analysisRevisionRef.current.revision = item.contentRevision ?? 0;
-  }
-  const dismissedIssuesRef = useRef(prose.dismissed);
-  dismissedIssuesRef.current = prose.dismissed;
-  return {
-    onEdit,
-    focusModeRef,
-    proseCheckRef,
-    itemRef,
-    analysisRevisionRef,
-    dismissedIssuesRef,
-    settingsRef,
-    shortcutsRef,
-    actionCtxRef,
-    writerRootRef,
-    setTableMenuAt,
-    setProseIssues: prose.setIssues,
-    setProsePage: prose.setPage,
-    setProsePending: prose.setPending,
-    setProseUnavailable: prose.setUnavailable,
-    setTick,
-  };
 }
 
 /** Everything a body draws and keeps up around its editor: notes, sheets, labels, rulers and the hand-ups. */
