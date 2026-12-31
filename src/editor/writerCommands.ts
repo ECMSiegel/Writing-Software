@@ -1,5 +1,5 @@
 import type { Editor } from "@tiptap/react";
-import type { MutableRefObject } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import { paragraphRange } from "./paragraphTarget";
 import { createCommentAnchor } from "./commentAnchors";
 import { showDraft } from "../comments/CommentLayer";
@@ -76,4 +76,32 @@ export function makeWriterCommands({
     isPageView: () => layout.mode === "pages",
     isFocusMode: () => focusMode,
   };
+}
+
+/** Hands the app this writer's commands while it has an editor on screen, null when it leaves. */
+export function useWriterHandUp(
+  editor: Editor | null,
+  actionCtxRef: MutableRefObject<AppContext>,
+  onWriterCommands?: (commands: WriterCommands | null) => void,
+): void {
+  // Stable hand-up object: each call reads the latest commands through actionCtxRef.
+  const handUp = useRef<WriterCommands>({
+    focusMode: () => actionCtxRef.current.writer?.focusMode(),
+    focusToolbar: () => actionCtxRef.current.writer?.focusToolbar(),
+    keepAsFragment: () => actionCtxRef.current.writer?.keepAsFragment(),
+    canKeepAsFragment: () => !!actionCtxRef.current.writer?.canKeepAsFragment(),
+    canComment: () => !!actionCtxRef.current.writer?.canComment(),
+    link: () => actionCtxRef.current.writer?.link(),
+    comment: () => actionCtxRef.current.writer?.comment(),
+    zoomStep: (d) => actionCtxRef.current.writer?.zoomStep(d),
+    togglePageView: () => actionCtxRef.current.writer?.togglePageView(),
+    editImageAlt: () => actionCtxRef.current.writer?.editImageAlt(),
+    isPageView: () => actionCtxRef.current.writer?.isPageView() ?? false,
+    isFocusMode: () => actionCtxRef.current.writer?.isFocusMode() ?? false,
+  });
+  useEffect(() => {
+    if (!editor) return;
+    onWriterCommands?.(handUp.current);
+    return () => onWriterCommands?.(null);
+  }, [editor, onWriterCommands]);
 }

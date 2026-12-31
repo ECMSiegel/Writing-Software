@@ -26,7 +26,7 @@ import { useDock } from "../components/dock";
 import { FindBar } from "./FindBar";
 import { exportMarginsFromScreen } from "../page/margins";
 import { EditorContextMenu } from "./EditorContextMenu";
-import { makeWriterCommands } from "./writerCommands";
+import { makeWriterCommands, useWriterHandUp } from "./writerCommands";
 // Here, where the old Writer imported writingAids: SectionBody brings it (and its focus-options stylesheet) in at the same place in the CSS order.
 import { SectionBody } from "./SectionBody";
 import { SectionSlots, type ScrollerApi, type ScrollProps as SlotScrollProps, type SlotBase } from "./SectionSlots";
@@ -264,28 +264,9 @@ export function WriterShell({
   editorRef.current = editor;
   const paperRef = useRef<HTMLDivElement>(null);
   const writerRootRef = useRef<HTMLDivElement>(null);
-  // Stable hand-up object: each call reads the latest commands through actionCtxRef.
   // FormatBar fills this in with the function that opens its alt-text popover for the selected picture.
   const editImageAltRef = useRef<(() => void) | null>(null);
-  const handUp = useRef<WriterCommands>({
-    focusMode: () => actionCtxRef.current.writer?.focusMode(),
-    focusToolbar: () => actionCtxRef.current.writer?.focusToolbar(),
-    keepAsFragment: () => actionCtxRef.current.writer?.keepAsFragment(),
-    canKeepAsFragment: () => !!actionCtxRef.current.writer?.canKeepAsFragment(),
-    canComment: () => !!actionCtxRef.current.writer?.canComment(),
-    link: () => actionCtxRef.current.writer?.link(),
-    comment: () => actionCtxRef.current.writer?.comment(),
-    zoomStep: (d) => actionCtxRef.current.writer?.zoomStep(d),
-    togglePageView: () => actionCtxRef.current.writer?.togglePageView(),
-    editImageAlt: () => actionCtxRef.current.writer?.editImageAlt(),
-    isPageView: () => actionCtxRef.current.writer?.isPageView() ?? false,
-    isFocusMode: () => actionCtxRef.current.writer?.isFocusMode() ?? false,
-  });
-  useEffect(() => {
-    if (!editor) return;
-    onWriterCommands?.(handUp.current);
-    return () => onWriterCommands?.(null);
-  }, [editor, onWriterCommands]);
+  useWriterHandUp(editor, actionCtxRef, onWriterCommands);
   // MN-10: the Mac menu's check marks follow Page view and Focus mode, however they were changed.
   useEffect(() => {
     document.dispatchEvent(new Event(MENU_REFRESH));
