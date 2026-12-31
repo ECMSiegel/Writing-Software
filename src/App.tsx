@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/react";
 import { closeHistory } from "@tiptap/pm/history";
 import { invoke } from "@tauri-apps/api/core";
 import {
   entry,
   entryWords,
-  validateProject,
   type Project,
   type Entry,
   type Summary,
@@ -15,19 +13,15 @@ import {
 import { working } from "./app/atWork";
 import { whileMounted } from "./app/whileMounted";
 import { makeCarryFile } from "./app/carryFile";
-import { sameShown, useProjectActions } from "./app/useProjectActions";
-import { canonical } from "./carry/fingerprint";
+import { useProjectActions } from "./app/useProjectActions";
 import { saveFile } from "./native/saveFile";
 import { desktop, storage } from "./storage";
 import {
   DamagedJournal,
-  recover,
-  sameStored,
   SaveQueue,
-  scanJournals,
   wordsOf,
 } from "./save-queue";
-import { keepStrayEntries, recoveryChoice, setAsideFromLibrary, stoppedChoice, trashedJournal, trashedNotice, type Stopped } from "./app/recoveryChoices";
+import { setAsideFromLibrary } from "./app/recoveryChoices";
 import "./components/split.css";
 import "./components/pane-footer.css";
 import { PaneFooter } from "./components/PaneFooter";
@@ -53,7 +47,6 @@ import { useProjectMutation } from "./app/useProjectMutation";
 import { editsHeld, noteRefusedEdit, registerSaveSource } from "./app/saveGate";
 import { errorAlone, onSaveStatus, saveStatusNow, setSaveStatus } from "./app/saveStatus";
 import { makeQuit } from "./app/quit";
-import { announceRecentChanged, pruneRecent } from "./app/recent";
 import { useGlobalKeys } from "./app/useGlobalKeys";
 import { usePointerInput } from "./app/usePointerInput";
 import { useTabSync } from "./app/useTabSync";
@@ -71,7 +64,7 @@ import { useSectionScroll, type KeptHistory } from "./app/useSectionScroll";
 import { useSectionJumps, type PendingReveal } from "./app/useSectionJumps";
 import { useContents } from "./app/useContents";
 import { makeCommentJump, resolvePendingJump } from "./app/commentJump";
-import { selectComment, setDeletedOpen, useCommentView } from "./comments/commentViewStore";
+import { useCommentView } from "./comments/commentViewStore";
 import { asksToStay } from "./web/leaving";
 import { claimSlot, type MountToken } from "./app/mountRegistry";
 import type { ScrollProps } from "./editor/WriterShell";
@@ -85,27 +78,22 @@ import { reorder as reorderList } from "./components/dragReorder";
 import { MainPane } from "./app/MainPane";
 import {
   applyAppearance,
-  nextTheme,
 } from "./appearance";
 import { setShortcutOverrides, useShortcutOverrides } from "./shortcuts/store";
-import { trashInOrder } from "./actions/trashOrder";
-import { projectSelectionLabels } from "./actions/defs/projectSelection";
-import { setAsideProject } from "./native/trash";
-import { trashUndo } from "./app/trashUndo";
+import { useProjectOpening } from "./app/useProjectOpening";
+import { makeAppCommands } from "./app/appCommands";
+import { makeProjectTrash } from "./app/projectTrash";
+import { makeLeaveProject } from "./app/leaveProject";
 import { AppContextProvider, type AppContext, type WriterCommands } from "./actions/context";
 import type { NoticeAction } from "./components/Notice";
 import NoticeSlot from "./components/NoticeSlot";
 import { clearNotice, current as noticeNow, dropUndo, postNotice, subscribe as onNotices, type UndoFor } from "./components/noticeQueue";
-import { adoptTimeline, dropTimeline, setUndoProject } from "./undo/timeline";
 import { OverlayHost } from "./app/OverlayHost";
 import { CommandPalette } from "./components/CommandPalette";
 import { landEditor, requestArrival } from "./editor/arrival";
 import { positionAfterOuterQuote } from "./editor/insertQuote";
 import { buildQuoteInsertion } from "./editor/commentAnchors";
-import type { SourceFieldUpdate } from "./research/CslImportPreview";
-import type { CslImportResult } from "./research/cslImport";
-import { mergeSourceFields, validateSourceMergeUpdates } from "./research/sourceMerge";
-import { applyZoteroOutcome } from "./research/zoteroApply";
+import { makeSourceImport } from "./app/sourceImport";
 import { ProjectTabs } from "./components/ProjectTabs";
 import { AsideHost, slotOccupant } from "./app/AsideHost";
 import { closeDocumentSetup, useDocumentSetup } from "./app/useDocumentSetup";
@@ -114,12 +102,11 @@ import { isAside } from "./app/destinations";
 import { usePanels, useStepAside, type Panel } from "./app/panelRequest";
 import { clampAside, useDividerDrag } from "./app/asideResizer";
 import { CARD_NEED } from "./app/workspaceFit";
-import { commentsForDisplay } from "./organization/healComments";
 import { templateFromProject } from "./templates/buildProject";
 import type { WritingTemplate } from "./templates";
 import type { ManuscriptPreview } from "./import/manuscript";
 import type { ImportDraft } from "./import/importLimits";
-import { frameOpen, framesUp, onFramesChange, ProjectDialogs, type NameDialog, type ChoiceDialog } from "./app/ProjectDialogs";
+import { frameOpen, onFramesChange, ProjectDialogs, type NameDialog, type ChoiceDialog } from "./app/ProjectDialogs";
 import "./organization/organization.css";
 import "./history/history.css";
 import SettingsPage, { openSettingsTab } from "./settings/SettingsPage";
@@ -129,15 +116,14 @@ import { appearance as appearanceSetting } from "./settings/defs/appearance";
 import { launch as launchSetting } from "./settings/defs/launch";
 import { footerItems } from "./settings/defs/footer";
 import { Topbar } from "./app/Topbar";
-import { markSetAside } from "./app/setAside";
 import { sidebarFloating as floatingSetting, sidebarHover as hoverSetting } from "./settings/defs/sidebar";
 import { focusMode as focusModeSetting, proseCheck as proseCheckSetting } from "./settings/defs/writing";
 import { asideWidth as asideWidthSetting, splitRatio as splitRatioSetting } from "./settings/defs/page";
 import { backupFolder as backupFolderSetting, backupKeep as backupKeepSetting } from "./settings/defs/backup";
 import { backupOpenProjectsOnQuit } from "./native/backup";
 import {
-  appStorage, forgetLastProject, hasJournal, lastProject, loadSplit, readTabs,
-  readTemplates, recoveryEntries, rememberLastProject, saveSplit, writeTabs, writeTemplates, TEMPLATES_CHANGED_EVENT,
+  appStorage, lastProject, readTabs,
+  readTemplates, saveSplit, writeTabs, writeTemplates, TEMPLATES_CHANGED_EVENT,
 } from "./app/sessionState";
 import { panesOf, useWorkspaceFit } from "./app/useWorkspaceFit";
 import { useOpenBeside } from "./app/useOpenBeside";
@@ -148,7 +134,6 @@ import type { PaneName } from "./app/panes";
 import { useCitations } from "./app/useCitations";
 import { showBibliography } from "./research/showBibliography";
 import { sidebarCollections } from "./organization/sidebarCollections";
-import { forgetProjectText } from "./research/pdf/documentText";
 import { standalonePdfSource } from "./research/pdfHolders";
 import { selectFootnoteMarker } from "./editor/selectFootnoteMarker";
 import { useProjectSwapMotion } from "./research/pageMotion";
@@ -399,144 +384,12 @@ export default function App() {
       setNotice("A change made while your writing was being saved was not applied.");
     },
   }), [queue]);
-  const refreshLibrary = useCallback(async () => {
-    const { projects, damaged } = await storage.list();
-    // Anything that has gone to the Trash leaves File > Open Recent; a project made while the list was read stays.
-    pruneRecent(new Set([...projects.map((p) => p.id), current.current?.id ?? ""]));
-    announceRecentChanged();
-    const scan = scanJournals(recoveryEntries());
-    for (const p of scan.recovered)
-      if (!projects.some((s) => s.id === p.id))
-        try {
-          recover(null, appStorage(), p.id);
-          projects.unshift({ id: p.id, title: p.title, updatedAt: p.updatedAt });
-        } catch (e) {
-          // It cannot make a project on its own and there is none stored: a row that hands over its words instead.
-          if (!(e instanceof DamagedJournal)) throw e;
-          e.said = `“${p.title}” is not among your projects. Export keeps a copy of what was not saved in it.`;
-          scan.damaged.push(e);
-        }
-    setLibrary(projects);
-    setLibraryListed(true);
-    setDamagedJournals(scan.damaged);
-    setDamagedFolders(damaged);
-  }, []);
-  const enter = useCallback(
-    (p: Project, pending: boolean, sectionId: string | null = null) => {
-      adoptTimeline(p);
-      setUndoProject(p.id);
-      pendingJump.current = null;
-      pendingContentChange.current = null;
-      // K7.6: shown converted and healed. What is saved (the queue's copy, `p`) stays as stored until a change.
-      const shown = commentsForDisplay(p);
-      const was = current.current;
-      current.current = shown;
-      // The project on screen, opened in another state (a newer recovery copy): its editors still hold the old words.
-      if (was && was !== shown && was.id === p.id && (was.revision !== p.revision || !sameStored(was, shown))) remountEditors();
-      startSession(shown);
-      setProject(shown);
-      const location = locations.current[p.id];
-      const linkedSection = p.entries.find((e) => e.id === sectionId && e.kind === "section");
-      pendingReveal.current = linkedSection ? { projectId: p.id, entryId: linkedSection.id, caret: "keep" } : null;
-      pendingFootnote.current = null;
-      const savedSplit = loadSplit(
-        p.id,
-        p.entries.map((e) => e.id),
-        pdfHolderIds(p.research),
-      );
-      const restoredSplit = linkedSection && savedSplit ? select(savedSplit, linkedSection.id) : savedSplit;
-      setSplit(restoredSplit);
-      setActive(
-        linkedSection?.id ??
-          (restoredSplit
-            ? activeOf(restoredSplit)
-            : location?.active && p.entries.some((e) => e.id === location.active)
-              ? location.active
-              : (p.order[0] ?? p.entries[0]?.id ?? "")),
-      );
-      resetPanels(linkedSection || location?.destination === "settings" ? "manuscript" : (location?.destination ?? "manuscript"), location?.panel);
-      setVersions(null);
-      setPreview(null);
-      setQuery("");
-      rememberLastProject(p.id);
-      if (pending) {
-        queue.enqueue(p);
-        setNotice("Recovered pending edits from the local journal.");
-      }
-    },
-    [queue],
-  );
-  const open = useCallback(
-    async (id: string, sectionId: string | null = null, before?: Stopped): Promise<void> => {
-      if (opening.current) return;
-      opening.current = true;
-      const stop = (s: Stopped, say: (text: string) => void) => {
-        setChoice(stoppedChoice(s));
-        if (!s.kept.length) say(s.why);
-      };
-      // F6: the writer can type on in the project on screen until the moment it is left.
-      const leave = async () => current.current?.id === id || queue.safeToLeave(current.current?.id);
-      try {
-        await queue.flush();
-        let saved: Project | null = null;
-        let failure: unknown;
-        let damaged: unknown; // OW-2/OW-6: stored refused only for a table's grid; repaired once the journal is compared
-        try {
-          ({ project: saved, refusal: damaged } = await storage.open(id));
-        } catch (e) {
-          failure = e;
-        }
-        // The copy kept beside a damaged stored copy is repaired and saved before the journal goes; false: today's path.
-        const settle = async (w: Project, fromJournal: boolean) => {
-          const fixed = damaged && saved ? await storage.settle(saved, w, damaged, appStorage()) : null;
-          if (!fixed) return false;
-          setNotice((fromJournal ? "Recovered pending edits from the local journal. " : "") + fixed.notice);
-          await leave();
-          queue.open(id, fixed.project);
-          enter(fixed.project, false, sectionId);
-          return true;
-        };
-        if (!before) await leave();
-        // OW-7: queue.open cleans unsafe font values in place; `saved` stays exactly as stored for the kept original.
-        const disk = damaged ? structuredClone(saved) : saved;
-        const tables = damaged ? storage.repairable : undefined;
-        let p: Project | null;
-        try {
-          // After a choice that stopped, only look: nothing is opened without the writer asking again.
-          p = before ? recover(disk, appStorage(), id, tables) : queue.open(id, disk, tables);
-        } catch (e) {
-          // E4: see src/app/recoveryChoices.ts. Both copies are kept before either choice does anything.
-          const ask = saved && disk && recoveryChoice(e, {
-            saved, disk, refusal: damaged, journal: appStorage(), before, download,
-            opened: async ({ project, notice }) => {
-              await leave();
-              queue.open(id, project);
-              enter(project, false, sectionId);
-              setChoice(null);
-              setNotice(notice.text, notice.action);
-            },
-            stopped: (s) => open(id, sectionId, s).catch((err) => stop({ ...s, why: `${s.why} ${wordsOf(err)}` }, setError)),
-          });
-          if (ask) return setChoice(ask);
-          throw saved ? e : failure;
-        }
-        if (before) return stop({ ...before, why: `${before.why} Open the project again.` }, setNotice);
-        if (!p) throw failure;
-        if (damaged && (await settle(p, p !== disk))) return;
-        const strays = keepStrayEntries(id); // read before the writer can type; kept while they do
-        enter(p, p !== saved || hasJournal(id), sectionId);
-        if (!saved)
-          setNotice(
-            "Opened a local recovery copy. Review your writing, then retry saving.",
-          );
-        const said = await strays;
-        if (said) setNotice(said.text, said.action);
-      } finally {
-        opening.current = false;
-      }
-    },
-    [enter, queue],
-  );
+  const { refreshLibrary, enter, open } = useProjectOpening({
+    queue, current, opening, locations, pendingJump, pendingContentChange, pendingReveal, pendingFootnote, remountEditors,
+    startSession, resetPanels, download: (...a) => download(...a), // declared further down
+    setLibrary, setLibraryListed, setDamagedJournals, setDamagedFolders, setProject, setSplit, setActive, setVersions,
+    setPreview, setQuery, setNotice, setChoice, setError,
+  });
   useEffect(() => {
     void run(async () => {
       await refreshLibrary();
@@ -757,81 +610,9 @@ export default function App() {
     current, queue, mutate, notifyUndo, run, setNotice, setNameDialog, sectionScrollRef,
     splitRef, setSplit, setActive, activeRef, survivingEntry,
   });
-  // One Trash path: save first, snapshot, set aside with its date, and only then tidy up.
-  // Returns whether the deletion date was saved. Shared by one project and a selection (MY58b).
-  // `copies` gathers where a journal the project left behind is now kept, for the notice.
-  const setAsideOne = (id: string, copies: string[]) => {
-    const leftover = trashedJournal(); // E4: a journal left behind is kept before anything is set aside
-    return trashInOrder(id, {
-      flush: async () => {
-        if (current.current?.id === id) return saveAll();
-        await queue.flush();
-        // Its readable copies may still be waiting to be written, and nothing writes them once it is set aside. The
-        // project itself is saved, and putting it back writes them anew: a copy that fails does not stop this.
-        await storage.flushMirrors(id).catch(() => {});
-      },
-      snapshot: async (pid, name) => {
-        await storage.snapshot(pid, name);
-        await leftover.keep(pid);
-      },
-      setAside: setAsideProject,
-      afterSetAside: () => {
-        const copy = leftover.clear();
-        if (copy) copies.push(copy);
-        forgetLastProject(id);
-        if (tabsRef.current.some((t) => t.id === id)) markSetAside(id);
-        setTabs((tabs) => tabs.filter((t) => t.id !== id));
-        dropTimeline(id);
-        forgetProjectText(id);
-        if (current.current?.id === id) {
-          setUndoProject(null);
-          current.current = null;
-          setProject(null);
-          resetPanels("manuscript");
-        }
-      },
-    });
-  };
-  const trashProject = async (id: string) => {
-    setError("");
-    try {
-      const copies: string[] = [];
-      const dated = await setAsideOne(id, copies);
-      // The project has moved: a list that cannot be read now must not take the notice and its Undo (as for several).
-      await refreshLibrary().catch((e) => setError(wordsOf(e)));
-      const said = dated ? "Moved to Recently deleted" : "Moved to Recently deleted, but the deletion date could not be saved.";
-      setNotice(trashedNotice(said, copies), trashUndo([id], refreshLibrary, setError));
-    } catch (e) {
-      setError(wordsOf(e));
-    }
-  };
-  // A selection: one notice and one Undo that restores every project set aside before any failure.
-  const trashProjects = async (ids: string[]) => {
-    setError("");
-    const done: string[] = [];
-    const copies: string[] = [];
-    let undated = false;
-    let failure = "";
-    for (const id of ids) {
-      try {
-        if (!(await setAsideOne(id, copies))) undated = true;
-        done.push(id);
-      } catch (e) {
-        failure = wordsOf(e);
-        break;
-      }
-    }
-    try {
-      await refreshLibrary();
-    } catch (e) {
-      failure ||= wordsOf(e);
-    }
-    if (done.length) {
-      const said = undated ? projectSelectionLabels.trashedUndated(done.length) : projectSelectionLabels.trashed(done.length);
-      setNotice(trashedNotice(said, copies), trashUndo(done, refreshLibrary, setError));
-    }
-    if (failure) setError(failure);
-  };
+  const { trashProject, trashProjects } = makeProjectTrash({
+    queue, current, tabsRef, saveAll, refreshLibrary, setTabs, setProject, resetPanels, setNotice, setError,
+  });
   const showVersions = (automatic = false, keepPreview = false) =>
     void run(async () => {
       await queue.flush();
@@ -852,78 +633,8 @@ export default function App() {
       if (result.outcome === "saved") setNotice("Export saved.");
     });
   const { exportCompleteProject, importProject } = makeCarryFile({ queue, current, project, setNotice, enter });
-  /** Reads the list for the Projects page, then leaves the project on screen. */
-  const listAndLeave = async (leave: () => void) => {
-    await queue.flush(); // typed while the readable copies were written
-    const before = current.current?.revision;
-    await refreshLibrary();
-    await queue.safeToLeave(current.current?.id); // typed while the list was read (F6)
-    const typed = current.current?.revision !== before;
-    leave();
-    if (typed) await refreshLibrary(); // that list was too early for those words
-  };
-  const goLibrary = () =>
-    void run(async () => {
-      await saveAll();
-      await listAndLeave(() => {
-        setUndoProject(null);
-        current.current = null;
-        setProject(null);
-        resetPanels("manuscript");
-      });
-    });
-  const confirmSourceImport = async (selectedSources: CslImportResult["sources"], updates: SourceFieldUpdate[]) => {
-    const before = current.current;
-    const result = cslImportPreview;
-    if (!before || !result || result.projectId !== before.id)
-      throw new Error("The project changed. Review this source import again.");
-    const zoteroMarks = result.zotero && result.zotero.mode !== "unchanged"
-      ? result.zotero.removedSourceIds.length + result.zotero.backSourceIds.length : 0;
-    if (!selectedSources.length && !updates.length && !zoteroMarks) return;
-    if (selectedSources.some((source) => !result.sources.includes(source)))
-      throw new Error("Choose only sources from this import preview.");
-    const original = canonical(before);
-    const unchanged = () => {
-      if (!current.current || canonical(current.current) !== original)
-        throw new Error("The project changed. Review this source import again.");
-    };
-    const research = before.research ?? emptyResearch();
-    validateSourceMergeUpdates(research.sources, updates);
-    const replacements = new Map<string, ReturnType<typeof mergeSourceFields>>();
-    for (const update of updates) {
-      const candidate = result.sources[update.candidateIndex];
-      const source = research.sources.find((source) => source.id === update.existingSourceId);
-      const shown = result.existingSources.find((source) => source.id === update.existingSourceId);
-      const exact = result.review.exactDuplicates.find((row) => row.candidateIndex === update.candidateIndex);
-      const possible = result.review.possibleMatches.find((row) => row.candidateIndex === update.candidateIndex);
-      const allowed = exact?.existingSourceIds ?? possible?.matches.map((row) => row.existingSourceId) ?? [];
-      if (!candidate || !source || !shown || !allowed.includes(source.id) || canonical(source) !== canonical(shown))
-        throw new Error("A source changed or no longer matches this preview. Review the import again.");
-      replacements.set(source.id, mergeSourceFields(source, candidate, update.fields));
-    }
-    const merged = { ...research, sources: [
-      ...research.sources.map((source) => replacements.get(source.id) ?? source),
-      ...selectedSources.map((source) => ({ ...source, id: crypto.randomUUID() })),
-    ] };
-    const nextResearch = result.zotero ? applyZoteroOutcome(merged, result.zotero) : merged;
-    validateProject({ ...before, research: nextResearch });
-    await queue.flush();
-    unchanged();
-    if (updates.length || zoteroMarks) {
-      const safetyId = await storage.snapshot(before.id, "Before updating research sources");
-      const safety = await storage.version(before.id, safetyId, false);
-      validateProject(safety);
-      if (!sameShown(safety, before))
-        throw new Error("The safety snapshot did not match the current writing. No sources were updated.");
-      unchanged();
-    }
-    mutate((project) => { unchanged(); return { ...project, research: nextResearch }; }, undefined, { undo: true, label: "Import sources", discrete: true });
-    // Once applied, close the review even if persistence fails: retrying the
-    // save queue must not apply the source additions a second time.
-    setCslImportPreview(null);
-    await queue.flush();
-    setNotice(updates.length || zoteroMarks ? "Source choices applied with a checked safety snapshot." : "Selected sources added.");
-  };
+  const { goLibrary, closeTab } = makeLeaveProject({ queue, current, saveAll, refreshLibrary, run, setTabs, setProject, resetPanels });
+  const confirmSourceImport = makeSourceImport({ queue, current, cslImportPreview, setCslImportPreview, mutate, setNotice });
   const saveTemplate = () =>
     setNameDialog({
       title: "Save reusable template",
@@ -1084,104 +795,12 @@ export default function App() {
     if (!opts?.quiet) setNotice(`Snapshot “${name}” saved.`);
     if (versions) setVersions(await storage.versions(current.current!.id, history));
   };
-  const covered = () => framesUp() > (settingsOpen ? 1 : 0); // by a dialog other than Settings, which goes by itself
-  // A number half typed in Settings is kept, as when its field is left.
-  const leaveSettings = () => void (settingsOpen && (document.activeElement as HTMLElement | null)?.blur(), setSettingsOpen(false));
-  const appCommands = {
-    save: () => void run(saveAll),
-    // A personalword://open link. Only ids in the saved project list open (a project in the Trash,
-    // or one whose journal outlived it, is never brought back); busy screens refuse with a notice.
-    openProjectLink: readyForLinks
-      ? async (projectId: string, sectionId: string | null) => {
-          if (covered() || preview || busy || versions) return setNotice("Finish what is open first -- then open the link again.");
-          if (opening.current) return setNotice("Another project is opening -- open the link again in a moment.");
-          leaveSettings();
-          // The project already on screen: no reload, so its undo history and unsaved typing stay.
-          if (current.current?.id === projectId) {
-            if (!sectionId) return;
-            if (current.current.entries.some((e) => e.id === sectionId && e.kind === "section")) selectEntry(sectionId);
-            else setNotice("That section was not found.");
-            return;
-          }
-          await run(async () => {
-            const { projects } = await storage.list();
-            if (!projects.some((s) => s.id === projectId))
-              return setNotice("That project is not in your list (it may be in Recently deleted).");
-            await open(projectId, sectionId);
-            const opened = current.current;
-            if (sectionId && opened?.id === projectId && !opened.entries.some((e) => e.id === sectionId && e.kind === "section"))
-              setNotice("Opened the project -- that section was not found.");
-          });
-        }
-      : undefined,
-    openRestored: async (id: string) => {
-      if (covered()) return false;
-      leaveSettings();
-      await run(() => open(id));
-      return current.current?.id === id;
-    },
-    trashProject,
-    // Drive (web): a newer copy comes in only while the project has no tab; what was here goes to History.
-    reopenProject: import.meta.env.VITE_FOLIO_HOME === "web"
-      ? (id: string) => run(async () => {
-          if (opening.current) return;
-          await saveAll();
-          await queue.safeToLeave(id);
-          // Drawn at once, so that no tab names the project when it is read.
-          flushSync(() => {
-            setTabs((tabs) => tabs.filter((t) => t.id !== id));
-            dropTimeline(id);
-            if (current.current?.id === id) {
-              setUndoProject(null);
-              current.current = null;
-              setProject(null);
-              resetPanels("manuscript");
-            }
-          });
-          await open(id);
-        })
-      : undefined,
-    toggleSidebar: () => window.dispatchEvent(new Event("personal-word:toggle-sidebar")),
-    findInProject: () => window.dispatchEvent(new Event("personal-word:find-in-project")),
-    newSection: () => { if (current.current) add("section"); },
-    newFragment: () => add("fragment"),
-    addHeader: addTopSection,
-    askSnapshot: () => { if (current.current) snapshot(); },
-    openExport: () => { if (current.current) setExportMenuOpen(true); },
-    describeBeside,
-    toggleAppearance: () =>
-      setAppearance((a) => ({
-        ...a,
-        theme: nextTheme(a.theme, window.matchMedia("(prefers-color-scheme: dark)").matches),
-      })),
-    goToComment: (id: string, quiet?: boolean) => {
-      const annotation = current.current?.annotations?.find((a) => a.id === id);
-      if (!annotation) return;
-      selectComment(id);
-      setPreview(null); // as choosing a section does: nothing of a comment shows on a version's pages
-      if (!current.current?.entries.some((e) => e.id === annotation.entryId)) {
-        setDeletedOpen(true);
-        // Its one card stands beside the manuscript: from a page of its own, that is where to go.
-        if (!writing) setDestination("manuscript");
-        return;
-      }
-      // A comment from before anchors has none: its words are looked for on the way there.
-      if (annotation.quote && (!annotation.anchor || (annotation.anchor.status === "attached" && !annotation.anchor.lost))) {
-        commentJump(annotation, quiet);
-        return;
-      }
-      if (!openIds.has(annotation.entryId)) {
-        visitSection(annotation.entryId, "keep");
-        setDestination("manuscript");
-      }
-    },
-    togglePalette: () => {
-      if (paletteOpen) setPaletteOpen(false);
-      else if (!modalOpen) {
-        setPaletteOpen(true);
-      }
-    },
-  };
+  const appCommands = makeAppCommands({
+    queue, current, opening, readyForLinks, settingsOpen, setSettingsOpen, preview, busy, versions, setNotice, run, saveAll,
+    selectEntry, open, trashProject, setTabs, setProject, resetPanels, add, addTopSection, snapshot, setExportMenuOpen,
+    describeBeside, setAppearance, setPreview, writing, setDestination, commentJump, openIds, visitSection,
+    paletteOpen, modalOpen, setPaletteOpen,
+  });
   // Everything an action can reach. Rebuilt each render; the editor is read when asked for.
   const appCtx = (): AppContext => ({
     get project() { return current.current ?? project; },
@@ -1260,24 +879,7 @@ export default function App() {
         onSelect={(id) => void run(() => open(id))}
         onLibrary={goLibrary}
         onReorder={(from, to) => setTabs((t) => reorderList(t, from, to))}
-        onClose={(id) =>
-          void run(async () => {
-            await queue.flush();
-            const leave = () => {
-              setTabs((t) => t.filter((x) => x.id !== id));
-              dropTimeline(id);
-              forgetProjectText(id);
-              if (current.current?.id === id) {
-                setUndoProject(null);
-                current.current = null;
-                setProject(null);
-              }
-            };
-            if (current.current?.id === id) return listAndLeave(leave);
-            await queue.safeToLeave(id);
-            leave();
-          })
-        }
+        onClose={closeTab}
       />
       <div className="app" ref={appRef}>
         {!project ? (

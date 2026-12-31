@@ -24,3 +24,17 @@ export function dropBody(map: BodyMap, id: string, mount: number): BodyMap {
   const { [id]: _gone, ...rest } = map;
   return rest;
 }
+
+/**
+ * The editor of the body under a pointer press, for a click on blank paper. A press outside every slot (the
+ * gap between two sections, the blank below the last) goes to the section above it (SC-8b).
+ */
+export function bodyUnder(bodies: BodyMap, event: MouseEvent, scroller: HTMLElement | null): Editor | null {
+  const target = event.target as Element | null;
+  let id = target?.closest?.<HTMLElement>(".section-slot")?.dataset.entry;
+  if (!id) {
+    const slots = [...(scroller?.querySelectorAll<HTMLElement>(".section-scroll > .section-slot") ?? [])];
+    id = (slots.filter((s) => s.getBoundingClientRect().top <= event.clientY).pop() ?? slots[0])?.dataset.entry;
+  }
+  return (id && bodies[id]?.editor) || null;
+}

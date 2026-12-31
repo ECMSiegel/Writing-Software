@@ -25,16 +25,13 @@ import "./toolbar-motion.css";
 import { useDock } from "../components/dock";
 import { FindBar } from "./FindBar";
 import { exportMarginsFromScreen } from "../page/margins";
-import { paragraphRange } from "./paragraphTarget";
 import { EditorContextMenu } from "./EditorContextMenu";
-import { createCommentAnchor } from "./commentAnchors";
-import { showDraft } from "../comments/CommentLayer";
-import { beginDraft, getCommentView, setCommentView } from "../comments/commentViewStore";
+import { makeWriterCommands, useWriterHandUp } from "./writerCommands";
 // Here, where the old Writer imported writingAids: SectionBody brings it (and its focus-options stylesheet) in at the same place in the CSS order.
 import { SectionBody } from "./SectionBody";
 import { SectionSlots, type ScrollerApi, type ScrollProps as SlotScrollProps, type SlotBase } from "./SectionSlots";
 import { SectionEdgeContext, type SectionEdge } from "./useSectionEditor";
-import type { BodyMap } from "./bodyRegistry";
+import { bodyUnder, type BodyMap } from "./bodyRegistry";
 export type { ScrollerApi, SectionBinding } from "./SectionSlots";
 /** SC-12: plain arrow keys may carry the caret into the neighbouring section. */
 export type ScrollProps = SlotScrollProps & { onEdge?: (id: string, direction: SectionEdge) => void };
@@ -267,28 +264,9 @@ export function WriterShell({
   editorRef.current = editor;
   const paperRef = useRef<HTMLDivElement>(null);
   const writerRootRef = useRef<HTMLDivElement>(null);
-  // Stable hand-up object: each call reads the latest commands through actionCtxRef.
   // FormatBar fills this in with the function that opens its alt-text popover for the selected picture.
   const editImageAltRef = useRef<(() => void) | null>(null);
-  const handUp = useRef<WriterCommands>({
-    focusMode: () => actionCtxRef.current.writer?.focusMode(),
-    focusToolbar: () => actionCtxRef.current.writer?.focusToolbar(),
-    keepAsFragment: () => actionCtxRef.current.writer?.keepAsFragment(),
-    canKeepAsFragment: () => !!actionCtxRef.current.writer?.canKeepAsFragment(),
-    canComment: () => !!actionCtxRef.current.writer?.canComment(),
-    link: () => actionCtxRef.current.writer?.link(),
-    comment: () => actionCtxRef.current.writer?.comment(),
-    zoomStep: (d) => actionCtxRef.current.writer?.zoomStep(d),
-    togglePageView: () => actionCtxRef.current.writer?.togglePageView(),
-    editImageAlt: () => actionCtxRef.current.writer?.editImageAlt(),
-    isPageView: () => actionCtxRef.current.writer?.isPageView() ?? false,
-    isFocusMode: () => actionCtxRef.current.writer?.isFocusMode() ?? false,
-  });
-  useEffect(() => {
-    if (!editor) return;
-    onWriterCommands?.(handUp.current);
-    return () => onWriterCommands?.(null);
-  }, [editor, onWriterCommands]);
+  useWriterHandUp(editor, actionCtxRef, onWriterCommands);
   // MN-10: the Mac menu's check marks follow Page view and Focus mode, however they were changed.
   useEffect(() => {
     document.dispatchEvent(new Event(MENU_REFRESH));
@@ -317,52 +295,9 @@ export function WriterShell({
   const actionCtx: AppContext | null = editor ? {
     ...appContext,
     editor,
-    writer: {
-      focusMode: () => callbacksRef.current.onToggleFocusMode?.(),
-      focusToolbar: () => focusToolbarNow(),
-      keepAsFragment: () => {
-        const range = paragraphRange(editor.state);
-        if (!range) return;
-        if (editor.state.selection.empty) editor.commands.setTextSelection(range);
-        callbacksRef.current.onExtract(editor);
-      },
-      // The same guards as the toolbar's Keep as fragment and Comment on selection buttons.
-      canKeepAsFragment: () => itemRef.current.kind === "section" && paragraphRange(editor.state) !== null,
-      canComment: () => paragraphRange(editor.state) !== null,
-      comment: () => {
-        const range = paragraphRange(editor.state);
-        const project = appContext.project;
-        if (!range || !project) return;
-        const { draft } = getCommentView();
-        if (draft?.text.trim()) {
-          setCommentView(true);
-          showDraft();
-          const title = draft.entryId !== itemRef.current.id && project.entries.find((e) => e.id === draft.entryId)?.title;
-          return appContext.notify(`Finish or cancel the comment you started ${title ? `in ${title} ` : ""}first.`);
-        }
-        if (editor.state.selection.empty) editor.commands.setTextSelection(range);
-        const { from, to } = editor.state.selection;
-        const anchor = createCommentAnchor(editor.state.doc, from, to, itemRef.current.contentRevision ?? 0);
-        if (!anchor) return appContext.notify("Select words to comment on.");
-        setCommentView(true);
-        beginDraft({ projectId: project.id, entryId: itemRef.current.id, quote: editor.state.doc.textBetween(from, to, "\n"), anchor });
-      },
-      link: () =>
-        onLink(editor.getAttributes("link").href ?? "", (url) =>
-          editor.chain().focus().setLink({ href: url }).run(),
-        ),
-      zoomStep: (direction) => {
-        const steps = [50, 75, 100, 125, 150];
-        const next = direction > 0
-          ? steps.find((n) => n > layout.zoom)
-          : [...steps].reverse().find((n) => n < layout.zoom);
-        if (next) setLayout({ zoom: next });
-      },
-      togglePageView: () => setLayout({ mode: layout.mode === "pages" ? "continuous" : "pages" }),
-      editImageAlt: () => editImageAltRef.current?.(),
-      isPageView: () => layout.mode === "pages",
-      isFocusMode: () => focusMode,
-    },
+    writer: makeWriterCommands({
+      editor, appContext, layout, setLayout, focusMode, onLink, callbacksRef, itemRef, editImageAltRef, focusToolbarNow,
+    }),
   } : null;
   if (actionCtx) actionCtxRef.current = actionCtx;
   const pageStyle = {
@@ -535,18 +470,4 @@ export function WriterShell({
       )}
     </div>
   );
-}
-
-/**
- * The editor of the body under a pointer press, for a click on blank paper. A press outside every slot (the
- * gap between two sections, the blank below the last) goes to the section above it (SC-8b).
- */
-function bodyUnder(bodies: BodyMap, event: MouseEvent, scroller: HTMLElement | null): Editor | null {
-  const target = event.target as Element | null;
-  let id = target?.closest?.<HTMLElement>(".section-slot")?.dataset.entry;
-  if (!id) {
-    const slots = [...(scroller?.querySelectorAll<HTMLElement>(".section-scroll > .section-slot") ?? [])];
-    id = (slots.filter((s) => s.getBoundingClientRect().top <= event.clientY).pop() ?? slots[0])?.dataset.entry;
-  }
-  return (id && bodies[id]?.editor) || null;
 }
