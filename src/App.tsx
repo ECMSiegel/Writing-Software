@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/react";
 import { closeHistory } from "@tiptap/pm/history";
 import { invoke } from "@tauri-apps/api/core";
@@ -1113,6 +1114,26 @@ export default function App() {
       return current.current?.id === id;
     },
     trashProject,
+    // Drive (web): a newer copy comes in only while the project has no tab; what was here goes to History.
+    reopenProject: import.meta.env.VITE_FOLIO_HOME === "web"
+      ? (id: string) => run(async () => {
+          if (opening.current) return;
+          await saveAll();
+          await queue.safeToLeave(id);
+          // Drawn at once, so that no tab names the project when it is read.
+          flushSync(() => {
+            setTabs((tabs) => tabs.filter((t) => t.id !== id));
+            dropTimeline(id);
+            if (current.current?.id === id) {
+              setUndoProject(null);
+              current.current = null;
+              setProject(null);
+              resetPanels("manuscript");
+            }
+          });
+          await open(id);
+        })
+      : undefined,
     toggleSidebar: () => window.dispatchEvent(new Event("personal-word:toggle-sidebar")),
     findInProject: () => window.dispatchEvent(new Event("personal-word:find-in-project")),
     newSection: () => { if (current.current) add("section"); },

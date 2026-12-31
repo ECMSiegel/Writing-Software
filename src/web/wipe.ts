@@ -124,9 +124,11 @@ const emptyOther = (name: string) =>
     };
   });
 
-/** Added fonts, pictures of the old browser preview, the site's caches and its workers: none of them holds writing. */
+/** Added fonts, pictures of the old browser preview, the site's caches, workers and login: none of them holds writing. */
 const emptyTheRest = () =>
   Promise.allSettled([
+    // This browser's Google login too. Through the store, which lets no request on its way renew it.
+    import("../drive/driveStore").then((m) => m.driveStore.signOut()),
     emptyOther("personal-word.fonts"),
     emptyOther("personal-word-browser-assets"),
     (async () => {

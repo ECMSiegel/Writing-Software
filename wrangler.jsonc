@@ -1,0 +1,18 @@
+// Cloudflare: the browser version's files, and the login service for /auth/* only. No secret belongs in this file.
+// See docs/web-hosting.md.
+{
+  "name": "writing-software",
+  "main": "web/server/worker.js",
+  "compatibility_date": "2026-12-27",
+  "routes": [{ "pattern": "app.freewritingsoftware.com", "custom_domain": true }],
+  // One address only: a second one would have its own cookies, its own storage and no redirect address at Google.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Cloudflare's logs would keep the address of every call, and the callback's holds Google's one-time code.
+  "observability": { "enabled": false },
+  "assets": {
+    "directory": "dist-web",
+    "binding": "ASSETS",
+    "run_worker_first": ["/auth/*"]
+  }
+}

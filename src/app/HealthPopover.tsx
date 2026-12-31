@@ -4,6 +4,7 @@ import { describeLastCopy } from "../carry/lastCopy";
 import { keepKeyFromText } from "../components/keepKeyFromText";
 import { formatDate } from "../dates";
 import { backupFolder } from "../settings/defs/backup";
+import { DriveHealth } from "./DriveHealth";
 import { readSetting } from "../settings/store";
 import { listBackups, newestBackup } from "../native/backup";
 import { projectHealth, type Health } from "../native/health";
@@ -170,6 +171,9 @@ export function HealthPopover({
           <span className="row-value" style={{ minWidth: 0, overflowWrap: "anywhere" }}>{row.value}</span>
         </div>
       ))}
+      {import.meta.env.VITE_FOLIO_HOME === "web" && (
+        <DriveHealth projectId={projectId} onDone={() => popoverRef.current?.focus()} onClose={() => onClose(true)} />
+      )}
       {capabilities.revealInFinder() && (
         <button
           type="button"

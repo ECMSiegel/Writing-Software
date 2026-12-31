@@ -27,3 +27,5 @@ HANDOFF.md
 
 # The owner's private screenshots stay local (real project names; this repo is public).
 docs/agent-work/2026-12-05-final-polish/owner-shots/
+# Secrets for a trial of the login service on this computer (docs/web-hosting.md).
+.dev.vars*

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { answers, bring, editor as carried, exported, profile, saved, type } from "./carry-pages";
 import { create, createHere } from "../tests/pages-helpers";
+import { welcomeWords } from "../web/build/shell";
 import { stored } from "./db-pages";
 import { openDoor } from "./door";
 import { openRestore, pick, tidesWithBackup } from "./restore-pages";
@@ -105,6 +106,57 @@ test("a session that began with no project is told in the end when the browser n
   await page.goto("/");
   await createHere(page, "Tides");
   await expect(words(page)).toHaveText(`${BARE} ${NOT_PROMISED}`, { timeout: 15_000 });
+});
+
+test.describe("a first visitor", () => {
+  // The config's "welcomed already" is taken away.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  /** Counts how often the browser is asked to keep the storage: in Firefox each ask is a question to the writer. */
+  const counted = (page: Page) => page.addInitScript(() => {
+    const w = window as unknown as { asks: number };
+    w.asks = 0;
+    const real = navigator.storage.persist.bind(navigator.storage);
+    navigator.storage.persist = () => (w.asks++, real());
+  });
+  const asks = (page: Page) => page.evaluate(() => (window as unknown as { asks: number }).asks);
+
+  async function welcomed(page: Page) {
+    await answers(page, { used: 10, persisted: false });
+    await counted(page);
+    await page.goto("/");
+    const { first } = await welcomeWords(new Uint8Array(readFileSync("web/welcome/welcome.pwproject")));
+    await expect(carried(page)).toContainText(first, { timeout: 30_000 });
+    // Time for a notice that should not come.
+    await page.waitForTimeout(2000);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    });
+    await page.waitForTimeout(500);
+    await expect(notice(page)).toHaveCount(0);
+    expect(await asks(page)).toBe(0);
+  }
+
+  test("with the Welcome project alone is told nothing and asked nothing, until something is typed in it", async ({ page }) => {
+    await welcomed(page);
+    await type(page, " mine");
+    await expect(words(page)).toContainText(`${ONLY_COPY} “Welcome`);
+    await expect(words(page)).toContainText(NOT_PROMISED);
+    expect(await asks(page)).toBe(1);
+    await page.reload();
+    await page.waitForTimeout(1000);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test("who makes a project is then told of it, as in a browser that started empty", async ({ page }) => {
+    await welcomed(page);
+    await button(page, "Projects").first().click();
+    await createHere(page, "Tides");
+    await expect(words(page)).toHaveText(`${ONLY_COPY} “Tides” has changes with no copy. ${NOT_PROMISED}`);
+    expect(await asks(page)).toBe(1);
+  });
 });
 
 const AT = "2026-12-01T10:00:00.000Z";

@@ -4,6 +4,15 @@ import { lookSetsTheme, resolveLook } from "../looks/looks";
 import { lookId } from "./defs/look";
 import { tipped } from "./SettingRow";
 import { useSetting } from "./store";
+import { useDrive } from "../drive/useDrive";
+import { allInDrive } from "../drive/words";
+
+/** The web version's "Storage location": the sentence is read once at launch, and a sign-in can come after. */
+function WebStorageWhere({ path }: { path: string | null }) {
+  const state = useDrive()?.state;
+  if (!state?.account) return <span>{path}</span>;
+  return <span>{allInDrive(state) ? "Kept in this browser, and in your Google Drive." : "Kept in this browser."}</span>;
+}
 
 /** The Palette row's explanation (SETTING-TIPS.md, word for word). */
 export const PALETTE_HELP =
@@ -70,7 +79,7 @@ export function StorageSettings({
       <div className="settings-field row gap-3">
         <span className="settings-label">Storage location</span>
         {/* A browser has no path to show, only a sentence, and a notice would wait until Settings is closed. */}
-        {import.meta.env.VITE_FOLIO_HOME === "web" ? <span>{storagePath}</span> : (
+        {import.meta.env.VITE_FOLIO_HOME === "web" ? <WebStorageWhere path={storagePath} /> : (
           <button
             className="settings-button"
             title={storagePath ?? undefined}

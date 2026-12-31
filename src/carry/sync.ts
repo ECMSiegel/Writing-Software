@@ -10,6 +10,8 @@ export type SyncRecord = {
   receivedFp?: string;
   /** The revision at which the project held what that file holds. Unlike `revision`, a copy saved later does not move it. */
   asReceived?: number;
+  /** The file is one in Drive: whether it is still there is told by Drive's own marks (drive/marks.ts). */
+  drive?: true;
 };
 
 const key = (projectId: string) => "folio.carry.sync." + projectId;

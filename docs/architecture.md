@@ -97,9 +97,11 @@ Opening a project still loads and validates every entry (about 45 ms of Rust for
 
 ## The browser version (0.8.0, CLAIMED, not published)
 
-`npm run build:web` builds it into `dist-web` (`web/build/finish.mjs` adds the service worker); `npm run dev:web` serves it on port 1430, `npm run preview:web` serves the build, and `npm run test:web` runs `tests-web/` with `playwright.web.config.ts`. There are no accounts and no sign-in, and its storage is its own, never the Mac app's SQLite.
+`npm run build:web` builds it into `dist-web` (`web/build/finish.mjs` adds the service worker); `npm run dev:web` serves it on port 1430, `npm run preview:web` serves the build, and `npm run test:web` runs `tests-web/` with `playwright.web.config.ts`. No account is needed; a writer may sign in with Google (below). Its storage is its own, never the Mac app's SQLite.
 
 The web store (`src/storeHomes/web/`, IndexedDB database `folio-web`) keeps projects, entries, history, versions and assets in separate records; a save is one transaction asked to be durable, and one whose outcome is unknown is recognised later by its `writeId`. The library is one row (`rev`, `data`, `previous`). A kept recovery copy has its own record beside the projects. A project set aside stays in the `projects` records with `asideAt`, and nothing is removed by a timer. One tab writes at a time.
+
+Google Drive (`src/drive/`, optional): the browser's own store stays the one the app works on, and a copy of each project is sent as one `.pwproject` file to the writer's Drive, straight from the browser. `sync.ts` is the engine; what it remembers of each file is a mark in `folio.drive.mark.<project>` (`marks.ts`). The head of the file is read before each write and its revisions after it, because Drive has no "write only if unchanged"; whatever differs and does not descend from what is here is kept as a second project. `web/server/worker.js` does only the sign-in: it keeps nothing, seals Google's refresh token into a cookie that scripts cannot read, and hands the page short-lived tokens. No writing passes through it. See `web-hosting.md`.
 
 ## References checked during implementation
 

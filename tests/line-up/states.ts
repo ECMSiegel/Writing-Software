@@ -175,6 +175,7 @@ export const OPENED_BY: Record<string, string> = {
   "src/research/CitationCheckPanel.tsx": "citation-check-rows",
   "src/research/CslImportPreview.tsx": "import sources",
   "src/research/pdf/PdfToolbar.tsx": "pdf-brightness",
+  "src/settings/DriveSettings.tsx": "none: it is in the web version only (tests-web)",
   "src/settings/ListPopover.tsx": "settings, a long list",
   "src/settings/ResetBlock.tsx": "settings, reset everything",
   "src/settings/SettingsDialog.tsx": "settings General",

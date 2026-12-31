@@ -61,6 +61,8 @@ export interface StoreHome {
    * that is behind; where it is missing, `loadRaw` opens a project.
    */
   loadToOpen?(id: string): Promise<Project>;
+  /** Web home only: waited for before a project is opened, while Drive may have a newer copy of it (src/drive). */
+  beforeOpen?(id: string): Promise<void>;
   rawProject(id: string): Promise<unknown | null>;
   /** The revision this window is now editing from; only storage.open and a committed save move it (K3.4). */
   adoptBase(id: string, revision: number): void;

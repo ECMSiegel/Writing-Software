@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { AppContext } from "../../actions/context";
+import { ACCOUNT_KEY } from "../../drive/marks";
+import { unsent } from "../../drive/words";
 import { focusMounted } from "../../editor/restorePlace";
-import { firstStored } from "../../storeHomes/web/webHome";
+import { onStored } from "../../storeHomes/web/webHome";
 import { type BrowserFacts, doneThisSession, noteDone, readBrowserFacts } from "../../web/browserFacts";
 import { CopyList } from "../../web/CopyList";
 import { requestPersistence } from "../../web/persist";
@@ -11,6 +13,43 @@ import { DialogResult, ModalFrame } from "../ProjectDialogs";
 import { editsHeld, saveEverything } from "../saveGate";
 
 const WARNED = "folio.web.warned";
+
+/** Resolves after the first store that leaves something of the writer's own here: a new or a changed project. */
+const firstOfTheirOwn = () => new Promise<void>((resolve) => {
+  let found = false;
+  const look = () => readBrowserFacts().then(({ projects }) => {
+    if (!projects.length) return;
+    found = true;
+    resolve();
+  }, () => {});
+  // A moment after: what tells a project from a file apart is noted once it is stored.
+  onStored(() => void (found || setTimeout(look)));
+});
+
+/**
+ * Resolves when nothing is on its way to Google Drive any more: what is told then is true, and a project that is about
+ * to be sent is not called the only copy. At once for a writer who is not signed in, or when Drive cannot be had; after
+ * a minute in any case, for a network that lets the sign-in through and Google Drive not.
+ */
+async function driveSettled(): Promise<void> {
+  if (!localStorage.getItem(ACCOUNT_KEY)) return;
+  const { driveStore } = await import("../../drive/driveStore");
+  const settled = () => {
+    const { account, phase, looked, projects } = driveStore.snapshot();
+    if (phase === "reconnect" || phase === "unavailable" || !localStorage.getItem(ACCOUNT_KEY)) return true;
+    return !!account && phase === "on" && !!looked && !Object.values(projects).some((p) => unsent(p) && p.state !== "failed");
+  };
+  if (settled()) return;
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(limit);
+      off();
+      resolve();
+    };
+    const limit = setTimeout(done, 60_000);
+    const off = driveStore.subscribe(() => void (settled() && done()));
+  });
+}
 
 /** The browser version only: one notice a session of what puts the writing at risk, and a save when the page is hidden. */
 function WebNotices({ ctx }: { ctx: AppContext }) {
@@ -51,10 +90,12 @@ function WebNotices({ ctx }: { ctx: AppContext }) {
       app.current.notify(said.join(" "), { label: "Save a copy", run: copy });
     };
     readBrowserFacts()
-      // None stored yet: told once one is and the browser, asked to keep it, has answered. Firefox asks the writer, who
-      // may leave that open: after ten seconds nothing is promised, and that is told.
-      .then((facts) => (facts.projects.length ? facts : firstStored
+      // Nothing of the writer's own yet (the Welcome project as it came is none): told once there is, and the browser,
+      // asked to keep it, has answered. Firefox asks the writer, who may leave that open: after ten seconds nothing is
+      // promised, and that is told.
+      .then((facts) => (facts.projects.length ? facts : firstOfTheirOwn()
         .then(() => Promise.race([requestPersistence(), new Promise((go) => setTimeout(go, 10_000))])).then(readBrowserFacts)))
+      .then((facts) => (localStorage.getItem(ACCOUNT_KEY) ? driveSettled().catch(() => {}).then(readBrowserFacts) : facts))
       .then(say, () => {}); // a list that cannot be read is said by the Projects page
     return () => {
       live = false;

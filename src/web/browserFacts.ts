@@ -2,8 +2,10 @@
 import { hasJournal } from "../app/sessionState";
 import { type LastCopy, readCameIn, readLastCopy } from "../carry/lastCopy";
 import { readSync } from "../carry/sync";
+import { driveCopy } from "../drive/marks";
 import type { Summary } from "../model";
 import { storage } from "../storage";
+import { home } from "../storeHomes/home";
 import { persisted, storageEstimate } from "./persist";
 
 export type BrowserFacts = {
@@ -33,11 +35,27 @@ export async function isPrivateWindow(): Promise<boolean> {
   }
 }
 
-function asBroughtIn({ id, revision }: Summary): boolean {
+/** The revision at which a project was brought in from a file on this computer, or null. */
+function cameAt(id: string): number | null {
   const brought = readSync(id);
-  // What waits in the recovery journal was changed since, though the stored revision does not say so.
-  return revision === (brought?.receivedFp ? brought.revision : readCameIn(id)) && !hasJournal(id);
+  return brought?.receivedFp && !brought.drive ? brought.revision : readCameIn(id);
 }
+
+/** True while the project stands at one of these revisions, at which a copy of it is elsewhere. */
+const at = (id: string, now: number | undefined, ...copies: (number | null | undefined)[]): boolean =>
+  // What waits in the recovery journal was changed since, though the stored revision does not say so.
+  now !== undefined && copies.includes(now) && !hasJournal(id);
+
+/** Nothing was changed since the project was brought in. */
+export async function broughtIn(id: string): Promise<boolean> {
+  const came = cameAt(id);
+  return came !== null && at(id, (await home().loadRaw(id).catch(() => null))?.revision, came);
+}
+
+const isWelcome = (id: string) => globalThis.localStorage?.getItem("folio.web.welcomed") === id;
+
+/** The Welcome project (web/welcome.ts) as it was brought in: nothing of the writer's own. */
+export const untouchedWelcome = async (id: string): Promise<boolean> => isWelcome(id) && broughtIn(id);
 
 export async function readBrowserFacts(): Promise<BrowserFacts> {
   const [estimate, kept, { projects }] = await Promise.all([storageEstimate(), persisted(), storage.list()]);
@@ -46,8 +64,13 @@ export async function readBrowserFacts(): Promise<BrowserFacts> {
     online: navigator.onLine,
     estimate,
     persisted: kept,
-    projects: projects.map((project) =>
-      ({ title: project.title, updatedAt: project.updatedAt, lastCopy: readLastCopy(project.id), asBrought: asBroughtIn(project) })),
+    projects: projects.filter((p) => !isWelcome(p.id) || !at(p.id, p.revision, cameAt(p.id))).map(({ id, title, updatedAt, revision }) => {
+      // What Drive has confirmed counts as a copy, as one saved by the writer does.
+      const kept = driveCopy(id);
+      const saved = readLastCopy(id);
+      const lastCopy = kept && !(saved && saved.at > kept.at) ? { ...kept, outcome: "saved" as const } : saved;
+      return { title, updatedAt, lastCopy, asBrought: at(id, revision, cameAt(id), kept?.revision) };
+    }),
   };
 }
 

@@ -66,9 +66,18 @@ const forgetBase = (id: string) => {
   attempts.delete(id);
 };
 
-let stored: () => void;
-/** Settled once this page has put a project among those kept here, by whatever way. */
-export const firstStored = new Promise<void>((resolve) => (stored = resolve));
+type OnStored = (id: string, made: boolean) => void;
+const listeners: OnStored[] = [];
+/** Told of every committed save; `made` when it made a project. A listener can never fail a save. */
+export const onStored = (tell: OnStored): void => void listeners.push(tell);
+const stored = (id: string, made = false): void => {
+  for (const tell of listeners)
+    try {
+      tell(id, made);
+    } catch {
+      // the writing is stored either way
+    }
+};
 
 const run = async <T>(stores: StoreName[], mode: "readonly" | "readwrite", fn: (t: IDBTransaction) => Promise<T>) =>
   tx(await openWebDb(), stores, mode, fn);
@@ -322,7 +331,7 @@ async function commit(change: Change, files: AssetRow[], createOnly: boolean): P
   // One sent after this one is still unclear.
   const sent = attempts.get(id) ?? [];
   attempts.set(id, sent.slice(sent.indexOf(attempt) + 1));
-  stored();
+  stored(id, createOnly);
 }
 
 /** Reads one project; it changes nothing, the editing base included. */
@@ -399,7 +408,7 @@ async function importComplete(bundle: CompleteBundle): Promise<{ revision: numbe
       t.objectStore("snapshots").put({ ...row, blobs: texts.map((e) => e.blob) } satisfies SnapshotRow);
     }
   });
-  stored();
+  stored(id, mode.kind === "create");
   // No editing base: opening the project takes one.
   return { revision };
 }
@@ -471,20 +480,22 @@ export const webHome: StoreHome = {
         blobs: row.entries.map((e) => e.blob),
       } satisfies SnapshotRow);
     });
+    stored(id);
     return key;
   },
-  async snapshotStored(id, name, stored) {
+  async snapshotStored(id, name, old) {
     const key = crypto.randomUUID();
-    const texts = await Promise.all(stored.entries.map(hashed));
+    const texts = await Promise.all(old.entries.map(hashed));
     await run(["projects", "blobs", "snapshots"], "readwrite", async (t) => {
       if (!(await rowOf(t, id))) throw new Error(NOT_HERE);
       for (const { blob, data } of texts)
         t.objectStore("blobs").put({ projectId: id, key: blob, data } satisfies BlobRow);
       t.objectStore("snapshots").put({
-        projectId: id, id: key, name, createdAt: new Date().toISOString(), header: JSON.stringify(headerOf(stored)),
+        projectId: id, id: key, name, createdAt: new Date().toISOString(), header: JSON.stringify(headerOf(old)),
         blobs: texts.map((e) => e.blob),
       } satisfies SnapshotRow);
     });
+    stored(id);
     return key;
   },
   async versions(id, history) {
@@ -560,7 +571,7 @@ export const webHome: StoreHome = {
   },
   async restoreAside(id) {
     await setMark(id, null);
-    stored();
+    stored(id);
   },
   /** Erases, but only what is still in Recently deleted: a list in another tab may be out of date. */
   async purgeAside(id) {

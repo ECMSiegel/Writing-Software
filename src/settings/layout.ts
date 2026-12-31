@@ -4,12 +4,12 @@ import type { SettingDef, TabId } from "./store";
  *  is drawn after the listed ones, in the order it is met. layout.test.ts pins this table, but a unit
  *  test loads the settings in another order than the app: check the order on the built page. */
 export const GROUPS: Record<TabId, string[]> = {
-  general: ["Launch", "New projects", "All my settings"],
+  general: ["Google Drive", "Launch", "New projects", "All my settings"],
   appearance: ["Theme", "Sidebar", "Dock", "Font and size", "Page and accent colours", "Caret and selection"],
   writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check"],
   shortcuts: [],
   goals: [],
-  storage: ["Recently deleted", "Backups"],
+  storage: ["Recently deleted", "Backups", "Google Drive"],
 };
 
 /** Ids of settings that are not rows of Settings: Document setup or Research draws them. */

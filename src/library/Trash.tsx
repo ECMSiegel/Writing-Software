@@ -6,6 +6,7 @@ import { listTrash, restoreProject, trashNow, type TrashItem } from "../native/t
 import { saveEverything } from "../app/saveGate";
 import { describeLastCopy, readLastCopy } from "../carry/lastCopy";
 import { lackedWords, saveCompleteCopy } from "../carry/saveCopy";
+import { driveFile } from "../drive/marks";
 import { whyOf, wordsOf } from "../save-queue";
 import { capabilities } from "../web/capabilities";
 import { formatDate } from "../dates";
@@ -159,13 +160,29 @@ export function Trash({ onClose }: { onClose: () => void }) {
             );
             if (!asked || !forGood)
               return <div className="trash-item row gap-3" role="listitem" key={item.id}>{cells}</div>;
+            const record = readLastCopy(item.id);
+            const inDrive = import.meta.env.VITE_FOLIO_HOME === "web" ? driveFile(item.id) : null;
+            const behind = !!inDrive && !(inDrive.revision! >= item.revision!);
+            // What Drive has of the project as it is here is a copy of it: "No copy" would then not be true.
+            const copyLine = record || !inDrive ? describeLastCopy(record, item.revision!)
+              : behind ? "Its copy in Google Drive does not have your latest changes." : "";
             return (
               <div className="trash-item stack gap-1" role="listitem" key={item.id}>
                 <div className="row gap-3">{cells}</div>
-                <div className="cluster gap-3">
-                  <span className="quiet-note">{describeLastCopy(readLastCopy(item.id), item.revision!)}</span>
-                  <button type="button" className="settings-text-action cluster" disabled={busy} onClick={() => void copy(item)}>Save a copy</button>
-                </div>
+                {copyLine && (
+                  <div className="cluster gap-3">
+                    <span className="quiet-note">{copyLine}</span>
+                    <button type="button" className="settings-text-action cluster" disabled={busy} onClick={() => void copy(item)}>Save a copy</button>
+                  </div>
+                )}
+                {inDrive && (
+                  // A row, so that it stands as far from the rule below as a line with a button does.
+                  <div className="row">
+                    <p className="quiet-note">
+                      Its copy in Google Drive stays{behind && record ? ", without your latest changes" : ""}. You can delete it there.
+                    </p>
+                  </div>
+                )}
                 {/* Below the buttons: above them it would push Delete to where Save a copy was just pressed. */}
                 {line}
               </div>

@@ -1,6 +1,7 @@
 import http from "node:http";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
+import worker from "../server/worker.js";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -60,7 +61,7 @@ function headersFor(dir, urlPath) {
   return out;
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const reqUrl = new URL(req.url || "/", `http://127.0.0.1:${port}`);
   if (reqUrl.pathname === "/__swap") {
     const dirParam = reqUrl.searchParams.get("dir");
@@ -84,6 +85,14 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // The login service itself, when a stand-in Google is named (tests-web/fakeGoogle.ts).
+  if (process.env.GOOGLE_AUTH_URL && urlPath.startsWith("/auth/")) {
+    const answer = await worker.fetch(new Request(reqUrl, { method: req.method, headers: req.headers }), process.env);
+    res.writeHead(answer.status, [...answer.headers].flat());
+    res.end(Buffer.from(await answer.arrayBuffer()));
+    return;
+  }
+
   const relPath = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
   let filePath = resolve(activeDir, relPath);
   if (filePath !== activeDir && !filePath.startsWith(activeDir + "/")) {
@@ -93,6 +102,12 @@ const server = http.createServer((req, res) => {
   if (existsSync(filePath) && statSync(filePath).isDirectory()) {
     filePath = join(filePath, "index.html");
   }
+  // As the host does it (Cloudflare's default html_handling): a page's address is without ".html".
+  if (urlPath.endsWith(".html") && existsSync(filePath)) {
+    res.writeHead(307, { Location: urlPath.replace(/(index)?\.html$/, "") + reqUrl.search, ...headersFor(activeDir, urlPath) }).end();
+    return;
+  }
+  if (!existsSync(filePath) && existsSync(`${filePath}.html`)) filePath += ".html";
   if (!existsSync(filePath)) {
     res.writeHead(404).end("Not found");
     return;

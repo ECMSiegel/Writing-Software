@@ -15,12 +15,12 @@ describe("Settings group order", () => {
 
   it("the order is the one written down, and byGroup keeps it", () => {
     expect(GROUPS).toEqual({
-      general: ["Launch", "New projects", "All my settings"],
+      general: ["Google Drive", "Launch", "New projects", "All my settings"],
       appearance: ["Theme", "Sidebar", "Dock", "Font and size", "Page and accent colours", "Caret and selection"],
       writing: ["Focus mode", "Toolbar and strip", "PDF", "Prose check"],
       shortcuts: [],
       goals: [],
-      storage: ["Recently deleted", "Backups"],
+      storage: ["Recently deleted", "Backups", "Google Drive"],
     });
     for (const { id } of TABS) {
       const names = byGroup(drawn().filter((def) => def.tab === id)).map(([name]) => name);

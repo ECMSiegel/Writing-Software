@@ -89,4 +89,7 @@ export async function openDoor(page: Page): Promise<void> {
   await page.route("**/__door.js", (route) => route.fulfill({ contentType: "text/javascript", body: code }));
   await page.goto("/__door");
   await page.waitForFunction(() => !!window.door);
+  // The config's "welcomed already" is not of the store's making, and some specs count what is in localStorage. Only
+  // where no tab of the app is open before this one: that app's browser stays welcomed.
+  if (page.context().pages().length === 1) await page.evaluate(() => localStorage.removeItem("folio.web.welcomed"));
 }

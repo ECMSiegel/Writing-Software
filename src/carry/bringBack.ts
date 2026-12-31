@@ -48,18 +48,26 @@ async function comparedAs(bundle: StoredBundle, file: Unpacked): Promise<string>
   return without === file.fingerprint || without === file.manifest.basedOn ? without : full;
 }
 
-/** The projects here that came from where the file did, as they are now, and what the file is to them. */
-async function look(file: Unpacked): Promise<{ match: Match; titles: Map<string, string> }> {
+/** One project here, and the fingerprint of the file it was last in step with and has not been saved since. */
+export type InStep = { id: string; fingerprint: string };
+
+/**
+ * The projects here that came from where the file did, as they are now, and what the file is to them. With `only`,
+ * what the file is to that one, which Drive knows to be the file's.
+ */
+export async function look(file: Unpacked, only?: InStep): Promise<{ match: Match; titles: Map<string, string> }> {
   const { originId } = file.manifest;
   const locals: Local[] = [];
   const titles = new Map<string, string>();
   for (const { id, title, originId: from } of (await storage.list()).projects) {
+    if (only && id !== only.id) continue;
     const memory = readSync(id);
     // Only a project that may be related is read whole. The Mac's list names no origin, so there it is every one.
     if (from !== undefined && from !== originId && memory?.originId !== originId) continue;
     const stored: Project | null = await home().loadRaw(id).catch(() => null);
     if (memory?.originId !== originId && (!stored || projectOrigin(stored) !== originId)) continue;
-    const fingerprint = await readStoredBundle(id).then((bundle) => comparedAs(bundle, file)).catch(() => null);
+    const fingerprint = only ? only.fingerprint
+      : await readStoredBundle(id).then((bundle) => comparedAs(bundle, file)).catch(() => null);
     locals.push({ id, revision: stored?.revision ?? null, fingerprint, memory, hasJournal: journaled(id), isOpen: isOpenInTab(id) });
     titles.set(id, title);
   }
@@ -67,7 +75,7 @@ async function look(file: Unpacked): Promise<{ match: Match; titles: Map<string,
 }
 
 /** A project as a replace pairs it: what is stored, and its named versions with their fingerprints. */
-async function read(id: string): Promise<Here> {
+export async function read(id: string): Promise<Here> {
   const project = await home().loadRaw(id);
   if (!project) throw new Stop(CHANGED);
   const versions: Here["versions"] = [];
@@ -79,7 +87,7 @@ async function read(id: string): Promise<Here> {
 }
 
 /** A second project beside what is here, or the first of its line. */
-async function keep(file: Unpacked, title: string): Promise<string> {
+export async function keep(file: Unpacked, title: string): Promise<string> {
   const bundle = mapIds(file, { mode: "both", title });
   const { revision } = await storage.importComplete(bundle).catch((e) => {
     throw new Error(`Nothing was imported. ${wordsOf(e)}`);
@@ -89,8 +97,11 @@ async function keep(file: Unpacked, title: string): Promise<string> {
   return bundle.project.id;
 }
 
-/** Each step only after the one before; a failure writes nothing more. The safety copy stays. */
-async function replace(file: Unpacked, id: string): Promise<void> {
+/**
+ * Each step only after the one before; a failure writes nothing more. The safety copy stays. `still` is asked last:
+ * whether whoever called still wants it.
+ */
+export async function replace(file: Unpacked, id: string, only?: InStep, still: () => boolean = () => true): Promise<void> {
   const release = await holdEdits();
   if (!release) throw new Stop(STILL_TYPING);
   try {
@@ -98,7 +109,7 @@ async function replace(file: Unpacked, id: string): Promise<void> {
     if (journaled(id)) throw new Stop(CHANGED);
     const everything = await saveEverything();
     if (!everything.saved) throw new Stop(`Nothing was replaced. ${everything.message} Open that project's tab, then try again.`);
-    const fresh = (await look(file)).match;
+    const fresh = (await look(file, only)).match;
     if (fresh.kind !== "newer" || fresh.id !== id) throw new Stop(CHANGED);
 
     const key = await home().snapshot(id, SAFETY);
@@ -109,7 +120,8 @@ async function replace(file: Unpacked, id: string): Promise<void> {
 
     const here = await read(id);
     // The revision that was compared with the file, not only the one in the safety copy: a save may lie between.
-    if (here.project.revision !== readSync(id)?.revision || journaled(id) || isOpenInTab(id)) throw new Stop(CHANGED);
+    if (here.project.revision !== readSync(id)?.revision || journaled(id) || isOpenInTab(id) || !still())
+      throw new Stop(CHANGED);
     const pairs = pairIds(file, here);
     if (!pairs) throw new Stop(CHANGED);
     const bundle = mapIds(file, {
