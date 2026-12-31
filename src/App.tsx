@@ -87,6 +87,7 @@ import {
 } from "./appearance";
 import { setShortcutOverrides, useShortcutOverrides } from "./shortcuts/store";
 import { makeProjectTrash } from "./app/projectTrash";
+import { makeLeaveProject } from "./app/leaveProject";
 import { AppContextProvider, type AppContext, type WriterCommands } from "./actions/context";
 import type { NoticeAction } from "./components/Notice";
 import NoticeSlot from "./components/NoticeSlot";
@@ -139,7 +140,6 @@ import type { PaneName } from "./app/panes";
 import { useCitations } from "./app/useCitations";
 import { showBibliography } from "./research/showBibliography";
 import { sidebarCollections } from "./organization/sidebarCollections";
-import { forgetProjectText } from "./research/pdf/documentText";
 import { standalonePdfSource } from "./research/pdfHolders";
 import { selectFootnoteMarker } from "./editor/selectFootnoteMarker";
 import { useProjectSwapMotion } from "./research/pageMotion";
@@ -764,26 +764,7 @@ export default function App() {
       if (result.outcome === "saved") setNotice("Export saved.");
     });
   const { exportCompleteProject, importProject } = makeCarryFile({ queue, current, project, setNotice, enter });
-  /** Reads the list for the Projects page, then leaves the project on screen. */
-  const listAndLeave = async (leave: () => void) => {
-    await queue.flush(); // typed while the readable copies were written
-    const before = current.current?.revision;
-    await refreshLibrary();
-    await queue.safeToLeave(current.current?.id); // typed while the list was read (F6)
-    const typed = current.current?.revision !== before;
-    leave();
-    if (typed) await refreshLibrary(); // that list was too early for those words
-  };
-  const goLibrary = () =>
-    void run(async () => {
-      await saveAll();
-      await listAndLeave(() => {
-        setUndoProject(null);
-        current.current = null;
-        setProject(null);
-        resetPanels("manuscript");
-      });
-    });
+  const { goLibrary, closeTab } = makeLeaveProject({ queue, current, saveAll, refreshLibrary, run, setTabs, setProject, resetPanels });
   const confirmSourceImport = makeSourceImport({ queue, current, cslImportPreview, setCslImportPreview, mutate, setNotice });
   const saveTemplate = () =>
     setNameDialog({
@@ -1121,24 +1102,7 @@ export default function App() {
         onSelect={(id) => void run(() => open(id))}
         onLibrary={goLibrary}
         onReorder={(from, to) => setTabs((t) => reorderList(t, from, to))}
-        onClose={(id) =>
-          void run(async () => {
-            await queue.flush();
-            const leave = () => {
-              setTabs((t) => t.filter((x) => x.id !== id));
-              dropTimeline(id);
-              forgetProjectText(id);
-              if (current.current?.id === id) {
-                setUndoProject(null);
-                current.current = null;
-                setProject(null);
-              }
-            };
-            if (current.current?.id === id) return listAndLeave(leave);
-            await queue.safeToLeave(id);
-            leave();
-          })
-        }
+        onClose={closeTab}
       />
       <div className="app" ref={appRef}>
         {!project ? (
