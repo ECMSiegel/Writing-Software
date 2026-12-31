@@ -12,7 +12,7 @@ type Command =
 
 /**
  * The table commands, in order, for this menu and the toolbar's Table controls panel. The menu greys a `checked` one
- * that the editor refuses now; the panel has no `menuOnly` one and greys none.
+ * that the editor refuses now; the panel has a `menuOnly` one only where a finger points, and greys just those.
  */
 export const TABLE_COMMANDS: { name: Command; label: string; checked?: true; menuOnly?: true; danger?: true }[] = [
   { name: "addRowAfter", label: "Add row below", checked: true },

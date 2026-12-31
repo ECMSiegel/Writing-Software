@@ -14,6 +14,9 @@
  *
  * Every key but the last three starts with the project, so clearing up one project can never reach another.
  */
+
+import { MACHINE } from "../../machineWord";
+
 const NAME = "folio-web";
 const VERSION = 1;
 
@@ -23,7 +26,7 @@ export type StoreName =
 // Names only what works while a save is refused: a copy of the whole project, and a move to Recently deleted of the
 // project being written, both need what is not saved yet to be saved first.
 export const NO_ROOM =
-  "This browser has no room left to save. Free some space on this computer, then try again. " +
+  `This browser has no room left to save. Free some space on this ${MACHINE}, then try again. ` +
   "Until then, export an open project's manuscript as Word or PDF, and copy its unsaved fragments, research notes and " +
   "comments somewhere safe.";
 

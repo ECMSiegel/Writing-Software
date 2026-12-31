@@ -98,7 +98,8 @@ export function webShell(): Plugin {
         },
         {
           tag: "link",
-          attrs: { rel: "apple-touch-icon", sizes: "256x256", href: "/icon-256.png" },
+          // Its own picture: iPadOS paints the see-through corners of the others black.
+          attrs: { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
           injectTo: "head" as const,
         },
         { tag: "link", attrs: { rel: "manifest", href: "/manifest.webmanifest" }, injectTo: "head" as const },

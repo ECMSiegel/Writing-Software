@@ -11,6 +11,7 @@ import { drawnIn, lineSpan } from "../editor/restorePlace";
 import { commentHighlightsKey } from "./commentHighlights";
 import { commentsOfDeletedSections, onWords, railOrder } from "./commentOrder";
 import { askFocus, useCommentView } from "./commentViewStore";
+import { isFinger } from "../touchInput";
 import "../components/overflow-tip.css";
 import "./comment-rail.css";
 
@@ -187,7 +188,8 @@ function CommentRailView({ dashes, height }: { dashes: Dash[]; height: number })
     <div
       ref={railRef}
       className="rail-anchor is-after comment-rail"
-      onPointerOver={(event) => show(event, false)}
+      // A tap goes to the comment and its card; a tip beside it would flash, and on an iPad could take the tap.
+      onPointerOver={(event) => isFinger(event) || show(event, false)}
       onPointerOut={() => leave(false)}
       onFocus={(event) => show(event, true)}
       onBlur={() => leave(true)}

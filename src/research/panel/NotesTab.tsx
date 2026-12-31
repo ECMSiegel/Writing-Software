@@ -211,6 +211,7 @@ export function NotesTab() {
               Insert footnote at cursor
             </button>
           </div>
+          {!onInsertFootnote && <p className="research-hint touch-reason">Open a section to cite</p>}
           {textOnly.map((note) =>
             renderFootnote(
               r,

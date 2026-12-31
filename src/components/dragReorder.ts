@@ -92,6 +92,15 @@ export class DragController {
     this.pending = { startY: pointerY, from, tops: rowTops, heights: rowHeights };
   }
 
+  /** The rows moved on the page since the press: the drag goes on from where they are now. */
+  remeasure(rowTops: number[], rowHeights: number[]): void {
+    const p = this.pending;
+    if (!p) return;
+    p.startY += rowTops[p.from] - p.tops[p.from];
+    p.tops = rowTops;
+    p.heights = rowHeights;
+  }
+
   /**
    * Returns the current drag, or null while still below the threshold or idle. A move with no button down
    * (`buttons === 0`) means the release happened somewhere we did not see: the press is discarded.

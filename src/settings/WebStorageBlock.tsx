@@ -71,7 +71,9 @@ function RemoveDialog({ onClose }: { onClose: () => void }) {
       const { recoveryFile } = await import("../web/recoveryFile");
       const { file, missing } = await recoveryFile(copies);
       const lacked = missing.length ? ` Not in it, because this browser cannot read them: ${missing.join(", ")}.` : "";
-      setLine(copyWords(await saveFile(file)) + lacked);
+      const result = await saveFile(file);
+      // What the copy lacks is said only of a copy there is.
+      setLine(copyWords(result) + (result.outcome === "handed" || result.outcome === "saved" ? lacked : ""));
     }).catch((e) => setLine("A copy could not be made: " + wordsOf(e)));
   };
   const remove = async () => {

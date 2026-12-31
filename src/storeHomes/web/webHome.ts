@@ -11,6 +11,7 @@ import { type StoreName, ask, openWebDb, tx, within } from "./idb";
 import { readLibrary, writeLibrary } from "./library";
 import { requestPersistence } from "../../web/persist";
 import { ALREADY_EXISTS_MSG, checkSave, planBlobs, retained } from "./rules";
+import { MACHINE } from "../../machineWord";
 
 // The web version: every project lives in this browser's own database. The record layout is in idb.ts.
 
@@ -522,7 +523,7 @@ export const webHome: StoreHome = {
     return assemble(found.header, found.texts);
   },
   async path() {
-    return `Kept by ${browserName()}, on this computer only.`;
+    return `Kept by ${browserName()}, on this ${MACHINE} only.`;
   },
   async flushMirrors() {},
   async stageAssets(projectId, assets) {

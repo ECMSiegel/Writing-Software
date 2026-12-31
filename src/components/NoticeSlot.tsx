@@ -1,15 +1,18 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { frameOpen, onFramesChange } from "../app/ProjectDialogs";
 import { animatesNow } from "../inputMode";
+import { keyboard, onKeyboard } from "../keyboardViewport";
 import { usePresence } from "../motion";
 import Notice from "./Notice";
 import { current, finishNotice, isUndo, stay, subscribe } from "./noticeQueue";
 
-/** The app's one place for a notice. While a dialog, the preview or Settings covers the page, none is drawn and
- *  so none is counted down: the queue keeps it, and it starts again, whole, when the last of them closes. */
+/** The app's one place for a notice. While a dialog, the preview or Settings covers the page, or an on-screen keyboard
+ *  leaves no room for one beside the toolbar and what is being typed, none is drawn and so none is counted down: the
+ *  queue keeps it, and it starts again, whole, when that is over. An error of saving is no notice (app/ErrorBanner.tsx). */
 export default function NoticeSlot({ style }: { style?: CSSProperties }) {
   const covered = useSyncExternalStore(onFramesChange, frameOpen);
-  return covered ? null : <Shown style={style} />;
+  const typing = useSyncExternalStore(onKeyboard, () => keyboard > 0);
+  return covered || typing ? null : <Shown style={style} />;
 }
 
 function Shown({ style }: { style?: CSSProperties }) {

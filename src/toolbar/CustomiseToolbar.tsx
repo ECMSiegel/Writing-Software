@@ -20,6 +20,7 @@ export const LABELS: Record<string, string> = {
   lists: "Lists",
   marks: "Marks",
   outline: "Headings",
+  palette: "Command palette",
   paragraph: "Paragraph",
   size: "Font size",
   spacing: "Spacing",

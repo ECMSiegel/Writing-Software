@@ -4,14 +4,14 @@
 .command-palette {
   position: fixed;
   /* Never over the formatting bar: the tab strip, the top bar and the formatting bar stack above the page. */
-  top: max(12vh, calc(var(--control-height) + 2 * var(--bar-height)));
+  top: max(calc(var(--app-height) * 0.12), calc(var(--control-height) + 2 * var(--bar-height)));
   left: 50%;
   z-index: var(--layer-overlay);
   --edge: var(--space-3);
   display: flex;
   flex-direction: column;
   width: min(560px, calc(100vw - var(--space-5) * 2));
-  max-height: min(420px, 70vh);
+  max-height: min(420px, calc(var(--app-height) * 0.7));
   /* The centring stands apart from `transform`, so the arrival and leave animations may move
      the box without ever uncentring it. */
   translate: -50% 0;

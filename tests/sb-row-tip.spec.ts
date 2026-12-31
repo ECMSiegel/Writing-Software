@@ -127,6 +127,7 @@ test("(e) Escape hides the tip, focus stays, nothing opens; a second Escape does
   const picked = () => page.locator(`${MS} .entry-main[aria-selected="true"]`).count();
   // Today (no tip on the row): one Escape on a focused row clears the picked rows (useClearPicksOnEscape).
   await row(page, MS, "Notes").focus();
+  await expect(row(page, MS, "Notes")).toBeFocused();
   await page.keyboard.press("Shift+Enter");
   expect(await picked()).toBe(1);
   await page.keyboard.press("Escape");
