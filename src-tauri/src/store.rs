@@ -3891,6 +3891,65 @@ pub(crate) mod tests {
         not_uuid.id = "sec-beta-1".into();
         assert!(validate_entry(&not_uuid).is_err(), "entry ids must be UUIDs");
     }
+    /// The twin of src/saved080.test.ts: a file version 0.8.0 wrote comes back from this store with nothing lost, and so do
+    /// fields nobody knows yet. The file is never changed.
+    #[test]
+    fn a_project_saved_by_0_8_0_survives_the_store() {
+        let saved: Value = serde_json::from_str(include_str!("../../tests/fixtures/saved-0.8.0.json")).unwrap();
+        let mut later = saved.clone();
+        for place in ["", "/entries/0", "/research", "/research/sources/0", "/research/footnotes/0", "/annotations/0", "/groups/0"] {
+            later.pointer_mut(place).unwrap()["fromALaterVersion"] = serde_json::json!({"list": [1, null, 0.1]});
+        }
+        let beta = beta_fixture();
+        let page = b"<html><body><p>A saved page about lamps.</p></body></html>";
+        let page_copy: AssetUpload = serde_json::from_value(serde_json::json!({
+            "id": crate::assets::tests::id_of(page),
+            "meta": {"mime": "text/html", "byteLength": page.len(), "width": 0, "height": 0},
+            "data": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, page),
+        })).unwrap();
+        let mut files = beta_uploads(&beta, &["png-section-drawing"]);
+        files.push(page_copy);
+        for json in [saved, later] {
+            let project: Project = serde_json::from_value(json.clone()).unwrap();
+            assert_json(&serde_json::to_value(&project).unwrap(), &json, "read and written");
+            let id = project.id.clone();
+            let t = tempfile::tempdir().unwrap();
+            let mut s = Store::new(t.path().into()).unwrap();
+            let change = Change { header: project.header(), entries: project.entries.clone(), base_revision: None };
+            s.create_project_with_assets(&change, &files).unwrap();
+            // As after a restart, then one section saved alone.
+            let mut s = { drop(s); Store::new(t.path().into()).unwrap() };
+            assert_json(&serde_json::to_value(s.load(&id).unwrap()).unwrap(), &json, "opened");
+            let mut next = json.clone();
+            next["revision"] = (project.revision + 1).into();
+            next["entries"][0]["title"] = "A new name".into();
+            let first = next["entries"][0]["id"].as_str().unwrap().to_string();
+            s.save_changes(&beta_change(&next, &[&first], Some(project.revision))).unwrap();
+            assert_json(&serde_json::to_value(s.load(&id).unwrap()).unwrap(), &next, "saved again");
+            let (_, mirrored) = mirror(s, &id);
+            mirrored.unwrap();
+            let copy = fs::read(t.path().join(&id).join("project.json")).unwrap();
+            assert_json(&serde_json::from_slice(&copy).unwrap(), &next, "project.json");
+        }
+    }
+    /// Equal as JSON; if not, it names the first place that differs instead of printing two whole projects.
+    fn assert_json(got: &Value, want: &Value, when: &str) {
+        fn differs(got: Option<&Value>, want: Option<&Value>, at: String) -> Option<String> {
+            match (got, want) {
+                (Some(Value::Object(a)), Some(Value::Object(b))) => {
+                    b.keys().chain(a.keys()).find_map(|k| differs(a.get(k), b.get(k), format!("{at}/{k}")))
+                }
+                (Some(Value::Array(a)), Some(Value::Array(b))) => {
+                    (0..a.len().max(b.len())).find_map(|i| differs(a.get(i), b.get(i), format!("{at}/{i}")))
+                }
+                _ if got == want => None,
+                _ => Some(format!("{at}: got {got:?}, the file has {want:?}")),
+            }
+        }
+        if let Some(place) = differs(Some(got), Some(want), String::new()) {
+            panic!("{when}: {place}");
+        }
+    }
     #[cfg(target_os = "macos")]
     #[test]
     fn macos_database_connections_enable_fullfsync_and_checkpoint_fullfsync() {
