@@ -31,7 +31,7 @@ import { makeWriterCommands, useWriterHandUp } from "./writerCommands";
 import { SectionBody } from "./SectionBody";
 import { SectionSlots, type ScrollerApi, type ScrollProps as SlotScrollProps, type SlotBase } from "./SectionSlots";
 import { SectionEdgeContext, type SectionEdge } from "./useSectionEditor";
-import type { BodyMap } from "./bodyRegistry";
+import { bodyUnder, type BodyMap } from "./bodyRegistry";
 export type { ScrollerApi, SectionBinding } from "./SectionSlots";
 /** SC-12: plain arrow keys may carry the caret into the neighbouring section. */
 export type ScrollProps = SlotScrollProps & { onEdge?: (id: string, direction: SectionEdge) => void };
@@ -470,18 +470,4 @@ export function WriterShell({
       )}
     </div>
   );
-}
-
-/**
- * The editor of the body under a pointer press, for a click on blank paper. A press outside every slot (the
- * gap between two sections, the blank below the last) goes to the section above it (SC-8b).
- */
-function bodyUnder(bodies: BodyMap, event: MouseEvent, scroller: HTMLElement | null): Editor | null {
-  const target = event.target as Element | null;
-  let id = target?.closest?.<HTMLElement>(".section-slot")?.dataset.entry;
-  if (!id) {
-    const slots = [...(scroller?.querySelectorAll<HTMLElement>(".section-scroll > .section-slot") ?? [])];
-    id = (slots.filter((s) => s.getBoundingClientRect().top <= event.clientY).pop() ?? slots[0])?.dataset.entry;
-  }
-  return (id && bodies[id]?.editor) || null;
 }
