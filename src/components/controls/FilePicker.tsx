@@ -1,5 +1,11 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 
+/** What an iPad's Files picker knows by name. Any other ending is greyed out there once a list also holds one of these. */
+const KNOWN_TO_IPADOS = /^(\.(json|pdf|txt|html?|docx|zip|xml|png|jpe?g|ttf|otf)|[\w-]+\/[\w.+-]+)$/;
+/** On a touch screen a list with such an ending is left off: what is picked is checked when it is read. */
+export const accepted = (accept: string | undefined, touch: boolean): string | undefined =>
+  touch && !accept?.split(",").every((one) => KNOWN_TO_IPADOS.test(one.trim())) ? undefined : accept;
+
 /**
  * The app's one file picker. It draws only a hidden file input; the caller draws the button and
  * calls `open()`. The input is emptied after every pick so the same file can be chosen twice,
@@ -38,7 +44,7 @@ export function FilePicker({ label, accept, multiple, directory, onFiles, onNone
         type="file"
         hidden
         tabIndex={-1}
-        accept={accept}
+        accept={accepted(accept, typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches)}
         multiple={multiple}
         // Not in React's attribute types.
         {...(directory ? { webkitdirectory: "" } : {})}

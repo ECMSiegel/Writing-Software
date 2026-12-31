@@ -13,6 +13,7 @@ import {
 } from "react";
 import { insetFromBox, staggerIn, usePresence } from "../motion";
 import { onPressOutside } from "./pressOutside";
+import { keyboard, onKeyboard, pageSize } from "../keyboardViewport";
 import "./popover.css";
 
 export type PopoverProps = {
@@ -189,7 +190,8 @@ export function Popover({
     // widthToo is false when only the content grew: the height cap follows it and the width is left as it is.
     const measure = (widthToo = true) => {
       const t = trigger.getBoundingClientRect();
-      const viewport = { width: window.innerWidth, height: window.innerHeight };
+      const page = pageSize();
+      const viewport = { width: page.width, height: page.height - keyboard };
       const box = boundary ? boundary.getBoundingClientRect() : null;
       // Clearing the cap below resets the popup's own scroll; put it back after, so a re-measure does not move the list.
       const scrolled = popup.scrollTop;
@@ -260,6 +262,7 @@ export function Popover({
     const onResize = () => schedule();
     measure();
     window.addEventListener("resize", onResize);
+    const offKeyboard = onKeyboard(onResize);
     boundary?.addEventListener("scroll", onResize, { passive: true });
     // Content that grows after the popup opened (a menu or panel unfolding inside More) is measured again, so the
     // height cap follows the content instead of staying at the height the popup had when it opened.
@@ -268,6 +271,7 @@ export function Popover({
     return () => {
       if (raf) cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
+      offKeyboard();
       boundary?.removeEventListener("scroll", onResize);
       grown.disconnect();
     };

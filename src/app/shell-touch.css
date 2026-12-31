@@ -1,0 +1,72 @@
+/* The iPad's shell. Everything here is for a touch screen: with a mouse or a trackpad as the pointer, and in the Mac
+   app, none of it applies. */
+@media (pointer: coarse) {
+  /* A swipe that nothing can scroll must not drag the whole app about. */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+  /* `vh` is taller than what Safari shows while its bar is down. styles.css sizes the shell and the dialogs from this. */
+  @supports (height: 100dvh) {
+    :root:root {
+      --app-height: calc(100dvh - var(--keyboard, 0px));
+    }
+  }
+}
+/* Where the writing would be left too narrow to read (useWorkspaceFit.ts sets these, on touch only): a side panel, and
+   History unless a version is open beside it, lie over the writing; and of a split one pane is shown, the whole room
+   wide. A panel sits in a box of the slot's that draws nothing (AsideHost), so it is two levels down. */
+.app[data-panels-over] > div > .aside-resizer {
+  display: none;
+}
+.app[data-panels-over] > div > .research-aside:not(.out-of-flow),
+.app[data-panels-over] > div > div:has(.research-aside):not(.out-of-flow),
+.app[data-panels-over]:not(:has(.version-pages)) > div > .versions {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  max-width: 100%;
+  z-index: var(--layer-bar);
+  box-shadow: var(--shadow-raised);
+}
+/* Opened after History, a panel lies on it, not under. */
+.app[data-panels-over] > div[data-top] > .research-aside:not(.out-of-flow),
+.app[data-panels-over] > div[data-top] > div:has(.research-aside):not(.out-of-flow) {
+  z-index: var(--layer-popover);
+}
+/* The panes lie on one another, so the one not shown keeps its place and its scroll. The writing's own pane is the
+   focused one: a PDF's never is. */
+.app[data-one-pane] .split-panes {
+  position: relative;
+}
+.app[data-one-pane] .split-pane {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+.app[data-one-pane="writing"] .split-pane[data-focused],
+.app[data-one-pane="pdf"] .split-pane:has(.pdf-viewer, .pdf-empty) {
+  visibility: visible;
+}
+.app[data-one-pane] .split-panes > [role="separator"],
+.app[data-one-pane="pdf"] .split-toolbar {
+  display: none;
+}
+@media (pointer: coarse) {
+  /* A dialog wider than the window stops short of its edges. The large ones have their own widths. */
+  .dialog.dialog:not(.dialog-grand, .dialog-preview) {
+    max-width: calc(100vw - 32px);
+  }
+  /* Beside a sidebar brought back over a narrow window, a notice kept clear of it is a column of single words: it keeps
+     a readable width and lies over the sidebar's edge. */
+  :root:has(.sidebar-shell.is-overlay.is-revealed) .notice {
+    min-width: min(300px, calc(100vw - 32px));
+    z-index: var(--layer-overlay);
+  }
+}
+/* The narrowest: dialogs stand closer to the edges. */
+@media (pointer: coarse) and (max-width: 560px) {
+  :root:root {
+    --dialog-edge: 32px;
+  }
+}

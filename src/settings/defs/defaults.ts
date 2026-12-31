@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import type { DocumentSettings } from "../../research/types";
 import type { PageLayout } from "../../editor/formatting";
+import { MACHINE } from "../../machineWord";
 import { newProject, validateProject, type Project } from "../../model";
 import { parseDocumentSettingsPart, withoutRunningKeys } from "../../templates/templateFile";
 import { writingTemplates } from "../../templates";
@@ -105,7 +106,7 @@ const buttonsOnly = (id: string, label: string, tab: "general" | "appearance" | 
     id, help, reach: "app", default: null, parse: () => undefined, label, tab, group, order, keywords, buttonsOnly: true,
     control: { kind: "custom", render: block },
   });
-export const setupFileButtons = buttonsOnly("setup.file", import.meta.env.VITE_FOLIO_HOME === "web" ? "Another computer" : "Another Mac", "general", "All my settings", 10,
+export const setupFileButtons = buttonsOnly("setup.file", import.meta.env.VITE_FOLIO_HOME === "web" ? `Another ${MACHINE}` : "Another Mac", "general", "All my settings", 10,
   ["setup", "settings", "copy", "move", "transfer", "new computer", "save", "load", "backup", "export", "import"], () => createElement(SetupBlock),
   "Copies your app-wide settings, shortcuts, own looks and own templates to a file, or brings them in from one. Settings for a single project and your writing are not included.");
 export const lookFileButtons = buttonsOnly("look.file", "Look file", "appearance", "Theme", 50,

@@ -10,6 +10,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { DOCK_PEAK, dockScale } from "./dock";
 import { prefersReducedMotion } from "../motion";
+import { isFinger } from "../touchInput";
 
 /** 0..1 magnification of a line `dyPx` from the pointer: 1 at 0, 0 at or beyond `radius`,
  *  the dock's cosine falloff rescaled from 1..DOCK_PEAK. */
@@ -158,7 +159,7 @@ function lineFor(container: HTMLElement, target: HTMLElement): HTMLElement | nul
  *  rail under the pointer (spyMagnify, RAIL_RADIUS); a row under the pointer counts as its own
  *  line, so hovering a row magnifies that row's line exactly as the pointer on the line would. Keyboard focus on a line or its row sets
  *  1 / 0.5 / 0.2 by distance in the rail at once (`data-spy-key` turns the transition off).
- *  Touch and Reduce Motion: nothing is written. */
+ *  A finger (or a pencil touching) and Reduce Motion: nothing is written. */
 export function useSpyDock(container: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const el = container.current;
@@ -196,7 +197,7 @@ export function useSpyDock(container: RefObject<HTMLElement | null>): void {
       if (!el.hasAttribute("data-spy-key")) reset();
     };
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType === "touch" || prefersReducedMotion()) return;
+      if (isFinger(e) || prefersReducedMotion()) return;
       const target = e.target as Element | null;
       const rail = target?.closest?.(".spy-rail") ?? null;
       // Over a row (not the rail), its own line stands in for the pointer: the rail magnifies

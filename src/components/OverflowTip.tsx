@@ -2,6 +2,8 @@ import { cloneElement, useCallback, useEffect, useId, useLayoutEffect, useRef, u
 import type { FocusEvent as ReactFocusEvent, PointerEvent as ReactPointerEvent, ReactElement, Ref } from "react";
 import { createPortal } from "react-dom";
 import { nearestScrollBoundary } from "./Popover";
+import { isFinger } from "../touchInput";
+import { swallowTap, tapSwallowed } from "./touchHold";
 import { addDescribedBy, placeTip, removeDescribedBy, tipAnchor, tipHost, tipOwner, tipWanted } from "./tipPlacement";
 import "./overflow-tip.css";
 
@@ -12,18 +14,23 @@ import "./overflow-tip.css";
 // keyboard focus, beside the ids it already has, and comes off again when the tip hides. The tip is drawn inside the
 // nearest open dialog that holds the child, else in the body. Escape while it shows hides only the tip; but one that is
 // only under the pointer, on a control outside what is open, leaves the key to that too.
+// A finger has no rest: a hold of the same length shows the tip once the finger lifts, so that it is not in the way of
+// a drag or of the menu a hold opens (no tip where one did). It stays until the next touch, and the hold clicks nothing.
 
 const REST_MS = 500;
+/** How far a finger may wander and still be holding. */
+const HOLD_SLIP = 10;
 
 type ChildProps = {
   ref?: Ref<HTMLElement>;
   onPointerEnter?: (event: ReactPointerEvent<HTMLElement>) => void;
   onPointerMove?: (event: ReactPointerEvent<HTMLElement>) => void;
   onPointerLeave?: (event: ReactPointerEvent<HTMLElement>) => void;
+  onPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;
   onFocus?: (event: ReactFocusEvent<HTMLElement>) => void;
   onBlur?: (event: ReactFocusEvent<HTMLElement>) => void;
 };
-type Shown = { source: "pointer" | "focus"; host: Element };
+type Shown = { source: "pointer" | "focus" | "hold"; host: Element };
 
 export function OverflowTip({
   label,
@@ -172,7 +179,7 @@ export function OverflowTip({
     if (!shown) return;
     const onScroll = () => {
       const child = childRef.current;
-      if (shown.source === "pointer" || !child) return hide();
+      if (shown.source !== "focus" || !child) return hide();
       // A tip shown by focus follows its child; it hides only once the child has left its scroller's visible box.
       const box = nearestScrollBoundary(child)?.getBoundingClientRect() ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
       const r = child.getBoundingClientRect();
@@ -194,10 +201,12 @@ export function OverflowTip({
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", hide);
     window.addEventListener("keydown", onKey, true);
+    if (shown.source === "hold") window.addEventListener("pointerdown", hide, true);
     return () => {
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", hide);
       window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", hide, true);
     };
   }, [shown, hide, place]);
 
@@ -212,15 +221,39 @@ export function OverflowTip({
     }, REST_MS);
   };
 
+  // The finger's hold, judged when it lifts.
+  const hold = (down: ReactPointerEvent<HTMLElement>) => {
+    const { pointerId, clientX, clientY, timeStamp } = down;
+    const end = (up: PointerEvent) => {
+      if (up.pointerId !== pointerId) return;
+      window.removeEventListener("pointerup", end, true);
+      window.removeEventListener("pointercancel", end, true);
+      if (up.type !== "pointerup" || up.timeStamp - timeStamp < REST_MS) return;
+      // No tip where the hold opened a menu, or where the press only closed one: it already presses nothing.
+      if (Math.hypot(up.clientX - clientX, up.clientY - clientY) > HOLD_SLIP || tapSwallowed() || !wanted()) return;
+      swallowTap();
+      setShown({ source: "hold", host: tipHost(childRef.current!) });
+    };
+    window.addEventListener("pointerup", end, true);
+    window.addEventListener("pointercancel", end, true);
+  };
+
   const child = cloneElement(children, {
     ref: setRef,
     onPointerEnter: (event: ReactPointerEvent<HTMLElement>) => {
       props.onPointerEnter?.(event);
-      rest(event.buttons);
+      if (!isFinger(event)) rest(event.buttons);
     },
     onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
       props.onPointerMove?.(event);
-      if (!shownRef.current || event.buttons) rest(event.buttons);
+      if (!isFinger(event) && (!shownRef.current || event.buttons)) rest(event.buttons);
+    },
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
+      props.onPointerDown?.(event);
+      if (!isFinger(event)) return;
+      // A tip a pencil's hover brought goes as it touches: the hold may open a menu there.
+      hide();
+      hold(event);
     },
     onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => {
       props.onPointerLeave?.(event);

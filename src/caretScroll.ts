@@ -65,8 +65,15 @@ export const side = (v: unknown, name: "top" | "bottom" | "left" | "right", fall
 /** `handleScrollToSelection`: only when rects and scroller disagree (WebKit under zoom).
  * Everywhere else it returns false and ProseMirror scrolls as before. */
 export function handleCaretScroll(view: EditorView): boolean {
+  if (totalZoom(view.dom) === 1 || !reportsUnzoomedRects()) return false;
+  caretIntoView(view);
+  return true;
+}
+
+/** Scrolls the caret (or the selected picture) into view in every scroller around it. Changes nothing in the editor. */
+export function caretIntoView(view: EditorView): void {
   const zoom = totalZoom(view.dom);
-  if (zoom === 1 || !reportsUnzoomedRects()) return false;
+  const unzoomed = reportsUnzoomedRects();
   const doc = view.dom.ownerDocument;
   const threshold = view.someProp("scrollThreshold") ?? 0;
   const margin = view.someProp("scrollMargin") ?? 5;
@@ -74,8 +81,8 @@ export function handleCaretScroll(view: EditorView): boolean {
   // Like ProseMirror's default: a selected node is scrolled by its own box, not by the line after it.
   const node = sel instanceof NodeSelection ? view.nodeDOM(sel.from) : null;
   const c = node instanceof Element ? node.getBoundingClientRect() : view.coordsAtPos(sel.head, 1);
-  let y = drawnSpan({ start: c.top, end: c.bottom }, zoom, true);
-  let x = drawnSpan({ start: c.left, end: c.right }, zoom, true);
+  let y = drawnSpan({ start: c.top, end: c.bottom }, zoom, unzoomed);
+  let x = drawnSpan({ start: c.left, end: c.right }, zoom, unzoomed);
   for (let parent: Node | null = view.dom; parent; ) {
     if (!(parent instanceof Element)) {
       parent = parent.parentNode;
@@ -110,5 +117,4 @@ export function handleCaretScroll(view: EditorView): boolean {
     if (pos === "fixed" || pos === "sticky") break;
     parent = pos === "absolute" ? (parent as HTMLElement).offsetParent : parent.parentNode;
   }
-  return true;
 }

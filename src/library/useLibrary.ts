@@ -38,7 +38,13 @@ export function useLibrary(onError?: (message: string) => void): {
     // The Duplicate action asks the open page to place the copy through this same write queue.
     const place = (event: Event) => s.handlePlaceDuplicate((event as CustomEvent<PlaceDuplicateDetail>).detail);
     window.addEventListener(PLACE_DUPLICATE_EVENT, place);
+    // An iPad can throw a hidden page away: a write that failed is tried once more.
+    const away = () => {
+      if (document.hidden && matchMedia("(pointer: coarse)").matches) s.again();
+    };
+    document.addEventListener("visibilitychange", away);
     return () => {
+      document.removeEventListener("visibilitychange", away);
       live = false;
       window.removeEventListener(PLACE_DUPLICATE_EVENT, place);
     };

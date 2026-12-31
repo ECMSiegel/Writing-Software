@@ -80,6 +80,8 @@ export function runAction(id: string, ctx: AppContext, target?: { id: string }, 
     noteRefusedEdit();
     return true;
   }
+  // Writing that stands behind a PDF is brought to the front before an action of the editor's works on it.
+  if (action.where === "editor") globalThis.window?.dispatchEvent(new Event("personal-word:show-writing"));
   void action.run(ctx, target, origin);
   return true;
 }

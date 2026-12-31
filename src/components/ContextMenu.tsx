@@ -9,6 +9,7 @@ import { keepKeyFromText } from "./keepKeyFromText";
 import { onPressOutside } from "./pressOutside";
 import { OverflowTip } from "./OverflowTip";
 import { stripMove } from "./stripMove";
+import { byTouch, HOLD_DRAG_EVENT, swallowTap } from "./touchHold";
 import "./popover.css";
 import "./dropdown.css";
 import "./context-menu.css";
@@ -313,7 +314,10 @@ export function ContextMenu({
   // Dismiss on a press outside, a window resize or any scroll (not while it is leaving).
   useEffect(() => {
     if (!open) return;
-    const unpress = onPressOutside((target) => !menu.current?.contains(target), () => onClose(false), true);
+    const unpress = onPressOutside((target) => !menu.current?.contains(target), () => {
+      swallowTap(); // a finger's tap outside only closes the menu
+      onClose(false);
+    }, true);
     const away = () => onClose(false);
     // Only a scroll that moves the rows (the sidebar's list, or the page) closes
     // it; the editor scrolling its caret into view does not.
@@ -322,13 +326,17 @@ export function ContextMenu({
       const t = e.target;
       // A long menu scrolls its own rows; that never closes it.
       if (t instanceof Node && menu.current?.contains(t)) return;
+      // An iPad moves the whole page back when its keyboard goes, which the menu's own focus makes it do.
+      if (t === document && byTouch()) return;
       if (!(t instanceof Node) || !host || t.contains(host) || host.contains(t)) away();
     };
     window.addEventListener("resize", away);
+    window.addEventListener(HOLD_DRAG_EVENT, away);
     window.addEventListener("scroll", scrolled, true);
     return () => {
       unpress();
       window.removeEventListener("resize", away);
+      window.removeEventListener(HOLD_DRAG_EVENT, away);
       window.removeEventListener("scroll", scrolled, true);
     };
   }, [open, onClose]);

@@ -183,4 +183,5 @@ export const OPENED_BY: Record<string, string> = {
   "src/setup/DocumentSetupPanel.tsx": "Document setup",
   "src/toolbar/AltTextBox.tsx": "picture words",
   "src/toolbar/ToolbarMenu.tsx": "Toolbar Insert menu open",
+  "src/web/pressToSave.tsx": "none: only the web version on an iPad's Home Screen opens it (tests-web/touch-T4.spec.ts)",
 };

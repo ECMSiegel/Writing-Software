@@ -132,7 +132,7 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
   // A press outside the panel closes it (the press itself still lands where it was aimed).
   useEffect(() => {
     if (!open) return;
-    return onPressOutside((target) => !root.current?.contains(target), () => finish(), true);
+    return onPressOutside((target) => !root.current?.contains(target) && !target.closest('[data-toolbar-button="palette"]'), () => finish(), true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 

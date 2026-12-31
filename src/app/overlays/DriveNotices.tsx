@@ -6,6 +6,7 @@ import { storage } from "../../storage";
 import { doneThisSession, noteDone } from "../../web/browserFacts";
 import { defineOverlay } from "../overlays";
 import { isOpenInTab } from "../saveGate";
+import { MACHINE } from "../../machineWord";
 
 const SIGN_IN_SAID = "folio.drive.saidSignIn";
 /** What has been told of, so that each is told once. */
@@ -34,7 +35,7 @@ function DriveNotices({ ctx }: { ctx: AppContext }) {
       if (told.has(copy)) continue;
       told.add(copy);
       void Promise.all([titleOf(id), titleOf(copy)]).then(([mine, other]) => app.current.notify(
-        `“${mine}” was changed here and on another computer. Both are kept: “${mine}” and “${other}”.`), () => {});
+        `“${mine}” was changed here and on another ${MACHINE}. Both are kept: “${mine}” and “${other}”.`), () => {});
     }
   }, [state?.kept]);
 
