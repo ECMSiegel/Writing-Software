@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { useOptionalAppContext } from "../../actions/context";
+import { lastInput } from "../../inputMode";
 import type { PaneContent } from "../../split";
 import type { ContextMenuItem } from "../ContextMenu";
 import { keyboardMove } from "../dragReorder";
@@ -18,10 +19,12 @@ export function useSidebarMenu({
   aside,
   announce,
   pendingFocus,
+  chosen,
 }: {
   aside: RefObject<HTMLElement | null>;
   announce: (text: string) => void;
   pendingFocus: MutableRefObject<string | null>;
+  chosen: () => void;
 }) {
   /** Option+Up/Down on a focused row or heading moves it past its neighbour
    *  among the rows shown, at once (no drag state, nothing animates). */
@@ -60,10 +63,17 @@ export function useSidebarMenu({
     announce(`Moved ${title} to position ${to + 1} of ${all.length}`);
   };
   const describeBeside = useOptionalAppContext()?.app.describeBeside;
+  /** An item that goes somewhere, as a tap on the row does. Chosen by a key, it leaves the sidebar as it is. */
+  const going = (label: string, run: () => void, disabled?: boolean): ContextMenuItem => ({
+    label,
+    disabled,
+    run: () => { run(); if (lastInput() === "pointer") chosen(); },
+  });
+  const openItem = (run: () => void) => going("Open", run);
   /** A row's "Open beside". A menu row has no second line, so the label itself names what it would replace. */
   const openBesideItem = (target: PaneContent, run: () => void, disabled?: boolean): ContextMenuItem => {
     const replaced = /^Replaces (.*) (?:on|in) the (?:left|middle|right)$/.exec(describeBeside?.(target) ?? "")?.[1];
-    return { label: replaced ? `Open beside -- replaces ${replaced}` : "Open beside", disabled, run };
+    return going(replaced ? `Open beside -- replaces ${replaced}` : "Open beside", run, disabled);
   };
   // Right-click / Shift+F10 / ContextMenu-key menu on rows and group headings.
   const [menu, setMenu] = useState<{
@@ -122,5 +132,5 @@ export function useSidebarMenu({
       onKeyDown?.(e);
     },
   });
-  return { menu, setMenu, closeMenu, chord, moveItems, menuProps, openBesideItem };
+  return { menu, setMenu, closeMenu, chord, moveItems, menuProps, openItem, openBesideItem };
 }

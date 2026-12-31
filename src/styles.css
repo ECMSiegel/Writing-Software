@@ -17,9 +17,11 @@
   /* Text on the sheet: controls.ts sets these for a custom page colour; by default the interface's. */
   --page-text: var(--text);
   --page-muted: var(--muted);
+  /* The height the app has: the window, less what an on-screen keyboard covers (src/keyboardViewport.ts sets --keyboard). */
+  --app-height: calc(100vh - var(--keyboard, 0px));
   /* The two large dialogs (layout.css): their distance from the window's edge, height cap and widths. */
   --dialog-edge: 80px;
-  --dialog-cap: min(800px, calc(100vh - var(--dialog-edge)));
+  --dialog-cap: min(800px, calc(var(--app-height) - var(--dialog-edge)));
   --dialog-least: min(480px, var(--dialog-cap));
   --dialog-grand: 920px;
   --dialog-search: 260px;
@@ -899,7 +901,7 @@ p {
 }
 .modal-backdrop {
   position: fixed;
-  inset: 0;
+  inset: 0 0 var(--keyboard, 0px);
   background: var(--shadow);
   display: flex;
   align-items: center;
@@ -981,7 +983,7 @@ p {
   background: var(--surface);
   border-color: var(--muted);
   color: var(--danger);
-  bottom: 100px;
+  bottom: calc(100px + var(--keyboard, 0px));
 }
 .error-banner button {
   white-space: nowrap;
@@ -1111,7 +1113,7 @@ button[aria-pressed="true"],
   padding: 0;
 }
 .app-shell {
-  height: 100vh;
+  height: var(--app-height);
   display: flex;
   flex-direction: column;
   overflow: clip;
@@ -1284,7 +1286,7 @@ button[aria-pressed="true"],
 
 .import-preview-text { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; padding: var(--space-3); border: 1px solid var(--line); }
 .import-warnings { padding-left: var(--space-5); font-size: var(--type-body); }
-.dialog { max-height: calc(100vh - 40px); overflow-y: auto; }
+.dialog { max-height: calc(var(--app-height) - 40px); overflow-y: auto; }
 
 /* Color palette element rules (Plain has none: it is the base styling above). */
 :root[data-palette="color"] .primary {

@@ -144,6 +144,7 @@ export function PropertyCell({
                 : "Enter a valid date in YYYY-MM-DD format."}
             </span>
           )}
+          {property.kind === "date" && invalidDate && <small className="touch-reason">Enter YYYY-MM-DD</small>}
         </>
       )}
     </span>

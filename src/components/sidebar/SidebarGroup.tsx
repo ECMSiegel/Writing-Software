@@ -8,7 +8,9 @@ import { appearance as appearanceSetting } from "../../settings/defs/appearance"
 import { lookId } from "../../settings/defs/look";
 import { useSetting } from "../../settings/store";
 import { setCommentView, useCommentView } from "../../comments/commentViewStore";
-import { reorderSelection } from "../../organization/selection";
+import { reorderSelection, toggle as toggleSelection } from "../../organization/selection";
+import { projectSelectionLabels } from "../../actions/defs/projectSelection";
+import { byTouch } from "../touchHold";
 import { groupOf, groupTitle, isBuiltIn, isManuscriptGroup } from "../../organization/groups";
 import { SWATCHES, type SectionColours, type Swatch } from "../../appearance";
 import type { ContextMenuSwatches, ContextMenuItem } from "../ContextMenu";
@@ -82,7 +84,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
     openCustomColour,
   } = ctx;
   const { sections, fragmentEntries, allFragments, shownIn, allIn, bibliographyRow, shownItem, shownSources, shownLoose, shownNotes } = ctx.find;
-  const { setMenu, menuProps, moveItems, chord, openBesideItem } = ctx.menu;
+  const { setMenu, menuProps, moveItems, chord, openItem, openBesideItem } = ctx.menu;
   const { onSelect, onRename, onAdd, onReorder } = props;
   const ms = isManuscriptGroup(project, id);
   const custom = ms && id !== "manuscript";
@@ -161,7 +163,7 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
   const onlyOpen = (id: string) => props.openIds?.size === 1 && props.openIds.has(id);
   /** One section or fragment row's menu (right-click, Shift+F10, and the row's More button). */
   const rowItemsFor = (e: Entry) => (): ContextMenuItem[] => [
-    { label: "Open", run: () => onSelect(e.id) },
+    openItem(() => onSelect(e.id)),
     openBesideItem({ kind: "entry", id: e.id }, () => props.onOpenBeside({ kind: "entry", id: e.id }), onlyOpen(e.id)),
     { label: "Rename", run: () => onRename(e) },
     ...moveItems(e.id, e.title, entries.map((x) => x.id), groupAll, move),
@@ -203,6 +205,15 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
       },
     ];
   };
+  /** Picking several is Cmd or Shift with a click; a finger has this row in the hold menu instead, placed and worded
+   *  as on the Projects page. A mouse's menu has no such row. */
+  const pickItem = (id: string): ContextMenuItem => ({
+    label: selectedIds.includes(id) ? projectSelectionLabels.deselect : projectSelectionLabels.select,
+    run: () => {
+      setSelectedIds((current) => toggleSelection(current, id));
+      selectionAnchor.current ??= id;
+    },
+  });
   const entryRow = (e: Entry, i: number, drag: { rowProps: typeof fragmentDrag.rowProps }) => {
     const rowItems = rowItemsFor(e);
     // A picked range with nothing to offer never opens an empty menu: the clicked row's own
@@ -210,12 +221,14 @@ export function SidebarGroup({ id, index, ctx }: { id: string; index: number; ct
     const multiItems = selectedMenuItems(e);
     const multi = multiItems.length > 0;
     const menuItems = () => {
-      if (multi) return multiItems;
+      const offered = ms && byTouch() ? [pickItem(e.id)] : [];
+      if (multi) return [...multiItems, ...offered];
       if (selectedIds.includes(e.id) && selectedSections.length > 1) {
         setSelectedIds([]);
         selectionAnchor.current = null;
       }
-      return rowItems();
+      const items = rowItems();
+      return [...items.slice(0, 1), ...offered, ...items.slice(1)];
     };
     const menuTarget = multi ? undefined : { kind: ms ? "section" as const : "fragment" as const, id: e.id };
     return (

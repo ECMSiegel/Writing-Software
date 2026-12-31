@@ -79,6 +79,8 @@ export function useOpenBeside(deps: OpenBesideDeps): {
     changeSplit(opened);
     setPreview(null); // as a section opened beside: the pane is behind a version's pages
     setDestination("manuscript");
+    // Touch, in a window with room for one pane only: the PDF is the one shown (useWorkspaceFit).
+    window.dispatchEvent(new Event("personal-word:show-pdf"));
   };
 
   return { openPdfBeside, refuseThirdPane, describeBeside };

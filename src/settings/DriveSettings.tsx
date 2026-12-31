@@ -7,6 +7,7 @@ import type { DriveState } from "../drive/driveStore";
 import { useDrive } from "../drive/useDrive";
 import { folderNews, noFolder, signOutQuestion, statusLine, unsent } from "../drive/words";
 import { storage } from "../storage";
+import { MACHINE } from "../machineWord";
 
 /** In a window as narrow as a phone this column is narrower than the first word: it may break, and is not cut. */
 const RECONNECT = "Recon\u00ADnect Google Drive";
@@ -18,7 +19,7 @@ function sentence({ account, phase }: DriveState): string {
   if (phase === "unavailable") return "Google Drive cannot be reached just now; it is tried again by itself.";
   if (account) return `Signed in as ${account.email}`;
   return "Your projects stay in this browser; sign in and a copy of each is also kept in your own Google Drive, " +
-    "to open on another computer, and the app sees only the files it makes there.";
+    `to open on another ${MACHINE}, and the app sees only the files it makes there.`;
 }
 
 const canSend = ({ phase, projects }: DriveState) => phase === "on" && Object.values(projects).some(unsent);

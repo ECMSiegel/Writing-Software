@@ -37,7 +37,12 @@ import { useSidebarFind } from "./sidebar/useSidebarFind";
 import { useSidebarMenu } from "./sidebar/useSidebarMenu";
 import { useSidebarDock, useSidebarPrefs } from "./sidebar/useSidebarDock";
 import { onPressOutside } from "./pressOutside";
+import { byHand } from "../touchInput";
+import { byTouch, isTouch, swallowTap } from "./touchHold";
 import { rowById, type CollectionRow, type Props, type SidebarCtx } from "./sidebar/types";
+
+/** What a tap goes somewhere by: a row, a heading, a find result, a rail line, Open beside. */
+const ROW_TAPS = ".entry-main:not(.add-top-section), .group-title, .find-hit, .spy-line, .open-beside, .collection-open-beside";
 
 export function ProjectSidebar(props: Props) {
   const {
@@ -286,7 +291,15 @@ export function ProjectSidebar(props: Props) {
       ?.focus();
   });
   // Right-click menus, Option+Up/Down and the Move items (see useSidebarMenu).
-  const menuState = useSidebarMenu({ aside, announce, pendingFocus });
+  // By touch, going somewhere puts the hidden sidebar away again: nothing else would.
+  const arrived = () => { if (!docked && byTouch()) setRevealed(false); };
+  // From a hold menu too. The menu has given the row the focus back as for a key, and a sidebar that the new pane then
+  // tucks away would stay over the page for it.
+  const chosen = () => {
+    if (byTouch() && aside.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    arrived();
+  };
+  const menuState = useSidebarMenu({ aside, announce, pendingFocus, chosen });
   const { menu, setMenu, closeMenu } = menuState;
   // Line rail: one SpyRail per list group, a button per item (named by its title);
   // the row buttons stay as they are. useSpyDock magnifies the lines by pointer proximity.
@@ -335,11 +348,23 @@ export function ProjectSidebar(props: Props) {
     [isFloating],
   );
   const shell = useRef<HTMLDivElement>(null);
+  const unsure = useRef(false);
   useEffect(() => {
-    if (docked || isFloating || !revealed) return;
+    if (docked || !revealed) return;
     // The pointer may already be over the page after a keyboard reveal. Let the press through.
-    return onPressOutside((target) => !shell.current?.contains(target) && !target.closest('[role="menu"], [role="dialog"]'), () => setRevealed(false), true);
+    // A mouse leaves a floating sidebar by moving off it; a finger has only the press outside, and that tap does nothing
+    // else (as with a menu). A finger's tap outside an open menu only closes the menu, so the sidebar stays for that one.
+    // By touch a press on a notice, which lies above the sidebar, or on a dialog's backdrop is not one outside either.
+    const outside = (target: Element) => !shell.current?.contains(target) && !target.closest('[role="menu"], [role="dialog"]')
+      && !(byTouch() && target.closest(".notice, .error-banner, .modal-backdrop"));
+    return onPressOutside((target) => (byTouch() ? !document.querySelector('[role="menu"]:not([data-state="closing"])') : !isFloating) && outside(target), () => {
+      setRevealed(false);
+      swallowTap();
+    }, true);
   }, [docked, isFloating, revealed]);
+  const rowTapped = (event: React.MouseEvent) => {
+    if (event.detail && (event.target as Element).closest(ROW_TAPS)) arrived();
+  };
   const floatTop = props.floatFit?.top ?? 0;
   // floatFit is in viewport px; the shell is placed inside .app, which sits
   // below the project tabs, so convert to the parent's box. The parent also gets
@@ -412,8 +437,10 @@ export function ProjectSidebar(props: Props) {
         } as React.CSSProperties
       }
       onMouseEnter={cancelLeave}
+      // A mouse that has just left may still have the sidebar on its way out: a finger or pencil pressing in it keeps it.
+      onPointerDownCapture={(event) => { if (isTouch(event)) cancelLeave(); }}
       onMouseLeave={(event) => {
-        if (!docked && !isFloating && event.buttons) return;
+        if (byHand() || (!docked && !isFloating && event.buttons)) return;
         scheduleHide(() => keepOpen.current());
       }}
     >
@@ -422,7 +449,17 @@ export function ProjectSidebar(props: Props) {
           className="sidebar-edge"
           aria-label="Show sidebar"
           aria-expanded={expanded}
-          onMouseEnter={() => hoverReveal && reveal()}
+          onPointerEnter={(event) => {
+            if (isTouch(event)) return;
+            // A mouse that comes in right after a finger is not known for one until it moves.
+            if (byHand()) unsure.current = true;
+            else if (hoverReveal) reveal();
+          }}
+          onPointerMove={(event) => {
+            if (!unsure.current || isTouch(event)) return;
+            unsure.current = false;
+            if (hoverReveal) reveal();
+          }}
           onClick={() => reveal(true)}
         />
       )}
@@ -431,6 +468,7 @@ export function ProjectSidebar(props: Props) {
         className="sidebar"
         aria-label="Project sidebar"
         inert={!expanded}
+        onClick={rowTapped}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             if (selectedIds.length) {

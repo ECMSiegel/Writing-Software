@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { HistoryAside } from "../history/HistoryPanel";
 import { animatesNow } from "../inputMode";
 import { play } from "../motion";
@@ -103,11 +103,16 @@ export function AsideHost(props: Props) {
     if (body) play(body as HTMLElement, [{ opacity: 0 }, { opacity: 1 }], { speed: "fast", easing: "out" });
   }, [drawn]);
   const shownProps = { ...props, standing, swap };
+  // Over a narrow page a panel and History share one edge (shell-touch.css): the one opened last is on top.
+  const history = !!props.historyProps.versions;
+  const [last, setLast] = useState({ drawn, history, panel: false });
+  if (last.drawn !== drawn || last.history !== history)
+    setLast({ drawn, history, panel: history && last.history && (drawn !== last.drawn ? !!drawn : last.panel) });
   return (
     <>
       {asides.map(({ id, when, render }) => (
         // No box of its own: it only takes a panel that steps aside out of sight, with all that is in it kept.
-        <div key={id} ref={(box) => { boxes.current[id] = box; }} style={{ display: standing || (id !== "fragments" && id !== "research") ? "contents" : "none" }}>
+        <div key={id} ref={(box) => { boxes.current[id] = box; }} data-top={(last.panel && id !== "history") || undefined} style={{ display: standing || (id !== "fragments" && id !== "research") ? "contents" : "none" }}>
           {render(shownProps, when(shownProps))}
         </div>
       ))}

@@ -1,5 +1,6 @@
 {
   "src/app/modal-frame.css": 0,
+  "src/app/shell-touch.css": 0,
   "src/app/topbar.css": 3,
   "src/comments/comment-rail.css": 0,
   "src/comments/comments.css": 0,
@@ -26,6 +27,7 @@
   "src/components/sidebar.css": 11,
   "src/components/split.css": 0,
   "src/components/tabs.css": 0,
+  "src/components/touch-hold.css": 0,
   "src/editor/editor.css": 46,
   "src/editor/find.css": 0,
   "src/editor/focus-options.css": 0,
@@ -56,5 +58,6 @@
   "src/settings/settings-rows.css": 5,
   "src/settings/shortcuts-settings.css": 4,
   "src/styles.css": 48,
+  "src/touch.css": 0,
   "src/toolbar/toolbar-extra.css": 0
 }
