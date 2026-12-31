@@ -27,7 +27,7 @@ import {
   scanJournals,
   wordsOf,
 } from "./save-queue";
-import { keepStrayEntries, recoveryChoice, setAsideFromLibrary, stoppedChoice, trashedJournal, trashedNotice, type Stopped } from "./app/recoveryChoices";
+import { keepStrayEntries, recoveryChoice, setAsideFromLibrary, stoppedChoice, type Stopped } from "./app/recoveryChoices";
 import "./components/split.css";
 import "./components/pane-footer.css";
 import { PaneFooter } from "./components/PaneFooter";
@@ -88,10 +88,7 @@ import {
   nextTheme,
 } from "./appearance";
 import { setShortcutOverrides, useShortcutOverrides } from "./shortcuts/store";
-import { trashInOrder } from "./actions/trashOrder";
-import { projectSelectionLabels } from "./actions/defs/projectSelection";
-import { setAsideProject } from "./native/trash";
-import { trashUndo } from "./app/trashUndo";
+import { makeProjectTrash } from "./app/projectTrash";
 import { AppContextProvider, type AppContext, type WriterCommands } from "./actions/context";
 import type { NoticeAction } from "./components/Notice";
 import NoticeSlot from "./components/NoticeSlot";
@@ -129,14 +126,13 @@ import { appearance as appearanceSetting } from "./settings/defs/appearance";
 import { launch as launchSetting } from "./settings/defs/launch";
 import { footerItems } from "./settings/defs/footer";
 import { Topbar } from "./app/Topbar";
-import { markSetAside } from "./app/setAside";
 import { sidebarFloating as floatingSetting, sidebarHover as hoverSetting } from "./settings/defs/sidebar";
 import { focusMode as focusModeSetting, proseCheck as proseCheckSetting } from "./settings/defs/writing";
 import { asideWidth as asideWidthSetting, splitRatio as splitRatioSetting } from "./settings/defs/page";
 import { backupFolder as backupFolderSetting, backupKeep as backupKeepSetting } from "./settings/defs/backup";
 import { backupOpenProjectsOnQuit } from "./native/backup";
 import {
-  appStorage, forgetLastProject, hasJournal, lastProject, loadSplit, readTabs,
+  appStorage, hasJournal, lastProject, loadSplit, readTabs,
   readTemplates, recoveryEntries, rememberLastProject, saveSplit, writeTabs, writeTemplates, TEMPLATES_CHANGED_EVENT,
 } from "./app/sessionState";
 import { panesOf, useWorkspaceFit } from "./app/useWorkspaceFit";
@@ -750,81 +746,9 @@ export default function App() {
     current, queue, mutate, notifyUndo, run, setNotice, setNameDialog, sectionScrollRef,
     splitRef, setSplit, setActive, activeRef, survivingEntry,
   });
-  // One Trash path: save first, snapshot, set aside with its date, and only then tidy up.
-  // Returns whether the deletion date was saved. Shared by one project and a selection (MY58b).
-  // `copies` gathers where a journal the project left behind is now kept, for the notice.
-  const setAsideOne = (id: string, copies: string[]) => {
-    const leftover = trashedJournal(); // E4: a journal left behind is kept before anything is set aside
-    return trashInOrder(id, {
-      flush: async () => {
-        if (current.current?.id === id) return saveAll();
-        await queue.flush();
-        // Its readable copies may still be waiting to be written, and nothing writes them once it is set aside. The
-        // project itself is saved, and putting it back writes them anew: a copy that fails does not stop this.
-        await storage.flushMirrors(id).catch(() => {});
-      },
-      snapshot: async (pid, name) => {
-        await storage.snapshot(pid, name);
-        await leftover.keep(pid);
-      },
-      setAside: setAsideProject,
-      afterSetAside: () => {
-        const copy = leftover.clear();
-        if (copy) copies.push(copy);
-        forgetLastProject(id);
-        if (tabsRef.current.some((t) => t.id === id)) markSetAside(id);
-        setTabs((tabs) => tabs.filter((t) => t.id !== id));
-        dropTimeline(id);
-        forgetProjectText(id);
-        if (current.current?.id === id) {
-          setUndoProject(null);
-          current.current = null;
-          setProject(null);
-          resetPanels("manuscript");
-        }
-      },
-    });
-  };
-  const trashProject = async (id: string) => {
-    setError("");
-    try {
-      const copies: string[] = [];
-      const dated = await setAsideOne(id, copies);
-      // The project has moved: a list that cannot be read now must not take the notice and its Undo (as for several).
-      await refreshLibrary().catch((e) => setError(wordsOf(e)));
-      const said = dated ? "Moved to Recently deleted" : "Moved to Recently deleted, but the deletion date could not be saved.";
-      setNotice(trashedNotice(said, copies), trashUndo([id], refreshLibrary, setError));
-    } catch (e) {
-      setError(wordsOf(e));
-    }
-  };
-  // A selection: one notice and one Undo that restores every project set aside before any failure.
-  const trashProjects = async (ids: string[]) => {
-    setError("");
-    const done: string[] = [];
-    const copies: string[] = [];
-    let undated = false;
-    let failure = "";
-    for (const id of ids) {
-      try {
-        if (!(await setAsideOne(id, copies))) undated = true;
-        done.push(id);
-      } catch (e) {
-        failure = wordsOf(e);
-        break;
-      }
-    }
-    try {
-      await refreshLibrary();
-    } catch (e) {
-      failure ||= wordsOf(e);
-    }
-    if (done.length) {
-      const said = undated ? projectSelectionLabels.trashedUndated(done.length) : projectSelectionLabels.trashed(done.length);
-      setNotice(trashedNotice(said, copies), trashUndo(done, refreshLibrary, setError));
-    }
-    if (failure) setError(failure);
-  };
+  const { trashProject, trashProjects } = makeProjectTrash({
+    queue, current, tabsRef, saveAll, refreshLibrary, setTabs, setProject, resetPanels, setNotice, setError,
+  });
   const showVersions = (automatic = false, keepPreview = false) =>
     void run(async () => {
       await queue.flush();

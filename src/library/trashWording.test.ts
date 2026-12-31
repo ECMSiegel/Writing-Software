@@ -14,6 +14,7 @@ const files = [
   "src/native/trash.ts",
   "src/storeHomes/previewHome.ts",
   "src/actions/trashOrder.ts",
+  "src/app/projectTrash.ts",
 ];
 
 function visibleTrashWords(source: string): string[] {
