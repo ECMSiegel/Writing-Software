@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { flushSync } from "react-dom";
 import type { Editor } from "@tiptap/react";
 import { closeHistory } from "@tiptap/pm/history";
 import { invoke } from "@tauri-apps/api/core";
@@ -65,7 +64,7 @@ import { useSectionScroll, type KeptHistory } from "./app/useSectionScroll";
 import { useSectionJumps, type PendingReveal } from "./app/useSectionJumps";
 import { useContents } from "./app/useContents";
 import { makeCommentJump, resolvePendingJump } from "./app/commentJump";
-import { selectComment, setDeletedOpen, useCommentView } from "./comments/commentViewStore";
+import { useCommentView } from "./comments/commentViewStore";
 import { asksToStay } from "./web/leaving";
 import { claimSlot, type MountToken } from "./app/mountRegistry";
 import type { ScrollProps } from "./editor/WriterShell";
@@ -79,17 +78,16 @@ import { reorder as reorderList } from "./components/dragReorder";
 import { MainPane } from "./app/MainPane";
 import {
   applyAppearance,
-  nextTheme,
 } from "./appearance";
 import { setShortcutOverrides, useShortcutOverrides } from "./shortcuts/store";
 import { useProjectOpening } from "./app/useProjectOpening";
+import { makeAppCommands } from "./app/appCommands";
 import { makeProjectTrash } from "./app/projectTrash";
 import { makeLeaveProject } from "./app/leaveProject";
 import { AppContextProvider, type AppContext, type WriterCommands } from "./actions/context";
 import type { NoticeAction } from "./components/Notice";
 import NoticeSlot from "./components/NoticeSlot";
 import { clearNotice, current as noticeNow, dropUndo, postNotice, subscribe as onNotices, type UndoFor } from "./components/noticeQueue";
-import { dropTimeline, setUndoProject } from "./undo/timeline";
 import { OverlayHost } from "./app/OverlayHost";
 import { CommandPalette } from "./components/CommandPalette";
 import { landEditor, requestArrival } from "./editor/arrival";
@@ -108,7 +106,7 @@ import { templateFromProject } from "./templates/buildProject";
 import type { WritingTemplate } from "./templates";
 import type { ManuscriptPreview } from "./import/manuscript";
 import type { ImportDraft } from "./import/importLimits";
-import { frameOpen, framesUp, onFramesChange, ProjectDialogs, type NameDialog, type ChoiceDialog } from "./app/ProjectDialogs";
+import { frameOpen, onFramesChange, ProjectDialogs, type NameDialog, type ChoiceDialog } from "./app/ProjectDialogs";
 import "./organization/organization.css";
 import "./history/history.css";
 import SettingsPage, { openSettingsTab } from "./settings/SettingsPage";
@@ -797,104 +795,12 @@ export default function App() {
     if (!opts?.quiet) setNotice(`Snapshot “${name}” saved.`);
     if (versions) setVersions(await storage.versions(current.current!.id, history));
   };
-  const covered = () => framesUp() > (settingsOpen ? 1 : 0); // by a dialog other than Settings, which goes by itself
-  // A number half typed in Settings is kept, as when its field is left.
-  const leaveSettings = () => void (settingsOpen && (document.activeElement as HTMLElement | null)?.blur(), setSettingsOpen(false));
-  const appCommands = {
-    save: () => void run(saveAll),
-    // A personalword://open link. Only ids in the saved project list open (a project in the Trash,
-    // or one whose journal outlived it, is never brought back); busy screens refuse with a notice.
-    openProjectLink: readyForLinks
-      ? async (projectId: string, sectionId: string | null) => {
-          if (covered() || preview || busy || versions) return setNotice("Finish what is open first -- then open the link again.");
-          if (opening.current) return setNotice("Another project is opening -- open the link again in a moment.");
-          leaveSettings();
-          // The project already on screen: no reload, so its undo history and unsaved typing stay.
-          if (current.current?.id === projectId) {
-            if (!sectionId) return;
-            if (current.current.entries.some((e) => e.id === sectionId && e.kind === "section")) selectEntry(sectionId);
-            else setNotice("That section was not found.");
-            return;
-          }
-          await run(async () => {
-            const { projects } = await storage.list();
-            if (!projects.some((s) => s.id === projectId))
-              return setNotice("That project is not in your list (it may be in Recently deleted).");
-            await open(projectId, sectionId);
-            const opened = current.current;
-            if (sectionId && opened?.id === projectId && !opened.entries.some((e) => e.id === sectionId && e.kind === "section"))
-              setNotice("Opened the project -- that section was not found.");
-          });
-        }
-      : undefined,
-    openRestored: async (id: string) => {
-      if (covered()) return false;
-      leaveSettings();
-      await run(() => open(id));
-      return current.current?.id === id;
-    },
-    trashProject,
-    // Drive (web): a newer copy comes in only while the project has no tab; what was here goes to History.
-    reopenProject: import.meta.env.VITE_FOLIO_HOME === "web"
-      ? (id: string) => run(async () => {
-          if (opening.current) return;
-          await saveAll();
-          await queue.safeToLeave(id);
-          // Drawn at once, so that no tab names the project when it is read.
-          flushSync(() => {
-            setTabs((tabs) => tabs.filter((t) => t.id !== id));
-            dropTimeline(id);
-            if (current.current?.id === id) {
-              setUndoProject(null);
-              current.current = null;
-              setProject(null);
-              resetPanels("manuscript");
-            }
-          });
-          await open(id);
-        })
-      : undefined,
-    toggleSidebar: () => window.dispatchEvent(new Event("personal-word:toggle-sidebar")),
-    findInProject: () => window.dispatchEvent(new Event("personal-word:find-in-project")),
-    newSection: () => { if (current.current) add("section"); },
-    newFragment: () => add("fragment"),
-    addHeader: addTopSection,
-    askSnapshot: () => { if (current.current) snapshot(); },
-    openExport: () => { if (current.current) setExportMenuOpen(true); },
-    describeBeside,
-    toggleAppearance: () =>
-      setAppearance((a) => ({
-        ...a,
-        theme: nextTheme(a.theme, window.matchMedia("(prefers-color-scheme: dark)").matches),
-      })),
-    goToComment: (id: string, quiet?: boolean) => {
-      const annotation = current.current?.annotations?.find((a) => a.id === id);
-      if (!annotation) return;
-      selectComment(id);
-      setPreview(null); // as choosing a section does: nothing of a comment shows on a version's pages
-      if (!current.current?.entries.some((e) => e.id === annotation.entryId)) {
-        setDeletedOpen(true);
-        // Its one card stands beside the manuscript: from a page of its own, that is where to go.
-        if (!writing) setDestination("manuscript");
-        return;
-      }
-      // A comment from before anchors has none: its words are looked for on the way there.
-      if (annotation.quote && (!annotation.anchor || (annotation.anchor.status === "attached" && !annotation.anchor.lost))) {
-        commentJump(annotation, quiet);
-        return;
-      }
-      if (!openIds.has(annotation.entryId)) {
-        visitSection(annotation.entryId, "keep");
-        setDestination("manuscript");
-      }
-    },
-    togglePalette: () => {
-      if (paletteOpen) setPaletteOpen(false);
-      else if (!modalOpen) {
-        setPaletteOpen(true);
-      }
-    },
-  };
+  const appCommands = makeAppCommands({
+    queue, current, opening, readyForLinks, settingsOpen, setSettingsOpen, preview, busy, versions, setNotice, run, saveAll,
+    selectEntry, open, trashProject, setTabs, setProject, resetPanels, add, addTopSection, snapshot, setExportMenuOpen,
+    describeBeside, setAppearance, setPreview, writing, setDestination, commentJump, openIds, visitSection,
+    paletteOpen, modalOpen, setPaletteOpen,
+  });
   // Everything an action can reach. Rebuilt each render; the editor is read when asked for.
   const appCtx = (): AppContext => ({
     get project() { return current.current ?? project; },
