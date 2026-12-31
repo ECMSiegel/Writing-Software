@@ -19,13 +19,10 @@ import { saveFile } from "./native/saveFile";
 import { desktop, storage } from "./storage";
 import {
   DamagedJournal,
-  recover,
-  sameStored,
   SaveQueue,
-  scanJournals,
   wordsOf,
 } from "./save-queue";
-import { keepStrayEntries, recoveryChoice, setAsideFromLibrary, stoppedChoice, type Stopped } from "./app/recoveryChoices";
+import { setAsideFromLibrary } from "./app/recoveryChoices";
 import "./components/split.css";
 import "./components/pane-footer.css";
 import { PaneFooter } from "./components/PaneFooter";
@@ -51,7 +48,6 @@ import { useProjectMutation } from "./app/useProjectMutation";
 import { editsHeld, noteRefusedEdit, registerSaveSource } from "./app/saveGate";
 import { errorAlone, onSaveStatus, saveStatusNow, setSaveStatus } from "./app/saveStatus";
 import { makeQuit } from "./app/quit";
-import { announceRecentChanged, pruneRecent } from "./app/recent";
 import { useGlobalKeys } from "./app/useGlobalKeys";
 import { usePointerInput } from "./app/usePointerInput";
 import { useTabSync } from "./app/useTabSync";
@@ -86,13 +82,14 @@ import {
   nextTheme,
 } from "./appearance";
 import { setShortcutOverrides, useShortcutOverrides } from "./shortcuts/store";
+import { useProjectOpening } from "./app/useProjectOpening";
 import { makeProjectTrash } from "./app/projectTrash";
 import { makeLeaveProject } from "./app/leaveProject";
 import { AppContextProvider, type AppContext, type WriterCommands } from "./actions/context";
 import type { NoticeAction } from "./components/Notice";
 import NoticeSlot from "./components/NoticeSlot";
 import { clearNotice, current as noticeNow, dropUndo, postNotice, subscribe as onNotices, type UndoFor } from "./components/noticeQueue";
-import { adoptTimeline, dropTimeline, setUndoProject } from "./undo/timeline";
+import { dropTimeline, setUndoProject } from "./undo/timeline";
 import { OverlayHost } from "./app/OverlayHost";
 import { CommandPalette } from "./components/CommandPalette";
 import { landEditor, requestArrival } from "./editor/arrival";
@@ -107,7 +104,6 @@ import { isAside } from "./app/destinations";
 import { usePanels, useStepAside, type Panel } from "./app/panelRequest";
 import { clampAside, useDividerDrag } from "./app/asideResizer";
 import { CARD_NEED } from "./app/workspaceFit";
-import { commentsForDisplay } from "./organization/healComments";
 import { templateFromProject } from "./templates/buildProject";
 import type { WritingTemplate } from "./templates";
 import type { ManuscriptPreview } from "./import/manuscript";
@@ -128,8 +124,8 @@ import { asideWidth as asideWidthSetting, splitRatio as splitRatioSetting } from
 import { backupFolder as backupFolderSetting, backupKeep as backupKeepSetting } from "./settings/defs/backup";
 import { backupOpenProjectsOnQuit } from "./native/backup";
 import {
-  appStorage, hasJournal, lastProject, loadSplit, readTabs,
-  readTemplates, recoveryEntries, rememberLastProject, saveSplit, writeTabs, writeTemplates, TEMPLATES_CHANGED_EVENT,
+  appStorage, lastProject, readTabs,
+  readTemplates, saveSplit, writeTabs, writeTemplates, TEMPLATES_CHANGED_EVENT,
 } from "./app/sessionState";
 import { panesOf, useWorkspaceFit } from "./app/useWorkspaceFit";
 import { useOpenBeside } from "./app/useOpenBeside";
@@ -385,144 +381,12 @@ export default function App() {
     open: () => tabsRef.current,
     refused: () => setNotice("A change made while your writing was being saved was not applied."),
   }), [queue]);
-  const refreshLibrary = useCallback(async () => {
-    const { projects, damaged } = await storage.list();
-    // Anything that has gone to the Trash leaves File > Open Recent; a project made while the list was read stays.
-    pruneRecent(new Set([...projects.map((p) => p.id), current.current?.id ?? ""]));
-    announceRecentChanged();
-    const scan = scanJournals(recoveryEntries());
-    for (const p of scan.recovered)
-      if (!projects.some((s) => s.id === p.id))
-        try {
-          recover(null, appStorage(), p.id);
-          projects.unshift({ id: p.id, title: p.title, updatedAt: p.updatedAt });
-        } catch (e) {
-          // It cannot make a project on its own and there is none stored: a row that hands over its words instead.
-          if (!(e instanceof DamagedJournal)) throw e;
-          e.said = `“${p.title}” is not among your projects. Export keeps a copy of what was not saved in it.`;
-          scan.damaged.push(e);
-        }
-    setLibrary(projects);
-    setLibraryListed(true);
-    setDamagedJournals(scan.damaged);
-    setDamagedFolders(damaged);
-  }, []);
-  const enter = useCallback(
-    (p: Project, pending: boolean, sectionId: string | null = null) => {
-      adoptTimeline(p);
-      setUndoProject(p.id);
-      pendingJump.current = null;
-      pendingContentChange.current = null;
-      // K7.6: shown converted and healed. What is saved (the queue's copy, `p`) stays as stored until a change.
-      const shown = commentsForDisplay(p);
-      const was = current.current;
-      current.current = shown;
-      // The project on screen, opened in another state (a newer recovery copy): its editors still hold the old words.
-      if (was && was !== shown && was.id === p.id && (was.revision !== p.revision || !sameStored(was, shown))) remountEditors();
-      startSession(shown);
-      setProject(shown);
-      const location = locations.current[p.id];
-      const linkedSection = p.entries.find((e) => e.id === sectionId && e.kind === "section");
-      pendingReveal.current = linkedSection ? { projectId: p.id, entryId: linkedSection.id, caret: "keep" } : null;
-      pendingFootnote.current = null;
-      const savedSplit = loadSplit(
-        p.id,
-        p.entries.map((e) => e.id),
-        pdfHolderIds(p.research),
-      );
-      const restoredSplit = linkedSection && savedSplit ? select(savedSplit, linkedSection.id) : savedSplit;
-      setSplit(restoredSplit);
-      setActive(
-        linkedSection?.id ??
-          (restoredSplit
-            ? activeOf(restoredSplit)
-            : location?.active && p.entries.some((e) => e.id === location.active)
-              ? location.active
-              : (p.order[0] ?? p.entries[0]?.id ?? "")),
-      );
-      resetPanels(linkedSection || location?.destination === "settings" ? "manuscript" : (location?.destination ?? "manuscript"), location?.panel);
-      setVersions(null);
-      setPreview(null);
-      setQuery("");
-      rememberLastProject(p.id);
-      if (pending) {
-        queue.enqueue(p);
-        setNotice("Recovered pending edits from the local journal.");
-      }
-    },
-    [queue],
-  );
-  const open = useCallback(
-    async (id: string, sectionId: string | null = null, before?: Stopped): Promise<void> => {
-      if (opening.current) return;
-      opening.current = true;
-      const stop = (s: Stopped, say: (text: string) => void) => {
-        setChoice(stoppedChoice(s));
-        if (!s.kept.length) say(s.why);
-      };
-      // F6: the writer can type on in the project on screen until the moment it is left.
-      const leave = async () => current.current?.id === id || queue.safeToLeave(current.current?.id);
-      try {
-        await queue.flush();
-        let saved: Project | null = null;
-        let failure: unknown;
-        let damaged: unknown; // OW-2/OW-6: stored refused only for a table's grid; repaired once the journal is compared
-        try {
-          ({ project: saved, refusal: damaged } = await storage.open(id));
-        } catch (e) {
-          failure = e;
-        }
-        // The copy kept beside a damaged stored copy is repaired and saved before the journal goes; false: today's path.
-        const settle = async (w: Project, fromJournal: boolean) => {
-          const fixed = damaged && saved ? await storage.settle(saved, w, damaged, appStorage()) : null;
-          if (!fixed) return false;
-          setNotice((fromJournal ? "Recovered pending edits from the local journal. " : "") + fixed.notice);
-          await leave();
-          queue.open(id, fixed.project);
-          enter(fixed.project, false, sectionId);
-          return true;
-        };
-        if (!before) await leave();
-        // OW-7: queue.open cleans unsafe font values in place; `saved` stays exactly as stored for the kept original.
-        const disk = damaged ? structuredClone(saved) : saved;
-        const tables = damaged ? storage.repairable : undefined;
-        let p: Project | null;
-        try {
-          // After a choice that stopped, only look: nothing is opened without the writer asking again.
-          p = before ? recover(disk, appStorage(), id, tables) : queue.open(id, disk, tables);
-        } catch (e) {
-          // E4: see src/app/recoveryChoices.ts. Both copies are kept before either choice does anything.
-          const ask = saved && disk && recoveryChoice(e, {
-            saved, disk, refusal: damaged, journal: appStorage(), before, download,
-            opened: async ({ project, notice }) => {
-              await leave();
-              queue.open(id, project);
-              enter(project, false, sectionId);
-              setChoice(null);
-              setNotice(notice.text, notice.action);
-            },
-            stopped: (s) => open(id, sectionId, s).catch((err) => stop({ ...s, why: `${s.why} ${wordsOf(err)}` }, setError)),
-          });
-          if (ask) return setChoice(ask);
-          throw saved ? e : failure;
-        }
-        if (before) return stop({ ...before, why: `${before.why} Open the project again.` }, setNotice);
-        if (!p) throw failure;
-        if (damaged && (await settle(p, p !== disk))) return;
-        const strays = keepStrayEntries(id); // read before the writer can type; kept while they do
-        enter(p, p !== saved || hasJournal(id), sectionId);
-        if (!saved)
-          setNotice(
-            "Opened a local recovery copy. Review your writing, then retry saving.",
-          );
-        const said = await strays;
-        if (said) setNotice(said.text, said.action);
-      } finally {
-        opening.current = false;
-      }
-    },
-    [enter, queue],
-  );
+  const { refreshLibrary, enter, open } = useProjectOpening({
+    queue, current, opening, locations, pendingJump, pendingContentChange, pendingReveal, pendingFootnote, remountEditors,
+    startSession, resetPanels, download: (...a) => download(...a), // declared further down
+    setLibrary, setLibraryListed, setDamagedJournals, setDamagedFolders, setProject, setSplit, setActive, setVersions,
+    setPreview, setQuery, setNotice, setChoice, setError,
+  });
   useEffect(() => {
     void run(async () => {
       await refreshLibrary();
