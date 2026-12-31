@@ -46,6 +46,7 @@ input.number-field.number-field {
   width: 72px;
   padding-inline: var(--space-2);
   border: 1px solid var(--line);
+  border-radius: var(--radius-field);
   background: var(--paper);
   color: var(--text);
   font-size: var(--type-body);
@@ -81,6 +82,7 @@ input.number-field.number-field {
 .field-row.field-row .dropdown-button {
   padding-inline: var(--space-2);
   border: 1px solid var(--line);
+  border-radius: var(--radius-field);
 }
 .project-settings .settings-row .tick-label {
   cursor: default;
@@ -92,6 +94,7 @@ input.number-field.number-field {
   justify-self: start;
   padding-inline: var(--space-3);
   border: 1px solid var(--line);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text);
   justify-content: center;

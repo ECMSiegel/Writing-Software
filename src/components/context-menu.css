@@ -27,6 +27,7 @@
   display: inline-block;
   width: var(--icon-size);
   aspect-ratio: 1;
+  border-radius: var(--radius-check);
 }
 .context-menu-swatch[aria-checked="true"] .swatch-chip {
   outline: 1px solid var(--text);

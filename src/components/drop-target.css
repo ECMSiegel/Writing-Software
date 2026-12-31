@@ -4,6 +4,7 @@
 .drop-target[data-state] {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
+  border-radius: var(--radius-surface);
 }
 .drop-target[data-state="reject"] {
   outline-color: var(--danger);

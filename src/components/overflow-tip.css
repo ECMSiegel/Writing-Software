@@ -7,6 +7,7 @@
   max-width: var(--tip-width);
   background: var(--paper);
   border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
   color: var(--muted);
   font-size: var(--type-small);
   font-family: var(--ui-font);

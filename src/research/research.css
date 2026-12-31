@@ -101,6 +101,7 @@
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--line);
+  border-radius: 0;
   padding: var(--space-1) 0;
 }
 .research-panel textarea,
@@ -118,6 +119,7 @@
   padding: var(--space-1) 0;
   border: 0;
   border-bottom: 1px solid var(--line);
+  border-radius: 0;
   color: var(--text);
   font-size: var(--type-body);
 }
@@ -139,6 +141,7 @@
   padding: 0;
   color: var(--muted);
   border-bottom: 2px solid transparent;
+  border-radius: 0;
   margin-bottom: -1px;
 }
 .research-tabs button[aria-pressed="true"] {
@@ -168,6 +171,7 @@
   margin: 0;
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
   overflow: visible;
   clip: auto;
   white-space: normal;

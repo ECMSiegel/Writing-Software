@@ -14,6 +14,7 @@
   width: 220px;
   height: var(--control-height);
   border: 1px solid var(--line);
+  border-radius: var(--radius-field);
   background: var(--paper);
   clip-path: inset(2px 2px 2px calc(100% - var(--control-height)));
   transition: clip-path var(--duration-morph) var(--ease-spring);
@@ -45,6 +46,7 @@
   height: 100%;
   padding: 0 0 0 var(--space-2);
   border: 0;
+  border-radius: 0;
   background: transparent;
   color: inherit;
   font-size: var(--type-small);

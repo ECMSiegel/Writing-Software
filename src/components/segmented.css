@@ -2,12 +2,14 @@
   display: inline-flex;
   justify-self: start;
   border: 1px solid var(--line);
+  border-radius: var(--radius-control);
 }
 /* A choice is weight and colour on the plain surface: no sliding box, no fill. */
 .segmented button {
   color: var(--muted);
   padding: var(--space-1) var(--space-3);
   font-size: var(--type-small);
+  border-radius: 0;
 }
 .segmented button:is(:hover:not(:disabled), :focus-visible) {
   color: var(--text);
@@ -18,4 +20,13 @@
 }
 .segmented button + button {
   border-left: 1px solid var(--line);
+}
+/* Joined buttons share the group's outline: only its two ends have corners. */
+.segmented button:first-child {
+  border-start-start-radius: var(--radius-control);
+  border-end-start-radius: var(--radius-control);
+}
+.segmented button:last-child {
+  border-start-end-radius: var(--radius-control);
+  border-end-end-radius: var(--radius-control);
 }

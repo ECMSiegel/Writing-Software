@@ -393,6 +393,15 @@ describe("motion module", () => {
     expect(spacePx(4)).toBe(16);
   });
 
+  it("a moving clip-path takes the menu's corners in Rounded and names none in Square", () => {
+    let radius = " 0";
+    vi.stubGlobal("document", { documentElement: {} });
+    vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => radius }));
+    expect(insetFromBox({ x: 0, y: 0, w: 10, h: 10 })).toBe("inset(0px calc(100% - 10px) calc(100% - 10px) 0px)");
+    radius = " 10px";
+    expect(insetFromBox({ x: 0, y: 0, w: 10, h: 10 })).toBe("inset(0px calc(100% - 10px) calc(100% - 10px) 0px round 10px)");
+  });
+
   it("insetFromBox equals the old string", () => {
     expect(insetFromBox({ x: 3, y: 5, w: 100, h: 30 })).toBe("inset(5px calc(100% - 103px) calc(100% - 35px) 3px)");
   });

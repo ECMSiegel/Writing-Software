@@ -274,7 +274,7 @@ button {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  border-radius: 0;
+  border-radius: var(--radius-control);
 }
 /* No box highlights anywhere: hover, focus and selection are shown by colour or
    weight, and a press is a 1% scale (docs/design-system.md, icon-button recipe). */
@@ -528,7 +528,7 @@ input[type="checkbox"] {
   margin: 0;
   padding: 0;
   border: 1px solid var(--muted);
-  border-radius: 0;
+  border-radius: var(--radius-check);
   background: var(--paper);
   vertical-align: middle;
 }
@@ -550,7 +550,7 @@ input[type="checkbox"]:checked::after {
 input,
 textarea:where(.text-box) {
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-field);
   background: var(--paper);
   padding: var(--space-2);
   color: inherit;
@@ -617,6 +617,7 @@ p {
   min-width: 0;
   width: 100%;
   border: 0;
+  border-radius: 0;
   background: transparent;
   font-size: var(--type-small);
   padding: var(--space-1);
@@ -806,6 +807,7 @@ p {
 /* A Settings colour chip keeps an edge, so a very dark custom colour shows on a dark surface. */
 [data-setting] .swatch-chip {
   outline: 1px solid var(--line);
+  border-radius: var(--radius-check);
 }
 /* In dark mode the edge is --muted, so a near-black chip does not show a hard edge against the dark surface. */
 @media (prefers-color-scheme: dark) {
@@ -845,6 +847,7 @@ p {
   margin: 0 0 var(--space-5);
   padding: var(--space-4);
   border: 1px solid var(--muted);
+  border-radius: var(--radius-surface);
   background: var(--surface);
 }
 .damaged-row {
@@ -871,6 +874,7 @@ p {
 .damaged-row button {
   font-size: var(--type-small);
   border: 1px solid var(--line);
+  border-radius: var(--radius-control);
   padding: var(--space-2) var(--space-2);
 }
 .dialog-body {
@@ -913,6 +917,7 @@ p {
   background: var(--paper);
   padding: var(--space-6);
   border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
   box-shadow: 0 20px 80px var(--shadow);
 }
 .dialog h2 {
@@ -940,7 +945,7 @@ p {
   color: var(--text);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-field);
 }
 .dialog .property-editor-type {
   display: flex;
@@ -949,6 +954,7 @@ p {
 .dialog :is(.property-editor-type, .field) .dropdown-button {
   width: 100%;
   border: 1px solid var(--line);
+  border-radius: var(--radius-field);
   background: var(--paper);
   color: var(--text);
   font-family: var(--ui-font);
@@ -968,6 +974,7 @@ p {
   transform: translateX(-50%);
   background: var(--line);
   border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
   color: var(--text);
   padding: var(--space-3) var(--space-4);
   display: flex;
@@ -1139,6 +1146,7 @@ button[aria-pressed="true"],
   padding-block: 0;
   padding-inline: var(--space-3);
   white-space: nowrap;
+  border-radius: 0;
 }
 .project-tab {
   display: flex;
@@ -1172,6 +1180,7 @@ button[aria-pressed="true"],
 .project-title-input {
   border: 0;
   border-bottom: 1px solid var(--line);
+  border-radius: 0;
   background: transparent;
   color: var(--text);
 }
@@ -1284,7 +1293,7 @@ button[aria-pressed="true"],
   outline-offset: calc(var(--focus-offset) * -1);
 }
 
-.import-preview-text { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; padding: var(--space-3); border: 1px solid var(--line); }
+.import-preview-text { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-field); }
 .import-warnings { padding-left: var(--space-5); font-size: var(--type-body); }
 .dialog { max-height: calc(var(--app-height) - 40px); overflow-y: auto; }
 

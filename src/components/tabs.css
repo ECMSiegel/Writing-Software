@@ -23,6 +23,7 @@
   min-height: 0;
   padding-block: 0;
   white-space: nowrap;
+  border-radius: 0;
 }
 /* The chosen tab is bold: a hidden bold copy of the label reserves its width, so choosing a tab
    never moves its neighbours. */

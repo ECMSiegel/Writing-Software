@@ -62,9 +62,16 @@ export function spacePx(n: 1 | 2 | 3 | 4 | 5 | 6, el?: Element): number {
   return SPACE_PX[n - 1];
 }
 
+// The corners of a moving clip-path: those of a menu in the Rounded style (src/looks/style.css), nothing in Square.
+export function clipCorners(): string {
+  if (typeof document === "undefined") return "";
+  const radius = getComputedStyle(document.documentElement).getPropertyValue("--radius-surface").trim();
+  return parseFloat(radius) > 0 ? ` round ${radius}` : "";
+}
+
 // A clip-path that shows only the box at `x`, `y`, `w` by `h` inside its own element.
 export function insetFromBox(b: { x: number; y: number; w: number; h: number }): string {
-  return `inset(${b.y}px calc(100% - ${b.x + b.w}px) calc(100% - ${b.y + b.h}px) ${b.x}px)`;
+  return `inset(${b.y}px calc(100% - ${b.x + b.w}px) calc(100% - ${b.y + b.h}px) ${b.x}px${clipCorners()})`;
 }
 
 const slides = new WeakMap<Element, Animation>();

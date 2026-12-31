@@ -17,6 +17,7 @@
   translate: -50% 0;
   background: var(--elevation-raised);
   border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
   box-shadow: var(--shadow-raised);
   color: var(--text);
   font-family: var(--ui-font);
@@ -29,6 +30,7 @@
   width: 100%;
   border: 0;
   border-bottom: 1px solid var(--line);
+  border-radius: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
