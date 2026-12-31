@@ -9,6 +9,7 @@ import { declarations, filesUnder, parseRules } from "./test/cssRules";
 const DOCUMENT = "document content, which no style of the interface rounds";
 const SQUARE_BOXES: Record<string, string> = {
   "src/components/sidebar.css | .sidebar-shell.is-overlay .sidebar": "stands against the window's edge from top to bottom: a side of the window, not a box in it",
+  "src/app/shell-touch.css | .app[data-panels-over] > div > .research-aside:not(.out-of-flow), .app[data-panels-over] > div > div:has(.research-aside):not(.out-of-flow), .app[data-panels-over]:not(:has(.version-pages)) > div > .versions": "on an iPad, a side panel over the writing: it stands against the window's edge from top to bottom, as the sidebar does",
   "src/styles.css | input[type=\"checkbox\"]:checked::after": "the tick itself, drawn with two borders",
   "src/editor/editor.css | .ProseMirror figure.doc-image .doc-image-alt": DOCUMENT,
   "src/editor/editor.css | .ProseMirror th, .ProseMirror td": DOCUMENT,
