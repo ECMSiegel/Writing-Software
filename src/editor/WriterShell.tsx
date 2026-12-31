@@ -25,11 +25,8 @@ import "./toolbar-motion.css";
 import { useDock } from "../components/dock";
 import { FindBar } from "./FindBar";
 import { exportMarginsFromScreen } from "../page/margins";
-import { paragraphRange } from "./paragraphTarget";
 import { EditorContextMenu } from "./EditorContextMenu";
-import { createCommentAnchor } from "./commentAnchors";
-import { showDraft } from "../comments/CommentLayer";
-import { beginDraft, getCommentView, setCommentView } from "../comments/commentViewStore";
+import { makeWriterCommands } from "./writerCommands";
 // Here, where the old Writer imported writingAids: SectionBody brings it (and its focus-options stylesheet) in at the same place in the CSS order.
 import { SectionBody } from "./SectionBody";
 import { SectionSlots, type ScrollerApi, type ScrollProps as SlotScrollProps, type SlotBase } from "./SectionSlots";
@@ -317,52 +314,9 @@ export function WriterShell({
   const actionCtx: AppContext | null = editor ? {
     ...appContext,
     editor,
-    writer: {
-      focusMode: () => callbacksRef.current.onToggleFocusMode?.(),
-      focusToolbar: () => focusToolbarNow(),
-      keepAsFragment: () => {
-        const range = paragraphRange(editor.state);
-        if (!range) return;
-        if (editor.state.selection.empty) editor.commands.setTextSelection(range);
-        callbacksRef.current.onExtract(editor);
-      },
-      // The same guards as the toolbar's Keep as fragment and Comment on selection buttons.
-      canKeepAsFragment: () => itemRef.current.kind === "section" && paragraphRange(editor.state) !== null,
-      canComment: () => paragraphRange(editor.state) !== null,
-      comment: () => {
-        const range = paragraphRange(editor.state);
-        const project = appContext.project;
-        if (!range || !project) return;
-        const { draft } = getCommentView();
-        if (draft?.text.trim()) {
-          setCommentView(true);
-          showDraft();
-          const title = draft.entryId !== itemRef.current.id && project.entries.find((e) => e.id === draft.entryId)?.title;
-          return appContext.notify(`Finish or cancel the comment you started ${title ? `in ${title} ` : ""}first.`);
-        }
-        if (editor.state.selection.empty) editor.commands.setTextSelection(range);
-        const { from, to } = editor.state.selection;
-        const anchor = createCommentAnchor(editor.state.doc, from, to, itemRef.current.contentRevision ?? 0);
-        if (!anchor) return appContext.notify("Select words to comment on.");
-        setCommentView(true);
-        beginDraft({ projectId: project.id, entryId: itemRef.current.id, quote: editor.state.doc.textBetween(from, to, "\n"), anchor });
-      },
-      link: () =>
-        onLink(editor.getAttributes("link").href ?? "", (url) =>
-          editor.chain().focus().setLink({ href: url }).run(),
-        ),
-      zoomStep: (direction) => {
-        const steps = [50, 75, 100, 125, 150];
-        const next = direction > 0
-          ? steps.find((n) => n > layout.zoom)
-          : [...steps].reverse().find((n) => n < layout.zoom);
-        if (next) setLayout({ zoom: next });
-      },
-      togglePageView: () => setLayout({ mode: layout.mode === "pages" ? "continuous" : "pages" }),
-      editImageAlt: () => editImageAltRef.current?.(),
-      isPageView: () => layout.mode === "pages",
-      isFocusMode: () => focusMode,
-    },
+    writer: makeWriterCommands({
+      editor, appContext, layout, setLayout, focusMode, onLink, callbacksRef, itemRef, editImageAltRef, focusToolbarNow,
+    }),
   } : null;
   if (actionCtx) actionCtxRef.current = actionCtx;
   const pageStyle = {
