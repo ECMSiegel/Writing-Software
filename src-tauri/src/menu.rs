@@ -201,12 +201,17 @@ pub fn set_app_menu(app: AppHandle, model: MenuModel) -> Result<(), String> {
         let is_window = group.title == "Window";
         let submenu = add_items(&app, SubmenuBuilder::new(&app, group.title), &group.items)?;
         let submenu = submenu.build().map_err(|error| error.to_string())?;
-        if is_help {
-            submenu.set_as_help_menu_for_nsapp().map_err(|error| error.to_string())?;
+        #[cfg(target_os = "macos")]
+        {
+            if is_help {
+                submenu.set_as_help_menu_for_nsapp().map_err(|error| error.to_string())?;
+            }
+            if is_window {
+                submenu.set_as_windows_menu_for_nsapp().map_err(|error| error.to_string())?;
+            }
         }
-        if is_window {
-            submenu.set_as_windows_menu_for_nsapp().map_err(|error| error.to_string())?;
-        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (is_help, is_window);
         menu.append(&submenu).map_err(|error| error.to_string())?;
     }
     if app.manage(MenuActionIds(Mutex::new(HashSet::new()))) {
