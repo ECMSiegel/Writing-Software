@@ -40,6 +40,11 @@ export default defineConfig({
     // WebKit only when a card asks for it: PW_BROWSER=webkit
     browserName: process.env.PW_BROWSER === "webkit" ? "webkit" : "chromium",
     ...(process.env.PW_BROWSER === "webkit" && { launchOptions: webkitLaunch() }),
+    // Off a Mac, Chromium says it is Chrome on a Mac, so the app shows and reads Mac keys as it does for its writers.
+    // PW_OWN_AGENT=1 turns this off, to compare. On a Mac the line is skipped.
+    ...(process.platform !== "darwin" && process.env.PW_BROWSER !== "webkit" && process.env.PW_OWN_AGENT !== "1" && {
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+    }),
     // Recording every test costs a third of the processor time. To see one that failed here, run it again with --trace on.
     trace: "on-first-retry",
     storageState,
