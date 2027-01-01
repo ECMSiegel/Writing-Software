@@ -75,21 +75,22 @@ test("the notice waits while the pointer is on Undo, and Undo then works", async
   await setUp(page);
   await deleteOpen(page, "Three");
   await undo(page).hover();
-  await page.clock.runFor(12_000);
+  await page.clock.runFor(22_000);
   await expect(undo(page)).toBeVisible();
   await undo(page).click();
   await expect(row(page, "Three")).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
 });
 
-test("focus inside the notice holds it, and leaving starts a fresh ten seconds", async ({ page }) => {
+test("focus inside the notice holds it, and leaving starts a fresh twenty seconds", async ({ page }) => {
   await setUp(page);
   await deleteOpen(page, "Three");
   await undo(page).focus();
-  await page.clock.runFor(12_000);
+  await page.clock.runFor(22_000);
   await expect(undo(page)).toBeVisible();
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
-  await page.clock.runFor(8_500);
+  await page.clock.runFor(18_500);
+  await fadesOver(page);
   await expect(undo(page)).toBeVisible();
   await page.clock.runFor(2_000);
   await expect(notice(page)).toHaveCount(0);
@@ -101,7 +102,7 @@ test("made by the pointer, it fades in once and out once: opacity only, 120 ms",
   await deleteOpen(page, "Three");
   expect(await faded(page)).toEqual(["120 opacity 0>1"]);
   await fadedIn(page); // a notice that leaves mid-fade turns the same animation round
-  await page.clock.runFor(10_100);
+  await page.clock.runFor(20_100);
   await expect(notice(page)).toHaveCount(0);
   expect(await faded(page)).toEqual(["120 opacity 1>0"]);
 });
@@ -122,7 +123,7 @@ test("with Reduce Motion nothing fades", async ({ page }) => {
   await setUp(page);
   await faded(page);
   await deleteOpen(page, "Three");
-  await page.clock.runFor(10_100);
+  await page.clock.runFor(20_100);
   await expect(notice(page)).toHaveCount(0);
   expect(await faded(page)).toEqual([]);
 });
@@ -173,7 +174,7 @@ test("a refused Undo key is answered at once, and the Undo offer it stood before
   await editor.dispatchEvent("compositionend");
   await page.clock.runFor(4_100);
   await expect(undo(page)).toBeVisible();
-  await page.clock.runFor(8_000);
+  await page.clock.runFor(18_000);
   await fadesOver(page);
   await undo(page).click();
   await expect(row(page, "Three")).toBeVisible();
@@ -187,7 +188,8 @@ test("a newer Undo notice replaces an older one at once", async ({ page }) => {
   await page.clock.runFor(6_000);
   await deleteOpen(page, "Two");
   expect(await faded(page)).toEqual([]); // in place: no fade out and in
-  await page.clock.runFor(8_000); // past the first one's time: the new one has its own
+  await page.clock.runFor(18_000); // past the first one's time: the new one has its own
+  await fadesOver(page);
   await expect(notice(page)).toContainText("Deleted “Two”.");
   expect(await most(page)).toBe(1);
 });

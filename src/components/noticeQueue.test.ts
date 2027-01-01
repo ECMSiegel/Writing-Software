@@ -76,10 +76,13 @@ describe("the notice queue", () => {
     expect(stay()).toBe(1_780);
     clearNotice();
     postNotice({ text: "A warning of a hundred letters or more has all of its six seconds, whatever waits behind it: it is long." });
-    expect(stay()).toBe(10_000);
+    expect(stay()).toBe(20_000);
     clearNotice();
     postNotice({ text: "next" });
     expect(stay()).toBe(6_000);
+    seen();
+    postNotice({ text: "kept", action: { label: "Show in Finder", run } });
+    expect(stay()).toBe(10_000);
   });
 
   it("drops the undo notices that no longer hold, on screen and waiting, and the next shows", () => {

@@ -411,7 +411,7 @@ for (const size of [
       await deleteSidebarSection(page, `${LONG_SECTION_TITLE} (2)`);
       await expect(notice).toBeVisible();
       const duringSecond = await papers(page);
-      await expect(notice).toHaveCount(0, { timeout: 12_000 });
+      await expect(notice).toHaveCount(0, { timeout: 22_000 });
       const afterTimeout = await papers(page);
       expect(Math.abs(afterTimeout.scrollTop - duringSecond.scrollTop)).toBeLessThanOrEqual(0.5);
       expect(afterTimeout.papers).toEqual(duringSecond.papers);

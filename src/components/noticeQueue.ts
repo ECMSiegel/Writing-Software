@@ -32,7 +32,7 @@ export const current = (): QueuedNotice | null => queue[0] ?? null;
 export function stay(): number {
   const [n, next] = queue;
   if (!n) return 0;
-  return n.action ? 10_000 : next ? Math.min(6_000, 1_000 + 60 * n.text.length) : 6_000;
+  return isUndo(n) ? 20_000 : n.action ? 10_000 : next ? Math.min(6_000, 1_000 + 60 * n.text.length) : 6_000;
 }
 
 /** `first`: it answers a key press, so it goes before all others. The one on screen comes back after it, whole; an

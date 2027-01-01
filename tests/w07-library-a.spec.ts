@@ -308,7 +308,7 @@ const SCENES: Scene[] = [
           await page.getByRole("menuitem", { name: "Move to Recently deleted", exact: true }).click();
         }
         // The 'Moved to Recently deleted / Undo' notice goes by itself; wait for it so it is not in the picture.
-        await expect(page.getByText("Moved to Recently deleted")).toHaveCount(0, { timeout: 18_000 });
+        await expect(page.getByText("Moved to Recently deleted")).toHaveCount(0, { timeout: 22_000 });
         await page.getByRole("button", { name: /Recently deleted \(2\)/ }).click();
         const dialog = page.getByRole("dialog", { name: "Recently deleted" });
         await expect(dialog).toBeVisible();
