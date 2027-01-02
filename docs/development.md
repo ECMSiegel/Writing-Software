@@ -2,7 +2,7 @@
 
 
 - [Architecture and how saving works](architecture.md)
-- [Feature guide](personal-word-v2.md)
+- [User guide](user-guide.md) and [limitations](limitations.md)
 - [Validation record](validation.md)
 - [Contributing](../CONTRIBUTING.md) and [security reporting](../SECURITY.md)
 - [Third-party licenses](../THIRD_PARTY.md)

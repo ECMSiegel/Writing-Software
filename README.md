@@ -96,7 +96,6 @@ The [user guide](docs/user-guide.md) walks through a whole paper: projects, sect
 - **A Mac app.** A version that runs in a web browser can be built from the source; it is not published and has no accounts or sign-in (see [the guide](docs/user-guide.md#the-browser-version)). There is no Windows or Linux app, and iPad and phones are not supported.
 - **Where your writing lives:** each project is a folder in the Mac's app-data area (under `com.folio.writing`). **Settings > Storage > Show path** shows the exact folder. To back up by hand, quit the app and copy the folder.
 - **Coming from Personal Word?** It is the same app under a new name. Your projects and settings come with it; keep only one of the two apps in Applications.
-- **What it isn't:** a full replacement for Microsoft Word. There are no tracked changes or live collaboration.
 
 ## For developers
 

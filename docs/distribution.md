@@ -13,7 +13,7 @@ signing, and install gates below are still open.
 
 On 2026-11-03 the owner chose to publish v0.2.0 as an unsigned, ad-hoc-signed Intel `.dmg` on GitHub Releases (that older release was built on an Intel Mac; it is not a 0.8.0 download). The blockers below still apply to a signed general-user release.
 
-The owner removed signing and downloadable distribution from beta scope on 2026-10-23. The preparation below is retained for possible future use; it is not active beta delivery work. Pushing source changes does not publish an app download.
+The steps below prepare a signed release. Pushing source changes does not publish an app download.
 
 ## Candidate checks
 

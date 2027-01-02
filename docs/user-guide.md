@@ -335,8 +335,6 @@ A version that runs in a web browser can be built from the source. It is not pub
 
 ## Beta status
 
-Version 0.1.1, under the app's earlier name, was the **beta**. It passed its automated checks, and on 2026-10-25 its author confirmed nine checks in real use. That holds for the beta only, not for what came later. See the [results](agent-work/2026-10-24-team-reconciliation/OWNER_TEST_RESULTS.md) for the confirmation and its scope, and the [validation record](validation.md) for automated counts, run IDs and binary hashes.
+The current version is 0.8.0, released on 27 December 2026. It is a beta: it has been checked in browsers and by automated tests, but much of it has not yet been confirmed in real use on a Mac, so keep your own backups.
 
-The nine checks covered keyboard editing and comment navigation, blocked-close retry, recovered images, pre-restore safety copies, Microsoft Word rendering, Apple silicon, VoiceOver and input methods, a long writing session, and native WebKit light/dark visuals. See the [roadmap](../ROADMAP.md) for future work.
-
-The current version is 0.8.0, released on 27 December 2026. It is CLAIMED: checked in browsers and by automated tests, and most of it not yet confirmed line by line in real use. The [validation record](validation.md) lists the checks it has to pass.
+[Limitations](limitations.md) lists what doesn't work yet, and the [validation record](validation.md) how each version was checked.

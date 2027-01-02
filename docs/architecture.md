@@ -93,7 +93,7 @@ Native print: a WKWebView `NSPrintOperation` probe (`src-tauri/src/printing.rs`,
 
 ## Risks and deliberate limits
 
-Opening a project still loads and validates every entry (about 45 ms of Rust for 100,000 words, mostly JSON parsing), and each portable-copy pass rewrites the whole project.json (about 200 ms at that size, off the save path). See validation.md for measured per-keystroke and per-save costs. Research and DOCX/PDF export are implemented with the limitations above. Cross-section editing, merged or nested table cells, images other than PNG/JPEG, and alternate drafts remain outside scope. OS spellcheck availability depends on WebView. Journal storage can fill: surface failure, keep memory, and attempt disk persistence. Native testing of real shutdown and power loss (only owned-process kills at named checkpoints are tested), signing/notarization, and broader accessibility QA remain release gates. Browser tests are not evidence of native WebView behavior.
+Opening a project still loads and validates every entry (about 45 ms of Rust for 100,000 words, mostly JSON parsing), and each portable-copy pass rewrites the whole project.json (about 200 ms at that size, off the save path). See validation.md for measured per-keystroke and per-save costs. Research and DOCX/PDF export are implemented with the limitations above. OS spellcheck availability depends on WebView. Journal storage can fill: surface failure, keep memory, and attempt disk persistence. Native testing of real shutdown and power loss (only owned-process kills at named checkpoints are tested), signing/notarization, and broader accessibility QA remain release gates. Browser tests are not evidence of native WebView behavior.
 
 ## The browser version (0.8.0, CLAIMED, not published)
 

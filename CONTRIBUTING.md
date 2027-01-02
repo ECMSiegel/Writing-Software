@@ -1,6 +1,6 @@
 # Contributing to Writing Software
 
-Thanks for helping improve Writing Software. It is an early Mac-first application, and some workflows still need native macOS qualification. Please describe observed behavior and the environment where it occurred; do not present browser-preview results as proof of native persistence or WebKit behavior.
+Thanks for helping improve Writing Software. It is a Mac app first, and a version that runs in a web browser is built from the same source. Please describe observed behavior and the environment where it occurred; do not present browser-preview results as proof of native persistence or WebKit behavior.
 
 ## Set up
 
@@ -15,7 +15,7 @@ npm run tauri dev
 
 ## Before proposing a change
 
-Read [the architecture](docs/architecture.md), [the feature and limitation guide](docs/personal-word-v2.md), and [the validation record](docs/validation.md). Keep changes focused and update user-facing documentation when behavior or limitations change. Do not add generated bundles, test reports, real manuscripts, or personal project data to a contribution.
+Read [the architecture](docs/architecture.md), [the user guide](docs/user-guide.md), [the limitations](docs/limitations.md), and [the validation record](docs/validation.md). Keep changes focused and update user-facing documentation when behavior or limitations change. Do not add generated bundles, test reports, real manuscripts, or personal project data to a contribution.
 
 When running tests or persistence experiments, use isolated temporary data. Never delete or repurpose a user's projects, recovery journals, or snapshots to make a test pass. Browser preview storage and native application data are separate; a passing browser test does not establish native behavior.
 
@@ -29,7 +29,7 @@ When running tests or persistence experiments, use isolated temporary data. Neve
 
 ## Local checks
 
-The GitHub Actions workflow runs these checks on macOS. It is configured locally and has not yet run on a hosted repository:
+GitHub runs these checks on macOS for every pull request and every push to `main`. Run them yourself with:
 
 ```sh
 npm run build
