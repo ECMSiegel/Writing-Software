@@ -2,7 +2,7 @@
 # Run one command while holding one of five test slots (bash 3.2 compatible).
 usage() {
   cat <<'USAGE'
-Usage: scripts/test-slot.sh [--slot1] "<label>" -- <command...>
+Usage: scripts/test-slot.sh [--slot1 | --exclusive] "<label>" -- <command...>
 
 Takes a test slot, runs the command, and gives the slot back when the command
 ends (normal exit, failure, Ctrl-C or TERM: it stops your command, clears the
@@ -33,6 +33,18 @@ seconds with a little random jitter.
 --slot1  wait for slot 1 only. USE IT FOR CARGO TESTS AND DEBUG APP BUILDS:
          they must never run twice at once, so they never use slots 2 to 5.
 
+--exclusive  wait for ALL FIVE slots, and the cargo lane beside them
+         (<locks>/cargo-lane.lock, which tools/cargo-lane.sh takes for Rust
+         tests), and hold them until the command ends, so nothing else that
+         uses a slot or the lane runs beside it. USE IT FOR WEBKIT RUNS AND
+         RELEASE APP BUILDS: two heavy jobs at once have crashed the Mac's
+         window server. It takes the slots in order 1 to 5, then the lane; if
+         one is busy it gives back those it took, waits like any other caller
+         and tries again, so it starts only when the Mac is idle (it never
+         pushes in front of runs already waiting). The command runs as slot 2 (PW_SLOT=2, port
+         1421, its own build folder), which leaves a dev server of yours on
+         1420 alone; `npm run build` is allowed, since slot 1 is held too.
+
 Slots are for PREVIEW runs (PLAYWRIGHT_PREVIEW=1). Two dev-mode runs would
 share node_modules/.vite, so do not use a slot for those.
 
@@ -55,7 +67,8 @@ between taking the lock and writing owner.txt leaks that run's own lock: the
 recovery below covers it.
 
 If a run is killed with KILL (or a tool kill that skips traps) its slot stays
-held. Recovery: check the run named in owner.txt is really gone
+held (after --exclusive: all five, and <locks>/cargo-lane.lock, which also
+holds a file named pid). Recovery: check the run named in owner.txt is really gone
 (pgrep -fl test-slot), then free the slot in <locks> (never rm -rf):
   rm <locks>/serial-check.lock-2/owner.txt; rmdir <locks>/serial-check.lock-2
   (slot 1: the same with serial-check.lock; slot N: serial-check.lock-N)
@@ -65,8 +78,10 @@ USAGE
 }
 
 force1=0
+exclusive=0
 if [ "$1" = "-h" ] || [ "$1" = "--help" ]; then usage; exit 0; fi
-if [ "$1" = "--slot1" ]; then force1=1; shift; fi
+if [ "$1" = "--slot1" ]; then force1=1; shift
+elif [ "$1" = "--exclusive" ]; then exclusive=1; shift; fi
 if [ $# -lt 3 ] || [ "$2" != "--" ]; then usage >&2; exit 2; fi
 label=$1
 shift 2
@@ -131,16 +146,29 @@ clear_port() { # only this slot's own port, only listeners the command started
   done
   kill -KILL $(new_listeners) 2>/dev/null
 }
+lock_of() { # $1 = slot number; its lock folder
+  if [ "$1" = 1 ]; then echo "$base/serial-check.lock"; else echo "$base/serial-check.lock-$1"; fi
+}
+give_back() { # $1 = lock folder
+  # only remove a lock whose owner.txt names this run; never one without it
+  if grep -q "pid=$$\$" "$1/owner.txt" 2>/dev/null; then
+    rm -f "$1/owner.txt" "$1/pid"
+    rmdir "$1" 2>/dev/null
+  fi
+}
+give_back_all() { # --exclusive: every lock this run took (give_back leaves the others alone)
+  local n
+  for n in 1 2 3 4 5; do give_back "$(lock_of "$n")"; done
+  give_back "$base/cargo-lane.lock"
+}
 release() {
   clear_port
-  if [ -n "$held" ]; then
-    # only remove a lock whose owner.txt names this run; never one without it
-    if grep -q "pid=$$\$" "$held/owner.txt" 2>/dev/null; then
-      rm -f "$held/owner.txt"
-      rmdir "$held" 2>/dev/null
-    fi
-    held=""
+  if [ "$exclusive" = 1 ]; then
+    give_back_all
+  elif [ -n "$held" ]; then
+    give_back "$held"
   fi
+  held=""
 }
 stop() { # $1 = exit code
   trap '' INT TERM
@@ -164,8 +192,42 @@ try() { # $1 = folder; held is set only after mkdir succeeded
   return 1
 }
 
+take_all() { # --exclusive: all five slots and the cargo lane, or none; stops at the first busy one
+  local n lock
+  for n in 1 2 3 4 5 lane; do
+    if [ "$n" = lane ]; then lock="$base/cargo-lane.lock"; busy="the cargo lane"; else lock=$(lock_of "$n"); busy="slot $n"; fi
+    if mkdir "$lock" 2>/dev/null; then
+      echo "$label (exclusive) $(date) pid=$$" > "$lock/owner.txt"
+      # cargo-lane.sh reads its holder from pid, and frees the lane itself if that run is gone
+      [ "$n" = lane ] && echo $$ > "$lock/pid"
+    else
+      busy_lock=$lock
+      give_back_all
+      return 1
+    fi
+  done
+  held=$(lock_of 2)
+}
+
 announced=0
+busy=""
+busy_lock=""
 while [ -z "$held" ]; do
+  if [ "$exclusive" = 1 ]; then
+    if take_all; then
+      slot=2
+    else
+      if [ "$announced" = 0 ]; then
+        echo "test-slot: waiting for all five slots and the cargo lane ($label) at $(date '+%H:%M:%S'); $busy is held by: $(cat "$busy_lock/owner.txt" 2>/dev/null || echo unknown)" >&2
+        announced=1
+      fi
+      sleep $(( ${PW_SLOT_POLL:-5} + RANDOM % 3 )) &
+      napper=$!
+      wait "$napper"
+      napper=""
+    fi
+    continue
+  fi
   if [ "$force1" = 0 ]; then
     for n in 2 3 4 5; do
       if try "$base/serial-check.lock-$n"; then slot=$n; break; fi
@@ -186,7 +248,7 @@ while [ -z "$held" ]; do
     napper=""
   fi
 done
-echo "$label $(date) pid=$$" > "$held/owner.txt"
+[ "$exclusive" = 1 ] || echo "$label $(date) pid=$$" > "$held/owner.txt"
 
 if [ "$slot" = 1 ]; then
   export PLAYWRIGHT_PORT=1420 PW_OUTDIR=dist
@@ -196,9 +258,13 @@ fi
 export PW_SLOT=$slot
 before=$(listeners | tr '\n' ' ')
 ready=1
-echo "test-slot: $(date '+%H:%M:%S') got slot $slot ($label) port=$PLAYWRIGHT_PORT outdir=$PW_OUTDIR" >&2
+if [ "$exclusive" = 1 ]; then
+  echo "test-slot: $(date '+%H:%M:%S') got all five slots and the cargo lane ($label), running as slot $slot port=$PLAYWRIGHT_PORT outdir=$PW_OUTDIR" >&2
+else
+  echo "test-slot: $(date '+%H:%M:%S') got slot $slot ($label) port=$PLAYWRIGHT_PORT outdir=$PW_OUTDIR" >&2
+fi
 
-if [ "$slot" != 1 ]; then
+if [ "$slot" != 1 ] && [ "$exclusive" = 0 ]; then
   case "$*" in
     *"npm run build"*)
       echo "test-slot: refusing 'npm run build' in slot $slot: it writes dist/, which slot 1 may be serving. Build with: npx vite build --outDir \"\$PW_OUTDIR\"" >&2
@@ -213,5 +279,9 @@ wait "$child"
 status=$?
 child=""
 clear_port
-echo "test-slot: $(date '+%H:%M:%S') slot $slot released ($label) status=$status" >&2
+if [ "$exclusive" = 1 ]; then
+  echo "test-slot: $(date '+%H:%M:%S') all five slots and the cargo lane released ($label) status=$status" >&2
+else
+  echo "test-slot: $(date '+%H:%M:%S') slot $slot released ($label) status=$status" >&2
+fi
 exit "$status"

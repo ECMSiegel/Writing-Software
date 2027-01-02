@@ -59,7 +59,7 @@ jobs:
   browser:
     name: Browser checks (part ${{ matrix.part }} of 4)
     runs-on: macos-15
-    timeout-minutes: 50
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -83,20 +83,54 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install chromium
 
+      # tests/paste-look.spec.ts reads the PDF it saves back with poppler's pdftotext. Without it that
+      # test failed on every run, whichever part it fell in.
+      - name: Install poppler
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install poppler
+
+      # This step may fail without failing the job: the next step decides.
       - name: Run browser tests
+        id: suite
+        continue-on-error: true
         env:
           PLAYWRIGHT_PREVIEW: "1"
         run: |
           specs=$(node scripts/browser-parts.mjs ${{ matrix.part }}/4)
           npm run test:e2e -- --workers=2 $specs
 
+      # The project's own rule (AGENTS.md): a test that fails only beside others is run again alone before
+      # anyone calls it a regression. GitHub's machine is slow, and with two tests at a time some that wait
+      # on scrolling or focus fail there run after run, a different handful each time. So every test that
+      # failed above, after its two retries, is run once more, alone and with no retry: the job passes only
+      # if each of them passes. If the step above failed and left no list of failed tests (a crash, a
+      # time-out of the whole run), nothing can be run again and the job fails.
+      - name: Run the failed tests again, alone
+        if: ${{ steps.suite.outcome == 'failure' }}
+        env:
+          PLAYWRIGHT_PREVIEW: "1"
+        run: |
+          count=$(node -e '
+            const run = JSON.parse(require("fs").readFileSync("test-results/.last-run.json", "utf8"));
+            if (run.status !== "failed" || !Array.isArray(run.failedTests) || run.failedTests.length === 0) process.exit(1);
+            console.log(run.failedTests.length);
+          ') || { echo "The run above failed, but left no list of failed tests: nothing can be run again."; exit 1; }
+          echo "$count test(s) failed beside others. Each must now pass alone, first time."
+          cp -R test-results test-results-first
+          npm run test:e2e -- --last-failed --workers=1 --retries=0
+          echo "Browser part ${{ matrix.part }}: $count test(s) failed beside others and passed alone. Their names are in the step \"Run browser tests\"." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload browser failure artifacts
-        if: failure()
+        if: ${{ failure() || steps.suite.outcome == 'failure' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: browser-test-failures-part-${{ matrix.part }}
           path: |
             test-results/
+            test-results-first/
             playwright-report/
           if-no-files-found: ignore
           retention-days: 7

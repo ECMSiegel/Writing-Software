@@ -501,13 +501,28 @@ mod tests {
         fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
     }
 
+    /// Whether this system renames a folder that refuses to be written. macOS 15, which GitHub's checks run on,
+    /// does not: its rename needs write permission on the folder itself. Linux and later macOS do.
+    #[cfg(unix)]
+    fn renames_a_folder_that_refuses_writing() -> bool {
+        let temp = tempdir().unwrap();
+        let (from, to) = (temp.path().join("a"), temp.path().join("b"));
+        fs::create_dir(&from).unwrap();
+        allow(&from, 0o555);
+        let renamed = fs::rename(&from, &to).is_ok();
+        allow(if renamed { &to } else { &from }, 0o755);
+        renamed
+    }
+
     #[cfg(unix)]
     #[test]
     fn an_old_date_that_cannot_be_replaced_never_sweeps_the_project() {
+        let set_aside = renames_a_folder_that_refuses_writing();
         let temp = tempdir().unwrap();
         let (mut store, path) = restored_long_ago(temp.path());
-        allow(&temp.path().join(ID).join("deleted-at.txt"), 0o444);
-        allow(&temp.path().join(ID), 0o555);
+        let live = temp.path().join(ID);
+        allow(&live.join("deleted-at.txt"), 0o444);
+        allow(&live, 0o555);
         let deleting = store.delete(ID);
         let marking = mark_at(temp.path(), ID, Utc::now());
         let mut moved = 0;
@@ -515,11 +530,23 @@ mod tests {
             moved += 1;
             Ok(())
         });
-        allow(&path, 0o755);
-        assert_eq!(deleting, Ok(()));
+        // Where the system will not rename the folder, the deletion is refused and the project stays where it
+        // was. Set aside or not, its old date must never sweep it, and it stays whole.
+        let (here, gone) = if deleting.is_ok() {
+            (&path, &live)
+        } else {
+            (&live, &path)
+        };
+        allow(here, 0o755);
+        assert_eq!(deleting.is_ok(), set_aside, "{deleting:?}");
+        assert!(!gone.exists());
         assert!(marking.is_err());
         assert_eq!((count, moved), (Ok(0), 0));
-        assert!(read_item(&path, ID).is_ok());
+        assert!(read_item(here, ID).is_ok());
+        assert_eq!(
+            fs::read_to_string(here.join("deleted-at.txt")).unwrap(),
+            "2020-01-01T00:00:00Z"
+        );
     }
 
     #[cfg(unix)]
